@@ -92,7 +92,8 @@ class DbThreadingTest {
 
     @Test
     fun 播放器不再同步查库或扫离线目录() {
-        val src = read("PlayerController.kt")
+        // 第 2 批拆分后媒体准备与续播在 PlayerProgressTranscode.kt
+        val src = read("PlayerController.kt") + read("PlayerProgressTranscode.kt")
         assertTrue(
             "PlayerController must not call PlaybackStore.position() on the main thread",
             badCalls(src, "PlaybackStore.position(").isEmpty(),
@@ -162,7 +163,7 @@ class DbThreadingTest {
      */
     @Test
     fun 播放页不在主线程查离线表() {
-        val src = read("PlayerController.kt")
+        val src = read("PlayerController.kt") + read("PlayerProgressTranscode.kt")
         assertFalse(
             "PlayerController must not call OfflineStore.localFile( on the player path",
             src.contains("OfflineStore.localFile("),

@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.64 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.45（versionCode 256） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.46（versionCode 257） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.33 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -145,6 +145,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
     `DirBrowserSheet`（面包屑 + 回上级 + 当前目录保存），不得退回「每层重开 ActionSheet」。
   - `LargeFontGuardTest`（Android）：任何 `LinNasType.TITLE` 标题必须 `maxLines = 1`；页头文字按钮必须
     `TextOverflow.Ellipsis` 且限宽（160dp）；多选计数必须省略；文件页排序不得再用 View `PopupMenu`（走 `ChoiceSheet`）。
+  - `PlayerControllerSplitGuardTest`（Android）：`PlayerController.kt` 不得超过 1500 行，`PlayerProgressTranscode.kt` / `PlayerWindowController.kt` 的关键扩展函数必须仍在（防止拆出去的逻辑被复制回主文件或另起一份实现）；
   - `LintGateTest` / `RememberSaveableGuardTest` / `ThemeFallbackGuardTest`（Android）：lint 必须保持
     `abortOnError = true` 且 CI 真调 `:app:lintDebug`、`lint-baseline.xml` 问题数只减不增；`ui/` 下
     `rememberSaveable` 调用数只增不减（搜索框/目录路径等旋转不丢）；`ThemeColors` 兜底色不得写死 ARGB，

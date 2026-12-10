@@ -1,3 +1,12 @@
+## 2.4.46 (versionCode 257) — 2026-12-11
+
+### Android（纯重构，行为不变）
+- **PlayerController.kt 拆分第二批**：再搬出 21 个函数、约 296 行。播放进度 / 转码 / 媒体准备（`saveProgressToServer`、`prepareMedia`、`tryPlaybackFallback`、`reloadTranscode`、`seekToLogical`、`loadMediaDuration`、`logicalPosition/Duration`、`thumbUrlFor`、`vaultUrlFor`）→ 新文件 `PlayerProgressTranscode.kt`；全屏 / 旋转 / 画面比例 / 画中画（`enterFullscreen`、`exitFullscreen`、`toggleRotationLock`、`cycleResize`、`restoreUiPrefs`、`applyMirror`、`applyDetailCollapsed`、`supportsPip`、`pipParams`、`enterPictureInPictureIfPossible`、`onUserLeaveHintEnterPip`）→ 新文件 `PlayerWindowController.kt`。两者与第一批一样以 `PlayerController` 扩展函数挂回，主文件 1716 → 1419 行。
+- **两个新文件放在 `com/linnaspro/app/` 根包而不是 `ui/player/`**：它们直接调 `client.*` 取流地址与上报进度，按 `DataAccessGuardTest`「ui 层不得直连 HTTP 客户端」的约定，控制器属于数据侧而非界面层。仍然只做 5 个新成员 `internal`（`TRANS_CODE`/`PREF_*` 常量本就 `internal`，改为显式 `PlayerController.` 前缀引用）。
+- 护栏随重构：`P2RegressionTest`（音轨换集 / 按 Home 进 PiP）与 `DbThreadingTest`（播放页主线程查库）改为「主文件 + 新文件」合并读取；`i18n-baseline.txt` 的 `PlayerController.kt` 33 → 20，新增 `PlayerProgressTranscode.kt: 3`、`PlayerWindowController.kt: 10`；新增 `PlayerControllerSplitGuardTest`（主文件 ≤1500 行 + 两个拆分文件的关键函数仍在）。
+- 回归：Android 全量单测 0 失败、`:app:lintDebug` 通过。
+- 拆分脚本踩坑记录：按花括号配对找函数边界会把 `private fun x(): Boolean =`（表达式体、无花括号）一路吞到下一处 `{`，误切主文件；改为「遇到下一个成员声明即停」的解析器才对。
+
 ## Web 2.5.33 / 服务端 1.18.64（2026-12-11）
 
 保险箱交互与浏览体验收尾：布局压缩、批量操作复用与按类型滚动加载。

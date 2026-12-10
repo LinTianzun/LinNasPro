@@ -95,7 +95,8 @@ class P2RegressionTest {
 
     @Test
     fun 多音轨可选且换集自动复位() {
-        val src = readMain("PlayerController.kt") + readMain("ui/player/PlayerSheetsController.kt")
+        val src = readMain("PlayerController.kt") + readMain("ui/player/PlayerSheetsController.kt") +
+            readMain("PlayerProgressTranscode.kt")
         assertTrue("要有音轨面板", src.contains("showAudioTrackPanel()"))
         assertTrue("切换要走 TrackSelectionOverride", src.contains("setOverrideForType("))
         assertTrue("换视频必须清掉上一集的音轨覆盖", src.contains("clearOverrides()"))
@@ -109,8 +110,9 @@ class P2RegressionTest {
         val src = readMain("PlayerActivity.kt")
         assertTrue("PlayerActivity 必须覆写 onUserLeaveHint", src.contains("override fun onUserLeaveHint()"))
         assertTrue("委托给控制器", src.contains("controller.onUserLeaveHintEnterPip()"))
-        val controller = readMain("PlayerController.kt")
-        assertTrue("只在播放中进小窗", controller.contains("fun onUserLeaveHintEnterPip()") && controller.contains("if (!p.isPlaying) return"))
+        // 第 2 批拆分后 onUserLeaveHintEnterPip 在 ui/player/PlayerWindowController.kt
+        val window = readMain("PlayerController.kt") + readMain("PlayerWindowController.kt")
+        assertTrue("只在播放中进小窗", window.contains(".onUserLeaveHintEnterPip(") && window.contains("if (!p.isPlaying) return"))
     }
 
     @Test

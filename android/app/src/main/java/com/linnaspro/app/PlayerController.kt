@@ -171,7 +171,7 @@ class PlayerController(internal val host: PlayerHost) {
         const val EXTRA_PLAY_INDEX = "playIndex" // 当前项下标
 
         /** 需服务端转码才能播的旧格式。 */
-        private val TRANS_CODE = setOf("avi", "rmvb", "rm", "flv", "wmv", "mpg", "mpeg", "vob", "asf", "ogv")
+        internal val TRANS_CODE = setOf("avi", "rmvb", "rm", "flv", "wmv", "mpg", "mpeg", "vob", "asf", "ogv")
 
         private const val HIDE_DELAY = 3000L
 
@@ -184,11 +184,11 @@ class PlayerController(internal val host: PlayerHost) {
         /** 字幕选择(评审 P2):空=跟随默认中文轨,off=关闭,其余为轨标识,跨集/跨视频记住。 */
         internal const val PREF_SUBTITLE = "player_subtitle"
         internal const val PREF_AUTOPLAY_NEXT = "player_autoplay_next"
-        private const val PREF_BACKGROUND = "player_background"
+        internal const val PREF_BACKGROUND = "player_background"
 
         /** 旧键:只在读取时兜底迁移(老版本写入的是这两个名字)。 */
-        private const val PREF_AUTOPLAY_NEXT_LEGACY = "player_autonext"
-        private const val PREF_BACKGROUND_LEGACY = "player_bg_audio"
+        internal const val PREF_AUTOPLAY_NEXT_LEGACY = "player_autonext"
+        internal const val PREF_BACKGROUND_LEGACY = "player_bg_audio"
 
         /**
          * 解析 EXTRA_PLAYLIST JSON:[{"name":..,"vpath":..}]。
@@ -248,7 +248,7 @@ class PlayerController(internal val host: PlayerHost) {
     /** C1b:Compose 覆盖层状态(阶段1 只有顶栏标题)。 */
     internal val uiState = PlayerUiState()
     /** 竖屏详情区状态(阶段5:详情/选集整块 Compose,控制器只写状态)。 */
-    private val detailState = PlayerDetailState()
+    internal val detailState = PlayerDetailState()
 
     /** linnas_ui:更多面板的开关/分段与竖屏详情折叠状态都存在这里。 */
     internal val uiPrefs by lazy { context.getSharedPreferences("linnas_ui", Context.MODE_PRIVATE) }
@@ -263,34 +263,34 @@ class PlayerController(internal val host: PlayerHost) {
     private var transferred = false
 
     /** 正在主动结束播放页(退出 / 返回)。此时系统仍可能回调 onUserLeaveHint,不能再进画中画。 */
-    private var leavingPage = false
+    internal var leavingPage = false
     private val appContext by lazy { context.applicationContext }
 
     internal val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
     internal var speedIdx = speeds.indexOf(1.0f).coerceAtLeast(0)
-    private val resizeModes = listOf(
+    internal val resizeModes = listOf(
         AspectRatioFrameLayout.RESIZE_MODE_FIT,
         AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
         AspectRatioFrameLayout.RESIZE_MODE_FILL,
     )
-    private var resizeIdx = 0
+    internal var resizeIdx = 0
 
     internal var playbackKey = ""
     private var brightness = -1f
     private var startPosition = 0L
     // 转码流时间轴:服务端从 ?t= 起点重新转码,播放器内部从 0 开始,
     // 逻辑时间 = transcodeBaseMs + 播放器位置。
-    private var transcodeMode = false
-    private var transcodeBaseMs = 0L
-    private var mediaDurationMs = 0L
-    private var transcodeReloading = false
+    internal var transcodeMode = false
+    internal var transcodeBaseMs = 0L
+    internal var mediaDurationMs = 0L
+    internal var transcodeReloading = false
     private var subtitleUrl: String? = null
-    private var currentMediaUrl = ""
+    internal var currentMediaUrl = ""
     internal var currentSubtitleUrl: String? = null
     // 播放失败自动兜底:0=正常 1=已重试直连 2=已切转码;切集/换片时重置。
-    private var playbackFallbacks = 0
-    private var forceTranscode = false
-    private var locked = false
+    internal var playbackFallbacks = 0
+    internal var forceTranscode = false
+    internal var locked = false
     private var shouldRestorePlay = true
     private var userSeeking = false
     private var introLoading = false
@@ -326,7 +326,7 @@ class PlayerController(internal val host: PlayerHost) {
 
     // ---------- 进度与界面刷新 ----------
 
-    private var lastServerSave = 0L
+    internal var lastServerSave = 0L
 
 
     // ---------- 绑定 ----------
@@ -751,7 +751,7 @@ class PlayerController(internal val host: PlayerHost) {
         uiState.playing = player?.isPlaying == true
     }
 
-    private fun updateProgress() {
+    internal fun updateProgress() {
         val p = player ?: return
         val dur = logicalDuration()
         val pos = logicalPosition()
@@ -764,7 +764,7 @@ class PlayerController(internal val host: PlayerHost) {
 
     // ---------- 媒体装载 ----------
 
-    private fun buildMediaItem(url: String, sub: String?): MediaItem {
+    internal fun buildMediaItem(url: String, sub: String?): MediaItem {
         val builder = MediaItem.Builder().setUri(url)
         sub?.let {
             try {
@@ -933,7 +933,7 @@ class PlayerController(internal val host: PlayerHost) {
     }
 
     /** 恢复倍速(默认 1.0x;面板可选 0.5~2.0,非法值回退 1.0x)并立即应用到播放器。 */
-    private fun restoreSpeed() {
+    internal fun restoreSpeed() {
         val saved = uiPrefs.getFloat(PREF_SPEED, 1f)
         val idx = speeds.indexOfFirst { kotlin.math.abs(it - saved) < 0.001f }
         speedIdx = if (idx >= 0) idx else speeds.indexOf(1f).coerceAtLeast(0)
@@ -957,13 +957,6 @@ class PlayerController(internal val host: PlayerHost) {
 
 
 
-    /** 画中画(评审 P2):按 Home 离开时自动进小窗,而不是把播放丢到后台。 */
-    fun onUserLeaveHintEnterPip() {
-        if (!host.supportsPip() || host.isInPipMode()) return
-        val p = player ?: return
-        if (!p.isPlaying) return
-        enterPictureInPictureIfPossible()
-    }
 
     internal fun applySubtitle(sub: String?) {
         val p = player ?: return
@@ -995,146 +988,18 @@ class PlayerController(internal val host: PlayerHost) {
 
 
 
-    /** 进入横屏全屏(B 站式):切横屏、隐藏系统栏、显示控制层。 */
-    private fun enterFullscreen() {
-        locked = true
-        host.requestOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE)
-        showHint("横屏播放")
-    }
 
-    /** 退出横屏回竖屏详情页。 */
-    private fun exitFullscreen() {
-        locked = false
-        host.requestOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
-    }
 
-    /** 锁定/恢复横屏(沿用 v1.5 的旋转锁定能力)。 */
-    internal fun toggleRotationLock() {
-        locked = !locked
-        host.requestOrientation(if (locked) {
-            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        })
-        showHint(if (locked) "已锁定横屏" else "已恢复自动旋转")
-    }
 
-    internal fun cycleResize() {
-        resizeIdx = (resizeIdx + 1) % resizeModes.size
-        view.resizeMode = resizeModes[resizeIdx]
-        val label = when (resizeIdx) { 0 -> "适应"; 1 -> "裁剪"; else -> "拉伸" }
-        uiState.aspect = label
-        showHint("画面:$label")
-    }
 
     // ---------- 更多面板开关的持久化与竖屏详情折叠 ----------
 
-    /** 恢复更多面板的开关/分段与竖屏「简介」折叠状态(linnas_ui)。 */
-    private fun restoreUiPrefs() {
-        // 自动连播:新键 player_autoplay_next;旧键 player_autonext 只在首次升级时兼容读取
-        autoNext = if (uiPrefs.contains(PREF_AUTOPLAY_NEXT)) {
-            uiPrefs.getBoolean(PREF_AUTOPLAY_NEXT, true)
-        } else {
-            uiPrefs.getBoolean(PREF_AUTOPLAY_NEXT_LEGACY, true)
-        }
-        // 选集顺序:正序 / 倒序(默认正序),只影响展示
-        uiState.episodeOrder = uiPrefs.getString("player_episode_order", EPISODE_ORDER_ASC)
-            ?: EPISODE_ORDER_ASC
-        loopMode = uiPrefs.getString("player_loop", "none") ?: "none"
-        applyMirror(uiPrefs.getBoolean("player_mirror", false))
-        // 后台播放:新键 player_background;旧键 player_bg_audio 兼容读取后由 applyBackgroundAudio 迁到新键
-        applyBackgroundAudio(
-            if (uiPrefs.contains(PREF_BACKGROUND)) {
-                uiPrefs.getBoolean(PREF_BACKGROUND, false)
-            } else {
-                uiPrefs.getBoolean(PREF_BACKGROUND_LEGACY, false)
-            },
-        )
-        // 播放设置:步长 / 灵敏度 / 字幕字号 / 字幕背景(默认 10 秒 / 中 / 中 / 半透明)
-        settings.load()
-        uiState.seekStepSec = settings.seekStepSec
-        uiState.gestureSens = settings.gestureSens
-        uiState.brightSens = settings.brightSens
-        uiState.longPressIdx = settings.longPressIdx
-        uiState.subtitleScale = settings.subtitleScale
-        uiState.subtitleBg = settings.subtitleBg
-        applySubtitleStyle()
-        // 倍速:恢复上次选择(顶栏 chip 与面板共用 player_speed)
-        restoreSpeed()
-        // 定时关闭:恢复上次选择并继续计时(状态真实生效)
-        sleep.restore(uiPrefs.getInt("player_sleep", 0))
-        // 竖屏简介默认收起(B 站默认折叠),用户展开后记住
-        applyDetailCollapsed(uiPrefs.getBoolean("player_detail_collapsed", true), false)
-        syncMoreState()
-    }
 
-    /** 镜像翻转:只翻 PlayerView 画面本身(scaleX = -1),字幕层以外的 UI 不动。 */
-    internal fun applyMirror(on: Boolean) {
-        mirror = on
-        view.scaleX = if (on) -1f else 1f
-        uiPrefs.edit().putBoolean("player_mirror", on).apply()
-        uiState.mirror = on
-    }
 
-    /** 竖屏「简介」折叠:收起 meta + 简介区,状态持久化(展开/收起不改变详情区冻结高度)。 */
-    private fun applyDetailCollapsed(collapsed: Boolean, animate: Boolean) {
-        uiPrefs.edit().putBoolean("player_detail_collapsed", collapsed).apply()
-        detailState.expanded = !collapsed
-    }
 
     // ---------- 按钮 ----------
 
-    private fun supportsPip(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
-    /**
-     * 按真实视频宽高比构建 PiP 参数(夹紧到系统允许区间),SDK31+ 开启自动进入与无缝缩放。
-     * API 26 以下没有 PictureInPictureParams.Builder,lint 看不到 `supportsPip()` 里的版本判断,
-     * 所以在入口处再显式守一次(同时让调用点必须处理 null)。
-     */
-    private fun pipParams(): PictureInPictureParams? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
-        val b = PictureInPictureParams.Builder()
-        runCatching {
-            val vf = player?.videoFormat
-            if (vf != null && vf.width > 0 && vf.height > 0) {
-                val ratio = vf.width.toDouble() / vf.height
-                val (w, h) = when {
-                    ratio < 0.5 -> 1 to 2
-                    ratio > 2.35 -> 47 to 20
-                    else -> vf.width to vf.height
-                }
-                b.setAspectRatio(android.util.Rational(w, h))
-            }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            // 不用系统自动进入:autoEnter 在「退出播放页」时也会把小窗弹出来(退出后无端出现小窗),
-            // 进小窗统一由 onUserLeaveHint 显式触发(按 Home / 切走时才会调用)。
-            b.setAutoEnterEnabled(false)
-            b.setSeamlessResizeEnabled(true)
-        }
-        return b.build()
-    }
-
-    internal fun enterPictureInPictureIfPossible() {
-        if (!supportsPip()) { host.toast("当前设备不支持画中画"); return }
-        if (host.isInPipMode()) {
-            // 已在画中画:结束页面即关闭小窗(兼容性最好)
-            leavingPage = true
-            try { activity.finish() } catch (_: Exception) { }
-            return
-        }
-        val params = pipParams() ?: run {
-            host.toast("当前设备不支持画中画")
-            return
-        }
-        try {
-            host.enterPip(params)
-        } catch (_: Exception) {
-            host.toast("当前场景无法进入画中画")
-        }
-    }
 
     private fun seekBy(p: ExoPlayer, delta: Long) {
         val dur = logicalDuration()
@@ -1200,7 +1065,7 @@ class PlayerController(internal val host: PlayerHost) {
         activity.window.attributes = lp
     }
 
-    private fun showHint(text: String) {
+    internal fun showHint(text: String) {
         uiState.hint = text
         handler.removeCallbacks(hideHint)
         handler.postDelayed(hideHint, 900)
@@ -1209,7 +1074,7 @@ class PlayerController(internal val host: PlayerHost) {
     private val hideHint = Runnable { uiState.hint = null }
 
 
-    private fun toast(msg: String) = host.toast(msg)
+    internal fun toast(msg: String) = host.toast(msg)
 
     // ---------- 播放错误与外部打开 ----------
 
@@ -1500,176 +1365,14 @@ class PlayerController(internal val host: PlayerHost) {
 
     // ---------- 进度与转码 ----------
 
-    /** 把进度同步到服务端（跨设备续播）；仅同步虚拟路径，离线/本地播放跳过。 */
-    private fun saveProgressToServer(position: Long, duration: Long, force: Boolean = false) {
-        val vp = playbackKey
-        if (!vp.startsWith("/") || duration <= 0) return
-        val now = System.currentTimeMillis()
-        if (!force && now - lastServerSave < 15_000) return
-        lastServerSave = now
-        host.scope.launch {
-            withContext(Dispatchers.IO) { runCatching { client.putPlayback(vp, position, duration) } }
-        }
-    }
 
-    /** 逻辑播放位置:转码流要加上服务端起转点。 */
-    private fun logicalPosition(): Long {
-        val p = player ?: return 0L
-        return (if (transcodeMode) transcodeBaseMs else 0L) + p.currentPosition.coerceAtLeast(0L)
-    }
 
-    private fun logicalDuration(): Long {
-        val p = player ?: return 0L
-        return if (transcodeMode && mediaDurationMs > 0) mediaDurationMs else p.duration.coerceAtLeast(0L)
-    }
 
-    /**
-     * 统一装载媒体。转码格式把续播/跳转起点拼进 ?t=,让服务端从该处起转,
-     * 客户端再按 transcodeBaseMs 把内部位置映射回完整时间轴。
-     */
-    /** 选集缩略图:保险箱条目走服务端保险箱缩略图接口,其余走普通缩略图。 */
-    internal fun thumbUrlFor(vp: String): String {
-        if (!vp.startsWith(VAULT_PREFIX)) return client.thumbUrl(vp, 240)
-        val vt = VaultSession.token()
-        return if (vt.isNullOrBlank()) "" else client.vaultThumbUrl(vt, vp.removePrefix(VAULT_PREFIX), 240)
-    }
 
-    /** 保险箱条目的播放直链(键为 `vault:相对路径`)。 */
-    private fun vaultUrlFor(vp: String): String =
-        client.vaultRawUrl(VaultSession.token().orEmpty(), vp.removePrefix(VAULT_PREFIX))
 
-    private fun prepareMedia(
-        vp: String,
-        startMs: Long,
-        sub: String?,
-        ignoreLocal: Boolean = false,
-        force: Boolean = false,
-    ) {
-        val p = player ?: return
-        // 评审 P2:换视频时清掉音轨覆盖,否则上一集选的音轨会串到本集。
-        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().build()
-        playbackKey = vp
-        currentSubtitleUrl = sub
-        transcodeMode = false
-        transcodeBaseMs = 0L
-        mediaDurationMs = 0L
-        val wantTranscode = force || forceTranscode
 
-        val direct = vp.startsWith("http://") || vp.startsWith("https://") || vp.startsWith("file://")
-        // 保险箱条目用 `vault:相对路径` 作键:既能进选集/续播(键里不含会话串),又能解析成直链。
-        val vaultKey = vp.startsWith(VAULT_PREFIX)
-        var localSeek = startMs.coerceAtLeast(0L)
-        currentMediaUrl = if (direct) {
-            vp
-        } else if (vaultKey) {
-            vaultUrlFor(vp)
-        } else {
-            val ext = vp.substringAfterLast('.', "").lowercase()
-            // B5 补漏:这里是 bind() 的主线程路径(onCreate 里同步调用),只能读内存索引。
-            val local = if (ignoreLocal) null else OfflineStore.localFileCached(context, vp).also {
-                if (it != null) OfflineStore.touchAsync(context, vp)
-            }
-            when {
-                local != null -> "file://" + local.absolutePath
-                ext in TRANS_CODE || wantTranscode -> {
-                    transcodeMode = true
-                    val tSec = if (startMs > 1000) startMs / 1000 else 0L
-                    transcodeBaseMs = tSec * 1000
-                    localSeek = startMs - transcodeBaseMs
-                    loadMediaDuration(vp)
-                    client.streamUrl(vp, tSec, forceTranscode = wantTranscode)
-                }
-                else -> client.rawUrl(vp)
-            }
-        }
-        p.setMediaItem(buildMediaItem(currentMediaUrl, sub))
-        p.prepare()
-        if (localSeek > 0) p.seekTo(localSeek)
-        p.playWhenReady = true
-        updateProgress()
-    }
 
-    /**
-     * 播放错误自动兜底:先原地重试一次;本地缓存失败改在线;直连失败改强制转码。
-     * 返回 false 表示已无可用兜底,交给界面报错。
-     */
-    private fun tryPlaybackFallback(): Boolean {
-        val vp = playbackKey
-        if (vp.isBlank()) return false
-        val pos = logicalPosition()
-        when (playbackFallbacks) {
-            0 -> {
-                playbackFallbacks = 1
-                toast("播放出错,正在重试…")
-                prepareMedia(vp, pos, currentSubtitleUrl)
-                return true
-            }
-            1 -> {
-                playbackFallbacks = 2
-                if (currentMediaUrl.startsWith("file://")) {
-                    toast("本地缓存播放失败,改用在线播放")
-                    prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true)
-                    return true
-                }
-                if (!transcodeMode && vp.startsWith("/")) {
-                    forceTranscode = true
-                    toast("直连播放失败,切换转码播放")
-                    prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true)
-                    return true
-                }
-            }
-        }
-        return false
-    }
 
-    /** 转码流没有容器时长,异步从 /api/info 取真实时长供进度条使用。 */
-    private fun loadMediaDuration(vp: String) {
-        host.scope.launch {
-            val info = withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
-            if (playbackKey != vp || transcodeReloading) return@launch
-            val ms = ((info?.duration ?: 0.0) * 1000).toLong()
-            if (ms > 0) {
-                mediaDurationMs = ms
-                updateProgress()
-            }
-        }
-    }
-
-    /** 按逻辑时间跳转;转码流超出已缓冲范围时带 ?t= 重新起转。 */
-    private fun seekToLogical(targetMs: Long) {
-        val p = player ?: return
-        val total = logicalDuration()
-        val target = if (total > 0) targetMs.coerceIn(0L, total) else targetMs.coerceAtLeast(0L)
-        if (!transcodeMode) {
-            p.seekTo(target)
-            return
-        }
-        val local = target - transcodeBaseMs
-        if (local >= 0 && local <= p.bufferedPosition) {
-            p.seekTo(local)
-            return
-        }
-        reloadTranscode(target)
-    }
-
-    private fun reloadTranscode(targetMs: Long) {
-        if (transcodeReloading) return
-        val p = player ?: return
-        val vp = playbackKey
-        if (vp.isBlank()) return
-        transcodeReloading = true
-        val wasPlaying = p.isPlaying
-        val tSec = targetMs / 1000
-        transcodeBaseMs = tSec * 1000
-        currentMediaUrl = client.streamUrl(vp, tSec, forceTranscode = forceTranscode)
-        p.setMediaItem(buildMediaItem(currentMediaUrl, currentSubtitleUrl))
-        p.prepare()
-        val local = targetMs - transcodeBaseMs
-        if (local > 0) p.seekTo(local)
-        p.playWhenReady = wasPlaying
-        transcodeReloading = false
-        updateProgress()
-    }
 
     private val saveProgressRunnable = object : Runnable {
         override fun run() {
