@@ -26,6 +26,7 @@ import { useVaultStore } from '@/stores/vault'
 import { useSeriesBrowser } from './useSeriesBrowser'
 import { useSeriesCover } from './useSeriesCover'
 import { useSeriesEntries } from './useSeriesEntries'
+import { useSeriesCrud } from './useSeriesCrud'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
@@ -48,7 +49,6 @@ import {
   vaultZipUrl,
   vaultSeriesList,
   vaultSeriesCreate,
-  vaultSeriesRename,
   vaultSeriesDelete,
   vaultSeriesAdd,
   vaultSeriesRemove,
@@ -408,13 +408,6 @@ const seriesTitle = computed(() =>
   seriesMode.value === 'rename' ? '重命名系列' : seriesMode.value === 'add' ? '加入系列' : '新建系列',
 )
 
-/** 名称规则与服务端一致:非空、不超长(40 字)、同账号内不重名(改自己可排除)。 */
-function seriesNameOk(name: string, excludeId = ''): boolean {
-  const n = name.trim()
-  if (!n || Array.from(n).length > 40) return false
-  return !series.value.some((it) => it.id !== excludeId && it.name === n)
-}
-
 async function loadSeries() {
   if (!vault.vt) {
     series.value = []
@@ -481,80 +474,14 @@ async function migrateLocalSeries() {
   }
 }
 
-function openCreateSeries() {
-  seriesMode.value = 'create'
-  seriesTarget.value = null
-  seriesEditId.value = ''
-  seriesName.value = ''
-  seriesOpen.value = true
-}
-
 /** 系列里记录的路径:文件夹带结尾 /,表示「展开其中的文件」;文件就是它自己。 */
 function seriesRecordPath(e: VaultEntry): string {
   if (!e.isDir) return e.path
   return e.path.endsWith('/') ? e.path : e.path + '/'
 }
 
-function openAddSeries(e: VaultEntry) {
-  seriesMode.value = 'add'
-  seriesTarget.value = e
-  seriesEditId.value = ''
-  seriesName.value = ''
-  seriesOpen.value = true
-}
-
-function openRenameSeries(it: VaultSeriesItem) {
-  seriesMode.value = 'rename'
-  seriesTarget.value = null
-  seriesEditId.value = it.id
-  seriesName.value = it.name
-  seriesOpen.value = true
-}
-
-/** 用一个服务端返回的系列替换列表里的同 id 项(没有就插入到最前面)。 */
-function replaceSeries(next: VaultSeriesItem) {
-  const idx = series.value.findIndex((it) => it.id === next.id)
-  if (idx >= 0) series.value.splice(idx, 1, next)
-  else series.value.unshift(next)
-}
 
 
-async function submitSeries() {
-  if (!vault.vt) return
-  const name = seriesName.value.trim()
-  const exclude = seriesMode.value === 'rename' ? seriesEditId.value : ''
-  if (!seriesNameOk(name, exclude)) {
-    toast('系列名不能为空、超长或与其它系列重名', 'err')
-    return
-  }
-  seriesBusy.value = true
-  try {
-    if (seriesMode.value === 'rename') {
-      const next = await vaultSeriesRename(vault.vt, seriesEditId.value, name)
-      replaceSeries(next)
-      seriesOpen.value = false
-      toast(`已重命名为「${name}」`, 'ok')
-      return
-    }
-    let created = await vaultSeriesCreate(vault.vt, name)
-    const target = seriesTarget.value
-    if (seriesMode.value === 'add' && target) {
-      created = await vaultSeriesAdd(vault.vt, created.id, [seriesRecordPath(target)])
-    }
-    replaceSeries(created)
-    seriesOpen.value = false
-    if (seriesMode.value === 'add' && target) {
-      toast(`已创建系列「${name}」并加入 1 项`, 'ok')
-      await openSeries(created.id)
-    } else {
-      toast(`已创建系列「${name}」`, 'ok')
-    }
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '操作失败', 'err')
-  } finally {
-    seriesBusy.value = false
-  }
-}
 
 function errText(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback
@@ -1197,6 +1124,14 @@ function menuSelect(key: string) {
 // ---------- 键盘导航(↑↓/Enter/空格/Delete/Backspace/u/n/m/l/e/d) ----------
 const cursor = ref(-1)
 
+/** 用一个服务端返回的系列替换列表里的同 id 项(没有就插入到最前面)。 */
+function replaceSeries(next: VaultSeriesItem) {
+  const idx = series.value.findIndex((it) => it.id === next.id)
+  if (idx >= 0) series.value.splice(idx, 1, next)
+  else series.value.unshift(next)
+}
+
+
 // 系列条目管理(上移下移/拖拽重排/多选移除/加入/下钻)已抽到 useSeriesEntries;
 // dragPath 与保险箱目录拖拽共用(父组件持有),其余 refs 解构到顶层。
 const {
@@ -1209,6 +1144,15 @@ const {
   seriesFilter, sel, cursor, scope, flat, loadFlat, loadSeries, replaceSeries,
   seriesRecordPath, errText, dragPath, clearDirReturn: () => { dirReturn.value = null },
   onDragStart, onDragEnd,
+})
+
+// 系列创建/加入/重命名弹窗已抽到 useSeriesCrud;refs 与函数解构到顶层,模板照常绑定。
+// seriesRecordPath 是纯助手(系列条目管理与浏览器也要用),留在父组件。
+const {
+  openCreateSeries, openAddSeries, openRenameSeries, submitSeries,
+} = useSeriesCrud({
+  vault, series, seriesOpen, seriesMode, seriesName, seriesEditId, seriesTarget, seriesBusy,
+  seriesRecordPath, replaceSeries, openSeries,
 })
 
 const vaultNavEnabled = computed(
