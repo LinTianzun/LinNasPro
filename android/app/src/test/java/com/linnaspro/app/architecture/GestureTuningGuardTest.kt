@@ -19,7 +19,9 @@ class GestureTuningGuardTest {
 
     @Test
     fun longPressSpeedComesFromSettingsNotLiteral() {
-        val ctrl = src("$root/java/com/linnaspro/app/PlayerController.kt")
+        // 第三批拆分后手势装配搬到 PlayerGestureAndError.kt：两文件合并校验
+        val ctrl = src("$root/java/com/linnaspro/app/PlayerController.kt") + "\n" +
+            src("$root/java/com/linnaspro/app/PlayerGestureAndError.kt")
         assertTrue("长按倍速必须读设置档位", ctrl.contains("settings.longPressFactor"))
         assertFalse(
             "长按倍速不得再写死 2f",

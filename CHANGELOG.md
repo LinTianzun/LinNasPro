@@ -1,3 +1,11 @@
+## 2.4.47 (versionCode 258) — 2026-12-11
+
+### Android（纯重构，行为不变）
+- **PlayerController.kt 拆分第三批**：手势与错误处理再搬出 9 个函数、约 130 行 → 新文件 `PlayerGestureAndError.kt`。手势装配 `buildGestureController`、长按倍速 `startLongPressSpeed`/`endLongPressSpeed`、亮度桥接 `currentBrightness`/`setBrightness`、快进快退 `seekBy`、播放错误面板 `showPlaybackError`、重试 `retryPlayback`、外部播放器 `openExternalPlayer`，同样以 `PlayerController` 扩展函数挂回。主文件 1419 → **1272 行**（本轮起点 2204 行，累计降 42%）。
+- 可见性只放宽 6 个成员：`videoW`、`videoH`、`audioManager`、`showControls`、`toggleControls`、`togglePlay`，加上前两批已有的 `longPressSpeed`/`longPressing`。
+- 护栏随重构：`GestureTuningGuardTest`（长按倍速读设置档位）与 `SheetUnificationGuardTest`（5 个弹层关 Material 拖拽 + 共享 `rememberSheetDragState`）改为「三文件合并计数」；`i18n-baseline.txt` 的 `PlayerController.kt` 20 → 13、新增 `PlayerGestureAndError.kt: 6`；`PlayerControllerSplitGuardTest` 增加第三批 9 个函数的留存断言与「手势块不得复制回主文件」。
+- 回归：Android 全量单测 0 失败、`:app:lintDebug` 通过。
+
 ## 2.4.46 (versionCode 257) — 2026-12-11
 
 ### Android（纯重构，行为不变）

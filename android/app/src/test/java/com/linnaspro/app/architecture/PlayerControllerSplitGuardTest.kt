@@ -1,11 +1,12 @@
 package com.linnaspro.app.architecture
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
- * PlayerController 瘦身守卫（第 2 批拆分后）。
+ * PlayerController 瘦身守卫（第 3 批拆分后）。
  *
  * `PlayerController.kt` 已从 1700+ 行降到 1400 行出头：播放进度 / 转码 / 媒体准备拆到
  * `PlayerProgressTranscode.kt`，全屏 / 旋转 / 画面比例 / 画中画拆到 `PlayerWindowController.kt`。
@@ -44,5 +45,12 @@ class PlayerControllerSplitGuardTest {
         for (fn in listOf("enterFullscreen", "exitFullscreen", "supportsPip", "enterPictureInPictureIfPossible", "onUserLeaveHintEnterPip")) {
             assertTrue("PlayerWindowController.kt 必须保留 PlayerController.$fn", window.contains("fun PlayerController.$fn("))
         }
+
+        // 第三批：手势装配 / 亮度桥接 / 播放错误面板
+        val gesture = File(root, "PlayerGestureAndError.kt").readText()
+        for (fn in listOf("seekBy", "buildGestureController", "startLongPressSpeed", "endLongPressSpeed", "currentBrightness", "setBrightness", "showPlaybackError", "retryPlayback", "openExternalPlayer")) {
+            assertTrue("PlayerGestureAndError.kt 必须保留 PlayerController.$fn", gesture.contains("fun PlayerController.$fn("))
+        }
+        assertFalse("手势块不得被复制回主文件", main.readText().contains("fun buildGestureController("))
     }
 }

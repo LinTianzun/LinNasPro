@@ -234,16 +234,16 @@ class PlayerController(internal val host: PlayerHost) {
 
     /** 供拆出的弹层扩展函数判断视图是否已绑定。 */
     internal fun isViewReady(): Boolean = ::view.isInitialized
-    private lateinit var audioManager: AudioManager
+    internal lateinit var audioManager: AudioManager
     /** 视频区当前尺寸(Compose 布局回调),手势据此换算音量/亮度/进度步长。 */
-    private var videoW = 0
-    private var videoH = 0
+    internal var videoW = 0
+    internal var videoH = 0
     /** 播放页回调集合(Compose 只依赖它,控制器负责实现)。 */
     private lateinit var actions: PlayerActions
     /** C③:视频区手势(单击/双击/长按 + 音量/亮度/进度拖动),纯计算在 PlayerGestureMath.kt。 */
     private lateinit var gestures: PlayerGestureController
-    private var longPressSpeed = 1f
-    private var longPressing = false
+    internal var longPressSpeed = 1f
+    internal var longPressing = false
 
     /** C1b:Compose 覆盖层状态(阶段1 只有顶栏标题)。 */
     internal val uiState = PlayerUiState()
@@ -641,7 +641,7 @@ class PlayerController(internal val host: PlayerHost) {
         uiState.showControls = shown
     }
 
-    private fun showControls() {
+    internal fun showControls() {
         if (!isLandscape()) return
         setControlsShown(true)
         applyImmersion(false)
@@ -694,7 +694,7 @@ class PlayerController(internal val host: PlayerHost) {
         }
     }
 
-    private fun toggleControls() {
+    internal fun toggleControls() {
         if (!isLandscape()) return
         if (uiState.showControls) hideControls() else showControls()
     }
@@ -740,7 +740,7 @@ class PlayerController(internal val host: PlayerHost) {
         stopBackgroundPlayback()
     }
 
-    private fun togglePlay() {
+    internal fun togglePlay() {
         val p = player ?: return
         if (p.isPlaying) p.pause() else p.play()
         updatePlayIcon()
@@ -1001,69 +1001,6 @@ class PlayerController(internal val host: PlayerHost) {
 
 
 
-    private fun seekBy(p: ExoPlayer, delta: Long) {
-        val dur = logicalDuration()
-        val target = (logicalPosition() + delta).coerceAtLeast(0L)
-        seekToLogical(if (dur > 0) target.coerceAtMost(dur) else target)
-        updateProgress()
-        scheduleHide()
-    }
-
-    // ---------- 手势 ----------
-
-    /** C③:手势控制器只通过回调触碰播放器,识别与换算逻辑在 PlayerGestureController/PlayerGestureMath。 */
-    private fun buildGestureController(): PlayerGestureController =
-        PlayerGestureController(
-            context = context,
-            isLandscape = { isLandscape() },
-            videoWidth = { videoW },
-            videoHeight = { videoH },
-            sensitivity = { settings.sensFactor },
-            brightSensitivity = { settings.brightFactor },
-            startVolume = { audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) },
-            maxVolume = { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) },
-            setVolume = { nv -> audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, nv, 0) },
-            startBrightness = { currentBrightness() },
-            setBrightness = { nb -> setBrightness(nb) },
-            positionMs = { logicalPosition() },
-            durationMs = { logicalDuration().coerceAtLeast(1) },
-            onSeekCommit = { target -> seekToLogical(target); updateProgress() },
-            onHint = { text -> showHint(text) },
-            onSingleTap = { if (isLandscape()) toggleControls() else togglePlay() },
-            onDoubleTap = { togglePlay() },
-            onLongPressStart = { startLongPressSpeed() },
-            onLongPressEnd = { endLongPressSpeed() },
-            onTouchEnd = { handler.postDelayed({ uiState.hint = null }, 700) },
-        )
-
-    /** v1.8.1:长按视频临时加速,松手恢复原倍速。倍率取「长按倍速」档位(默认 2x)。 */
-    private fun startLongPressSpeed() {
-        val p = player ?: return
-        if (longPressing) return
-        longPressing = true
-        longPressSpeed = p.playbackParameters.speed
-        val boost = settings.longPressFactor
-        p.setPlaybackSpeed(boost)
-        showHint("%.1fx 倍速播放".format(boost))
-    }
-
-    private fun endLongPressSpeed() {
-        if (longPressing) {
-            longPressing = false
-            player?.setPlaybackSpeed(longPressSpeed)
-        }
-    }
-
-    private fun currentBrightness(): Float {
-        val lp = activity.window.attributes
-        return if (lp.screenBrightness >= 0f) lp.screenBrightness else 0.5f
-    }
-
-    private fun setBrightness(v: Float) {
-        val lp = activity.window.attributes
-        lp.screenBrightness = v
-        activity.window.attributes = lp
-    }
 
     internal fun showHint(text: String) {
         uiState.hint = text
@@ -1076,90 +1013,6 @@ class PlayerController(internal val host: PlayerHost) {
 
     internal fun toast(msg: String) = host.toast(msg)
 
-    // ---------- 播放错误与外部打开 ----------
-
-    /**
-     * 播放失败提示:改用玻璃面板(标题 + 说明 + 「重试 / 用其他播放器打开」),
-     * 和倍速/字幕/更多同一套样式;横屏时同样从右侧滑出,不再弹系统 AlertDialog。
-     */
-    private fun showPlaybackError(error: PlaybackException) {
-        if (activity.isFinishing || activity.isDestroyed) return
-        showControls()
-        player?.let {
-            PlaybackStore.saveAsync(context, playbackKey, logicalPosition(), logicalDuration())
-        }
-        handler.removeCallbacks(hideControlsRunnable)
-        dismissPlayerSheets()
-        val message = "${error.errorCodeName}。可重试，或改用其他播放器打开。"
-        val labels = listOf("重试", "用其他播放器打开")
-        if (isLandscape()) {
-            uiState.landSheet.showMessage("播放失败", message, labels) { idx ->
-                dismissPlayerSheets()
-                if (idx == 0) retryPlayback() else openExternalPlayer()
-            }
-            openLandSheet()
-            return
-        }
-        // 竖屏:与倍速/字幕同一套底部玻璃弹层
-        val navPx = mutableStateOf(0)
-        val content = ComposeView(activity).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            installHostOwners()
-            setContent {
-                LinNasTheme {
-                    val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
-                    PlayerMessageSheet(
-                        drag = sheetDrag,
-                        title = "播放失败",
-                        message = message,
-                        actions = labels.mapIndexed { idx, label ->
-                            label to {
-                                dismissPlayerSheets()
-                                if (idx == 0) retryPlayback() else openExternalPlayer()
-                            }
-                        },
-                        bottomInsetPx = navPx.value,
-                        onClose = { sheetPanel?.dismiss() },
-                    )
-                }
-            }
-        }
-        content.post { navPx.value = navBottomPx(content) }
-        sheetPanel = BottomSheetDialog(activity).apply {
-            setContentView(content)
-            // 与「更多」同一套做法:去掉默认白色背板,只留内容自带的深色玻璃圆角
-            findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-                ?.setBackgroundColor(Color.TRANSPARENT)
-            // 手势统一:下拉交给 Compose 的共享 SheetDrag,关掉 Material 自带拖拽
-            behavior.isDraggable = false
-            window?.setDimAmount(0.12f)
-            setOnDismissListener { sheetPanel = null; if (player?.isPlaying == true) scheduleHide() }
-        }
-        sheetPanel?.show()
-    }
-
-    private fun retryPlayback() {
-        val p = player ?: return
-        val url = currentMediaUrl
-        if (url.isBlank()) return
-        val position = p.currentPosition.coerceAtLeast(0)
-        p.setMediaItem(buildMediaItem(url, currentSubtitleUrl), position)
-        p.prepare()
-        p.playWhenReady = true
-        showControls()
-    }
-
-    internal fun openExternalPlayer() {
-        if (currentMediaUrl.isBlank()) return
-        val uri = android.net.Uri.parse(currentMediaUrl)
-        val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
-        val mime = if (extension in setOf("mp3", "m4a", "aac", "flac", "wav", "ogg")) {
-            "audio/*"
-        } else {
-            "video/*"
-        }
-        host.openExternal(currentMediaUrl, mime)
-    }
 
     // ---------- 画中画 ----------
 
