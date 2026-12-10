@@ -108,6 +108,7 @@ class MediaTabController(
                     onOpenFolder = { entry -> openFolder(entry.vpath) },
                     onLoadMore = ::onLoadMore,
                     onBackPath = { folderBack() },
+                    onRemoveWatch = ::removeWatch,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -435,6 +436,19 @@ class MediaTabController(
             watchLoading = false
             if (t != type) return@launch
             if (mode == "flat" && type == "video") screen.watch = watchRows()
+        }
+    }
+
+    /**
+     * 继续观看卡片左滑移除:先本地剔除(立即消失),再异步通知服务端删除记录
+     * (POST /api/playback position=0 命中服务端 playbackMinSeconds 删除分支)。
+     */
+    fun removeWatch(row: MediaWatchRow) {
+        watchCache = watchCache.filterNot { it.vpath == row.vpath }
+        if (mode == "flat" && type == "video") screen.watch = watchRows()
+        host.launch {
+            runCatching { host.repo.playbackRemove(row.vpath) }
+            host.toast(host.context.getString(R.string.watch_removed))
         }
     }
 

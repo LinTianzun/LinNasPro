@@ -20,6 +20,9 @@
     <string name="player_speed">Speed</string>
     <string name="player_speed_toast">Speed %1$s</string>
     <string name="player_audio">Audio track</string>
+    <string name="player_no_subtitle_track">No subtitles available</string>
+    <string name="player_no_subtitle_hint">Put .srt/.ass subtitle files next to the video; the library picks them up automatically</string>
+    <string name="watch_removed">Removed from Continue watching</string>
     <string name="player_no_audio_track">This video has no selectable audio track</string>
     <string name="player_single_audio_track">This video has only one audio track</string>
     <string name="player_audio_track_ordinal">Track %1$d</string>
@@ -46,6 +49,7 @@
     <string name="player_mirror">Mirror</string>
     <string name="player_more_speed">Playback speed</string>
     <string name="player_no_match">No matching episodes</string>
+    <string name="player_no_match_hint">Try a different keyword, or clear the search to see all</string>
     <string name="player_now_playing">Now playing</string>
     <string name="player_rotate_lock">Lock landscape</string>
     <string name="player_search_episode">Search episodes</string>
@@ -1233,6 +1237,7 @@
     <string name="ui_block">Block</string>
     <string name="ui_block_downloads">Block downloads</string>
     <string name="ui_the_offline_cache_path_isn">The offline cache path isn\'t a folder</string>
+    <string name="ui_remove">Remove</string>
     <string name="ui_remove_failed">Remove failed</string>
     <string name="ui_idle_screen_lock">Idle screen lock</string>
     <string name="ui_port">Port</string>
@@ -1958,4 +1963,39 @@
     <string name="player_subtitle_bg_none">None</string>
     <string name="player_subtitle_bg_translucent">Dim</string>
     <string name="player_subtitle_bg_solid">Solid</string>
+
+    <string name="profile_title">Profile</string>
+    <string name="profile_me_item">Profile and avatar</string>
+    <string name="profile_avatar_change">Change avatar</string>
+    <string name="profile_avatar_reset">Reset to default</string>
+    <string name="profile_name_edit">Edit display name</string>
+    <string name="profile_name_hint">Display name (1–32 characters)</string>
+    <string name="profile_name_empty">Display name is required</string>
+    <string name="profile_saved">Saved</string>
+    <string name="profile_avatar_pick">Pick an image from your library</string>
+    <string name="profile_pick_primary">Use this image</string>
+    <string name="profile_pick_none">Select an image first</string>
+    <string name="profile_crop_title">Crop avatar</string>
+    <string name="profile_crop_confirm">Apply crop</string>
+    <string name="profile_zoom">Zoom</string>
+    <string name="profile_user_row">Username</string>
+    <string name="profile_role_row">Role</string>
+    <string name="profile_avatar_row">Avatar</string>
+    <string name="profile_avatar_on">Set · 256 × 256</string>
+    <string name="profile_avatar_off">Default (initial)</string>
+    <string name="profile_operations">Quick actions</string>
+    <string name="profile_sessions">Active sessions</string>
+    <string name="profile_users">User management</string>
+    <string name="profile_password">Change password</string>
+    <string name="profile_reset_done">Avatar reset to default</string>
+    <string name="profile_upload_done">Avatar updated</string>
+    <string name="profile_role_admin">Administrator</string>
+    <string name="profile_role_user">User</string>
+    <string name="profile_role_viewer">Viewer</string>
+    <string name="user_disable">Disable</string>
+    <string name="user_enable">Enable</string>
+    <string name="user_pending_password">Password change required</string>
+    <string name="profile_avatar_local">Choose from gallery</string>
+    <string name="profile_avatar_source">Avatar source</string>
+    <string name="profile_local_read_failed">Could not read the gallery image</string>
 </resources>

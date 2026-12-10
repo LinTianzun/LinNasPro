@@ -137,6 +137,7 @@ fun MediaScreen(
     onRowMore: (Entry) -> Unit,
     onLoadMore: () -> Unit,
     onBackPath: () -> Unit,
+    onRemoveWatch: (MediaWatchRow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val monthOf = remember(header.type) {
@@ -199,6 +200,7 @@ fun MediaScreen(
                     onRowMore = onRowMore,
                     onLoadMore = onLoadMore,
                     onTopVisibility = { listTopGone = it },
+                    onRemoveWatch = onRemoveWatch,
                 )
                 else -> GridContent(
                     items = items,
@@ -211,6 +213,7 @@ fun MediaScreen(
                     onRowMore = onRowMore,
                     onLoadMore = onLoadMore,
                     onTopVisibility = { listTopGone = it },
+                    onRemoveWatch = onRemoveWatch,
                 )
             }
         }
@@ -235,6 +238,7 @@ private fun GridContent(
     onRowMore: (Entry) -> Unit,
     onLoadMore: () -> Unit,
     onTopVisibility: (Boolean) -> Unit,
+    onRemoveWatch: (MediaWatchRow) -> Unit,
 ) {
     // 切类型 / 切模式 / 换库 / 进出目录都换一个新的滚动状态 —— 等价于迁移前的
     // scrollToPosition(0),但不用命令式地拿到 RecyclerView。
@@ -259,6 +263,7 @@ private fun GridContent(
                     MediaWatchCard(
                         rows = item.rows,
                         onOpen = { row -> onOpen(watchRowEntry(row)) },
+                        onRemove = onRemoveWatch,
                     )
                 }
                 is MediaGridItem.MonthHeader -> item(
@@ -302,6 +307,7 @@ private fun ListContent(
     onRowMore: (Entry) -> Unit,
     onLoadMore: () -> Unit,
     onTopVisibility: (Boolean) -> Unit,
+    onRemoveWatch: (MediaWatchRow) -> Unit,
 ) {
     val listState = remember(header.type, header.mode, header.lib, folderPath) { LazyListState() }
     LaunchedEffect(listState) {
@@ -320,6 +326,7 @@ private fun ListContent(
                     MediaWatchCard(
                         rows = item.rows,
                         onOpen = { row -> onOpen(watchRowEntry(row)) },
+                        onRemove = onRemoveWatch,
                     )
                 }
                 is MediaGridItem.MonthHeader -> item(key = "month-${item.month.year}-${item.month.month}") {

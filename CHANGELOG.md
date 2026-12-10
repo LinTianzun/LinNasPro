@@ -1,3 +1,10 @@
+## 2.4.44 (versionCode 255) — 2026-12-10
+
+### Android
+- **继续观看卡片支持左右滑移除**：媒体页「继续观看」每张卡左/右滑露出红色「移除」背景，松手超过阈值即从服务端删除该条播放进度（复用 `POST /api/playback` 的 `position=0` 删除分支），本地立即消失并 toast 提示。
+- **播放器面板空态**：字幕/音轨二级面板在没有可选项时不再只有一条孤零零的「关闭」行——渲染统一 `EmptyStateView` 空态并提示「字幕文件放在视频同目录即可自动识别」；选集面板搜索无结果同样换成带插画空态（原来只是灰字）。横屏面板同步支持。
+- 新增护栏 `WatchSwipeGuardTest`（4 例）：滑除必须走服务端删除分支、不得硬编码颜色、空态分支与双语文案不得被绕过。
+
 ## 服务端 1.18.60 重新打包（2026-12-10）：exe 图标 + 品牌标识
 
 - **exe 文件图标**：此前 `linNasPro-server.exe` 在资源管理器 / 任务栏里是 Go 默认的空白图标（托盘图标虽有，但那是运行期 `LoadImageW` 加载的内嵌 ICO，不是 PE 资源）。现在新增 `server/tools/genrsrc`——纯标准库、离线可用的 COFF 资源对象生成器，把 `assets/linNasPro.ico` 打包成 `server/rsrc_windows_amd64.syso`（`.rsrc$01` 目录树 + `.rsrc$02` 六个尺寸 16/24/32/48/64/128 的 32bpp 图像，数据项用 `ADDR32NB` 重定位），Go 链接器按 `-H windowsgui` 构建时自动并入 `.rsrc` 段。校验：`TestRsrcObjectWellFormed` 解析 syso 的 COFF 头 / 段表 / 组图标条目，尺寸与 ICO 目录必须一一对应；成品 exe 用 `ExtractAssociatedIcon` 取出 32×32 图标比对。
@@ -62,6 +69,30 @@
 - **保险箱系列连播**：`seriesQueueOf()` 按系列内顺序取音视频条目组播放队列，点任一集即从该集起播、播完自动下一条，上一集/下一集就是系列内前后项（此前只按同目录兄弟文件组队列，跨目录的系列播完就停）；系列里点图片则整组交给看图页左右滑。
 - **进程被杀后回到原处**：文件页保存当前 vpath（`MainActivity.onSaveInstanceState` + `FileTabController.restorePath`，libs 到位后重建库与逐级面包屑再 `loadDir()`），保险箱保存所在子目录（`VaultActivity.STATE_VAULT_PATH`）。只记路径不记密码，解锁口径不变。
 - **护栏**：新增 `ThumbLoaderGuardTest`（热点 5 文件必须走 `loadThumb`、`ImageLoader` 必须有内存缓存上限）、`ThumbRequestSizeTest` 4 例、`VaultSeriesLogicTest` 新增系列队列 2 例；全套单测通过。
+
+## Web 2.5.31 / 服务端 1.18.62 / Android 2.4.43（2026-12-10）
+
+个人中心细节修复 + 本地相册上传：补上上一版被反馈的四处体验问题。
+
+- **Web 顶栏头像菜单对齐**：「个人中心」此前用 LnBtn 渲染，内部 `justify-content:center` + 文字不撑开，导致图标+文字居中，和其余左对齐菜单项对不上。用 `:deep()` 压过其 scoped 样式，改为左对齐并撑开文字。
+- **Web 用户与权限背景**：用户管理是设置页里唯一没套 `SettingsSection` 的视图，列表行直接浮在页面白底上。给 `.set__users` 补上和其他分节一致的卡片底色、描边与圆角。
+- **Android「我的」页显示头像**：顶部 profile 卡的通用图标改为按头像直链加载真实头像（无头像时回退显示名/登录名首字母）。`auth/me` 补 `displayName`/`avatarUrl`/`avatarVersion` 字段，相对路径在端上拼成带 token 的绝对直链；单用户模式另走 `/api/auth/profile` 补取，回到前台即刷新。
+- **Android 个人中心「无效选项」修复**：根因是 `SubRow` 无条件渲染右箭头 chevron——三行只读信息（登录名/角色/头像）看着像可点菜单项，点了却没反应。改成箭头只在 `onClick`/`onLongClick` 存在时显示。顺带修「修改显示名」打开时草稿为空的问题（现在带入当前显示名）。
+- **双端本地相册上传**：Web 头像选择器加「本地图片」按钮 + file input，Android 加系统照片选择器（`PickVisualMedia`，13+ 免权限），选完都走原有的 1:1 居中裁剪 → 256×256 JPG → 上传链路，Web 限制 5MB、非图片拒绝；裁剪预览/确认/破缓存逻辑复用。
+- **回归**：Web 新增 e2e 2 例（本地图片上传走裁剪链路、头像菜单项左对齐）；`go test ./...`、Android 全量单测、`vue-tsc -b`、Vitest 484 例、全量 e2e 242 例全绿。
+- **产物**：`release/linNasPro-server-1.18.62-windows-amd64.exe`（subsystem=2，sha256 `84bcedef…d762916`，内嵌 `index-CfQm4rdz.js` / `BrowseView-LWMCYASN.js`）；`release/linNasPro-2.4.43-release.apk`（R8 签名包，sha256 `04321c97…f50d58f6`，`android-version.json` 已更新到 vc254）。
+
+## Web 2.5.30 / 服务端 1.18.61 / Android 2.4.42（2026-12-10）
+
+个人中心 + 用户管理完善：双端共用一套账号接口，头像可直接从存储库挑。
+
+- **服务端新增个人资料与头像接口**：`GET/POST /api/auth/profile` 读写 `displayName`，`POST/DELETE /api/auth/avatar` 上传/恢复头像，`GET /api/auth/avatar?id=&v=` 出图（带版本破缓存、5 分钟私有缓存）。头像是端上从存储库选图后裁成 256×256 的 JPG，服务端只校验类型/5MB 上限并重编码落 `DataDir/avatars/{userId}.jpg`——不存库内 vpath，避免文件被移动/删除后头像挂掉。新字段全部 `omitempty`，旧 `users.json` 无需迁移。
+- **用户管理的真 bug 与护栏**：`handleUsersUpdate` 此前**根本不接 `disabled`**，全仓也没有 `SetDisabled`——Web 的「停用/启用」按钮是空操作。现在补上字段与 `SetDisabled`（停用立即吊销该用户全部会话）；补「最后一个管理员不得降权」（`DeleteUser` 早有此保护，`SetRole` 没有）、禁止自停用/自删、管理员重置密码后置 `mustChangePassword`；`/api/users` 列表补 `displayName`/头像/`mustChangePassword`。
+- **Web 个人中心**：新路由 `/#/profile`，顶栏头像可点开菜单进入；页面含头像大卡、显示名编辑、账号信息、改密/会话/锁定/退出与管理员入口。头像选择器走 `/api/files/by-kind?kind=image`（按库筛选 + 翻页 + 缩略图），选中后 1:1 居中裁剪（缩放滑块）再上传。用户管理列表同步显示显示名、头像与「待改密」状态。
+- **Android 个人中心**：`ProfileActivity`（我的 → 个人资料与头像）复用 `DirBrowserSheet` 浏览存储库图片，选中后居中裁剪上传；`ClientProfile.kt` 封装 profile/头像接口；用户管理补显示名、头像、状态列与停用/启用动作。中英文案齐全。
+- **审计**：`修改个人资料` / `更换头像` 写入现有操作日志。
+- **回归**：服务端新增 `profile_test.go`（头像往返、非法输入、停用吊销会话、角色护栏、auth/me 字段）；Web 新增 `e2e/profile.spec.ts` 3 例（资料与显示名、选图裁剪上传恢复、停用提交）。`go test ./...`、Android **767 例**、`vue-tsc -b`、Vitest **68 文件 484 例**、全量 e2e **240 例全绿**。
+- **产物**：`release/linNasPro-server-1.18.61-windows-amd64.exe`（subsystem=2，sha256 `645d8b17…7d09b`，内嵌 `index-DY0WQRl7.js`）；`release/linNasPro-2.4.42-release.apk`（R8 签名包，sha256 `0998b681…30880d0c821`，`android-version.json` 已更新到 vc253）。
 
 ## Web 2.5.29 / 服务端 1.18.60（2026-12-10）
 

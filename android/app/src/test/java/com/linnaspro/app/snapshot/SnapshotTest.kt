@@ -300,6 +300,7 @@ class SnapshotTest {
                 onOpenFolder = {},
                 onLoadMore = {},
                 onBackPath = {},
+                onRemoveWatch = {},
             )
         }
     }

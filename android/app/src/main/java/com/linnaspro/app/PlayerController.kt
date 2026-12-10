@@ -1058,7 +1058,12 @@ class PlayerController(private val host: PlayerHost) {
         val labels = listOf("关闭") + subTracks.map { track ->
             track.label.ifBlank { track.name }.ifBlank { track.lang }
         }
-        showOptionSheet("字幕", labels, checked) { index ->
+        showOptionSheet(
+            title = activity.getString(R.string.player_subtitle),
+            options = labels,
+            selected = checked,
+            emptyHint = activity.getString(R.string.player_no_subtitle_track),
+            onPick = { index ->
             if (index == 0) {
                 // 主动关闭 = 记住「关」,后续集/视频也不再自动挂字幕。
                 uiPrefs.edit().putString(PREF_SUBTITLE, "off").apply()
@@ -1070,7 +1075,8 @@ class PlayerController(private val host: PlayerHost) {
                 applySubtitle(url)
             }
             dismissPlayerSheets()
-        }
+        },
+        )
     }
 
     /** 音轨面板(评审 P2):多音轨视频可以切音轨;只对当前播放项生效,换集自动清除。 */
@@ -1419,13 +1425,13 @@ class PlayerController(private val host: PlayerHost) {
         )
     }
 
-    private fun showOptionSheet(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    private fun showOptionSheet(title: String, options: List<String>, selected: Int, emptyHint: String? = null, onPick: (Int) -> Unit) {
         handler.removeCallbacks(hideControlsRunnable)
         if (isLandscape()) {
-            uiState.landSheet.showOptions(title, options, selected) { i ->
+            uiState.landSheet.showOptions(title, options, selected, onPick = { i ->
                 onPick(i)
                 dismissPlayerSheets()
-            }
+            }, emptyHint = emptyHint)
             openLandSheet()
             return
         }
@@ -1448,6 +1454,7 @@ class PlayerController(private val host: PlayerHost) {
                         selected = selected,
                         bottomInsetPx = navPx.value,
                         onPick = { i -> onPick(i) },
+                        emptyHint = emptyHint,
                         onClose = { sheetPanel?.dismiss() },
                     )
                 }

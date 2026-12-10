@@ -31,6 +31,14 @@ internal fun LinNasProClient.putPlayback(vpath: String, positionMs: Long, durati
     }
 }
 
+/** 从服务端「继续观看」删除一条记录:position=0 走服务端 playbackMinSeconds 删除分支。 */
+internal fun LinNasProClient.playbackRemove(vpath: String) {
+    try {
+        post("/api/playback", JSONObject().put("vpath", vpath).put("position", 0).put("duration", 0).toString())
+    } catch (_: Exception) {
+    }
+}
+
 // ---- 相册备份偏好(服务端按账号保存,重装 App 后可恢复) ----
 
 data class BackupPrefs(val dir: String, val keys: List<String>, val lastTs: Long)

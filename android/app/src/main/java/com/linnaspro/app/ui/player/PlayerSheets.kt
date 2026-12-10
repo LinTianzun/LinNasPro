@@ -1,6 +1,8 @@
 package com.linnaspro.app.ui.player
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.ui.loadThumb
+import com.linnaspro.app.ui.common.EmptyKind
+import com.linnaspro.app.ui.common.EmptyStateView
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -525,12 +527,25 @@ fun PlayerOptionSheet(
     onPick: (Int) -> Unit,
     modifier: Modifier = Modifier,
     drag: SheetDragState? = null,
+    /** 非空时:选项列表为空(或只有一条占位)就渲染空态,不渲染孤零零的行。 */
+    emptyHint: String? = null,
     onClose: () -> Unit,
 ) {
     PlayerSheetCard(bottomInsetPx, modifier, drag) {
         SheetHeader(title, onClose)
         // 字幕轨可能很多:超过屏幕 62% 就在面板里滚动,不硬撑高
         val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.62f
+        if (emptyHint != null && options.size <= 1) {
+            Box(Modifier.fillMaxWidth().heightIn(max = maxHeight).padding(vertical = 18.dp)) {
+                EmptyStateView(
+                    kind = EmptyKind.Media,
+                    title = emptyHint,
+                    hint = stringResource(R.string.player_no_subtitle_hint),
+                    verticalPadding = 0.dp,
+                )
+            }
+            return@PlayerSheetCard
+        }
         Column(
             Modifier
                 .fillMaxWidth()
@@ -966,7 +981,7 @@ sealed interface LandContent {
     /** 「更多」:与竖屏卡片同一份内容。 */
     object More : LandContent
     /** 二级单选(倍速 / 字幕)。 */
-    data class Options(val title: String, val options: List<String>, val selected: Int) : LandContent
+    data class Options(val title: String, val options: List<String>, val selected: Int, val emptyHint: String? = null) : LandContent
     /** 提示(播放失败):标题 + 说明 + 按钮文案。 */
     data class Message(val title: String, val message: String, val actions: List<String>) : LandContent
     /** 播放设置:数值直接读 [PlayerUiState],点分段回写到控制器。 */
@@ -992,9 +1007,9 @@ class LandSheetState {
         content = LandContent.More
     }
 
-    fun showOptions(title: String, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    fun showOptions(title: String, options: List<String>, selected: Int, emptyHint: String? = null, onPick: (Int) -> Unit) {
         this.onPick = onPick
-        content = LandContent.Options(title, options, selected)
+        content = LandContent.Options(title, options, selected, emptyHint)
     }
 
     fun showMessage(title: String, message: String, actions: List<String>, onAction: (Int) -> Unit) {
@@ -1065,14 +1080,24 @@ fun PlayerLandSheet(
             }
             is LandContent.Options -> {
                 LandHeader(c.title, onClose)
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(top = 4.dp, bottom = 12.dp),
-                ) {
-                    c.options.forEachIndexed { i, label ->
-                        OptionRow(label = label, selected = i == c.selected) { state.onPick(i) }
+                if (c.emptyHint != null && c.options.size <= 1) {
+                    Box(Modifier.fillMaxSize().padding(vertical = 18.dp)) {
+                        EmptyStateView(
+                            kind = EmptyKind.Media,
+                            title = c.emptyHint,
+                            hint = stringResource(R.string.player_no_subtitle_hint),
+                        )
+                    }
+                } else {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(top = 4.dp, bottom = 12.dp),
+                    ) {
+                        c.options.forEachIndexed { i, label ->
+                            OptionRow(label = label, selected = i == c.selected) { state.onPick(i) }
+                        }
                     }
                 }
             }
@@ -1139,11 +1164,11 @@ fun PlayerLandEpisodes(
         LandHeader(title, onClose, trailing = { EpisodeOrderChip(order, onToggleOrder, dark = LocalPlayerPalette.current.dark) })
         EpisodeSearchField(query = query, onQuery = { query = it }, dark = LocalPlayerPalette.current.dark)
         if (shown.isEmpty()) {
-            Text(
-                text = stringResource(R.string.player_no_match),
-                color = TextDim,
-                fontSize = LinNasType.BODY_SMALL.sp,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+            EmptyStateView(
+                kind = EmptyKind.Media,
+                title = stringResource(R.string.player_no_match),
+                hint = stringResource(R.string.player_no_match_hint),
+                verticalPadding = 18.dp,
             )
         }
         LazyColumn(
@@ -1369,11 +1394,11 @@ fun PlayerEpisodesSheet(
         }
         EpisodeSearchField(query = query, onQuery = { query = it }, dark = false)
         if (shown.isEmpty()) {
-            Text(
-                text = stringResource(R.string.player_no_match),
-                color = colors.textDim,
-                fontSize = LinNasType.BODY_SMALL.sp,
-                modifier = Modifier.padding(vertical = 18.dp),
+            EmptyStateView(
+                kind = EmptyKind.Media,
+                title = stringResource(R.string.player_no_match),
+                hint = stringResource(R.string.player_no_match_hint),
+                verticalPadding = 18.dp,
             )
         }
         LazyColumn(

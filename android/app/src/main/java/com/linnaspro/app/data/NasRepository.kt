@@ -71,6 +71,7 @@ class NasRepository @Inject constructor(
     suspend fun info(vpath: String) = io { client.info(vpath) }
 
     suspend fun playbackRecent(limit: Int = 20) = io { client.playbackRecent(limit) }
+    suspend fun playbackRemove(vpath: String) = io { client.playbackRemove(vpath) }
 
     /** 首页概览(/api/overview)。 */
     suspend fun overview(): com.linnaspro.app.data.Overview = io { client.overview() }

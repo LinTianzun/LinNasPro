@@ -20,6 +20,9 @@
     <string name="player_speed">倍速</string>
     <string name="player_speed_toast">当前倍速 %1$s</string>
     <string name="player_audio">音轨</string>
+    <string name="player_no_subtitle_track">没有可用的字幕</string>
+    <string name="player_no_subtitle_hint">可以把 .srt/.ass 字幕文件放在视频同目录,媒体库会自动识别</string>
+    <string name="watch_removed">已从继续观看移除</string>
     <string name="player_no_audio_track">当前视频没有可选音轨</string>
     <string name="player_single_audio_track">当前视频只有一条音轨</string>
     <string name="player_audio_track_ordinal">音轨 %1$d</string>
@@ -46,6 +49,7 @@
     <string name="player_mirror">镜像翻转</string>
     <string name="player_more_speed">倍速播放</string>
     <string name="player_no_match">没有匹配的选集</string>
+    <string name="player_no_match_hint">换个关键词试试,或清空搜索查看全部</string>
     <string name="player_now_playing">播放中</string>
     <string name="player_rotate_lock">锁定横屏</string>
     <string name="player_search_episode">搜索选集</string>
@@ -1233,6 +1237,7 @@
     <string name="ui_block">禁止</string>
     <string name="ui_block_downloads">禁止下载</string>
     <string name="ui_the_offline_cache_path_isn">离线缓存路径不是文件夹</string>
+    <string name="ui_remove">移除</string>
     <string name="ui_remove_failed">移除失败</string>
     <string name="ui_idle_screen_lock">空闲锁屏</string>
     <string name="ui_port">端口</string>
@@ -1958,4 +1963,39 @@
     <string name="player_subtitle_bg_none">无底</string>
     <string name="player_subtitle_bg_translucent">半透明</string>
     <string name="player_subtitle_bg_solid">实底</string>
+
+    <string name="profile_title">个人中心</string>
+    <string name="profile_me_item">个人资料与头像</string>
+    <string name="profile_avatar_change">更换头像</string>
+    <string name="profile_avatar_reset">恢复默认</string>
+    <string name="profile_name_edit">修改显示名</string>
+    <string name="profile_name_hint">显示名（1–32 个字符）</string>
+    <string name="profile_name_empty">显示名不能为空</string>
+    <string name="profile_saved">已保存</string>
+    <string name="profile_avatar_pick">从存储库选择图片</string>
+    <string name="profile_pick_primary">使用这张</string>
+    <string name="profile_pick_none">请先选择一张图片</string>
+    <string name="profile_crop_title">裁剪头像</string>
+    <string name="profile_crop_confirm">确认裁剪</string>
+    <string name="profile_zoom">缩放</string>
+    <string name="profile_user_row">登录名</string>
+    <string name="profile_role_row">角色</string>
+    <string name="profile_avatar_row">头像</string>
+    <string name="profile_avatar_on">已设置 · 256 × 256</string>
+    <string name="profile_avatar_off">默认（首字母）</string>
+    <string name="profile_operations">快捷操作</string>
+    <string name="profile_sessions">活跃会话</string>
+    <string name="profile_users">用户管理</string>
+    <string name="profile_password">修改密码</string>
+    <string name="profile_reset_done">已恢复默认头像</string>
+    <string name="profile_upload_done">头像已更新</string>
+    <string name="profile_role_admin">管理员</string>
+    <string name="profile_role_user">普通用户</string>
+    <string name="profile_role_viewer">只读用户</string>
+    <string name="user_disable">停用</string>
+    <string name="user_enable">启用</string>
+    <string name="user_pending_password">待改密</string>
+    <string name="profile_avatar_local">从相册选择</string>
+    <string name="profile_avatar_source">头像来源</string>
+    <string name="profile_local_read_failed">读取相册图片失败</string>
 </resources>
