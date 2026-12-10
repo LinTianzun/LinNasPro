@@ -375,6 +375,18 @@ export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> 
       { name: '加密文档.txt', path: '加密文档.txt', size: 4096, modTime: 1735689600, isDir: false },
     ],
   }))
+  // 默认保险箱是「空库」:前端拿到 counts=0 会回落到 ls 递归,
+  // 这样既覆盖真实服务端新接口,又不破坏各 spec 自己 mock 的 ls 目录树。
+  await mockRaw(page, '/api/vault/flat*', (url) => ({
+    status: 200,
+    body: {
+      items: [],
+      total: 0,
+      offset: Number(url.searchParams.get('offset') ?? 0) || 0,
+      limit: Number(url.searchParams.get('limit') ?? 0) || 0,
+      counts: { dirs: 0, files: 0, bytes: 0, kinds: {} },
+    },
+  }))
   await mock(page, '/api/vault/upload*', () => ({
     status: 200, body: { name: 'encrypted.bin', path: 'encrypted.bin', size: 1024 },
   }))

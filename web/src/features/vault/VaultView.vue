@@ -28,6 +28,7 @@ import { useSeriesCover } from './useSeriesCover'
 import { useSeriesEntries } from './useSeriesEntries'
 import { useSeriesCrud } from './useSeriesCrud'
 import { useVaultEntryMenu } from './useVaultEntryMenu'
+import { useVaultSelection } from './useVaultSelection'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
@@ -43,6 +44,8 @@ import {
   vaultMigrate,
   vaultRawUrl,
   vaultThumbUrl,
+  vaultFlat,
+  vaultZipUrl,
   vaultChangePassword,
     vaultMove,
         vaultSeriesList,
@@ -96,8 +99,15 @@ const entriesSizeText = computed(() => fmtSize(entries.value.reduce((sum, e) => 
 // ---------------- 系列视图（范围 / 按类型） ----------------
 type VScope = 'dir' | 'all' | 'series' | `s:${string}` | `k:${string}`
 const scope = ref<VScope>('dir') // 默认目录浏览:进来就是当前目录,与「我的文件」一致
+/** 兼容旧服务端 / E2E mock:flat 接口报告空库时回落到本地 ls 递归。 */
 const flat = ref<VaultEntry[]>([])
+const serverFlat = ref<VaultEntry[]>([])
 const flatLoading = ref(false)
+const flatLoadingMore = ref(false)
+const flatTotal = ref(0)
+const flatOffset = ref(0)
+const flatPageSize = 120
+const flatCounts = ref<{ dirs: number; files: number; bytes: number; kinds: Record<string, number> } | null>(null)
 const sel = ref('')
 
 const KIND_TABS: { k: string; label: string; icon: string }[] = [
@@ -108,7 +118,7 @@ const KIND_TABS: { k: string; label: string; icon: string }[] = [
   { k: 'other', label: '其他', icon: 'file' },
 ]
 
-/** 深度 ≤5、最多 2000 项;每批并发 4 个目录,避免逐个 await 把解锁后的统计拖成十几秒。 */
+/** 深度 ≤5、最多 2000 项;仅作旧服务端兜底,新服务端走 /api/vault/flat。 */
 async function walkVault(from = ''): Promise<VaultEntry[]> {
   const out: VaultEntry[] = []
   const queue: { path: string; depth: number }[] = [{ path: from, depth: 0 }]
@@ -134,17 +144,61 @@ async function walkVault(from = ''): Promise<VaultEntry[]> {
   return out
 }
 
-async function loadFlat() {
-  if (!vault.unlocked || flatLoading.value) return
-  flatLoading.value = true
+/** reset=true 重拉首页与统计;false 为滚动到底追加下一页。 */
+async function loadFlat(reset = true) {
+  if (!vault.unlocked || !vault.vt) return
+  if (flatLoading.value || (flatLoadingMore.value && !reset)) return
+  if (reset) {
+    flatLoading.value = true
+    flatOffset.value = 0
+  } else {
+    flatLoadingMore.value = true
+  }
   try {
-    flat.value = await walkVault('')
+    const kind = String(scope.value).startsWith('k:') ? String(scope.value).slice(2) : ''
+    const r = await vaultFlat(vault.vt, {
+      q: vaultQuery.value.trim(),
+      kind,
+      offset: flatOffset.value,
+      limit: flatPageSize,
+      sort: 'name',
+      order: 'asc',
+    })
+    flatCounts.value = r.counts
+    flatTotal.value = r.total
+    serverFlat.value = reset ? [...r.items] : [...serverFlat.value, ...r.items]
+    flatOffset.value = serverFlat.value.length
+    if (r.counts.dirs + r.counts.files === 0) {
+      flat.value = await walkVault('')
+      flatCounts.value = null
+      flatTotal.value = flat.value.length
+      flatOffset.value = flat.value.length
+    } else {
+      flat.value = serverFlat.value
+    }
+  } catch {
+    if (reset) {
+      flat.value = await walkVault('')
+      flatCounts.value = null
+      flatTotal.value = flat.value.length
+      flatOffset.value = flat.value.length
+    }
   } finally {
     flatLoading.value = false
+    flatLoadingMore.value = false
   }
 }
 
+/** 内容区触底加载:只有服务端 flat 模式且有下一页才拉。 */
+function onFlatScroll(ev: Event) {
+  if (scope.value === 'dir' || inSeries.value || !flatCounts.value) return
+  const el = ev.currentTarget as HTMLElement
+  if (el.scrollTop + el.clientHeight < el.scrollHeight - 160) return
+  if (serverFlat.value.length < flatTotal.value) void loadFlat(false)
+}
+
 const kindCounts = computed<Record<string, number>>(() => {
+  if (flatCounts.value) return flatCounts.value.kinds
   const m: Record<string, number> = {}
   for (const e of flat.value) {
     if (e.isDir) continue
@@ -155,7 +209,7 @@ const kindCounts = computed<Record<string, number>>(() => {
   return m
 })
 
-const dirCount = computed(() => flat.value.filter((e) => e.isDir).length)
+const dirCount = computed(() => flatCounts.value?.dirs ?? flat.value.filter((e) => e.isDir).length)
 
 function relDir(pth: string): string {
   const i = pth.lastIndexOf('/')
@@ -167,39 +221,104 @@ const vaultQuery = ref('')
 
 const displayEntries = computed<VaultEntry[]>(() => {
   const q = vaultQuery.value.trim().toLowerCase()
-  if (q) {
-    const src = scope.value === 'dir' ? entries.value : flat.value
-    return src
-      .filter((e) => e.name.toLowerCase().includes(q))
-      .sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1))
+  const byName = (a: VaultEntry, b: VaultEntry) =>
+    a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1
+  if (scope.value === 'dir') {
+    if (!q) return entries.value
+    return entries.value.filter((e) => e.name.toLowerCase().includes(q)).sort(byName)
   }
-  if (scope.value === 'dir') return entries.value
+  if (scope.value === 'series') return []
+  if (String(scope.value).startsWith('s:')) return seriesEntries.value
   const list = flat.value
+  // 服务端 flat 已按 q/kind 过滤;只有回落模式才在前端再筛一遍。
+  if (q && !flatCounts.value) return list.filter((e) => e.name.toLowerCase().includes(q)).sort(byName)
   let out: VaultEntry[]
   if (scope.value === 'all') out = list.slice()
-  else if (scope.value === 'series') out = []
-  else if (String(scope.value).startsWith('s:')) return seriesEntries.value
   else {
     const k = String(scope.value).slice(2)
-    out = list.filter((e) => {
-      if (e.isDir) return false
-      const kk = fileKind(e.name)
-      if (k === 'other') return !['video', 'image', 'doc', 'archive'].includes(kk)
-      return kk === k
-    })
+    if (flatCounts.value) out = list.slice()
+    else {
+      out = list.filter((e) => {
+        if (e.isDir) return false
+        const kk = fileKind(e.name)
+        if (k === 'other') return !['video', 'image', 'doc', 'archive'].includes(kk)
+        return kk === k
+      })
+    }
   }
-  return out.sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1))
+  return out.sort(byName)
 })
 
+
+const selection = useVaultSelection(() => displayEntries.value)
+const selectionCount = computed(() => selection.selected.value.length)
+
+let flatSearchTimer: number | undefined
+watch(vaultQuery, () => {
+  if (!vault.unlocked || scope.value === 'dir' || inSeries.value) return
+  if (flatSearchTimer !== undefined) window.clearTimeout(flatSearchTimer)
+  flatSearchTimer = window.setTimeout(() => void loadFlat(true), 220)
+})
 
 function setScope(v: VScope) {
   scope.value = v
   sel.value = ''
-  if (v !== 'dir' && !flat.value.length) void loadFlat()
+  selection.clear()
+  if (v === 'all' || String(v).startsWith('k:')) void loadFlat(true)
+  else if (v !== 'dir' && !flat.value.length) void loadFlat(true)
 }
 
-function pickRow(e: VaultEntry) {
+function pickRow(e: VaultEntry, ev?: MouseEvent) {
+  if (ev?.ctrlKey || ev?.metaKey || ev?.shiftKey) selection.pick(e, ev)
+  else selection.selectOnly(e)
   sel.value = e.path
+}
+
+const batchItems = () => selection.entries()
+const batchPaths = () => batchItems().map((e) => e.path)
+
+function batchMove() {
+  const paths = batchPaths()
+  if (paths.length) void openPickerPaths('move', paths)
+}
+function batchCopy() {
+  const paths = batchPaths()
+  if (paths.length) void openPickerPaths('copy', paths)
+}
+function batchZip() {
+  const paths = batchPaths()
+  if (paths.length) location.href = vaultZipUrl(vault.vt, paths, `保险箱-${paths.length}项.zip`)
+}
+function batchExport() {
+  const items = batchItems()
+  if (!items.length) return
+  exportBatch.value = items
+  pickOpen.value = true
+}
+function batchSeries() {
+  const items = batchItems()
+  if (items.length) openAddSeries(items)
+}
+async function batchDelete() {
+  const items = batchItems()
+  if (!items.length) return
+  const ok = await askConfirm({
+    title: `删除选中的 ${items.length} 项`,
+    text: '保险箱删除不进回收站,无法恢复。请确认这些副本不再需要。',
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    const r = await vaultDeletePaths(vault.vt, batchPaths())
+    toast(r.count < items.length ? `已删除 ${r.count} 项,${items.length - r.count} 项失败` : `已删除 ${items.length} 项`, r.count < items.length ? 'err' : 'ok')
+    selection.clear()
+    sel.value = ''
+    await load()
+    await loadFlat(true)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '删除失败', 'err')
+  }
 }
 
 /** 导入进度百分比:总量未知时走不确定量动画,完成后满格。 */
@@ -271,6 +390,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   if (sessionTimer !== undefined) window.clearInterval(sessionTimer)
+  if (flatSearchTimer !== undefined) window.clearTimeout(flatSearchTimer)
 })
 
 /** 解锁后后台检查一次旧文件,只有确有旧数据才在页头显示「加密旧文件」。 */
@@ -299,7 +419,7 @@ const seriesOpen = ref(false)
 const seriesMode = ref<'create' | 'add' | 'rename'>('create')
 const seriesName = ref('')
 const seriesEditId = ref('')
-const seriesTarget = ref<VaultEntry | null>(null)
+const seriesTarget = ref<VaultEntry | VaultEntry[] | null>(null)
 const seriesId = ref('')
 const seriesBusy = ref(false)
 
@@ -600,7 +720,10 @@ watch(
       vault.legacyFiles = 0
       entries.value = []
       flat.value = []
+      serverFlat.value = []
+      flatCounts.value = null
       sel.value = ''
+      selection.clear()
       path.value = ''
       seriesId.value = ''
       if (String(scope.value).startsWith('s:')) scope.value = 'series'
@@ -608,6 +731,18 @@ watch(
   },
   { immediate: true },
 )
+
+const THUMB_FAIL_CAP = 300
+/** 失败缩略图做 LRU 上限,避免长期浏览后 Set 无界增长。 */
+function markThumbFailed(path: string) {
+  const s = thumbFailed.value
+  if (s.has(path)) return
+  if (s.size >= THUMB_FAIL_CAP) {
+    const oldest = s.values().next().value
+    if (oldest) s.delete(oldest)
+  }
+  s.add(path)
+}
 
 const thumbable = (e: VaultEntry) => !e.isDir && ['video', 'image'].includes(fileKind(e.name)) && !thumbFailed.value.has(e.path)
 
@@ -634,6 +769,7 @@ const mkdirName = ref('')
 const delConfirm = ref<VaultEntry | null>(null)
 const pickOpen = ref(false)
 const exportItem = ref<VaultEntry | null>(null)
+const exportBatch = ref<VaultEntry[] | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const migrateOpen = ref(false)
 const migratePlan = ref<VaultMigratePlan | null>(null)
@@ -689,6 +825,21 @@ function vItem(e: VaultEntry) {
   }
 }
 
+/** 系列内连续播放 / 图片幻灯片:按当前系列顺序取媒体,不受目录 entries 影响。 */
+function playSeries(kind: 'video' | 'image') {
+  const list = seriesEntries.value
+    .filter((e) => !e.isDir && fileKind(e.name) === kind)
+    .map(vItem)
+  if (!list.length) {
+    toast(kind === 'video' ? '这个系列还没有视频' : '这个系列还没有图片', 'err')
+    return
+  }
+  if (kind === 'video') player.play(list, 0, 'video')
+  else viewer.show(list, 0)
+}
+
+const quickSeries = computed(() => series.value.slice(0, 3))
+
 function enter(e: VaultEntry) {
   if (e.isDir) {
     // 系列里展开出来的文件夹:在系列内下钻(不算保险箱目录,返回键照常回系列)。
@@ -708,13 +859,13 @@ function enter(e: VaultEntry) {
   }
   const kind = fileKind(e.name)
   if (kind === 'video') {
-    const list = entries.value.filter((x) => !x.isDir && fileKind(x.name) === 'video').map(vItem)
+    const list = displayEntries.value.filter((x) => !x.isDir && fileKind(x.name) === 'video').map(vItem)
     const idx = list.findIndex((x) => x.path === e.path)
     player.play(list, Math.max(0, idx), 'video')
     return
   }
   if (kind === 'image') {
-    const list = entries.value.filter((x) => !x.isDir && fileKind(x.name) === 'image').map(vItem)
+    const list = displayEntries.value.filter((x) => !x.isDir && fileKind(x.name) === 'image').map(vItem)
     const idx = list.findIndex((x) => x.path === e.path)
     viewer.show(list, Math.max(0, idx))
     return
@@ -1033,13 +1184,16 @@ async function exportEntry(e: VaultEntry) {
 }
 
 async function onExportConfirm(dest: string) {
-  const e = exportItem.value
+  const one = exportItem.value
+  const many = exportBatch.value
   pickOpen.value = false
-  if (!e) return
+  const items = many ?? (one ? [one] : [])
+  exportBatch.value = null
+  if (!items.length) return
   try {
-    const r = await vaultExport(vault.vt, [e.path], [e.name], dest)
-    if (r.errors.length === 0) toast(`已导出到 ${dest}`, 'ok')
-    else toast(`导出失败:${r.errors[0] ?? ''}`, 'err')
+    const r = await vaultExport(vault.vt, items.map((e) => e.path), items.map((e) => e.name), dest)
+    if (r.errors.length === 0) toast(`已导出 ${items.length} 项到 ${dest}`, 'ok')
+    else toast(`导出 ${items.length} 项:${r.errors.length} 项失败 · ${r.errors[0] ?? ''}`, 'err')
   } catch (err) {
     toast(err instanceof Error ? err.message : '导出失败', 'err')
   }
@@ -1088,7 +1242,7 @@ const {
   renameOpen, renameValue, renameBusy, doRename,
   infoOpen, infoData, openInfo,
   pickMode, pickDir, pickDirs, pickLoading, pickOpenVault,
-  openPicker, pickEnter, pickUp, confirmPick,
+  openPicker, openPickerPaths, pickEnter, pickUp, confirmPick,
   menuSelect,
 } = useVaultEntryMenu({
   vault, enter, exportEntry, openAddSeries, removeFromSeries, moveSeriesEntry,
@@ -1156,10 +1310,16 @@ useHotkeys(
       if (e) enter(e)
     },
     Delete: () => {
-      const e = vaultCursorEntry()
-      if (e) delConfirm.value = e
+      if (selection.selected.value.length > 1) void batchDelete()
+      else {
+        const e = vaultCursorEntry()
+        if (e) delConfirm.value = e
+      }
     },
     Backspace: () => vaultNavBack(),
+    'ctrl+a': () => selection.selectAll(),
+    'meta+a': () => selection.selectAll(),
+    Escape: () => selection.clear(),
     u: () => vaultGoUp(),
     n: () => {
       mkdirOpen.value = true
@@ -1316,6 +1476,18 @@ useHotkeys(
           <LnIcon name="film" :size="15" /><span class="vsr__nm">我的系列</span>
           <span class="vsr__count">{{ series.length }}</span>
         </button>
+        <LnBtn
+          v-for="it in quickSeries"
+          :key="it.id"
+          variant="ghost"
+          size="sm"
+          class="vsr__item vsr__item--sub"
+          :class="{ 'vsr__item--on': scope === `s:${it.id}` }"
+          :title="`打开系列 ${it.name}`"
+          @click="openSeries(it.id)"
+        >
+          <LnIcon name="film" :size="14" /><span class="vsr__nm">{{ it.name }}</span>
+        </LnBtn>
         <div class="vsr__divider" />
         <p class="vsr__title">按类型</p>
         <button
@@ -1387,6 +1559,8 @@ useHotkeys(
         <div class="vault__ops">
           <LnBtn v-if="scope === 'series'" variant="primary" size="sm" icon="plus" data-testid="series-create" @click="openCreateSeries">新建系列</LnBtn>
           <LnBtn v-if="inSeries" variant="primary" size="sm" icon="plus" data-testid="series-add-content" @click="openSeriesBrowser">添加内容</LnBtn>
+          <LnBtn v-if="inSeries" variant="tonal" size="sm" icon="play" data-testid="series-play-all" @click="playSeries('video')">播放全部</LnBtn>
+          <LnBtn v-if="inSeries" variant="tonal" size="sm" icon="image" data-testid="series-slideshow" @click="playSeries('image')">幻灯片</LnBtn>
           <div class="vault__seg">
             <button class="vault__seg-btn" data-testid="vault-view-list" :class="{ 'vault__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>
             <button class="vault__seg-btn" data-testid="vault-view-grid" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
@@ -1398,8 +1572,18 @@ useHotkeys(
           </template>
           <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
         </div>
+        <div v-if="selectionCount > 1" class="vault__batch" data-testid="vault-batch-bar" role="toolbar" aria-label="批量操作">
+          <span class="vault__batch-count">已选 {{ selectionCount }} 项</span>
+          <LnBtn variant="tonal" size="sm" icon="folder" @click="batchMove">移动</LnBtn>
+          <LnBtn variant="tonal" size="sm" icon="copy" @click="batchCopy">复制</LnBtn>
+          <LnBtn variant="tonal" size="sm" icon="download" @click="batchExport">导出</LnBtn>
+          <LnBtn variant="tonal" size="sm" icon="archive" @click="batchZip">打包</LnBtn>
+          <LnBtn variant="tonal" size="sm" icon="film" @click="batchSeries">加入系列</LnBtn>
+          <LnBtn variant="danger" size="sm" icon="trash" @click="batchDelete">删除</LnBtn>
+          <LnBtn variant="ghost" size="sm" @click="selection.clear()">取消</LnBtn>
+        </div>
       </div>
-        <div class="vault__body">
+        <div class="vault__body" @scroll="onFlatScroll">
         <div v-if="error" class="vault__error">{{ error }}</div>
         <LnSpinner v-if="loading" class="vault__loading" />
         <div v-else-if="scope === 'series'" class="vseries" :class="{ 'vseries--list': view === 'list' }" data-testid="series-list">
@@ -1456,6 +1640,7 @@ useHotkeys(
               'vrow--drop': dropTarget === e.path,
               'is-cursor': displayEntries.indexOf(e) === cursor,
               'vrow--on': sel === e.path,
+              'vrow--sel': selection.isSelected(e),
               'vrow--grab': reorderable && dragPath === e.path,
               'vrow--over': reorderable && dragOverSeriesPath === e.path && dragPath !== e.path,
             }"
@@ -1465,11 +1650,14 @@ useHotkeys(
             @dragover="onSeriesDragOver(e, $event)"
             @dragleave="dragOverSeriesPath = dragOverSeriesPath === e.path ? '' : dragOverSeriesPath"
             @drop.prevent="inSeries ? dropSeriesOn(e) : e.isDir && onDropFolder(e, $event)"
-            @click="pickRow(e)" @dblclick="enter(e)"
+            @click="pickRow(e, $event)" @dblclick="enter(e)"
           >
             <span v-if="reorderable" class="vrow__grip" title="拖拽排序" aria-hidden="true"><LnIcon name="sort-asc" :size="15" /></span>
+            <span class="vrow__check" :class="{ 'vrow__check--on': selection.isSelected(e) }" aria-hidden="true">
+              <LnIcon v-if="selection.isSelected(e)" name="check" :size="12" />
+            </span>
             <span v-if="thumbable(e)" class="vrow__thumb">
-              <img :src="entryThumb(e)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
+              <img :src="entryThumb(e)" loading="lazy" decoding="async" alt="" @error="markThumbFailed(e.path)">
             </span>
             <span v-else class="vrow__ic" :class="`vrow__ic--${kindKey(e)}`"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
             <span class="vrow__name">{{ e.name }}</span>
@@ -1495,6 +1683,7 @@ useHotkeys(
               'vcard--drop': dropTarget === e.path,
               'is-cursor': displayEntries.indexOf(e) === cursor,
               'vcard--on': sel === e.path,
+              'vcard--sel': selection.isSelected(e),
               'vcard--grab': reorderable && dragPath === e.path,
               'vcard--over': reorderable && dragOverSeriesPath === e.path && dragPath !== e.path,
             }"
@@ -1504,11 +1693,14 @@ useHotkeys(
             @dragover="onSeriesDragOver(e, $event)"
             @dragleave="dragOverSeriesPath = dragOverSeriesPath === e.path ? '' : dragOverSeriesPath"
             @drop.prevent="inSeries ? dropSeriesOn(e) : e.isDir && onDropFolder(e, $event)"
-            @click="pickRow(e)" @dblclick="enter(e)"
+            @click="pickRow(e, $event)" @dblclick="enter(e)"
           >
             <div class="vcard__thumb" :class="`vcard__thumb--${kindKey(e)}`">
+              <span class="vcard__check" :class="{ 'vcard__check--on': selection.isSelected(e) }" aria-hidden="true">
+                <LnIcon v-if="selection.isSelected(e)" name="check" :size="12" />
+              </span>
               <span v-if="reorderable" class="vcard__order">#{{ seriesIndexOf(e.path) + 1 }}</span>
-              <img v-if="thumbable(e)" :src="entryThumb(e)" loading="lazy" decoding="async" alt="" @error="thumbFailed.add(e.path)">
+              <img v-if="thumbable(e)" :src="entryThumb(e)" loading="lazy" decoding="async" alt="" @error="markThumbFailed(e.path)">
               <LnIcon v-else :name="fileIcon(e.name, e.isDir)" :size="32" />
               <button class="vcard__more" type="button" title="更多" @click.stop="openMenu(e, $event)">
                 <LnIcon name="list" :size="15" />
@@ -1636,7 +1828,7 @@ useHotkeys(
     </template>
 
     <!-- 新建 / 加入 / 重命名系列 -->
-    <LnModal v-model="seriesOpen" :title="seriesTitle" width="440px">
+    <LnModal v-if="seriesOpen" v-model="seriesOpen" :title="seriesTitle" width="440px">
       <div class="serm" data-testid="series-modal">
         <LnField label="系列名称">
           <LnInput v-model="seriesName" placeholder="例如:春节全家福" @enter="submitSeries" />
@@ -1657,7 +1849,7 @@ useHotkeys(
     </LnModal>
 
     <!-- 系列封面:从系列里挑一张 / 纯色 / 外链 / 恢复自动 -->
-    <LnModal v-model="coverPickOpen" title="设置封面" width="520px">
+    <LnModal v-if="coverPickOpen" v-model="coverPickOpen" title="设置封面" width="520px">
       <div class="cpm" data-testid="series-cover-modal">
         <template v-if="coverPickMark && currentSeriesFor(coverPickMark)">
           <div class="cpm__now">
@@ -1739,7 +1931,7 @@ useHotkeys(
     </LnModal>
 
     <!-- 往系列里添加保险箱里的文件:逐级浏览,勾选文件或整个文件夹 -->
-    <LnModal v-model="addBrowseOpen" title="添加保险箱里的文件" width="560px">
+    <LnModal v-if="addBrowseOpen" v-model="addBrowseOpen" title="添加保险箱里的文件" width="560px">
       <div class="vpick" data-testid="series-add-browser">
         <div class="vpick__bar">
           <LnBtn variant="ghost" size="sm" :disabled="!addBrowseDir" @click="addBrowseUp">上一级</LnBtn>
@@ -1775,7 +1967,7 @@ useHotkeys(
     <input ref="coverFileInput" type="file" accept="image/*" hidden @change="onCoverFileChosen">
 
     <!-- 新建文件夹 -->
-    <LnModal v-model="mkdirOpen" title="新建文件夹" width="380px">
+    <LnModal v-if="mkdirOpen" v-model="mkdirOpen" title="新建文件夹" width="380px">
       <LnField label="名称">
         <LnInput v-model="mkdirName" placeholder="输入文件夹名称" @enter="doMkdir" />
       </LnField>
@@ -1786,7 +1978,7 @@ useHotkeys(
     </LnModal>
 
     <!-- 删除确认 -->
-    <LnModal :model-value="delConfirm !== null" title="确认删除" width="400px" @update:model-value="delConfirm = null">
+    <LnModal v-if="delConfirm" :model-value="delConfirm !== null" title="确认删除" width="400px" @update:model-value="delConfirm = null">
       <p class="vault__confirm">将<b>彻底删除</b>保险箱中的「{{ delConfirm?.name }}」,不可恢复。确定?</p>
       <template #footer>
         <LnBtn variant="ghost" @click="delConfirm = null">取消</LnBtn>
@@ -1795,7 +1987,7 @@ useHotkeys(
     </LnModal>
 
     <!-- 重命名 -->
-    <LnModal v-model="renameOpen" title="重命名" width="380px">
+    <LnModal v-if="renameOpen" v-model="renameOpen" title="重命名" width="380px">
       <LnField label="名称">
         <LnInput v-model="renameValue" placeholder="输入新名称" @enter="doRename" />
       </LnField>
@@ -1806,7 +1998,7 @@ useHotkeys(
     </LnModal>
 
     <!-- 详情 -->
-    <LnModal v-model="infoOpen" title="详情" width="420px">
+    <LnModal v-if="infoOpen" v-model="infoOpen" title="详情" width="420px">
       <div v-if="infoData" class="vault__info">
         <div><span>名称</span><b>{{ infoData.name }}</b></div>
         <div><span>路径</span><b>/{{ infoData.path }}</b></div>
@@ -1823,7 +2015,7 @@ useHotkeys(
     </LnModal>
 
     <!-- 移动 / 复制到保险箱内的文件夹 -->
-    <LnModal v-model="pickOpenVault" :title="pickMode === 'move' ? '移动到…' : '复制到…'" width="440px">
+    <LnModal v-if="pickOpenVault" v-model="pickOpenVault" :title="pickMode === 'move' ? '移动到…' : '复制到…'" width="440px">
       <div class="vault__pickbar">
         <LnBtn variant="ghost" size="sm" icon="prev" :disabled="!pickDir" @click="pickUp">上一级</LnBtn>
         <span class="vault__pickpath">{{ pickDir ? `/${pickDir}` : '/ (保险箱根目录)' }}</span>
@@ -1844,7 +2036,7 @@ useHotkeys(
     </LnModal>
 
     <!-- 改密 -->
-    <LnModal v-model="chpwOpen" title="修改保险箱密码" width="380px">
+    <LnModal v-if="chpwOpen" v-model="chpwOpen" title="修改保险箱密码" width="380px">
       <div class="vault__form">
         <LnField label="当前密码">
           <LnInput v-model="oldPw" type="password" />
@@ -1861,7 +2053,7 @@ useHotkeys(
     </LnModal>
 
     <!-- 加密旧文件 -->
-    <LnModal v-model="migrateOpen" title="加密现有文件" width="420px">
+    <LnModal v-if="migrateOpen" v-model="migrateOpen" title="加密现有文件" width="420px">
       <p class="vault__confirm">
         将把保险箱中的 <b>{{ migratePlan?.files ?? 0 }}</b> 个文件(共 {{ fmtSize(migratePlan?.bytes ?? 0) }})加密为 .lvault 容器。
         其中旧明文 {{ migratePlan?.plaintext ?? 0 }} 个、旧容器 {{ migratePlan?.legacyContainers ?? 0 }} 个。
@@ -1874,10 +2066,10 @@ useHotkeys(
     </LnModal>
 
     <!-- 导出目标选择 -->
-    <FolderPickModal :open="pickOpen" @update:open="pickOpen = $event" @confirm="onExportConfirm" />
+    <FolderPickModal v-if="pickOpen" :open="pickOpen" @update:open="pickOpen = $event" @confirm="onExportConfirm" />
 
     <!-- 从存储库导入:选源目录 + 勾选文件 + 目标文件夹 -->
-    <LnModal v-model="importOpen" title="从存储库导入加密" width="560px">
+    <LnModal v-if="importOpen" v-model="importOpen" title="从存储库导入加密" width="560px">
       <div class="vault__importpick">
         <LnBtn variant="ghost" size="sm" icon="folder" @click="importPickOpen = true">选择源文件夹</LnBtn>
         <span class="vault__importpick-path">{{ importSrc ? `已选:${importSrc}` : '未选择源文件夹' }}</span>
@@ -1920,7 +2112,7 @@ useHotkeys(
         </LnBtn>
       </template>
     </LnModal>
-    <FolderPickModal :open="importPickOpen" @update:open="importPickOpen = $event" @confirm="onImportSrcChosen" />
+    <FolderPickModal v-if="importPickOpen" :open="importPickOpen" @update:open="importPickOpen = $event" @confirm="onImportSrcChosen" />
 
 
   </div>
@@ -2402,6 +2594,21 @@ useHotkeys(
 }
 .vault__bar-context { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; flex-wrap: wrap; }
 .vault__ops { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
+.vault__batch {
+  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
+  padding: var(--sp-2); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+}
+.vault__batch-count { flex: 1; min-width: 96px; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.vrow__check, .vcard__check {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 15px; height: 15px; border: var(--stroke) solid var(--l-outline);
+  border-radius: 4px; background: var(--l-surface); color: var(--l-on-primary);
+}
+.vrow__check--on, .vcard__check--on { background: var(--l-primary); border-color: var(--l-primary); }
+.vrow--sel { background: var(--l-surface-high); outline: 1px solid var(--l-primary); outline-offset: -1px; }
+.vcard--sel { outline: 2px solid var(--l-primary); outline-offset: -2px; }
+.vcard__check { position: absolute; left: 6px; top: 6px; z-index: 1; }
 .vault__seg { display: inline-flex; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; }
 .vault__seg-btn { width: 34px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--l-text-dim); }
 .vault__seg-btn--on { background: var(--l-primary); color: var(--l-on-primary); }

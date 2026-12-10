@@ -76,12 +76,16 @@ export function useVaultEntryMenu(deps: {
   const pickLoading = ref(false)
   const pickOpenVault = ref(false)
 
-  async function openPicker(mode: 'move' | 'copy', e: VaultEntry) {
+  async function openPickerPaths(mode: 'move' | 'copy', paths: string[]) {
     pickMode.value = mode
-    pickPaths.value = [e.path]
+    pickPaths.value = [...paths]
     pickDir.value = ''
     pickOpenVault.value = true
     await loadPickDirs()
+  }
+
+  async function openPicker(mode: 'move' | 'copy', e: VaultEntry) {
+    await openPickerPaths(mode, [e.path])
   }
   async function loadPickDirs() {
     if (!deps.vault.vt) return
@@ -169,7 +173,7 @@ export function useVaultEntryMenu(deps: {
     renameOpen, renameValue, renameBusy, doRename,
     infoOpen, infoData, openInfo,
     pickMode, pickPaths, pickDir, pickDirs, pickLoading, pickOpenVault,
-    openPicker, loadPickDirs, pickEnter, pickUp, confirmPick,
+    openPicker, openPickerPaths, loadPickDirs, pickEnter, pickUp, confirmPick,
     menuSelect,
   }
 }

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // 保险箱「重复文件」扫描面板。数据全部来自服务端后台扫描(容器解密后按内容哈希比对),
 // 前端只负责进度轮询、结果分组展示与动作派发。
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import { fmtSize } from '@/lib/format'
+import { PollBackoff } from '@/lib/poll'
 import { vaultDupScan, vaultDupStatus, type VaultDupStatus } from '@/api/modules/vault'
 
 const props = defineProps<{
@@ -24,6 +25,8 @@ const st = ref<VaultDupStatus | null>(null)
 const err = ref('')
 const starting = ref(false)
 let timer: number | undefined
+const backoff = new PollBackoff(800, 3000, 30000)
+let lastOk = true
 
 const groups = computed(() => st.value?.groups ?? [])
 const wasteTotal = computed(() => groups.value.reduce((n, g) => n + g.waste, 0))
@@ -35,27 +38,34 @@ const progress = computed(() => {
 
 function stopPoll() {
   if (timer !== undefined) {
-    window.clearInterval(timer)
+    window.clearTimeout(timer)
     timer = undefined
   }
+}
+
+/** 隐藏页降频、连续失败指数退避;成功一次立即恢复快节奏。 */
+function schedulePoll() {
+  stopPoll()
+  timer = window.setTimeout(() => void refresh(), backoff.next(document.hidden, lastOk))
 }
 
 async function refresh() {
   try {
     st.value = await vaultDupStatus(props.vt)
-    if (st.value.running) startPoll()
+    lastOk = true
+    if (st.value.running) schedulePoll()
     else stopPoll()
   } catch (e: any) {
+    lastOk = false
     err.value = e?.message || '读取扫描状态失败'
+    schedulePoll()
   }
 }
 
-function startPoll() {
-  stopPoll()
-  timer = window.setInterval(() => {
-    if (!document.hidden) void refresh() // 页面隐藏时暂停扫描进度轮询,回来立刻补一次
-  }, 800)
+function onVisibilityChange() {
+  if (timer !== undefined && st.value?.running) schedulePoll()
 }
+onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
 
 async function runScan() {
   err.value = ''
@@ -83,7 +93,10 @@ watch(
   },
 )
 
-onBeforeUnmount(stopPoll)
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  stopPoll()
+})
 
 /** 组内保留第一份,其余为多余副本 */
 function extras(g: { files: { path: string }[] }) {

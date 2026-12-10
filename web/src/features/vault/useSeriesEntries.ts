@@ -16,7 +16,7 @@ export function useSeriesEntries(deps: {
   seriesId: { value: string }
   seriesEntries: { value: VaultEntry[] }
   seriesIndexOf: (pth: string) => number
-  seriesTarget: { value: VaultEntry | null }
+  seriesTarget: { value: VaultEntry | VaultEntry[] | null }
   seriesOpen: { value: boolean }
   seriesFilter: { value: string }
   sel: { value: string }
@@ -139,13 +139,14 @@ export function useSeriesEntries(deps: {
   }
 
   async function addToSeries(id: string) {
-    const e = deps.seriesTarget.value
-    if (!e || !deps.vault.vt) return
+    const target = deps.seriesTarget.value
+    const targets = Array.isArray(target) ? target : target ? [target] : []
+    if (!targets.length || !deps.vault.vt) return
     try {
-      const next = await vaultSeriesAdd(deps.vault.vt, id, [deps.seriesRecordPath(e)])
+      const next = await vaultSeriesAdd(deps.vault.vt, id, targets.map(deps.seriesRecordPath))
       deps.replaceSeries(next)
       deps.seriesOpen.value = false
-      toast(`已加入「${next.name}」`, 'ok')
+      toast(`已加入「${next.name}」${targets.length} 项`, 'ok')
     } catch (err) {
       toast(err instanceof Error ? err.message : '加入失败', 'err')
     }

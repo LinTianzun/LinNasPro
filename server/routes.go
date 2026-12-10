@@ -181,6 +181,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/vault/unlock", accessUser, (*Server).handleVaultUnlock},
 	{http.MethodPost, "/api/vault/lock", accessUser, (*Server).handleVaultLock},
 	{http.MethodGet, "/api/vault/ls", accessUser, (*Server).handleVaultList},
+	{http.MethodGet, "/api/vault/flat", accessUser, (*Server).handleVaultFlat},
 	{http.MethodPost, "/api/vault/upload", accessUser, (*Server).handleVaultUpload},
 	{http.MethodGet, "/api/vault/raw", accessUser, (*Server).handleVaultRaw},
 	{http.MethodGet, "/api/vault/thumb", accessUser, (*Server).handleVaultThumb},

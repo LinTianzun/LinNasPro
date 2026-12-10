@@ -72,7 +72,7 @@ test.describe('保险箱:我的系列', () => {
     await page.locator('[data-testid="vault-scope-series"]').click()
     // 以前 loadSeries 只在 onMounted 调,解锁后系列永远是空的 —— 切网格/列表看着就是「点了没反应」
     await expect(page.locator('[data-testid="series-item"]')).toHaveCount(1)
-    await expect(page.getByText('春节全家福')).toBeVisible()
+    await expect(page.getByTestId('series-item')).toContainText('春节全家福')
 
     const cols = () => page.locator('[data-testid="series-list"]').evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
     await page.locator('[data-testid="vault-view-grid"]').click()

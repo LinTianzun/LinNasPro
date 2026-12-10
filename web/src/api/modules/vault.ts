@@ -153,6 +153,51 @@ export function vaultLs(vt: string, path: string): Promise<VaultEntry[]> {
   return api(`/api/vault/ls?path=${encodeURIComponent(path)}`, vtOpts(vt))
 }
 
+/** 全量扁平清单的服务端查询:替代前端 walkVault 的 2000 项递归上限。 */
+export interface VaultFlatQuery {
+  q?: string
+  kind?: string
+  from?: number
+  to?: number
+  min?: number
+  max?: number
+  sort?: 'name' | 'size' | 'mtime'
+  order?: 'asc' | 'desc'
+  offset?: number
+  limit?: number
+}
+
+export interface VaultFlatCounts {
+  dirs: number
+  files: number
+  bytes: number
+  kinds: Record<string, number>
+}
+
+export interface VaultFlatResult {
+  items: VaultEntry[]
+  total: number
+  offset: number
+  limit: number
+  counts: VaultFlatCounts
+}
+
+/** 参数顺序固定,便于测试与缓存键比较;令牌只走请求头。 */
+export function vaultFlatQueryString(query: VaultFlatQuery = {}): string {
+  const p = new URLSearchParams()
+  const keys = ['q', 'kind', 'from', 'to', 'min', 'max', 'sort', 'order', 'offset', 'limit'] as const
+  for (const k of keys) {
+    const v = query[k]
+    if (v !== undefined && v !== null && v !== '') p.set(k, String(v))
+  }
+  return p.toString()
+}
+
+export function vaultFlat(vt: string, query: VaultFlatQuery = {}): Promise<VaultFlatResult> {
+  const qs = vaultFlatQueryString(query)
+  return api(`/api/vault/flat${qs ? `?${qs}` : ''}`, vtOpts(vt))
+}
+
 /**
  * 上传一个文件到保险箱(原始字节;同名自动加序号)。
  * purpose='cover' 时服务端把它写进封面专用文件夹(保险箱里不显示),path 被忽略。

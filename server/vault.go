@@ -38,10 +38,10 @@ const vaultSessionTTL = 24 * time.Hour
 const vaultSessionSaveInterval = 30 * time.Second
 
 type vaultState struct {
-	mu           sync.Mutex
-	sessions     map[string]int64  // token 的 sha256 -> 过期 unix 秒
-	keys         map[string][]byte // token 的 sha256 -> 32 字节 VMK(仅内存)
-	sessionSaveAt time.Time        // 上次因续期而落盘的时间(节流锚点)
+	mu            sync.Mutex
+	sessions      map[string]int64  // token 的 sha256 -> 过期 unix 秒
+	keys          map[string][]byte // token 的 sha256 -> 32 字节 VMK(仅内存)
+	sessionSaveAt time.Time         // 上次因续期而落盘的时间(节流锚点)
 }
 
 var vault = &vaultState{sessions: map[string]int64{}, keys: map[string][]byte{}}
@@ -445,29 +445,20 @@ type vaultEntry struct {
 	Encrypted bool   `json:"encrypted,omitempty"` // false = 旧明文文件(未迁移)
 }
 
-// handleVaultList GET /api/vault/ls?vt=&path=
-// 文件大小取容器头里的明文长度;v2 容器从 header 解出显示名(磁盘名是 token)。
-func (s *Server) handleVaultList(w http.ResponseWriter, r *http.Request) {
-	mk, ok := s.vaultRequestKey(w, r)
-	if !ok {
-		return
-	}
-	defer zeroKeyBytes(mk)
-	rel := r.URL.Query().Get("path")
+// listVaultDir 列出保险箱单层目录,返回相对根的显示路径。
+// 供 /api/vault/ls 与 /api/vault/flat 共用,保证两条入口的显示名/封面过滤口径一致。
+// 封面专用文件夹返回 os.ErrNotExist,调用方据此回 404。
+func (s *Server) listVaultDir(mk []byte, rel, user string) ([]vaultEntry, error) {
 	abs, err := s.vaultAbs(rel)
 	if err != nil {
-		writeErr(w, 400, "路径无效")
-		return
+		return nil, errBadPath
 	}
-	// 封面专用文件夹不进任何浏览入口(封面仍可按文件路径直接读取)。
 	if isVaultCoversPath(rel) {
-		writeErr(w, 404, "文件不存在")
-		return
+		return nil, os.ErrNotExist
 	}
 	ents, err := os.ReadDir(abs)
 	if err != nil {
-		writeErr(w, 500, "读取失败: "+err.Error())
-		return
+		return nil, err
 	}
 	type listed struct {
 		entry vaultEntry
@@ -477,13 +468,11 @@ func (s *Server) handleVaultList(w http.ResponseWriter, r *http.Request) {
 	// 被系列用作封面的文件不在文件列表里显示:封面是「系列的配图」,不该混进
 	// 用户的文件清单(旧版「从电脑选」上传的封面还留在保险箱目录里)。
 	coverPaths := map[string]bool{}
-	var coverSeries []vaultSeries
 	if s.vaultSeries != nil {
-		coverSeries = s.vaultSeries.list(currentUserName(r))
-	}
-	for _, sr := range coverSeries {
-		if strings.HasPrefix(sr.Cover, vaultSeriesCoverVaultPrefix) {
-			coverPaths[strings.TrimPrefix(sr.Cover, vaultSeriesCoverVaultPrefix)] = true
+		for _, sr := range s.vaultSeries.list(user) {
+			if strings.HasPrefix(sr.Cover, vaultSeriesCoverVaultPrefix) {
+				coverPaths[strings.TrimPrefix(sr.Cover, vaultSeriesCoverVaultPrefix)] = true
+			}
 		}
 	}
 	items := make([]listed, 0, len(ents))
@@ -535,6 +524,30 @@ func (s *Server) handleVaultList(w http.ResponseWriter, r *http.Request) {
 		}
 		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
 	})
+	return out, nil
+}
+
+// handleVaultList GET /api/vault/ls?vt=&path=
+// 文件大小取容器头里的明文长度;v2 容器从 header 解出显示名(磁盘名是 token)。
+func (s *Server) handleVaultList(w http.ResponseWriter, r *http.Request) {
+	mk, ok := s.vaultRequestKey(w, r)
+	if !ok {
+		return
+	}
+	defer zeroKeyBytes(mk)
+	out, err := s.listVaultDir(mk, r.URL.Query().Get("path"), currentUserName(r))
+	if err == os.ErrNotExist {
+		writeErr(w, 404, "文件不存在")
+		return
+	}
+	if err != nil {
+		if err == errBadPath {
+			writeErr(w, 400, "路径无效")
+			return
+		}
+		writeErr(w, 500, "读取失败: "+err.Error())
+		return
+	}
 	writeJSON(w, 200, out)
 }
 

@@ -11,7 +11,7 @@ export function useSeriesCrud(deps: {
   seriesMode: { value: 'create' | 'add' | 'rename' }
   seriesName: { value: string }
   seriesEditId: { value: string }
-  seriesTarget: { value: VaultEntry | null }
+  seriesTarget: { value: VaultEntry | VaultEntry[] | null }
   seriesBusy: { value: boolean }
   /** 系列里记录的路径:文件夹带结尾 /,表示「展开其中的文件」;文件就是它自己。 */
   seriesRecordPath: (e: VaultEntry) => string
@@ -35,7 +35,7 @@ export function useSeriesCrud(deps: {
     deps.seriesOpen.value = true
   }
 
-  function openAddSeries(e: VaultEntry) {
+  function openAddSeries(e: VaultEntry | VaultEntry[]) {
     deps.seriesMode.value = 'add'
     deps.seriesTarget.value = e
     deps.seriesEditId.value = ''
@@ -70,13 +70,14 @@ export function useSeriesCrud(deps: {
       }
       let created = await vaultSeriesCreate(deps.vault.vt, name)
       const target = deps.seriesTarget.value
-      if (deps.seriesMode.value === 'add' && target) {
-        created = await vaultSeriesAdd(deps.vault.vt, created.id, [deps.seriesRecordPath(target)])
+      const targets = Array.isArray(target) ? target : target ? [target] : []
+      if (deps.seriesMode.value === 'add' && targets.length) {
+        created = await vaultSeriesAdd(deps.vault.vt, created.id, targets.map(deps.seriesRecordPath))
       }
       deps.replaceSeries(created)
       deps.seriesOpen.value = false
-      if (deps.seriesMode.value === 'add' && target) {
-        toast(`已创建系列「${name}」并加入 1 项`, 'ok')
+      if (deps.seriesMode.value === 'add' && targets.length) {
+        toast(`已创建系列「${name}」并加入 ${targets.length} 项`, 'ok')
         await deps.openSeries(created.id)
       } else {
         toast(`已创建系列「${name}」`, 'ok')
