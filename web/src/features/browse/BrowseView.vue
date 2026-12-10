@@ -62,6 +62,8 @@ import { useBrowseSync } from './useBrowseSync'
 import { useBrowseVirtual } from './useBrowseVirtual'
 import { useBrowseWriteOps } from './useBrowseWriteOps'
 import { useBrowseDragUpload } from './useBrowseDragUpload'
+import { useBrowseUploadConflict } from './useBrowseUploadConflict'
+import { useBrowseRowMenu } from './useBrowseRowMenu'
 import AggScopeView from './AggScopeView.vue'
 import AggCard from './AggCard.vue'
 import ShareCard from './ShareCard.vue'
@@ -1545,8 +1547,33 @@ watch(mkdirOpen, (open) => {
 const infoVPath = ref('')
 const infoOpen = ref(false)
 const infoData = ref<filesApi.InfoResult | null>(null)
-/** 行内浮动菜单(定位到点击处) */
-// 统一的行内/聚合行浮动菜单:entry 与 agg 二选一,items 在打开时算好(菜单键位与宽度依赖它)。
+// 行内/聚合行浮动菜单已抽到 useBrowseRowMenu:菜单项(rowMenuItems/aggMenuItems)与
+// 聚合行动作(runAggAction)仍由本组件提供,弹窗状态沿用同一批 ref。
+const {
+  rowMenu, onRowMenu, onAggMenu, closeRowMenu, onMenuSelect, openCollectForSelection,
+} = useBrowseRowMenu({
+  tasks,
+  narrow,
+  sheetOpen,
+  detailEntry,
+  rowMenuItems,
+  aggMenuItems,
+  runAggAction,
+  openInfo,
+  toggleFavorite,
+  startVaultImport,
+  isHidden,
+  app,
+  dialogs: {
+    renameOpen, renameValue, renameVPath,
+    deleteOpen, deleteList,
+    pickMode,
+    shareOpen, shareTarget,
+    zipOpen, zipTarget,
+    collectOpen, collectVPaths,
+  },
+})
+
 const rowMenu = ref<{ items: MenuItem[]; x: number; y: number; entry?: LsEntry; agg?: AggRow } | null>(null)
 
 /** 聚合行的统计弹窗(分享访问量 / 合集条目数)。 */
@@ -1633,130 +1660,6 @@ const zipOpen = ref(false)
 const zipTarget = ref({ vpath: '', name: '' })
 
 function onRowMenu(e: LsEntry, ev: MouseEvent) {
-  const items = rowMenuItems(e)
-  const x = Math.min(ev.clientX, window.innerWidth - 170)
-  const y = Math.min(ev.clientY, window.innerHeight - 40 * items.length - 16)
-  rowMenu.value = { items, entry: e, x, y }
-}
-
-/** 聚合卡片右上角「⋯」:菜单项按当前范围生成,并顺手把该行选进右侧详情。 */
-function onAggMenu(r: AggRow, ev: MouseEvent) {
-  ev.stopPropagation()
-  if (!aggScope.value) return
-  const items = aggMenuItems(r)
-  if (items.length === 0) return
-  aggRow.value = r
-  const x = Math.min(ev.clientX, window.innerWidth - 170)
-  const y = Math.min(ev.clientY, window.innerHeight - 40 * items.length - 16)
-  rowMenu.value = { items, agg: r, x, y }
-}
-
-function closeRowMenu() {
-  rowMenu.value = null
-}
-
-function onMenuSelect(key: string) {
-  const menu = rowMenu.value
-  closeRowMenu()
-  if (menu?.agg) {
-    void runAggAction(menu.agg, key)
-    return
-  }
-  const e = menu?.entry
-  if (!e) return
-  const vp = store.joinPath(e.name)
-  switch (key) {
-    case 'download':
-      void tasks.downloadRaw(vp, e.name, filesApi.rawDownloadUrl(vp))
-      break
-    case 'zip':
-      void tasks.downloadZip([vp], e.isDir ? e.name : '下载')
-      break
-    case 'fav':
-      void toggleFavorite(vp)
-      break
-    case 'rename':
-      renameVPath.value = vp
-      renameValue.value = e.name
-      renameOpen.value = true
-      break
-    case 'move':
-      pickMode.value = 'move'
-      if (!store.selected.has(vp)) store.clearSelection()
-      store.selected.add(vp)
-      break
-    case 'copy':
-      pickMode.value = 'copy'
-      if (!store.selected.has(vp)) store.clearSelection()
-      store.selected.add(vp)
-      break
-    case 'delete':
-      deleteList.value = [vp]
-      deleteOpen.value = true
-      break
-    case 'info':
-      // 窄屏没有常驻右栏,「详情」直接拉起底部抽屉(不自动弹,避免盖住双击目标)
-      if (narrow.value) {
-        detailEntry.value = e
-        sheetOpen.value = true
-      } else {
-        openInfo(vp)
-      }
-      break
-    case 'share':
-      shareTarget.value = { vpath: vp, name: e.name }
-      shareOpen.value = true
-      break
-    case 'spaceshare':
-      void shareToSpace(vp)
-      break
-    case 'unzip':
-      zipTarget.value = { vpath: vp, name: e.name }
-      zipOpen.value = true
-      break
-    case 'collect':
-      collectVPaths.value = [vp]
-      collectOpen.value = true
-      break
-    case 'mediahide':
-      void toggleMediaHide(vp)
-      break
-    case 'vault':
-      void startVaultImport([vp])
-      break
-  }
-}
-
-/** 行菜单「分享到对话空间」:把文件作为链接附件发送,不复制、不占空间配额。 */
-async function shareToSpace(vp: string) {
-  try {
-    await shareSpaceFile(vp, newClientId())
-    toast('已分享到对话空间', 'ok')
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '分享到对话空间失败', 'err')
-  }
-}
-
-/** 切换「不在媒体库展示」:成功后刷新库列表以更新徽标与菜单文案。 */
-async function toggleMediaHide(vp: string) {
-  const hidden = isHidden(vp)
-  try {
-    const r = await filesApi.mediaHide(vp, !hidden)
-    await app.refreshLibs()
-    toast(r.hidden ? '已从媒体库隐藏(仍可在搜索 / 浏览访问)' : '已恢复媒体库展示', 'ok')
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '操作失败', 'err')
-  }
-}
-
-/** 多选批量加入合集。 */
-function openCollectForSelection() {
-  if (store.selectedVPaths.length === 0) return
-  collectVPaths.value = store.selectedVPaths
-  collectOpen.value = true
-}
-
-// ---------- 移入保险箱 ----------
 const vaultImportOpen = ref(false)
 const vaultImportPw = ref('')
 const vaultImportBusy = ref(false)
@@ -2020,21 +1923,13 @@ const { onDropTo, onRailDrop, onDragEnter, onDragLeave, onDragOver, onDrop } =
     requestUpload,
 })
 
-// ---------- 上传同名冲突 ----------
-// 服务端上传完成是 .part 直接 rename 到目标名,同名会被静默覆盖;
-// 所以进队列之前先比对当前目录,重名时让用户选 覆盖 / 跳过 / 自动改名。
-const CONFLICT_KEY = 'linnas_upload_conflict'
-const CONFLICT_MODES: { value: ConflictMode; label: string; desc: string }[] = [
-  { value: 'rename', label: '自动改名', desc: '两个都保留,新文件存为「名称 (1).ext」' },
-  { value: 'overwrite', label: '覆盖', desc: '替换同名文件,原文件内容会丢失' },
-  { value: 'skip', label: '跳过', desc: '同名文件不上传,其余照常' },
-]
-const conflictOpen = ref(false)
-const conflictFiles = ref<File[]>([])
-const conflictTarget = ref('')
-const conflictList = ref<string[]>([])
-const conflictMode = ref<ConflictMode>('rename')
-const conflictRemember = ref(false)
+// 上传同名冲突(重名先弹窗:覆盖 / 跳过 / 自动改名,可记住选择)已抽到
+// useBrowseUploadConflict;冲突弹窗状态与入口函数都在那里,模板照常绑定。
+const {
+  CONFLICT_MODES,
+  conflictOpen, conflictFiles, conflictTarget, conflictList, conflictMode, conflictRemember,
+  requestUpload, confirmUploadConflict, cancelUploadConflict,
+} = useBrowseUploadConflict()
 
 // ---------- 常驻弹窗按需挂载 ----------
 // 这些弹窗此前一直挂在模板里:从不打开也要跟着 BrowseView 创建组件实例、watcher
