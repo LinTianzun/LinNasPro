@@ -2,7 +2,7 @@
 // 弹窗状态由调用方持有(与「弹窗状态」段共用同一批 ref),本模块只负责动作与撤销链。
 import { type Ref } from 'vue'
 import { useBrowseStore } from '@/stores/browse'
-import { filesApi } from '@/api/modules/files'
+import * as filesApi from '@/api/modules/files'
 import { trashList, trashRestore } from '@/api/modules/trash'
 import { toast, toastAction } from '@/stores/toast'
 import { askConfirm } from '@/lib/confirm'
@@ -44,7 +44,7 @@ export function useBrowseWriteOps(deps: {
     const target = deps.dialogs.pendingTarget.value
     deps.dialogs.creating.value = true
     try {
-      await filesApi.mkdir(target ? `${target.replace(/\\/+$/, '')}/${name}` : deps.store.joinPath(name))
+      await filesApi.mkdir(target ? `${target.replace(/\/+$/, '')}/${name}` : deps.store.joinPath(name))
       deps.dialogs.mkdirOpen.value = false
       deps.dialogs.mkdirName.value = ''
       deps.dialogs.pendingTarget.value = ''
@@ -192,7 +192,7 @@ export function useBrowseWriteOps(deps: {
     }
     try {
       const srcDir = deps.store.path
-      const newPaths = vpaths.map((vp) => `${dest.replace(/\\/+$/, '')}/${vp.split('/').pop() || ''}`)
+      const newPaths = vpaths.map((vp) => `${dest.replace(/\/+$/, '')}/${vp.split('/').pop() || ''}`)
       const r = await withBatchRunning(`${label} ${vpaths.length} 项`, () =>
         mode === 'move' ? filesApi.move(vpaths, dest) : filesApi.copy(vpaths, dest),
       )

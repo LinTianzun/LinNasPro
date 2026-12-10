@@ -12,7 +12,7 @@ import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
-import Breadcrumb from './Breadcrumb.vue'
+import Breadcrumb, { type CrumbDir } from './Breadcrumb.vue'
 import DetailPanel from './DetailPanel.vue'
 import FileGrid from './FileGrid.vue'
 import FileList from './FileList.vue'
@@ -32,7 +32,7 @@ import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favo
 import { collectionCreate, collectionDelete } from '@/api/modules/collection'
 import { favFoldersAdd, favFoldersCreate, type FavFolder } from '@/api/modules/favorites'
 import { sharesDelete, sharesUpdate, shareQrUrl } from '@/api/modules/shares'
-import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
+import { trashDelete, trashEmpty, trashRestore } from '@/api/modules/trash'
 import SelectionBar from './SelectionBar.vue'
 import { defineAsyncComponent } from 'vue'
 const FolderPickModal = defineAsyncComponent(() => import('./FolderPickModal.vue'))
@@ -42,9 +42,8 @@ import { useTaskStore } from '@/stores/tasks'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { useVaultStore } from '@/stores/vault'
 import { useAppStore } from '@/stores/app'
-import { toast, toastAction } from '@/stores/toast'
+import { toast } from '@/stores/toast'
 import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
-import { conflictNames, resolveUploadConflicts, type ConflictMode } from '@/lib/uploadConflict'
 import { formatAgo } from '@/lib/recentDirs'
 import { aggEmptyCopy } from './aggRows'
 import { aggDeleteAction, aggDetailQuery, aggRowIndexById, aggStepCursor } from './aggNav'
@@ -53,17 +52,18 @@ import { TRASH_TIME_OPTIONS } from './trashFilter'
 import { selectedVPaths, summarizeBatchResult } from './aggBatch'
 import { remainHeader, remainText as trashRemain, remainTier, trashPolicyText as trashPolicy } from './trashPolicy'
 import type { SelBarAction } from './selBar'
-import { VIRTUAL_MIN, virtualWindow, nextCursorIndex, cursorRange } from './browseMath'
+import { nextCursorIndex, cursorRange } from './browseMath'
 import { dirQueryOf, normalizeDirPath, sameQuery } from './browseRoute'
 import { useRecentDirs } from './useRecentDirs'
 import { useAggSelection } from './useAggSelection'
-import { useAggScope } from './useAggScope'
+import { useAggScope, aggCache } from './useAggScope'
 import { useBrowseSync } from './useBrowseSync'
 import { useBrowseVirtual } from './useBrowseVirtual'
 import { useBrowseWriteOps } from './useBrowseWriteOps'
 import { useBrowseDragUpload } from './useBrowseDragUpload'
 import { useBrowseUploadConflict } from './useBrowseUploadConflict'
 import { useBrowseRowMenu } from './useBrowseRowMenu'
+import { typeLabel } from './typeLabels'
 import AggScopeView from './AggScopeView.vue'
 import AggCard from './AggCard.vue'
 import ShareCard from './ShareCard.vue'
@@ -71,8 +71,6 @@ import TrashRow from './TrashRow.vue'
 import ComboView from '@/features/combo/ComboView.vue'
 import type { ComboMediaPayload } from '@/features/combo/ComboView.vue'
 import * as filesApi from '@/api/modules/files'
-import { shareSpaceFile } from '@/api/modules/space'
-import { newClientId } from '@/lib/space'
 import { askConfirm } from '@/lib/confirm'
 import { vaultImport, vaultImportAsync } from '@/api/modules/vault'
 const CollectionPickModal = defineAsyncComponent(() => import('@/features/collection/CollectionPickModal.vue'))
@@ -80,7 +78,7 @@ const FavFolderPickModal = defineAsyncComponent(() => import('@/features/favorit
 const ShareCreateModal = defineAsyncComponent(() => import('@/features/shares/ShareCreateModal.vue'))
 const ZipPreviewModal = defineAsyncComponent(() => import('./ZipPreviewModal.vue'))
 import type { KindHit, LsEntry } from '@/api/modules/files'
-import { fileIcon, fileKind, fmtDateTime, fmtSize, fmtTime } from '@/lib/format'
+import { fileKind, fmtDateTime, fmtSize } from '@/lib/format'
 import { compareNatural } from '@/lib/naturalSort'
 import { isPathMediaHidden } from '@/lib/mediaHide'
 import { isArchiveName } from '@/lib/zipPreview'
@@ -1071,7 +1069,7 @@ function openTypeScope(kind: string) {
 }
 
 function onTypeRowSelect(vpath: string) {
-  typeRow = typeItems.value.find((x) => x.vpath === vpath) ?? null
+  typeRow.value = typeItems.value.find((x) => x.vpath === vpath) ?? null
 }
 
 function activateTypeRow(h: KindHit) {
@@ -1204,10 +1202,11 @@ const navEnabled = computed(
 const mainRef = ref<HTMLElement | null>(null)
 const statsRef = ref<HTMLElement | null>(null)
 const {
-  scrollTop, viewH, itemH, cols, selbarOffset,
-  virtualOn, win, startIndex, endIndex, windowedEntries, padTop, padBottom,
+  scrollTop, viewH, selbarOffset,
+  windowedEntries, padTop, padBottom,
   typeItemH, typeCols, typeWin, typeWindowed, typeVirtualOn,
-  measureRows, ensureRendered, rememberScroll, cancelScrollRestore, onMainScroll, syncStatsOffset,
+  measureRows, ensureRendered, rememberScroll, cancelScrollRestore,
+  applyScrollRestore, takeSavedScroll, onMainScroll, syncStatsOffset,
 } = useBrowseVirtual(mainRef, store, () => aggScope.value, () => typeKind.value, () => typeItems.value, statsRef)
 
 // 目录总大小提到 computed:早先写在模板里,每次重渲染(选中、移动光标)都要整目录再算一遍。
@@ -1234,7 +1233,7 @@ onMounted(() => {
     mainRO = new ResizeObserver(() => measureRows())
     mainRO.observe(mainRef.value)
   }
-  const keep = savedScroll.get(scrollKey())
+  const keep = takeSavedScroll()
   if (keep) applyScrollRestore(keep)
   const main = mainRef.value
   main?.addEventListener('wheel', cancelScrollRestore, { passive: true })
@@ -1425,23 +1424,6 @@ async function goToVPath(libId: string, vpath: string, libName?: string) {
 }
 
 // ---------- 最近访问(逻辑在 useRecentDirs,存放本机 localStorage) ----------
-const {
-  recent,
-  recentOpen,
-  recentPos,
-  recentText,
-  toggleRecent,
-  openRecent,
-  clearRecent,
-} = useRecentDirs({
-  libId: () => store.libId || '',
-  libName: () => store.libName || '',
-  path: () => store.path || '',
-  libs: railLibs,
-  goTo: goToVPath,
-  onError: (msg) => toast(msg, 'err'),
-})
-
 // ---------- 路径跳转(Ctrl+L) ----------
 const pathOpen = ref(false)
 const jumpValue = ref('')
@@ -1549,32 +1531,6 @@ const infoOpen = ref(false)
 const infoData = ref<filesApi.InfoResult | null>(null)
 // 行内/聚合行浮动菜单已抽到 useBrowseRowMenu:菜单项(rowMenuItems/aggMenuItems)与
 // 聚合行动作(runAggAction)仍由本组件提供,弹窗状态沿用同一批 ref。
-const {
-  rowMenu, onRowMenu, onAggMenu, closeRowMenu, onMenuSelect, openCollectForSelection,
-} = useBrowseRowMenu({
-  tasks,
-  narrow,
-  sheetOpen,
-  detailEntry,
-  rowMenuItems,
-  aggMenuItems,
-  runAggAction,
-  openInfo,
-  toggleFavorite,
-  startVaultImport,
-  isHidden,
-  app,
-  dialogs: {
-    renameOpen, renameValue, renameVPath,
-    deleteOpen, deleteList,
-    pickMode,
-    shareOpen, shareTarget,
-    zipOpen, zipTarget,
-    collectOpen, collectVPaths,
-  },
-})
-
-const rowMenu = ref<{ items: MenuItem[]; x: number; y: number; entry?: LsEntry; agg?: AggRow } | null>(null)
 
 /** 聚合行的统计弹窗(分享访问量 / 合集条目数)。 */
 const aggStats = ref<{ title: string; rows: { label: string; value: string }[] } | null>(null)
@@ -1586,6 +1542,9 @@ const newCollBusy = ref(false)
 /** 加入合集选择器 */
 const collectOpen = ref(false)
 const collectVPaths = ref<string[]>([])
+
+// 行内/聚合行浮动菜单:必须在 shareOpen/zipOpen/collectOpen 等弹窗 ref 声明之后再调用
+// (dialogs 对象直接引用它们,提前调用会撞 TDZ)。
 
 /** 收藏夹(收藏分组):我的收藏范围内的分组条 + 「加入收藏夹」选择器 */
 const favPickOpen = ref(false)
@@ -1659,7 +1618,52 @@ const shareTarget = ref({ vpath: '', name: '' })
 const zipOpen = ref(false)
 const zipTarget = ref({ vpath: '', name: '' })
 
-function onRowMenu(e: LsEntry, ev: MouseEvent) {
+// 行内/聚合行浮动菜单:必须在 shareOpen/zipOpen/collectOpen 等弹窗 ref 声明之后再调用
+// (dialogs 对象直接引用它们,提前调用会撞 TDZ)。
+const {
+  rowMenu, onRowMenu, onAggMenu, closeRowMenu, onMenuSelect, openCollectForSelection,
+} = useBrowseRowMenu({
+  tasks,
+  narrow,
+  sheetOpen,
+  detailEntry,
+  rowMenuItems,
+  aggMenuItems,
+  runAggAction,
+  openInfo,
+  toggleFavorite,
+  startVaultImport,
+  isHidden,
+  app,
+  dialogs: {
+    renameOpen, renameValue, renameVPath,
+    deleteOpen, deleteList,
+    pickMode,
+    shareOpen, shareTarget,
+    zipOpen, zipTarget,
+    collectOpen, collectVPaths,
+  },
+})
+
+
+const {
+  recent,
+  recentOpen,
+  recentPos,
+  recentText,
+  toggleRecent,
+  openRecent,
+  clearRecent,
+} = useRecentDirs({
+  libId: () => store.libId || '',
+  libName: () => store.libName || '',
+  path: () => store.path || '',
+  libs: railLibs,
+  goTo: goToVPath,
+  onError: (msg) => toast(msg, 'err'),
+})
+
+
 const vaultImportOpen = ref(false)
 const vaultImportPw = ref('')
 const vaultImportBusy = ref(false)
@@ -1806,10 +1810,10 @@ const {
 const { batch } = useBrowseBatch()
 
 /** 面包屑同级下拉:当前目录的子目录(供 Breadcrumb 的 list-dirs)。 */
-function listCrumbDirs(): { name: string; active: boolean }[] {
+async function listCrumbDirs(): Promise<CrumbDir[]> {
   return store.entries
     .filter((e) => e.isDir)
-    .map((e) => ({ name: e.name, active: false }))
+    .map((e) => ({ name: e.name, active: false, isDir: true }))
 }
 
 // ---------- 打开条目 ----------
@@ -1912,7 +1916,16 @@ function activateEntry(e: LsEntry) {
 }
 
 // 内部拖拽移动 + 拖入上传已抽到 useBrowseDragUpload(靠 MIME 区分内外拖拽)。
-const { onDropTo, onRailDrop, onDragEnter, onDragLeave, onDragOver, onDrop } =
+
+// 上传同名冲突(重名先弹窗:覆盖 / 跳过 / 自动改名,可记住选择)已抽到
+// useBrowseUploadConflict;冲突弹窗状态与入口函数都在那里,模板照常绑定。
+const {
+  CONFLICT_MODES,
+  conflictOpen, conflictList, conflictMode, conflictRemember,
+  requestUpload, confirmUploadConflict, cancelUploadConflict,
+} = useBrowseUploadConflict()
+// 内部拖拽移动 + 拖入上传(靠 MIME 区分内外拖拽);requestUpload 由上面的冲突解构提供。
+const { onDropTo, onRailDrop, onDragEnter, onDragLeave, onDragOver, onDrop, isInternalDrag } =
   useBrowseDragUpload({
     store,
     railLibs,
@@ -1922,14 +1935,6 @@ const { onDropTo, onRailDrop, onDragEnter, onDragLeave, onDragOver, onDrop } =
     trashPaths,
     requestUpload,
 })
-
-// 上传同名冲突(重名先弹窗:覆盖 / 跳过 / 自动改名,可记住选择)已抽到
-// useBrowseUploadConflict;冲突弹窗状态与入口函数都在那里,模板照常绑定。
-const {
-  CONFLICT_MODES,
-  conflictOpen, conflictFiles, conflictTarget, conflictList, conflictMode, conflictRemember,
-  requestUpload, confirmUploadConflict, cancelUploadConflict,
-} = useBrowseUploadConflict()
 
 // ---------- 常驻弹窗按需挂载 ----------
 // 这些弹窗此前一直挂在模板里:从不打开也要跟着 BrowseView 创建组件实例、watcher
@@ -1947,76 +1952,6 @@ watch(
   },
   { flush: 'sync' },
 )
-
-function readRememberedConflictMode(): ConflictMode | null {
-  try {
-    const v = localStorage.getItem(CONFLICT_KEY)
-    return v === 'rename' || v === 'skip' || v === 'overwrite' ? v : null
-  } catch {
-    return null
-  }
-}
-
-/** 加入上传队列的唯一入口:有同名文件时先弹窗,没有就直接开始。 */
-function requestUpload(files: File[], dir: string) {
-  if (!files.length) return
-  const clashes = conflictNames(
-    files.map((f) => f.name),
-    store.entries.map((e) => e.name),
-  )
-  if (!clashes.length) {
-    up.addFiles(files, dir)
-    return
-  }
-  const remembered = readRememberedConflictMode()
-  if (remembered) {
-    applyUploadPlan(files, dir, remembered)
-    return
-  }
-  conflictFiles.value = files
-  conflictTarget.value = dir
-  conflictList.value = clashes
-  conflictMode.value = 'rename'
-  conflictRemember.value = false
-  conflictOpen.value = true
-}
-
-function applyUploadPlan(files: File[], dir: string, mode: ConflictMode) {
-  const plan = resolveUploadConflicts(
-    files.map((f) => ({ file: f, name: f.name })),
-    store.entries.map((e) => e.name),
-    mode,
-  )
-  if (plan.kept.length) up.addFiles(plan.kept.map((k) => k.file), dir, plan.kept.map((k) => k.name))
-  if (plan.skipped.length) {
-    toast(`已跳过 ${plan.skipped.length} 个同名文件`, 'info')
-  } else if (plan.renamed.length) {
-    const first = plan.renamed[0]
-    const more = plan.renamed.length > 1 ? ` 等 ${plan.renamed.length} 个` : ''
-    toast(`同名文件已改名上传:${first.from} → ${first.to}${more}`, 'ok')
-  }
-}
-
-function confirmUploadConflict() {
-  const files = conflictFiles.value
-  const dir = conflictTarget.value
-  const mode = conflictMode.value
-  if (conflictRemember.value) {
-    try {
-      localStorage.setItem(CONFLICT_KEY, mode)
-    } catch {
-      // 隐私模式下写不了,忽略即可
-    }
-  }
-  conflictOpen.value = false
-  conflictFiles.value = []
-  applyUploadPlan(files, dir, mode)
-}
-
-function cancelUploadConflict() {
-  conflictOpen.value = false
-  conflictFiles.value = []
-}
 
 // ---------- 上传按钮 ----------
 const fileInput = ref<HTMLInputElement | null>(null)

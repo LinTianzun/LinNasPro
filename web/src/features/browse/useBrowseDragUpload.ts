@@ -1,9 +1,10 @@
 // 文件浏览页的拖拽:内部拖拽移动(条目→目录/左栏落点)+ 拖入上传(系统文件拖进浏览区)。
 // 内部拖拽移动读 application/x-linnaspro-vpaths;外部文件拖入由整窗处理,两者靠 MIME 区分。
-import { filesApi } from '@/api/modules/files'
+import * as filesApi from '@/api/modules/files'
 import { favoritesAdd } from '@/api/modules/favorites'
 import { toast } from '@/stores/toast'
 import { askConfirm } from '@/lib/confirm'
+import { onBeforeUnmount } from 'vue'
 import { useUploadStore } from '@/stores/upload'
 import { useBrowseStore } from '@/stores/browse'
 import type { Ref } from 'vue'
@@ -148,5 +149,5 @@ export function useBrowseDragUpload(deps: {
   }
   onBeforeUnmount(() => up.setDrop(false))
 
-  return { onDropTo, onRailDrop, onDragEnter, onDragLeave, onDragOver, onDrop }
+  return { onDropTo, onRailDrop, onDragEnter, onDragLeave, onDragOver, onDrop, isInternalDrag }
 }

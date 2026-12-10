@@ -4,7 +4,8 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
-import { filesApi, type KindHit } from '@/api/modules/files'
+import * as filesApi from '@/api/modules/files'
+import type { KindHit } from '@/api/modules/files'
 import { fileIcon, fmtSize, fmtTime } from '@/lib/format'
 
 /**
@@ -43,10 +44,6 @@ function markThumbFailed(vpath: string) {
 }
 /** 列表行只显示小图,没必要拉 320px;网格卡才需要大图。 */
 const thumbW = computed(() => (props.mode === 'grid' ? 320 : 96))
-function hideBrokenImage(e: Event): void {
-  const el = e.target as HTMLImageElement | null
-  if (el) el.style.display = 'none'
-}
 </script>
 
 <template>

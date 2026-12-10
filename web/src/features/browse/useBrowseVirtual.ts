@@ -4,13 +4,14 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { useBrowseStore } from '@/stores/browse'
 import { VIRTUAL_MIN, virtualWindow } from './browseMath'
+import type { KindHit } from '@/api/modules/files'
 
 export function useBrowseVirtual(
   mainRef: Ref<HTMLElement | null>,
   store: ReturnType<typeof useBrowseStore>,
-  getAggScope: () => boolean,
+  getAggScope: () => string | null,
   getTypeKind: () => string,
-  getTypeItems: () => { length: number }[],
+  getTypeItems: () => KindHit[],
   statsRef: Ref<HTMLElement | null>,
 ) {
   const scrollTop = ref(0)
@@ -121,6 +122,11 @@ export function useBrowseVirtual(
   function scrollKey(): string {
     return `${store.mode}|${store.typeFilter}|${store.path}`
   }
+
+  /** 取回挂载时要恢复的位置(不存在返回 undefined)。 */
+  function takeSavedScroll(): number | undefined {
+    return savedScroll.get(scrollKey())
+  }
   /** 记下当前目录的滚动位置(在跳转「之前」调用:跳转后列表会被清空,位置就没了)。 */
   function rememberScroll() {
     const el = mainRef.value
@@ -223,6 +229,7 @@ export function useBrowseVirtual(
     scrollTop, viewH, itemH, cols, selbarOffset,
     virtualOn, win, startIndex, endIndex, windowedEntries, padTop, padBottom,
     typeItemH, typeCols, typeWin, typeWindowed, typeVirtualOn,
-    measureRows, ensureRendered, rememberScroll, cancelScrollRestore, onMainScroll, syncStatsOffset,
+    measureRows, ensureRendered, rememberScroll, cancelScrollRestore,
+    scrollKey, applyScrollRestore, takeSavedScroll, onMainScroll, syncStatsOffset,
   }
 }

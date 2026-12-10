@@ -2,9 +2,11 @@
 // 本模块负责「打开菜单 → 选中动作」的分发,以及菜单里的小动作(分享到对话空间、媒体隐藏切换)。
 // 弹窗状态(重命名/删除/分享/压缩包/合集)由调用方持有,这里只改它们的值。
 import { ref, type Ref } from 'vue'
-import { filesApi } from '@/api/modules/files'
-import { shareSpaceFile } from '@/api/modules/spaces'
-import { newClientId } from '@/lib/ids'
+import type { MenuItem } from '@/components/ui/LnMenu.vue'
+
+import * as filesApi from '@/api/modules/files'
+import { shareSpaceFile } from '@/api/modules/space'
+import { newClientId } from '@/lib/space'
 import { toast } from '@/stores/toast'
 import { useBrowseStore } from '@/stores/browse'
 import type { AggRow } from './agg'
@@ -16,9 +18,9 @@ export function useBrowseRowMenu(deps: {
   sheetOpen: Ref<boolean>
   detailEntry: Ref<LsEntry | null>
   /** 行菜单项(条目版,由调用方按当前条目生成)。 */
-  rowMenuItems: (e: LsEntry) => { key: string; label: string; icon?: string; variant?: 'danger' }[]
+  rowMenuItems: (e: LsEntry) => MenuItem[]
   /** 聚合行菜单项(范围版)。 */
-  aggMenuItems: (r: AggRow) => { key: string; label: string; icon?: string; variant?: 'danger' }[]
+  aggMenuItems: (r: AggRow) => MenuItem[]
   /** 聚合行动作执行(收藏定位/回收站恢复/合集撤销…)。 */
   runAggAction: (r: AggRow, key: string) => void | Promise<void>
   /** 打开文件信息弹窗。 */
@@ -27,6 +29,9 @@ export function useBrowseRowMenu(deps: {
   toggleFavorite: (vpath: string) => void | Promise<void>
   /** 开始保险箱导入(行菜单「移入保险箱」)。 */
   startVaultImport: (vpaths: string[]) => void | Promise<void>
+  /** 路径当前是否已从媒体库隐藏(mediahide 菜单项文案)。 */
+  isHidden: (vp: string) => boolean
+  app: { refreshLibs: () => Promise<unknown> }
   dialogs: {
     renameOpen: Ref<boolean>
     renameValue: Ref<string>
@@ -45,7 +50,7 @@ export function useBrowseRowMenu(deps: {
   const store = useBrowseStore()
 
   /** 行内浮动菜单(定位到点击处) */
-  const rowMenu = ref<{ items: { key: string; label: string; icon?: string; variant?: 'danger' }[]; x: number; y: number; entry?: LsEntry; agg?: AggRow } | null>(null)
+  const rowMenu = ref<{ items: MenuItem[]; x: number; y: number; entry?: LsEntry; agg?: AggRow } | null>(null)
 
   function onRowMenu(e: LsEntry, ev: MouseEvent) {
     const items = deps.rowMenuItems(e)
