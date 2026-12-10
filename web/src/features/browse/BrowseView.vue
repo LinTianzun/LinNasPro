@@ -62,6 +62,7 @@ import { useBrowseVirtual } from './useBrowseVirtual'
 import { useBrowseWriteOps } from './useBrowseWriteOps'
 import { useBrowseDragUpload } from './useBrowseDragUpload'
 import { useBrowseOpenEntry } from './useBrowseOpenEntry'
+import { useBrowseVaultImport } from './useBrowseVaultImport'
 import { useBrowseUploadConflict } from './useBrowseUploadConflict'
 import { useBrowseRowMenu } from './useBrowseRowMenu'
 import { typeLabel } from './typeLabels'
@@ -73,7 +74,6 @@ import ComboView from '@/features/combo/ComboView.vue'
 import type { ComboMediaPayload } from '@/features/combo/ComboView.vue'
 import * as filesApi from '@/api/modules/files'
 import { askConfirm } from '@/lib/confirm'
-import { vaultImport, vaultImportAsync } from '@/api/modules/vault'
 const CollectionPickModal = defineAsyncComponent(() => import('@/features/collection/CollectionPickModal.vue'))
 const FavFolderPickModal = defineAsyncComponent(() => import('@/features/favorites/FavFolderPickModal.vue'))
 const ShareCreateModal = defineAsyncComponent(() => import('@/features/shares/ShareCreateModal.vue'))
@@ -1543,6 +1543,12 @@ const newCollBusy = ref(false)
 const collectOpen = ref(false)
 const collectVPaths = ref<string[]>([])
 
+// 「移入保险箱」(密码框 + 后台导入)已抽到 useBrowseVaultImport;refs 由父模板绑定。
+const {
+  vaultImportOpen, vaultImportPw, vaultImportBusy, vaultImportList, startVaultImport, doVaultImport,
+} =
+  useBrowseVaultImport({ store, vaultStore, toast })
+
 // 行内/聚合行浮动菜单:必须在 shareOpen/zipOpen/collectOpen 等弹窗 ref 声明之后再调用
 // (dialogs 对象直接引用它们,提前调用会撞 TDZ)。
 
@@ -1664,57 +1670,6 @@ const {
 })
 
 
-const vaultImportOpen = ref(false)
-const vaultImportPw = ref('')
-const vaultImportBusy = ref(false)
-const vaultImportList = ref<string[]>([])
-
-async function startVaultImport(vpaths: string[]) {
-  if (vpaths.length === 0) return
-  vaultImportList.value = vpaths
-  await vaultStore.refreshStatus()
-  if (!vaultStore.exists) {
-    toast('还没有创建保险箱,请先到「保险箱」页创建', 'err')
-    return
-  }
-  if (vaultStore.unlocked) {
-    await doVaultImport()
-    return
-  }
-  vaultImportPw.value = ''
-  vaultImportOpen.value = true
-}
-
-async function doVaultImport() {
-  vaultImportBusy.value = true
-  try {
-    if (!vaultStore.unlocked) await vaultStore.unlock(vaultImportPw.value)
-    // 大目录导入改为后台任务:立即返回 taskId,进度在保险箱页底部进度条显示,
-    // 不再卡住浏览页;页面切到保险箱即可看到实时进度。
-    let count = 0
-    let errors: string[] = []
-    const r = await vaultImportAsync(vaultStore.vt, vaultImportList.value, '')
-    if (r.async && r.taskId) {
-      const t = await vaultStore.startImportPoll(r.taskId, `移入保险箱(${vaultImportList.value.length} 项)`)
-      count = t?.items?.length ?? r.count
-      errors = t?.errors ?? []
-    } else {
-      const res = await vaultImport(vaultStore.vt, vaultImportList.value, '')
-      count = res.count
-      errors = res.errors
-    }
-    if (errors.length) toast(errors[0], 'err')
-    else toast(`已移入保险箱:${count} 项`, 'ok')
-    vaultImportOpen.value = false
-    vaultImportPw.value = ''
-    store.clearSelection()
-    await store.refresh()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '移入保险箱失败', 'err')
-  } finally {
-    vaultImportBusy.value = false
-  }
-}
 
 // 我的收藏:按账号保存的 vpath 集合,列表行 ⋯ 菜单里可加入 / 取消。
 const favSet = ref<Set<string>>(new Set())
