@@ -61,6 +61,7 @@ import { useBrowseSync } from './useBrowseSync'
 import { useBrowseVirtual } from './useBrowseVirtual'
 import { useBrowseWriteOps } from './useBrowseWriteOps'
 import { useBrowseDragUpload } from './useBrowseDragUpload'
+import { useBrowseOpenEntry } from './useBrowseOpenEntry'
 import { useBrowseUploadConflict } from './useBrowseUploadConflict'
 import { useBrowseRowMenu } from './useBrowseRowMenu'
 import { typeLabel } from './typeLabels'
@@ -79,7 +80,6 @@ const ShareCreateModal = defineAsyncComponent(() => import('@/features/shares/Sh
 const ZipPreviewModal = defineAsyncComponent(() => import('./ZipPreviewModal.vue'))
 import type { KindHit, LsEntry } from '@/api/modules/files'
 import { fileKind, fmtDateTime, fmtSize } from '@/lib/format'
-import { compareNatural } from '@/lib/naturalSort'
 import { isPathMediaHidden } from '@/lib/mediaHide'
 import { isArchiveName } from '@/lib/zipPreview'
 import { useHotkeys } from '@/lib/hotkeys'
@@ -1816,43 +1816,6 @@ async function listCrumbDirs(): Promise<CrumbDir[]> {
     .map((e) => ({ name: e.name, active: false, isDir: true }))
 }
 
-// ---------- 打开条目 ----------
-// 单击 = 选中该条目(单选),双击 = 打开(文件夹进入 / 媒体预览)。
-// Ctrl/Cmd+单击与勾选框等价(切换多选),Shift+单击范围选中。
-// 双击判断自己做:单击会触发列表重渲染,浏览器原生 dblclick 不可靠。
-let lastClick = { vp: '', t: 0 }
-const DBL_MS = 500
-
-function entryClick(e: LsEntry, ev?: MouseEvent) {
-  const idx = store.viewEntries.findIndex((x) => x.name === e.name)
-  if (idx >= 0) cursor.value = idx
-  const vp = store.joinPath(e.name)
-  if (ev && (ev.ctrlKey || ev.metaKey)) {
-    store.toggleSelect(vp)
-    anchor.value = idx
-    return
-  }
-  if (ev && ev.shiftKey && anchor.value >= 0 && idx >= 0) {
-    store.clearSelection()
-    const a = Math.min(anchor.value, idx)
-    const b = Math.max(anchor.value, idx)
-    for (let k = a; k <= b; k++) store.selected.add(store.joinPath(store.viewEntries[k].name))
-    return
-  }
-  const now = Date.now()
-  if (lastClick.vp === vp && now - lastClick.t < DBL_MS) {
-    lastClick = { vp: '', t: 0 }
-    anchor.value = idx
-    detailEntry.value = e
-    activateEntry(e)
-    return
-  }
-  lastClick = { vp, t: now }
-  anchor.value = idx
-  // 三分工:勾选框负责选中,单击本体只更新右侧详情,双击才进入/打开。
-  detailEntry.value = e
-}
-
 /** 详情面板的「类型」文案:文件夹 / 扩展名大写 / 未知。 */
 // 详情面板:打开当前条目 / 类型行,以及收藏态(面板只管展示,动作都回抛到这里)。
 const detailFavorite = computed(() => (detailEntry.value ? favSet.value.has(store.joinPath(detailEntry.value.name)) : false))
@@ -1876,46 +1839,19 @@ function detailEnterLib() {
   if (detailLib.value) enterLib(detailLib.value)
 }
 
-/** 右侧详情面板里的按钮:复用行内菜单的处理分支,避免两套逻辑漂移。 */
-/** 返回上一级:先记住当前目录位置再跳。 */
-function goUpOne() {
-  rememberScroll()
-  void store.goUp()
-}
-
-function runDetailAction(key: string) {
-  const e = detailEntry.value
-  if (!e) return
-  rowMenu.value = { items: [], entry: e, x: -9999, y: -9999 }
-  onMenuSelect(key)
-}
-
-// 打开条目(文件夹进入下一层,媒体进播放器 / 看图,其它提示下载)。
-function activateEntry(e: LsEntry) {
-  const idx = store.viewEntries.findIndex((x) => x.name === e.name)
-  if (idx >= 0) cursor.value = idx
-  if (e.isDir) {
-    rememberScroll()
-    void store.enter(e.name)
-    return
-  }
-  const kind = fileKind(e.name)
-  const mediaList = store.viewEntries
-    .filter((x) => !x.isDir && ['video', 'image', 'audio'].includes(fileKind(x.name)))
-    .map((x) => ({ path: store.joinPath(x.name), name: x.name }))
-    // 播放器「选集」固定按名称自然排序,不受列表当前排序方式影响。
-    .sort((a, b) => compareNatural(a.name, b.name))
-  const mediaIdx = mediaList.findIndex((x) => x.name === e.name)
-  if (kind === 'image') {
-    viewer.show(mediaList, Math.max(0, mediaIdx))
-  } else if (kind === 'video' || kind === 'audio') {
-    player.play(mediaList, Math.max(0, mediaIdx), kind === 'audio' ? 'audio' : 'video')
-  } else {
-    toast('该类型暂不支持预览,可通过菜单下载', 'info')
-  }
-}
-
-// 内部拖拽移动 + 拖入上传已抽到 useBrowseDragUpload(靠 MIME 区分内外拖拽)。
+// 条目打开(单击选中/双击打开/媒体预览)与详情面板动作已抽到 useBrowseOpenEntry;
+// 详情面板的 computed(detailFavorite/detailPreviewUrl)仍在这里,模板照常绑定。
+const { entryClick, activateEntry, goUpOne, runDetailAction } = useBrowseOpenEntry({
+  store,
+  cursor,
+  anchor,
+  detailEntry,
+  viewer,
+  player,
+  rowMenu,
+  onMenuSelect,
+  rememberScroll,
+})
 
 // 上传同名冲突(重名先弹窗:覆盖 / 跳过 / 自动改名,可记住选择)已抽到
 // useBrowseUploadConflict;冲突弹窗状态与入口函数都在那里,模板照常绑定。
