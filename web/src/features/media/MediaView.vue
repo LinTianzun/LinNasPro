@@ -28,97 +28,38 @@ import { toast } from '@/stores/toast'
 import { fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { buildTimeline, fmtDuration, monthRange } from '@/lib/mediaTimeline'
 import MusicView from '@/features/music/MusicView.vue'
-import { useVideoExtras } from './useVideoExtras'
+import { useMediaPlayer } from './useMediaPlayer'
 import { useImageStage } from './useImageStage'
 
 const router = useRouter()
 const route = useRoute()
 /** 音乐播放界面内联在媒体库里展示(不跳转),选中「播放」或点音频时打开。 */
 const playInline = ref(false)
-/** 页内视频播放器状态(点视频在当前页播放,不弹全屏 modal)。 */
-const vidOpen = ref(false)
-const vidEl = ref<HTMLVideoElement | null>(null)
-const vidCur = ref(0)
-const vidDur = ref(0)
-const vidSeek = ref(0)
-const vidPlaying = ref(false)
-const vidList = ref<{ path: string; name: string; size: number; modTime: number }[]>([])
-const vidIndex = ref(0)
+// 页内视频播放器(状态/偏好/控制/字幕增强)已抽到 useMediaPlayer;refs 与函数解构到
+// 顶层,模板照常绑定。打开入口 openVideo() 由 startTypePlayer / openIn 调用。
+// 播放器舞台 / 容器 ref 留在父组件(模板直接绑定),传给组合式内部用。
+const vidHost = ref<HTMLElement | null>(null)
+const vidStage = ref<HTMLElement | null>(null)
+const {
+  vidOpen, vidEl, vidCur, vidDur, vidSeek, vidPlaying, vidList, vidIndex,
+  vidLoading, vidError, vidPipOn, vidFullOn, vidNextHint, vidMenu, vidRetryTick,
+  vidVol, vidMuted, vidRate, vidLoop,
+  vidTracks, vidActiveTrack, vidSeekHover, vidPreviewTime, vidPreviewLeft, vidPreviewImg,
+  vidOnSeekHover, vidClearSeekPreview, vidDelayLabel, vidAdjustDelay, vidResetDelay,
+  RATES, currentVid, videoExtras,
+  fmtClock, extOf,
+  onVidTime, vidSeekInput, vidSeekKey, onVidWaiting, onVidReady, onVidError, vidRetry,
+  vidSkip, cancelVidNextHint, onVidEnded, vidPlayNext, syncVidPip, syncVidFull,
+  vidToggle, applyVidPrefs, vidSetRate, vidCycleLoop, vidToggleMute, vidVolume,
+  vidPickTrack, vidPrev, vidPip, vidFull,
+  openVideo, pickVidRow,
+} = useMediaPlayer({ vidHost, vidStage })
 /** 页内图片查看器状态(点图片在当前页查看,不弹全屏 viewer)。 */
 const imgOpen = ref(false)
 const imgList = ref<{ path: string; name: string; size: number; modTime: number }[]>([])
 const imgIndex = ref(0)
-/** 视频播放偏好:音量/静音/倍速/循环/字幕轨/字幕偏移,跨条目 + 跨会话保留。 */
-const VID_PREFS_KEY = 'media.videoPrefs'
-interface VidPrefs {
-  vol: number
-  muted: boolean
-  rate: number
-  loop: boolean
-  subOff: boolean
-  subLabel: string
-  subDelay: number
-}
-function loadVidPrefs(): VidPrefs {
-  try {
-    const raw = localStorage.getItem(VID_PREFS_KEY)
-    if (raw) {
-      const p = JSON.parse(raw) as Partial<VidPrefs>
-      const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
-      return {
-        vol: Math.min(1, Math.max(0, num(p.vol, 1))),
-        muted: typeof p.muted === 'boolean' ? p.muted : false,
-        rate: num(p.rate, 1) > 0 ? num(p.rate, 1) : 1,
-        loop: typeof p.loop === 'boolean' ? p.loop : false,
-        subOff: typeof p.subOff === 'boolean' ? p.subOff : false,
-        subLabel: typeof p.subLabel === 'string' ? p.subLabel : '',
-        subDelay: Math.min(10, Math.max(-10, num(p.subDelay, 0))),
-      }
-    }
-  } catch {
-    /* 隐私模式 / 损坏数据忽略 */
-  }
-  return { vol: 1, muted: false, rate: 1, loop: false, subOff: false, subLabel: '', subDelay: 0 }
-}
-const initialVidPrefs = loadVidPrefs()
-const vidVol = ref(initialVidPrefs.vol)
-const vidMuted = ref(initialVidPrefs.muted)
-const vidRate = ref(initialVidPrefs.rate)
-const vidLoop = ref(initialVidPrefs.loop)
-const vidSubOff = ref(initialVidPrefs.subOff)
-const vidSubLabel = ref(initialVidPrefs.subLabel)
-const vidSubDelay = ref(initialVidPrefs.subDelay)
-watch([vidVol, vidMuted, vidRate, vidLoop, vidSubOff, vidSubLabel, vidSubDelay], () => {
-  try {
-    localStorage.setItem(
-      VID_PREFS_KEY,
-      JSON.stringify({
-        vol: vidVol.value,
-        muted: vidMuted.value,
-        rate: vidRate.value,
-        loop: vidLoop.value,
-        subOff: vidSubOff.value,
-        subLabel: vidSubLabel.value,
-        subDelay: vidSubDelay.value,
-      }),
-    )
-  } catch {
-    /* 忽略 */
-  }
-})
-/** 视频加载 / 失败 / 画中画 / 全屏 / 下一集提示:全部只属于视频态,不串到图片/音乐。 */
-const vidLoading = ref(false)
-const vidError = ref('')
-const vidPipOn = ref(false)
-const vidFullOn = ref(false)
-const vidNextHint = ref(false)
-let vidNextTimer: number | undefined
-const vidMenu = ref<'rate' | 'sub' | null>(null)
-const vidHost = ref<HTMLElement | null>(null)
-const vidStage = ref<HTMLElement | null>(null)
 const imgStage = ref<HTMLElement | null>(null)
 const thumbStrip = ref<HTMLElement | null>(null)
-const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 /** 图片查看器:缩放/旋转/幻灯片/EXIF 信息。 */
 const imgZoom = ref(1)
 const imgRotate = ref(0)
@@ -541,194 +482,6 @@ function thumbFailedOnce(p: string) {
 }
 const isThumbable = (h: IndexHit) => (type.value === 'image' || type.value === 'video') && !thumbFailed.value.has(h.path)
 
-/** 打开:图片 → 页内查看器;音频 → 页内播放界面;视频 → 页内播放器。均不跳页、不弹全屏。 */
-/** 秒 → m:ss / h:mm:ss(播放界面时间轴用)。 */
-function fmtClock(s: number): string {
-  if (!Number.isFinite(s) || s < 0) return '0:00'
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = Math.floor(s % 60)
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`
-}
-
-/** 扩展名(无点)。 */
-function extOf(name?: string): string {
-  const i = name?.lastIndexOf('.') ?? -1
-  return i > 0 ? name!.slice(i + 1).toLowerCase() : ''
-}
-
-function onVidTime() {
-  const v = vidEl.value
-  if (!v) return
-  vidCur.value = v.currentTime
-  vidDur.value = v.duration || 0
-  vidSeek.value = v.currentTime
-  vidPlaying.value = !v.paused
-  // 断点续播:节流写入本地 + 服务端进度(直链来源由 composable 内部跳过)。
-  videoExtras.onTimeUpdate(v.currentTime, v.duration || 0)
-}
-
-function vidSeekInput(e: Event) {
-  const v = vidEl.value
-  if (!v) return
-  // 点击/拖动跳转即结束悬停,避免旧帧覆盖新位置。
-  videoExtras.clearSeekPreview()
-  v.currentTime = Number((e.target as HTMLInputElement).value)
-  vidCur.value = v.currentTime
-}
-/** 键盘操作进度条:左右 5s,Home/End 到头尾(输入框内不全局拦截,见 onPlayKey)。 */
-function vidSeekKey(e: KeyboardEvent): void {
-  const v = vidEl.value
-  if (!v) return
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-    e.preventDefault()
-    e.stopPropagation()
-    const d = e.key === 'ArrowLeft' ? -5 : 5
-    v.currentTime = Math.min(v.duration || 0, Math.max(0, v.currentTime + d))
-    onVidTime()
-  } else if (e.key === 'Home' || e.key === 'End') {
-    e.preventDefault()
-    v.currentTime = e.key === 'Home' ? 0 : v.duration || 0
-    onVidTime()
-  }
-}
-function onVidWaiting(): void {
-  if (!vidError.value) vidLoading.value = true
-}
-function onVidReady(): void {
-  vidLoading.value = false
-  vidError.value = ''
-}
-function onVidError(): void {
-  vidLoading.value = false
-  vidError.value = '视频加载失败,可能是文件已移动或浏览器不支持该编码'
-}
-const vidRetryTick = ref(0)
-function vidRetry(): void {
-  const v = vidEl.value
-  if (!v) return
-  vidError.value = ''
-  vidLoading.value = true
-  // 换查询串绕开失败缓存;src 变化会重建 <video>。
-  vidRetryTick.value++
-  void nextTick(() => applyVidPrefs())
-}
-function vidSkip(sec: number): void {
-  const v = vidEl.value
-  if (!v) return
-  v.currentTime = Math.min(v.duration || 0, Math.max(0, v.currentTime + sec))
-  onVidTime()
-}
-function cancelVidNextHint(): void {
-  if (vidNextTimer !== undefined) {
-    window.clearTimeout(vidNextTimer)
-    vidNextTimer = undefined
-  }
-  vidNextHint.value = false
-}
-/** 播完自动提示下一集:5 秒无操作自动续播,与「单曲循环」互斥。 */
-function onVidEnded(): void {
-  vidPlaying.value = false
-  if (vidLoop.value || vidIndex.value >= vidList.value.length - 1) return
-  cancelVidNextHint()
-  vidNextHint.value = true
-  vidNextTimer = window.setTimeout(() => {
-    vidNextTimer = undefined
-    if (vidNextHint.value) vidPlayNext()
-  }, 5000)
-}
-function vidPlayNext(): void {
-  cancelVidNextHint()
-  vidNext()
-}
-/** 画中画 / 全屏状态同步:按钮态跟着浏览器真实状态走,不本地瞎猜。 */
-function syncVidPip(): void {
-  vidPipOn.value = !!document.pictureInPictureElement
-}
-function syncVidFull(): void {
-  vidFullOn.value = !!document.fullscreenElement
-}
-
-function imgFull() {
-  const cur = imgList.value[imgIndex.value]
-  if (cur) window.open(rawUrl(cur.path), '_blank')
-}
-
-function vidToggle() {
-  const v = vidEl.value
-  if (!v) return
-  if (v.paused) v.play().catch(() => {})
-  else v.pause()
-}
-
-/* ---------- 视频:倍速 / 循环 / 音量 / 画中画 / 全屏 / 快捷键 ---------- */
-function applyVidPrefs(): void {
-  const v = vidEl.value
-  if (!v) return
-  v.volume = vidVol.value
-  v.muted = vidMuted.value
-  v.playbackRate = vidRate.value
-  v.loop = vidLoop.value
-}
-function vidSetRate(r: number): void {
-  vidRate.value = r
-  vidMenu.value = null
-  if (vidEl.value) vidEl.value.playbackRate = r
-}
-function vidCycleLoop(): void {
-  vidLoop.value = !vidLoop.value
-  if (vidEl.value) vidEl.value.loop = vidLoop.value
-}
-function vidToggleMute(): void {
-  vidMuted.value = !vidMuted.value
-  if (vidEl.value) vidEl.value.muted = vidMuted.value
-}
-function vidVolume(e: Event): void {
-  const n = Number((e.target as HTMLInputElement).value)
-  vidVol.value = n
-  vidMuted.value = n === 0
-  if (vidEl.value) {
-    vidEl.value.volume = n
-    vidEl.value.muted = vidMuted.value
-  }
-}
-function vidNext(): void {
-  if (vidIndex.value < vidList.value.length - 1) vidIndex.value++
-}
-/** 显式选轨:即使下标没变也要把偏好写下来(默认轨 0 点一次不会触发 activeTrack 变化)。 */
-function vidPickTrack(i: number): void {
-  videoExtras.pickTrack(i)
-  if (i < 0) {
-    vidSubOff.value = true
-    return
-  }
-  vidSubOff.value = false
-  const t = vidTracks.value[i]
-  vidSubLabel.value = t?.label || t?.name || ''
-}
-function vidPrev(): void {
-  if (vidIndex.value > 0) vidIndex.value--
-}
-async function vidPip(): Promise<void> {
-  const v = vidEl.value
-  if (!v) return
-  try {
-    if (document.pictureInPictureElement) await document.exitPictureInPicture()
-    else await v.requestPictureInPicture()
-  } catch {
-    toast('当前浏览器不支持画中画', 'err')
-  }
-}
-async function vidFull(): Promise<void> {
-  const host = vidHost.value
-  if (!host) return
-  try {
-    if (document.fullscreenElement) await document.exitFullscreen()
-    else await host.requestFullscreen()
-  } catch {
-    toast('当前浏览器不允许全屏', 'err')
-  }
-}
 
 /* ---------- 图片:缩放 / 旋转 / 幻灯片 / 信息 ---------- */
 // 工具栏/快捷键的缩放旋转委托给 imageStage:中心锚点缩放 + 统一 Transform(含平移)。
@@ -745,6 +498,12 @@ function imgReset(): void {
 function imgStep(d: number): void {
   const n = imgIndex.value + d
   if (n >= 0 && n < imgList.value.length) imgIndex.value = n
+}
+
+/** 图片「新窗口打开原图」:当前图在浏览器新标签页打开原文件。 */
+function imgFull() {
+  const cur = imgList.value[imgIndex.value]
+  if (cur) window.open(rawUrl(cur.path), '_blank')
 }
 /** 胶片条跟随当前图片:把激活小图滚到可视区中央,避免切到第 N 张时条还停在最左侧。 */
 function scrollActiveThumb(): void {
@@ -921,9 +680,7 @@ function startTypePlayer(t: MediaType, list: PlayerRow[]): void {
     imgIndex.value = 0
     imgOpen.value = true
   } else {
-    vidList.value = list
-    vidIndex.value = 0
-    vidOpen.value = true
+    openVideo(list, 0)
   }
 }
 
@@ -1083,11 +840,6 @@ watch(imgIndex, () => {
 function focusStage(el: HTMLElement | null): void {
   el?.focus({ preventScroll: true })
 }
-/** 播放列表点击:找不到就忽略,不把索引写成 -1(会串到别的列表项)。 */
-function pickVidRow(path: string): void {
-  const i = vidList.value.findIndex((x) => x.path === path)
-  if (i >= 0) vidIndex.value = i
-}
 function pickImgRow(path: string): void {
   const i = imgList.value.findIndex((x) => x.path === path)
   if (i >= 0) imgIndex.value = i
@@ -1105,9 +857,7 @@ function openIn(list: PlayerRow[], i: number) {
     // 音乐在当前页展开播放界面(不跳转)。
     openMusicInline(list[i]?.path)
   } else {
-    vidList.value = list
-    vidIndex.value = i
-    vidOpen.value = true
+    openVideo(list, i)
   }
 }
 
@@ -1145,55 +895,8 @@ const playingNow = computed(
 const activePlayerList = computed<PlayerRow[]>(() =>
   type.value === 'image' ? imgList.value : type.value === 'video' ? vidList.value : [],
 )
-const currentVid = computed(() => vidList.value[vidIndex.value] ?? null)
 const currentImg = computed(() => imgList.value[imgIndex.value] ?? null)
 
-/** 视频增强:断点续播 / 外挂字幕 / 进度悬停预览(与全屏版 PlayerModal 同源语义)。 */
-const videoExtras = useVideoExtras({
-  videoEl: vidEl,
-  vpath: () => currentVid.value?.path ?? '',
-  active: () => vidOpen.value,
-  toast,
-  fmtClock,
-})
-// 模板需要自动解包的引用解构到顶层(嵌套对象的 ref 在模板里不会自动解包)。
-const {
-  tracks: vidTracks,
-  activeTrack: vidActiveTrack,
-  seekHover: vidSeekHover,
-  previewTime: vidPreviewTime,
-  previewLeft: vidPreviewLeft,
-  previewImg: vidPreviewImg,
-  onSeekHover: vidOnSeekHover,
-  clearSeekPreview: vidClearSeekPreview,
-  delayLabel: vidDelayLabel,
-  adjustDelay: vidAdjustDelay,
-  resetDelay: vidResetDelay,
-} = videoExtras
-// 字幕偏好跨片源 / 跨会话沿用:偏移直接回填,轨道等字幕列表加载完再按 label 匹配。
-videoExtras.subtitleDelay.value = initialVidPrefs.subDelay
-watch(vidActiveTrack, (i) => {
-  if (!vidTracks.value.length) return
-  if (i < 0) {
-    vidSubOff.value = true
-    return
-  }
-  vidSubOff.value = false
-  const t = vidTracks.value[i]
-  vidSubLabel.value = t?.label || t?.name || ''
-})
-watch(videoExtras.subtitleDelay, (v) => {
-  vidSubDelay.value = v
-})
-watch(vidTracks, (list) => {
-  if (!list.length) return
-  if (vidSubOff.value) {
-    videoExtras.pickTrack(-1)
-    return
-  }
-  const i = list.findIndex((t) => (t.label || t.name) === vidSubLabel.value)
-  if (i >= 0) videoExtras.pickTrack(i)
-})
 /** 原图地址:重试时追加查询参数绕开浏览器缓存;失败态由 imgFailed 接管。 */
 const imgSrc = computed(() => {
   const cur = currentImg.value
