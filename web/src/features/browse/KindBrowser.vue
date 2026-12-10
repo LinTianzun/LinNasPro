@@ -84,7 +84,7 @@ const thumbW = computed(() => (props.mode === 'grid' ? 320 : 96))
     </div>
     <div v-if="loading" class="tv__more"><LnSpinner /></div>
     <div v-else-if="itemCount && itemCount < total" class="tv__more">
-      <LnBtn variant="tonal" size="sm" @click="emit('load-more')">
+      <LnBtn variant="tonal" size="sm" data-testid="type-load-more" @click="emit('load-more')">
         加载更多 · 还有 {{ total - itemCount }} 项
       </LnBtn>
     </div>

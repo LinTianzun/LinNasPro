@@ -69,6 +69,10 @@ test.describe('保险箱:我的系列', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await boot(page, setupMock)
 
+    // 侧栏「我的系列」与「我的合集」同层级:只留一个入口,不把系列名摊在侧栏里。
+    await expect(page.locator('.vsr')).not.toContainText('春节全家福')
+    await expect(page.locator('[data-testid="vault-scope-series"]')).toHaveCount(1)
+
     await page.locator('[data-testid="vault-scope-series"]').click()
     // 以前 loadSeries 只在 onMounted 调,解锁后系列永远是空的 —— 切网格/列表看着就是「点了没反应」
     await expect(page.locator('[data-testid="series-item"]')).toHaveCount(1)
@@ -83,6 +87,13 @@ test.describe('保险箱:我的系列', () => {
     const list = await cols()
     expect(grid).toBeGreaterThan(1)
     expect(list).toBe(1)
+
+    // 系列内分类改为分段胶囊 + 数量徽标,且 CSS 必须真的落进 scoped style。
+    await page.locator('[data-testid="series-item"]').first().click()
+    const allChip = page.getByTestId('series-kind-all')
+    await expect(allChip.locator('.vkind__n')).toBeVisible()
+    const chipBg = await allChip.evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(chipBg).not.toBe('rgba(0, 0, 0, 0)')
   })
 
   test('系列内的文件夹可以移出系列,其余条目保留', async ({ page, setupMock }) => {

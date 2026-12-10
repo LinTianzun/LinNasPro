@@ -28,6 +28,9 @@ test.describe('聚合范围', () => {
     await expect(page.locator('.ftb__filters')).toBeVisible()
     await expect(page.getByTestId('agg-search')).toBeVisible()
     await expect(page.getByTestId('select-all')).toHaveCount(1)
+    // 顶部工具条保持单行:窄屏只横向滚动,不再折成两行。
+    const wrap = await page.locator('.browse__head-l2--agg').evaluate((el) => getComputedStyle(el).flexWrap)
+    expect(wrap).toBe('nowrap')
 
     // 排序下拉:浮层要真正可见(此前被工具条的 overflow 裁掉),选项可点
     await page.locator('.ftb__sort .ln-select__btn').click()
@@ -364,6 +367,41 @@ test.describe('聚合范围的列表与网格切换', () => {
     expect(list!.x).toBeLessThan(box!.x)
     expect(grid!.x).toBeLessThan(box!.x)
     expect(Math.abs(list!.y - box!.y)).toBeLessThan(8)
+  })
+
+  test('按类型页:滚动到底自动追加下一页,不必点「加载更多」', async ({ page }) => {
+    const offsets: number[] = []
+    await page.route('**/api/files/by-kind**', async (route) => {
+      const u = new URL(route.request().url())
+      const offset = Number(u.searchParams.get('offset') ?? 0) || 0
+      const limit = Number(u.searchParams.get('limit') ?? 80) || 80
+      offsets.push(offset)
+      const items = Array.from({ length: Math.max(0, Math.min(limit, 160 - offset)) }, (_, i) => ({
+        vpath: `/lib1/type-${offset + i}.mp4`,
+        name: `type-${offset + i}.mp4`,
+        size: 1000 + i,
+        modTime: 1_760_000_000,
+        libId: 'lib1',
+        libName: '家庭影音',
+        dir: '/lib1',
+      }))
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ items, total: 160 }),
+      })
+    })
+
+    await page.goto('/#/browse?scope=type:video')
+    await expect(page.getByTestId('type-load-more')).toBeVisible()
+    await expect(page.getByTestId('type-load-more')).toContainText('还有 80 项')
+    expect(offsets).toContain(0)
+
+    const main = page.locator('.browse__main')
+    await main.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    await expect.poll(() => offsets).toContain(80)
+    await expect(page.getByTestId('type-load-more')).toHaveCount(0)
+    await expect(page.locator('.browse__stats')).toContainText('160 / 160 项')
   })
 
   test('我的收藏:有收藏内容时不会再显示「还没有收藏」', async ({ page }) => {

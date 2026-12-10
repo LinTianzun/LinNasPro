@@ -1,3 +1,13 @@
+## Web 2.5.33 / 服务端 1.18.64（2026-12-11）
+
+保险箱交互与浏览体验收尾：布局压缩、批量操作复用与按类型滚动加载。
+
+- **保险箱布局**：底部进度行压缩到 26px，与「我的文件」底部口径一致；侧栏「我的系列」改为「我的合集」同层级单入口，不再展开具体系列；顶部工具栏改两列 grid 单行；系列分类 chip 从 `</style>` 之后移回 scoped style，改成分段胶囊 + 数量徽标。
+- **批量操作**：保险箱多选复用「我的文件」底部悬浮条 `SelectionBar.vue`（移动/复制/导出/打包/加入系列/删除），勾选框可点，普通点选与 Ctrl/Shift 多选逻辑保留；删除原 `.vault__batch`。
+- **浏览体验**：聚合工具条 `nowrap` 横向滚动；按类型页新增滚动自动追加下一页；`KindBrowser` 加载更多按钮加 `data-testid="type-load-more"`。
+- **回归**：E2E 断言同步更新（`aggregate.spec.ts` 滚动加载与 nowrap、`vault-batch.spec.ts` 复用条与勾选框、`vault-series-layout.spec.ts` 侧栏单入口与分类胶囊）。
+- **产物**：`release/linNasPro-server-1.18.64-windows-amd64.exe`（subsystem=2，sha256 `4470f056…64bcb`）。
+
 ## 2.4.45 (versionCode 256) — 2026-12-10
 
 ### Android（纯重构，行为不变）

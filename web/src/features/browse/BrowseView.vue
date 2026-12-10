@@ -1057,8 +1057,30 @@ async function loadType(kind: string, append = false) {
   }
 }
 
+let typeScrollLoadTimer: number | undefined
+function clearTypeScrollLoad() {
+  if (typeScrollLoadTimer !== undefined) window.clearTimeout(typeScrollLoadTimer)
+  typeScrollLoadTimer = undefined
+}
+/** 按类型页滚动到底自动追加下一页;按钮仍保留,手动/触屏都可用。 */
+function onMainScrollWithTypeLoad() {
+  onMainScroll()
+  if (!typeKind.value || typeLoading.value || !typeTotal.value || typeItems.value.length >= typeTotal.value) return
+  const el = mainRef.value
+  if (!el || el.scrollTop + el.clientHeight < el.scrollHeight - 240) return
+  const kind = typeKind.value
+  clearTypeScrollLoad()
+  typeScrollLoadTimer = window.setTimeout(() => {
+    typeScrollLoadTimer = undefined
+    if (typeKind.value === kind && !typeLoading.value && typeItems.value.length < typeTotal.value) {
+      void loadType(kind, true)
+    }
+  }, 120)
+}
+
 function openTypeScope(kind: string) {
   store.clearSelection()
+  clearTypeScrollLoad()
   typeKind.value = kind
   typeRow.value = null
   detailLib.value = null
@@ -1242,6 +1264,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   cancelScrollRestore()
+  clearTypeScrollLoad()
   const main = mainRef.value
   main?.removeEventListener('wheel', cancelScrollRestore)
   main?.removeEventListener('touchstart', cancelScrollRestore)
@@ -2083,7 +2106,7 @@ const showLoadMore = computed(
 
     <!-- 内容:左侧列表/网格 + 右侧详情(单击本体时出现) -->
     <div class="browse__body" :class="{ 'browse__body--split': showDetail }">
-      <div ref="mainRef" class="browse__main" @scroll.passive="onMainScroll">
+      <div ref="mainRef" class="browse__main" @scroll.passive="onMainScrollWithTypeLoad">
     <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
     <template v-else>
       <div v-if="aggScope" class="agg">
@@ -3065,8 +3088,10 @@ const showLoadMore = computed(
 .browse__recent--tool { height: 32px; flex: none; margin-left: auto; }
 /* 按类型页首行被移除:工具条自带上下留白,不再叠出空行。 */
 .browse__head-l2:first-child { padding-top: 4px; }
-/* 聚合范围:类型/搜索/全选/排序/视图/批量都在这一行;窄屏允许换行,不再溢出。 */
-.browse__head-l2--agg { flex-wrap: wrap; row-gap: var(--sp-2); min-height: 44px; }
+/* 聚合范围:类型/搜索/全选/排序/视图/批量都在这一行;窄屏横向滚动,不换行。 */
+.browse__head-l2--agg { flex-wrap: nowrap; overflow-x: auto; min-height: 44px; scrollbar-width: thin; }
+.browse__head-l2--agg > * { flex: 0 0 auto; }
+.browse__head-l2--agg :deep(.ftb) { flex: 1 1 auto; min-width: 0; }
 /* 下钻容器工具条:占工具条那一格(grid col 2 / row 1),与普通工具条同内边距,
    这样返回键和上面的标题左对齐,不会比内容区多缩进一截。
    底色与下边框必须和 .browse__head 一致——少了这条线,工具条与内容区就糊成一片。 */

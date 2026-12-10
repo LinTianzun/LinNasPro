@@ -11,6 +11,8 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
+import SelectionBar from '@/features/browse/SelectionBar.vue'
+import type { SelBarAction } from '@/features/browse/selBar'
 import SeriesCover from '@/components/vault/SeriesCover.vue'
 import VaultDetail from './VaultDetail.vue'
 import VaultDupScan from './VaultDupScan.vue'
@@ -272,6 +274,32 @@ function pickRow(e: VaultEntry, ev?: MouseEvent) {
   if (ev?.ctrlKey || ev?.metaKey || ev?.shiftKey) selection.pick(e, ev)
   else selection.selectOnly(e)
   sel.value = e.path
+}
+/** 勾选框点击与「我的文件」一致:直接切换该项,不需要按住 Ctrl。 */
+function togglePick(e: VaultEntry) {
+  selection.toggle(e)
+  sel.value = e.path
+}
+function clearVaultSelection() {
+  selection.clear()
+  sel.value = ''
+}
+
+const vaultSelActions = computed<SelBarAction[]>(() => [
+  { key: 'move', label: '移动', icon: 'folder' },
+  { key: 'copy', label: '复制', icon: 'copy', testid: 'vault-selbar-copy' },
+  { key: 'export', label: '导出', icon: 'download', testid: 'vault-selbar-export' },
+  { key: 'zip', label: '打包', icon: 'archive' },
+  { key: 'series', label: '加入系列', icon: 'film' },
+  { key: 'delete', label: '删除', icon: 'trash', variant: 'danger' },
+])
+function onVaultSelAction(key: string) {
+  if (key === 'move') batchMove()
+  else if (key === 'copy') batchCopy()
+  else if (key === 'export') batchExport()
+  else if (key === 'zip') batchZip()
+  else if (key === 'series') batchSeries()
+  else if (key === 'delete') void batchDelete()
 }
 
 const batchItems = () => selection.entries()
@@ -552,6 +580,21 @@ const seriesEntries = computed(() => {
     out = out.filter((e) => (k === 'dir' ? e.isDir : !e.isDir && fileKind(e.name) === k))
   }
   return out
+})
+
+/** 分类 chip 上的计数:跟随系列内搜索,但不被当前分类二次过滤。 */
+const seriesKindCounts = computed<Record<string, number>>(() => {
+  const q = seriesFilter.value.trim().toLocaleLowerCase()
+  const rows = q ? filterSeriesEntries(seriesRawEntries.value, seriesFilter.value) : seriesRawEntries.value
+  const counts: Record<string, number> = { all: rows.length, dir: 0, video: 0, image: 0, audio: 0 }
+  for (const e of rows) {
+    if (e.isDir) counts.dir += 1
+    else {
+      const k = fileKind(e.name)
+      if (k in counts) counts[k] += 1
+    }
+  }
+  return counts
 })
 
 /** 拖拽重排只在系列内、且没有搜索过滤时开放(过滤后的下标和真实顺序对不上)。 */
@@ -837,8 +880,6 @@ function playSeries(kind: 'video' | 'image') {
   if (kind === 'video') player.play(list, 0, 'video')
   else viewer.show(list, 0)
 }
-
-const quickSeries = computed(() => series.value.slice(0, 3))
 
 function enter(e: VaultEntry) {
   if (e.isDir) {
@@ -1319,7 +1360,7 @@ useHotkeys(
     Backspace: () => vaultNavBack(),
     'ctrl+a': () => selection.selectAll(),
     'meta+a': () => selection.selectAll(),
-    Escape: () => selection.clear(),
+    Escape: () => clearVaultSelection(),
     u: () => vaultGoUp(),
     n: () => {
       mkdirOpen.value = true
@@ -1466,29 +1507,6 @@ useHotkeys(
           <LnIcon name="lock" :size="15" /><span class="vsr__nm">全部文件</span>
           <span class="vsr__count" :title="`共 ${entriesSizeText}`">{{ flat.length }}</span>
         </button>
-        <button
-          class="vsr__item"
-          data-testid="vault-scope-series"
-          :class="{ 'vsr__item--on': scope === 'series' }"
-          type="button"
-          @click="setScope('series')"
-        >
-          <LnIcon name="film" :size="15" /><span class="vsr__nm">我的系列</span>
-          <span class="vsr__count">{{ series.length }}</span>
-        </button>
-        <LnBtn
-          v-for="it in quickSeries"
-          :key="it.id"
-          variant="ghost"
-          size="sm"
-          class="vsr__item vsr__item--sub"
-          :class="{ 'vsr__item--on': scope === `s:${it.id}` }"
-          :title="`打开系列 ${it.name}`"
-          @click="openSeries(it.id)"
-        >
-          <LnIcon name="film" :size="14" /><span class="vsr__nm">{{ it.name }}</span>
-        </LnBtn>
-        <div class="vsr__divider" />
         <p class="vsr__title">按类型</p>
         <button
           v-for="t in KIND_TABS"
@@ -1500,6 +1518,18 @@ useHotkeys(
         >
           <LnIcon :name="t.icon" :size="15" /><span class="vsr__nm">{{ t.label }}</span>
           <span class="vsr__count">{{ kindCounts[t.k] || 0 }}</span>
+        </button>
+        <div class="vsr__divider" />
+        <!-- 与「我的文件」的「我的合集」同一层级:侧栏只保留一个入口,具体系列在内容区打开。 -->
+        <button
+          class="vsr__item"
+          data-testid="vault-scope-series"
+          :class="{ 'vsr__item--on': scope === 'series' || inSeries }"
+          type="button"
+          @click="setScope('series')"
+        >
+          <LnIcon name="film" :size="15" /><span class="vsr__nm">我的系列</span>
+          <span class="vsr__count">{{ series.length }}</span>
         </button>
       </aside>
       <div class="vault__bar">
@@ -1552,7 +1582,8 @@ useHotkeys(
             :data-testid="'series-kind-' + c.key"
             @click="seriesKind = c.key"
           >
-            <LnIcon :name="c.icon" :size="14" />{{ c.label }}
+            <LnIcon :name="c.icon" :size="14" /><span>{{ c.label }}</span>
+            <span class="vkind__n">{{ seriesKindCounts[c.key] || 0 }}</span>
           </button>
         </div>
         </div>
@@ -1571,16 +1602,6 @@ useHotkeys(
             <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传加密</LnBtn>
           </template>
           <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
-        </div>
-        <div v-if="selectionCount > 1" class="vault__batch" data-testid="vault-batch-bar" role="toolbar" aria-label="批量操作">
-          <span class="vault__batch-count">已选 {{ selectionCount }} 项</span>
-          <LnBtn variant="tonal" size="sm" icon="folder" @click="batchMove">移动</LnBtn>
-          <LnBtn variant="tonal" size="sm" icon="copy" @click="batchCopy">复制</LnBtn>
-          <LnBtn variant="tonal" size="sm" icon="download" @click="batchExport">导出</LnBtn>
-          <LnBtn variant="tonal" size="sm" icon="archive" @click="batchZip">打包</LnBtn>
-          <LnBtn variant="tonal" size="sm" icon="film" @click="batchSeries">加入系列</LnBtn>
-          <LnBtn variant="danger" size="sm" icon="trash" @click="batchDelete">删除</LnBtn>
-          <LnBtn variant="ghost" size="sm" @click="selection.clear()">取消</LnBtn>
         </div>
       </div>
         <div class="vault__body" @scroll="onFlatScroll">
@@ -1653,7 +1674,18 @@ useHotkeys(
             @click="pickRow(e, $event)" @dblclick="enter(e)"
           >
             <span v-if="reorderable" class="vrow__grip" title="拖拽排序" aria-hidden="true"><LnIcon name="sort-asc" :size="15" /></span>
-            <span class="vrow__check" :class="{ 'vrow__check--on': selection.isSelected(e) }" aria-hidden="true">
+            <span
+              class="vrow__check"
+              :class="{ 'vrow__check--on': selection.isSelected(e) }"
+              role="checkbox"
+              tabindex="0"
+              title="选择此项"
+              data-testid="vault-toggle-select"
+              :aria-checked="selection.isSelected(e)"
+              @click.stop="togglePick(e)"
+              @keydown.enter.prevent="togglePick(e)"
+              @keydown.space.prevent="togglePick(e)"
+            >
               <LnIcon v-if="selection.isSelected(e)" name="check" :size="12" />
             </span>
             <span v-if="thumbable(e)" class="vrow__thumb">
@@ -1696,7 +1728,18 @@ useHotkeys(
             @click="pickRow(e, $event)" @dblclick="enter(e)"
           >
             <div class="vcard__thumb" :class="`vcard__thumb--${kindKey(e)}`">
-              <span class="vcard__check" :class="{ 'vcard__check--on': selection.isSelected(e) }" aria-hidden="true">
+              <span
+                class="vcard__check"
+                :class="{ 'vcard__check--on': selection.isSelected(e) }"
+                role="checkbox"
+                tabindex="0"
+                title="选择此项"
+                data-testid="vault-toggle-select"
+                :aria-checked="selection.isSelected(e)"
+                @click.stop="togglePick(e)"
+                @keydown.enter.prevent="togglePick(e)"
+                @keydown.space.prevent="togglePick(e)"
+              >
                 <LnIcon v-if="selection.isSelected(e)" name="check" :size="12" />
               </span>
               <span v-if="reorderable" class="vcard__order">#{{ seriesIndexOf(e.path) + 1 }}</span>
@@ -1776,6 +1819,17 @@ useHotkeys(
           </div>
         </div>
       </div>
+
+      <!-- 多选条:与「我的文件」共用同一条底部悬浮组件,不再挤占顶部工具栏。 -->
+      <SelectionBar
+        v-if="selectionCount > 0"
+        :count="selectionCount"
+        :total="displayEntries.length"
+        :can-write="true"
+        :actions="vaultSelActions"
+        @action="onVaultSelAction"
+        @clear="clearVaultSelection()"
+      />
 
       <!-- 行菜单 -->
       <Teleport to="body">
@@ -2234,18 +2288,21 @@ useHotkeys(
   position: sticky;
   bottom: calc(var(--sp-3) * -1);
   z-index: 2;
-  display: flex; align-items: center; gap: var(--sp-3);
+  display: flex; align-items: center; gap: var(--sp-2);
   margin: auto calc(var(--sp-3) * -1) 0;
-  padding: var(--sp-2) var(--sp-3);
+  min-height: 26px;
+  padding: 2px var(--sp-3);
   border-top: var(--stroke) solid var(--l-outline);
   background: var(--l-surface);
   color: var(--l-text-dim);
   font-size: var(--fs-caption);
 }
-.vault__stats-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vault__task { display: flex; align-items: center; gap: var(--sp-2); flex: 0 1 auto; min-width: 0; }
-.vault__task-label { flex: none; font-size: var(--fs-xs); color: var(--l-text); }
-.vault__task-track { flex: none; width: 120px; height: 6px; border-radius: var(--radius-pill); background: var(--l-outline); overflow: hidden; }
+.vault__stats-text { flex: 0 1 auto; max-width: 360px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault__task { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; margin-left: auto; }
+.vault__task-label { flex: none; font-size: var(--fs-caption); color: var(--l-text); }
+.vault__task-track { flex: none; width: 72px; height: 4px; border-radius: var(--radius-pill); background: var(--l-outline); overflow: hidden; }
+.vault__task-num { flex: none; font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.vault__task :deep(.ln-btn) { min-height: 22px; padding: 0 7px; font-size: var(--fs-caption); gap: 4px; }
 .vault__task-fill {
   height: 100%; border-radius: var(--radius-pill);
   background: var(--l-primary);
@@ -2253,7 +2310,6 @@ useHotkeys(
 }
 .vault__task-fill.is-done { background: var(--l-success, #22c55e); }
 .vault__task-fill.is-paused { background: var(--l-text-dim); }
-.vault__task-num { flex: none; font-variant-numeric: tabular-nums; }
 .vault__body {
   grid-column: 2;
   grid-row: 2; padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 0; overflow: auto; }
@@ -2343,9 +2399,10 @@ useHotkeys(
 .vault__find {
   display: flex;
   align-items: center;
+  flex: 0 1 220px;
   gap: 6px;
-  min-width: 180px;
-  max-width: 260px;
+  min-width: 120px;
+  max-width: 220px;
   padding: 0 var(--sp-2);
   height: 30px;
   border: var(--stroke) solid var(--l-outline);
@@ -2587,24 +2644,25 @@ useHotkeys(
 .vault__bar {
   grid-column: 2;
   grid-row: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--sp-2);
 }
-.vault__bar-context { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; flex-wrap: wrap; }
-.vault__ops { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: wrap; }
-.vault__batch {
-  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
-  padding: var(--sp-2); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
-  background: var(--l-surface-high);
+.vault__bar-context {
+  display: flex; align-items: center; gap: var(--sp-2);
+  min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
 }
-.vault__batch-count { flex: 1; min-width: 96px; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.vault__bar-context::-webkit-scrollbar { display: none; }
+.vault__bar-context :deep(.crumbs) { flex: 1 1 auto; min-width: 80px; overflow: hidden; flex-wrap: nowrap; white-space: nowrap; }
+.vault__ops { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: nowrap; flex: none; }
 .vrow__check, .vcard__check {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: 15px; height: 15px; border: var(--stroke) solid var(--l-outline);
   border-radius: 4px; background: var(--l-surface); color: var(--l-on-primary);
+  cursor: pointer;
 }
+.vrow__check:focus-visible, .vcard__check:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
 .vrow__check--on, .vcard__check--on { background: var(--l-primary); border-color: var(--l-primary); }
 .vrow--sel { background: var(--l-surface-high); outline: 1px solid var(--l-primary); outline-offset: -1px; }
 .vcard--sel { outline: 2px solid var(--l-primary); outline-offset: -2px; }
@@ -2846,22 +2904,50 @@ useHotkeys(
 @media (max-width: 720px) {
   .vhead__h1 { font-size: var(--fs-xl); }
 }
-</style>
-/* 系列内分类 chip:与「我的合集」同款胶囊。 */
+/* 系列内分类 chip:分段胶囊 + 数量徽标,避免一排裸文字。 */
 .vkind { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--sp-3) var(--sp-2); }
-.vkind--bar { padding: 0; margin-left: auto; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+.vkind--bar {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.vkind--bar::-webkit-scrollbar { display: none; }
 .vkind__chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 10px;
-  border: var(--stroke) solid var(--l-outline);
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border: var(--stroke) solid transparent;
   border-radius: var(--radius-pill);
-  background: var(--l-surface);
+  background: transparent;
   color: var(--l-text-dim);
   font-size: var(--fs-caption);
   white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
-.vkind__chip:hover { color: var(--l-primary); border-color: var(--l-primary); }
-.vkind__chip--on { color: var(--l-primary); border-color: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface)); }
+.vkind__chip:hover { color: var(--l-text); background: var(--l-surface); }
+.vkind__chip:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 1px; }
+.vkind__chip--on { color: var(--l-on-primary); border-color: var(--l-primary); background: var(--l-primary); }
+.vkind__n {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.vkind__chip--on .vkind__n { background: rgb(255 255 255 / 18%); color: var(--l-on-primary); }
+</style>

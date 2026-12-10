@@ -69,20 +69,20 @@ test.describe('保险箱:全量清单与批量操作', () => {
     await expect(page.locator('.vrow')).toHaveCount(1)
     await expect(page.locator('.vrow')).toContainText('a.mp4')
 
-    // 回到全量,Ctrl 点选两行 → 批量条出现;动作按钮用 LnBtn 而非裸 button
+    // 回到全量:勾选框直接点选两行(与「我的文件」一致,不必按 Ctrl)→ 底部悬浮多选条出现
     await page.getByTestId('vault-scope-all').click()
     await expect(page.locator('.vrow')).toHaveCount(3)
-    const rows = page.locator('.vrow')
-    await rows.nth(0).click()
-    await rows.nth(1).click({ modifiers: ['Control'] })
-    await expect(page.getByTestId('vault-batch-bar')).toContainText('已选 2 项')
+    const checks = page.getByTestId('vault-toggle-select')
+    await checks.nth(0).click()
+    await checks.nth(1).click()
+    await expect(page.getByTestId('selbar')).toContainText('已选 2/3')
     await expect(page.locator('.vrow--sel')).toHaveCount(2)
 
-    await page.getByTestId('vault-batch-bar').getByRole('button', { name: '复制' }).click()
+    await page.getByTestId('vault-selbar-copy').click()
     await expect(page.getByText('复制到…')).toBeVisible()
     await page.getByRole('button', { name: '取消' }).last().click()
 
     await page.keyboard.press('Escape')
-    await expect(page.getByTestId('vault-batch-bar')).toHaveCount(0)
+    await expect(page.getByTestId('selbar')).toHaveCount(0)
   })
 })
