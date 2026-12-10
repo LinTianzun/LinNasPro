@@ -17,6 +17,7 @@ import DetailPanel from './DetailPanel.vue'
 import FileGrid from './FileGrid.vue'
 import FileList from './FileList.vue'
 import FileToolbar from './FileToolbar.vue'
+import KindBrowser from './KindBrowser.vue'
 import ScopeRail from './ScopeRail.vue'
 import ViewSeg from './ViewSeg.vue'
 import { useDetailPanel } from './useDetailPanel'
@@ -27,12 +28,11 @@ import { aggActionList, dirOfRow, pathInLib } from './agg'
 import LibraryGrid from './LibraryGrid.vue'
 import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
-import { favoritesList, favoritesAdd, favoritesRemove, favoritesListPage } from '@/api/modules/favorites'
-import { collectionCreate, collectionDelete, collectionsListPage } from '@/api/modules/collection'
-import { favFoldersAdd, favFoldersCreate, favFoldersList, type FavFolder } from '@/api/modules/favorites'
-import { sharesDelete, sharesListPage, sharesUpdate, shareQrUrl } from '@/api/modules/shares'
-import { trashDelete, trashEmpty, trashList, trashListPage, trashRestore } from '@/api/modules/trash'
-import { splitVPath as splitFavVPath } from '@/api/modules/favorites'
+import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
+import { collectionCreate, collectionDelete } from '@/api/modules/collection'
+import { favFoldersAdd, favFoldersCreate, type FavFolder } from '@/api/modules/favorites'
+import { sharesDelete, sharesUpdate, shareQrUrl } from '@/api/modules/shares'
+import { trashDelete, trashEmpty, trashList, trashRestore } from '@/api/modules/trash'
 import SelectionBar from './SelectionBar.vue'
 import { defineAsyncComponent } from 'vue'
 const FolderPickModal = defineAsyncComponent(() => import('./FolderPickModal.vue'))
@@ -46,10 +46,10 @@ import { toast, toastAction } from '@/stores/toast'
 import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
 import { conflictNames, resolveUploadConflicts, type ConflictMode } from '@/lib/uploadConflict'
 import { formatAgo } from '@/lib/recentDirs'
-import { aggEmptyCopy, filterAggRows, sortAggRows, type AggFilterKind } from './aggRows'
+import { aggEmptyCopy } from './aggRows'
 import { aggDeleteAction, aggDetailQuery, aggRowIndexById, aggStepCursor } from './aggNav'
 import { coverUrlOf, resetCollageBudget } from './useCover'
-import { filterTrashRows, TRASH_TIME_OPTIONS, trashLibs, trashTimeSince, type TrashTimeRange } from './trashFilter'
+import { TRASH_TIME_OPTIONS } from './trashFilter'
 import { selectedVPaths, summarizeBatchResult } from './aggBatch'
 import { remainHeader, remainText as trashRemain, remainTier, trashPolicyText as trashPolicy } from './trashPolicy'
 import type { SelBarAction } from './selBar'
@@ -57,6 +57,8 @@ import { VIRTUAL_MIN, virtualWindow, nextCursorIndex, cursorRange } from './brow
 import { dirQueryOf, normalizeDirPath, sameQuery } from './browseRoute'
 import { useRecentDirs } from './useRecentDirs'
 import { useAggSelection } from './useAggSelection'
+import { useAggScope } from './useAggScope'
+import { useBrowseSync } from './useBrowseSync'
 import AggScopeView from './AggScopeView.vue'
 import AggCard from './AggCard.vue'
 import ShareCard from './ShareCard.vue'
@@ -130,93 +132,19 @@ watch(
 )
 
 
-// ---------- 自动同步 ----------
-// 其它设备 / 客户端改动文件时,本页可见状态下静默同步;上传完成后立即刷一次。
-// 失败不推翻列表、也不弹整页错误:退避到 8/16/32s,恢复前台立刻重试。
-const SYNC_MS = 10000
-const SYNC_BACKOFF = [8000, 16000, 32000]
-let syncTimer: number | undefined
-let uploadSyncTimer: number | undefined
-let syncFailures = 0
-const seenUploadDone = new Set<string>()
-
-function scheduleSync(delay: number) {
-  if (syncTimer !== undefined) window.clearTimeout(syncTimer)
-  syncTimer = window.setTimeout(() => {
-    syncTimer = undefined
-    if (document.visibilityState === 'visible') silentRefresh()
-    else scheduleSync(SYNC_MS)
-  }, delay)
-}
-
-function silentRefresh() {
-  if (!store.path || anyDialogOpen()) {
-    scheduleSync(SYNC_MS)
-    return
-  }
-  void store.refresh({ silent: true }).then(() => {
-    if (store.syncError) {
-      const i = Math.min(syncFailures, SYNC_BACKOFF.length - 1)
-      syncFailures++
-      scheduleSync(SYNC_BACKOFF[i])
-    } else {
-      syncFailures = 0
-      scheduleSync(SYNC_MS)
-    }
-  })
-}
-
-function retrySync() {
-  syncFailures = 0
-  silentRefresh()
-}
-
-function scheduleUploadRefresh() {
-  if (uploadSyncTimer !== undefined) return
-  uploadSyncTimer = window.setTimeout(() => {
-    uploadSyncTimer = undefined
-    silentRefresh()
-  }, 300)
-}
-
-watch(
-  () => up.tasks,
-  (tasks) => {
-    let hit = false
-    for (const t of tasks) {
-      if (t.status === 'done' && t.dir === store.path && !seenUploadDone.has(t.id)) {
-        seenUploadDone.add(t.id)
-        hit = true
-      }
-    }
-    if (hit) scheduleUploadRefresh()
-  },
-)
-
-function onVisibilityChange() {
-  if (document.visibilityState !== 'visible') return
-  // 后台期间排着的定时器直接作废,回前台立刻刷一次。
-  if (syncTimer !== undefined) {
-    window.clearTimeout(syncTimer)
-    syncTimer = undefined
-  }
-  silentRefresh()
-}
+// 静默同步(轮询退避/上传即时刷新/可见性生命周期)已拆到 useBrowseSync。
+const { retrySync } = useBrowseSync(anyDialogOpen)
 
 onMounted(() => {
   syncNarrow()
   window.addEventListener('resize', syncNarrow)
-  scheduleSync(SYNC_MS)
-  document.addEventListener('visibilitychange', onVisibilityChange)
   void loadFavorites()
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', syncNarrow)
-  if (syncTimer !== undefined) window.clearTimeout(syncTimer)
-  if (uploadSyncTimer !== undefined) window.clearTimeout(uploadSyncTimer)
-  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
+
 
 // ---------- 全选 / 半选(半选态由 FileToolbar 内部设置) ----------
 const allSelected = computed(() => {
@@ -325,20 +253,6 @@ const scopeActive = computed(() => {
 const FILTER_LABELS: Record<string, string> = {
   all: '全部', folder: '文件夹', video: '视频', image: '图片', audio: '音乐', doc: '文档', archive: '压缩包', other: '其他',
 }
-/** 按类型视图:图片/视频直接出缩略图(失败后回退图标)。 */
-const typeThumbable = computed(() => typeKind.value === 'image' || typeKind.value === 'video')
-const tvThumbFailed = ref<Set<string>>(new Set())
-function markTvThumbFailed(vpath: string) {
-  const next = new Set(tvThumbFailed.value)
-  next.add(vpath)
-  tvThumbFailed.value = next
-}
-const TYPE_LABELS: Record<string, string> = {
-  doc: '文档', image: '图片', video: '视频', audio: '音乐', archive: '压缩包', other: '其他文件',
-}
-function typeLabel(kind: string): string {
-  return TYPE_LABELS[kind] ?? '按类型'
-}
 
 async function loadRailLibs() {
   try {
@@ -399,6 +313,14 @@ const aggScope = computed<AggScope | ''>(() => {
   const v = String(route.query.scope || '')
   return v === 'favorites' || v === 'collections' || v === 'shares' || v === 'trash' ? v : ''
 })
+// 聚合数据层(rows/缓存/翻页/筛选)已拆到 useAggScope;渲染与事件转发仍留在本文件。
+const {
+  aggRows, aggLoading, aggError, favFolders, favFoldersCollapsed,
+  aggKind, aggKeyword, trashLib, trashTime, hasTrashFilter,
+  aggViewRows, trashLibOptions, aggTotal, aggLoadingMore, aggHasMore,
+  loadAgg, loadMoreAgg, reloadFavFolders, onAggKind, onAggFilter,
+  currentAggQuery, hasAggQuery,
+} = useAggScope({ scope: aggScope, railLibs, aggRow })
 const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
   favorites: { ic: 'star', title: '我的收藏', sub: '跨存储库聚合' },
   collections: { ic: 'film', title: '我的合集', sub: '跨存储库聚合' },
@@ -559,320 +481,6 @@ const idleSummary = computed(() => {
 
 /** 当前聚合视图的元信息（模板里避免对可空 scope 做索引收窄） */
 const aggInfo = computed(() => AGG_META[(aggScope.value ?? 'favorites') as AggScope])
-const aggRows = ref<AggRow[]>([])
-const aggLoading = ref(false)
-/** 聚合列表加载失败文案:空态与失败必须分开,失败要给重试出口。 */
-const aggError = ref('')
-/** 收藏夹(收藏分组):我的收藏范围内的分组条 + 「加入收藏夹」选择器。
- *  必须声明在 loadAgg 之前:聚合视图 immediate watch 会在 setup 期调用 loadAgg → reloadFavFolders。 */
-const favFolders = ref<FavFolder[]>([])
-/** 收藏夹小节折叠态(仅视图状态,不持久化——刷新后默认展开,避免用户以为收藏夹丢了)。 */
-const favFoldersCollapsed = ref(false)
-
-/** 聚合行也吃同一套排序偏好(规则见 aggRows.sortAggRows)。 */
-const aggBaseRows = computed(() => sortAggRows(aggRows.value, store.sortKey, store.sortDir))
-/** R03/R04:类型 + 关键词过滤状态。筛选条只改这两个 ref,不改动后端数据。 */
-const aggKind = ref<AggFilterKind>('all')
-const aggKeyword = ref('')
-/** 回收站专属筛选:按库 + 删除时间,与类型/关键词串联(其它 scope 恒为不过滤)。 */
-const trashLib = ref('')
-const trashTime = ref<TrashTimeRange>('all')
-const hasTrashFilter = computed(() => aggScope.value === 'trash' && (!!trashLib.value || trashTime.value !== 'all'))
-
-/** 一次列表请求的筛选快照:缓存、在途合并、深链判定都按它分区,避免旧筛选结果回灌。 */
-interface AggQuery { q: string; kind: AggFilterKind; lib: string; from: number }
-function currentAggQuery(): AggQuery {
-  const trash = aggScope.value === 'trash'
-  return {
-    q: aggKeyword.value.trim(),
-    kind: aggKind.value,
-    lib: trash ? trashLib.value : '',
-    from: trash ? trashTimeSince(trashTime.value) : 0,
-  }
-}
-function aggQueryKey(sc: AggScope, f: AggQuery): string {
-  return [sc, f.kind, f.q.toLowerCase(), f.lib, f.from].join('|')
-}
-function hasAggQuery(f: AggQuery): boolean {
-  return !!(f.q || f.kind !== 'all' || f.lib || f.from)
-}
-
-const aggViewRows = computed(() => {
-  // 筛选请求失败时保留上一次的结果,并跳过这轮没生效的筛选条件:
-  // 否则「关键词没匹配上」的空态会盖住本来还在手上的列表,错误也就无从重试。
-  if (aggError.value && aggBaseRows.value.length) return aggBaseRows.value
-  const rows = filterAggRows(aggBaseRows.value, aggKind.value, aggKeyword.value)
-  return aggScope.value === 'trash'
-    ? filterTrashRows(rows, trashLib.value, trashTime.value)
-    : rows
-})
-/** 下拉只列实际有回收站内容的库,避免空选项。 */
-const trashLibOptions = computed(() => trashLibs(aggRows.value).map((id) => ({ id, name: libNameOf(id) })))
-function onAggKind(k: AggFilterKind): void {
-  aggKind.value = k
-}
-function onAggFilter(v: string): void {
-  aggKeyword.value = v
-}
-
-/** 服务端时间字段统一为 Unix 秒(见 server/collections.go msThreshold),此处仅把 0/缺省归一为 undefined */
-function toSec(t?: number) {
-  return t || undefined
-}
-
-function libNameOf(id?: string) {
-  return railLibs.value.find((l) => l.id === (id || ''))?.name || id || ''
-}
-
-/**
- * 聚合范围的行缓存。
- * 以前每次切 scope 都全量重拉:来回切四趟 = 8 个请求 + 4 次 loading 闪烁,
- * 而这段时间列表内容其实没变。现在命中缓存先出内容,超过 TTL 再后台静默刷新。
- */
-const AGG_CACHE_TTL = 5 * 60 * 1000
-// key = scope|筛选快照:同一范围换筛选不能复用另一组结果。
-const aggCache = new Map<string, { rows: AggRow[]; total: number; at: number }>()
-const aggTotal = ref(0)
-const aggLoadingMore = ref(false)
-const aggHasMore = computed(() => !!aggScope.value && aggRows.value.length < aggTotal.value)
-
-function writeAggCache(key: string, rows: AggRow[], total: number): void {
-  aggCache.set(key, { rows, total, at: Date.now() })
-}
-
-/** 聚合列表每页条数:与「我的收藏 / 回收站」首屏体感对齐,再靠「继续加载」翻页。 */
-const AGG_PAGE_SIZE = 50
-
-interface AggPageResult { rows: AggRow[]; total: number }
-
-/** 拉取某个 scope 的一页原始行(不做缓存与 loading 管理)。 */
-async function fetchAggRows(sc: AggScope, offset: number, f: AggQuery): Promise<AggPageResult> {
-  const page = {
-    limit: AGG_PAGE_SIZE,
-    offset,
-    q: f.q || undefined,
-    kind: f.kind === 'all' ? undefined : f.kind,
-    lib: f.lib || undefined,
-    from: f.from || undefined,
-  }
-  let rows: AggRow[] = []
-  let total = 0
-  if (sc === 'favorites') {
-    // 收藏夹与散落收藏必须等齐再落地,否则 aggLoading=false 时收藏夹还没回来,
-    // 内容区会先闪一帧「还没有收藏」。收藏夹不分页,只在首页等它。
-    const [p] = await Promise.all([favoritesListPage(page), offset === 0 ? reloadFavFolders() : Promise.resolve()])
-    rows = (p.items ?? []).map((f) => {
-      const sp = splitFavVPath(f.vpath)
-      return {
-        key: f.vpath,
-        name: f.name,
-        isDir: f.isDir,
-        time: toSec(f.addedAt),
-        // Q3:列表接口 enrich 的 missing/size 直接透传,角标与封面降级共用。
-        size: f.size,
-        missing: !!f.missing,
-        lib: sp.lib,
-        libName: libNameOf(sp.lib),
-        path: `/${sp.path}`,
-        vpath: f.vpath,
-      }
-    })
-    total = p.total ?? rows.length
-  } else if (sc === 'trash') {
-    const p = await trashListPage('', page)
-    rows = (p.items ?? []).map((t) => ({
-      key: t.id,
-      name: t.name,
-      isDir: t.isDir,
-      size: t.size,
-      time: toSec(t.trashedAt),
-      lib: t.libId,
-      libName: libNameOf(t.libId),
-      path: t.origPath,
-      vpath: t.origPath,
-    }))
-    total = p.total ?? rows.length
-  } else if (sc === 'collections') {
-    const p = await collectionsListPage(page)
-    rows = (p.items || []).map((c) => {
-      const entries = c.entries || []
-      // Q3:列表接口已给每个条目补 missing/size;合集行不整卡灰阶,只显示失效计数。
-      const missingCount = entries.filter((en) => !!en.missing).length
-      return {
-        key: c.id,
-        name: c.name,
-        isDir: true,
-        time: toSec(c.updatedAt),
-        sub: `${entries.length} 项内容${missingCount ? ` · ${missingCount} 项失效` : ''}`,
-        missingCount,
-        lines: entries.map((en) => en.vpath),
-        collEntries: entries.map((en) => ({ vpath: en.vpath, isDir: !!en.isDir })),
-        stats: [
-          { label: '条目数', value: `${entries.length} 项` },
-          { label: '创建时间', value: fmtTime(toSec(c.createdAt) ?? 0) },
-          { label: '更新时间', value: fmtTime(toSec(c.updatedAt) ?? 0) },
-        ],
-      }
-    })
-    total = p.total ?? rows.length
-  } else {
-    const p = await sharesListPage(page)
-    rows = (p.items ?? []).map((sh) => {
-      const sp = splitFavVPath(sh.vpath)
-      const remain = sh.remaining < 0 ? '不限' : `${sh.remaining} 次`
-      const guard = [sh.hasPassword ? '密码' : '', sh.oneTime ? '一次性' : '', sh.allowDownload ? '' : '禁下载']
-        .filter(Boolean)
-        .join(' / ')
-      return {
-        key: sh.id,
-        name: sh.name,
-        isDir: sh.isDir,
-        time: toSec(sh.createdAt),
-        lib: sp.lib,
-        libName: libNameOf(sp.lib),
-        url: sh.url,
-        sub: sh.expired ? '已失效' : `访问 ${sh.visits} · 下载 ${sh.downloads}`,
-        chips: [
-          sh.expired ? '已失效' : sh.disabled ? '已停用' : sh.hasPassword ? '口令' : '公开',
-          ...(sh.oneTime ? ['一次性'] : []),
-          ...(sh.allowDownload ? [] : ['禁下载']),
-        ],
-        fields: [
-          { label: '链接', value: sh.url || '—' },
-          { label: '有效期', value: sh.expiresAt ? fmtTime(toSec(sh.expiresAt) ?? 0) : '长期有效' },
-          {
-            label: '下载',
-            value: `${sh.downloads} / ${sh.remaining < 0 ? '∞' : sh.remaining}`,
-          },
-          {
-            label: '访问',
-            value: sh.lastVisitAt
-              ? `${sh.visits} 次 · ${fmtTime(toSec(sh.lastVisitAt) ?? 0)}`
-              : `${sh.visits} 次`,
-          },
-        ],
-        stats: [
-          { label: '状态', value: sh.expired ? '已失效' : sh.disabled ? '已停用' : '有效' },
-          { label: '访问次数', value: `${sh.visits} 次` },
-          { label: '下载次数', value: `${sh.downloads} 次` },
-          { label: '剩余下载', value: remain },
-          { label: '有效期', value: sh.expiresAt ? fmtTime(toSec(sh.expiresAt) ?? 0) : '永久' },
-          { label: '最近访问', value: sh.lastVisitAt ? `${fmtTime(toSec(sh.lastVisitAt) ?? 0)} · ${sh.lastVisitIp || '-'}` : '暂无' },
-          { label: '访问设备', value: sh.lastVisitUa || '—' },
-          { label: '保护', value: guard || '无' },
-          { label: '来源', value: sh.vpath },
-        ],
-      }
-    })
-    total = p.total ?? rows.length
-  }
-  return { rows, total }
-}
-
-/**
- * 在途请求去重:开页时 scope watch 与 loadRailLibs 都会调 loadAgg,
- * 缓存还没写入就各发一次,同一个 scope 同一页会并发拉两遍。合并成同一个 Promise。
- */
-const aggInflight = new Map<string, Promise<AggPageResult>>()
-let aggLoadSeq = 0
-
-function fetchAggPageOnce(sc: AggScope, offset: number, f: AggQuery, key: string): Promise<AggPageResult> {
-  const ik = `${key}:${offset}`
-  const running = aggInflight.get(ik)
-  if (running) return running
-  const p = fetchAggRows(sc, offset, f).finally(() => aggInflight.delete(ik))
-  aggInflight.set(ik, p)
-  return p
-}
-
-/**
- * 加载当前 scope 的第一页(或命中当前筛选的缓存)。
- * @param opts.force 写操作之后必须传 true:否则会命中旧缓存,删掉的条目还在。
- */
-async function loadAgg(opts: { force?: boolean } = {}): Promise<void> {
-  const sc = aggScope.value
-  if (!sc) { aggRows.value = []; aggTotal.value = 0; aggError.value = ''; return }
-  const f = currentAggQuery()
-  const key = aggQueryKey(sc, f)
-  const seq = ++aggLoadSeq
-  const current = () => aggScope.value === sc && aggQueryKey(sc, currentAggQuery()) === key
-  const hit = aggCache.get(key)
-  if (hit && !opts.force) {
-    aggError.value = ''
-    aggRows.value = hit.rows
-    aggTotal.value = hit.total
-    if (Date.now() - hit.at < AGG_CACHE_TTL) return
-    // 过期:先让用户看到旧内容,后台静默换新;失败就保持旧数据,不弹错。
-    void fetchAggPageOnce(sc, 0, f, key)
-      .then((page) => {
-        if (seq !== aggLoadSeq || !current()) return
-        aggRows.value = page.rows
-        aggTotal.value = page.total
-        writeAggCache(key, page.rows, page.total)
-      })
-      .catch(() => {})
-    return
-  }
-  aggLoading.value = true
-  try {
-    // force 时绕开在途合并:写操作要的是最新数据,不能复用可能已过期的在途请求。
-    const page = await (opts.force ? fetchAggRows(sc, 0, f) : fetchAggPageOnce(sc, 0, f, key))
-    // 请求在途时切走范围或改了筛选,旧结果一律不落地。
-    if (seq !== aggLoadSeq || !current()) return
-    aggError.value = ''
-    aggRows.value = page.rows
-    aggTotal.value = page.total
-    writeAggCache(key, page.rows, page.total)
-  } catch (e) {
-    if (seq !== aggLoadSeq || !current()) return
-    const message = e instanceof Error ? e.message : '加载失败'
-    aggError.value = message
-    toast(message, 'err')
-    // 已有列表时保留它,由 AggStatePane 给一条内联错误;首次加载失败才是整块错误态。
-    // aggViewRows 在这段时间跳过新筛选,避免「没匹配上」的空态盖住旧数据。
-    if (!aggRows.value.length) {
-      aggRows.value = []
-      aggTotal.value = 0
-    }
-  } finally {
-    if (seq === aggLoadSeq) aggLoading.value = false
-  }
-}
-
-/** 「继续加载」:把下一页并到当前 scope+筛选;缓存与多选/键盘共用同一份 rows。 */
-async function loadMoreAgg(): Promise<void> {
-  const sc = aggScope.value
-  if (!sc || aggLoading.value || aggLoadingMore.value || !aggHasMore.value) return
-  const f = currentAggQuery()
-  const key = aggQueryKey(sc, f)
-  const seq = aggLoadSeq
-  aggLoadingMore.value = true
-  try {
-    const page = await fetchAggPageOnce(sc, aggRows.value.length, f, key)
-    if (seq !== aggLoadSeq || aggScope.value !== sc || aggQueryKey(sc, currentAggQuery()) !== key) return
-    const seen = new Set(aggRows.value.map((r) => r.key))
-    // 写操作后页码可能整体位移,按 key 去重,避免同一条在两侧各出现一次。
-    const fresh = page.rows.filter((r) => !seen.has(r.key))
-    aggRows.value = [...aggRows.value, ...fresh]
-    aggTotal.value = Math.max(page.total, aggRows.value.length)
-    writeAggCache(key, aggRows.value, aggTotal.value)
-  } catch (e) {
-    if (seq === aggLoadSeq) toast(e instanceof Error ? e.message : '加载失败', 'err')
-  } finally {
-    aggLoadingMore.value = false
-  }
-}
-
-/** 筛选变化走服务端:关键词防抖,下拉即时;旧筛选的在途结果由 seq 守卫丢弃。 */
-watch([aggKind, aggKeyword, trashLib, trashTime], (_next, _prev, onCleanup) => {
-  if (!aggScope.value) return
-  const timer = window.setTimeout(() => {
-    if (!aggScope.value) return
-    aggRow.value = null
-    void loadAgg()
-  }, 220)
-  onCleanup(() => window.clearTimeout(timer))
-})
 
 /** 单击聚合卡片:一律只选中(看详情);进入由双击负责(收藏/合集的统一规则)。 */
 function onAggCardClick(r: AggRow) {
@@ -1457,6 +1065,10 @@ function openTypeScope(kind: string) {
   void loadType(kind)
 }
 
+function onTypeRowSelect(vpath: string) {
+  typeRow = typeItems.value.find((x) => x.vpath === vpath) ?? null
+}
+
 function activateTypeRow(h: KindHit) {
   const kind = fileKind(h.name)
   const list = [{ path: h.vpath, name: h.name }]
@@ -1624,7 +1236,7 @@ const typeWin = computed(() => virtualWindow({
   virtualOn: typeVirtualOn.value,
 }))
 const typeWindowed = computed(() => typeItems.value.slice(typeWin.value.startIndex, typeWin.value.endIndex))
-/** 列表行只显示 34px 小图,没必要拉 320px;网格卡才需要大图。 */
+
 const typeThumbW = computed(() => (store.mode === 'grid' ? 320 : 96))
 
 // 目录总大小提到 computed:早先写在模板里,每次重渲染(选中、移动光标)都要整目录再算一遍。
@@ -2213,13 +1825,6 @@ async function submitFavCreate() {
   }
 }
 
-async function reloadFavFolders() {
-  try {
-    favFolders.value = await favFoldersList()
-  } catch {
-    favFolders.value = []
-  }
-}
 
 /** 行菜单「分享」:直接为当前文件 / 文件夹创建分享链接。 */
 const shareOpen = ref(false)
@@ -3567,66 +3172,21 @@ const showLoadMore = computed(
         @open="enterLib"
       />
       <div v-else-if="typeKind" class="tv">
-        <!-- 标题与计数已上移到工具栏 / 底部统计行,内容区不再多一行。 -->
-        <div class="tv__list" :class="{ 'tv__list--grid': store.mode === 'grid' }">
-          <div
-            v-if="typeWin.padTop"
-            class="browse__pad"
-            :class="{ 'browse__pad--grid': store.mode === 'grid' }"
-            :style="{ height: `${typeWin.padTop}px` }"
-            aria-hidden="true"
-          />
-          <button
-            v-for="h in typeWindowed"
-            :key="h.vpath"
-            class="tvrow"
-            :class="{ 'is-cur': typeRow?.vpath === h.vpath }"
-            type="button"
-            :data-type-vpath="h.vpath"
-            :title="h.vpath"
-            @click="typeRow = h"
-            @dblclick="activateTypeRow(h)"
-          >
-            <span class="tvrow__thumb" :data-kind="typeKind">
-              <img
-                v-if="typeThumbable && !tvThumbFailed.has(h.vpath)"
-                :src="filesApi.thumbUrl(h.vpath, typeThumbW)"
-                alt=""
-                loading="lazy"
-                decoding="async"
-                @error="markTvThumbFailed(h.vpath)"
-              >
-              <LnIcon v-else :name="fileIcon(h.name, false)" :size="30" />
-              <span v-if="typeKind === 'video'" class="tvrow__play"><LnIcon name="play" :size="20" /></span>
-              <span class="tvrow__kbd">{{ typeLabel(typeKind) }}</span>
-            </span>
-            <span class="tvrow__main">
-              <span class="tvrow__name" :title="h.name">{{ h.name }}</span>
-              <span class="tvrow__dir">{{ h.libName }} · {{ h.dir }}</span>
-            </span>
-            <span class="tvrow__size">{{ fmtSize(h.size) }}</span>
-            <span class="tvrow__time">{{ fmtTime(h.modTime) }}</span>
-          </button>
-          <div
-            v-if="typeWin.padBottom"
-            class="browse__pad"
-            :class="{ 'browse__pad--grid': store.mode === 'grid' }"
-            :style="{ height: `${typeWin.padBottom}px` }"
-            aria-hidden="true"
-          />
-        </div>
-        <div v-if="typeLoading" class="tv__more"><LnSpinner /></div>
-        <div v-else-if="typeItems.length && typeItems.length < typeTotal" class="tv__more">
-          <LnBtn variant="tonal" size="sm" @click="loadType(typeKind, true)">
-            加载更多 · 还有 {{ typeTotal - typeItems.length }} 项
-          </LnBtn>
-        </div>
-        <LnEmptyState
-          v-else-if="!typeItems.length"
-          icon="info"
-          title="这个类型下还没有文件"
-          hint="换个类型看看,或者先把文件上传到存储库"
+        <!-- 虚拟滚动上下占位仍由父组件按滚动位置算(滚动容器在父组件手里)。 -->
+        <div v-if="typeWin.padTop" class="browse__pad" :class="{ 'browse__pad--grid': store.mode === 'grid' }" :style="{ height: `${typeWin.padTop}px` }" aria-hidden="true" />
+        <KindBrowser
+          :kind="typeKind"
+          :rows="typeWindowed"
+          :item-count="typeItems.length"
+          :total="typeTotal"
+          :loading="typeLoading"
+          :mode="store.mode"
+          :selected-vpath="typeRow?.vpath ?? null"
+          @select="onTypeRowSelect"
+          @activate="activateTypeRow"
+          @load-more="loadType(typeKind, true)"
         />
+        <div v-if="typeWin.padBottom" class="browse__pad" :class="{ 'browse__pad--grid': store.mode === 'grid' }" :style="{ height: `${typeWin.padBottom}px` }" aria-hidden="true" />
       </div>
       <LnErrorState
         v-else-if="!store.exists"
@@ -4435,105 +3995,6 @@ const showLoadMore = computed(
   font-size: var(--fs-lg);
 }
 /* 跨库按类型视图 */
-.tv { display: flex; flex-direction: column; gap: var(--sp-3); }
-.tv__list {
-  display: flex; flex-direction: column;
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-.tvrow {
-  display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) 84px 104px;
-  align-items: center; gap: var(--sp-3);
-  padding: 9px var(--sp-4);
-  border: 0; border-bottom: var(--stroke) solid var(--l-outline);
-  background: transparent; text-align: left;
-  font-size: var(--fs-sm); color: var(--l-text); cursor: pointer;
-}
-.tvrow:last-child { border-bottom: 0; }
-.tvrow:hover { background: rgb(40 91 200 / 0.05); background: color-mix(in srgb, var(--l-primary) 5%, transparent); }
-.tvrow.is-cur { background: rgb(40 91 200 / 0.10); background: color-mix(in srgb, var(--l-primary) 10%, transparent); }
-/* 缩略图/图标底板:列表态是小方块,网格态是 16:10 封面 */
-.tvrow__thumb {
-  position: relative; overflow: hidden; flex: none;
-  display: flex; align-items: center; justify-content: center;
-  width: 34px; height: 34px; border-radius: 9px;
-  background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
-  color: var(--l-primary);
-}
-.tvrow__thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.tvrow__thumb[data-kind='video'] { background: var(--l-surface-high); background: color-mix(in srgb, #8b5cf6 12%, var(--l-surface-high)); color: #7c3aed; }
-.tvrow__thumb[data-kind='audio'] { background: var(--l-surface-high); background: color-mix(in srgb, #ec4899 12%, var(--l-surface-high)); color: #db2777; }
-.tvrow__thumb[data-kind='doc'] { background: var(--l-surface-high); background: color-mix(in srgb, #22c55e 12%, var(--l-surface-high)); color: #16a34a; }
-.tvrow__thumb[data-kind='archive'] { background: var(--l-surface-high); background: color-mix(in srgb, #f59e0b 14%, var(--l-surface-high)); color: #b45309; }
-.tvrow__play, .tvrow__kbd { display: none; }
-.tvrow__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; line-height: 1.35; }
-.tvrow__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.tvrow__dir, .tvrow__time { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tvrow__size { font-size: var(--fs-caption); color: var(--l-text-dim); text-align: right; font-variant-numeric: tabular-nums; }
-.tv__more { display: flex; justify-content: center; padding: var(--sp-2) 0; }
-
-/* 网格模式:按类型聚合的卡片(参考「媒体库」质感:封面 + 悬浮态 + 类型角标) */
-.tv__list--grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(184px, 1fr)); gap: var(--sp-3);
-  background: transparent; border: 0; border-radius: 0; overflow: visible;
-}
-.tv__list--grid .tvrow {
-  display: flex; flex-direction: column; align-items: stretch; gap: 0;
-  padding: 0; overflow: hidden;
-  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg);
-  background: var(--l-surface); min-height: 0;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
-}
-.tv__list--grid .tvrow:last-child { border-bottom: var(--stroke) solid var(--l-outline); }
-.tv__list--grid .tvrow:hover {
-  border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
-  box-shadow: 0 12px 26px -16px rgb(15 23 42 / 42%);
-  transform: translateY(-1px);
-}
-.tv__list--grid .tvrow.is-cur {
-  border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 58%, var(--l-outline));
-  background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
-}
-.tv__list--grid .tvrow__thumb {
-  width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: 0;
-  background: var(--l-surface-high);
-}
-.tv__list--grid .tvrow__thumb[data-kind='image'] { background: var(--l-surface-high); background: color-mix(in srgb, #4f6ef7 14%, var(--l-surface-high)); color: #3b5bdb; }
-.tv__list--grid .tvrow__thumb[data-kind='video'] { background: var(--l-surface-high); background: color-mix(in srgb, #8b5cf6 16%, var(--l-surface-high)); color: #7c3aed; }
-.tv__list--grid .tvrow__thumb[data-kind='audio'] { background: var(--l-surface-high); background: color-mix(in srgb, #ec4899 14%, var(--l-surface-high)); color: #db2777; }
-.tv__list--grid .tvrow__thumb[data-kind='doc'] { background: var(--l-surface-high); background: color-mix(in srgb, #22c55e 14%, var(--l-surface-high)); color: #16a34a; }
-.tv__list--grid .tvrow__thumb[data-kind='archive'] { background: var(--l-surface-high); background: color-mix(in srgb, #f59e0b 16%, var(--l-surface-high)); color: #b45309; }
-.tv__list--grid .tvrow__thumb img { width: 100%; height: 100%; object-fit: cover; }
-.tv__list--grid .tvrow__play {
-  display: flex; position: absolute; inset: 0; align-items: center; justify-content: center;
-  color: #fff; background: rgb(15 23 42 / 18%); background: radial-gradient(circle at center, rgb(15 23 42 / 42%), rgb(15 23 42 / 8%) 70%);
-  opacity: 0; transition: opacity 0.18s ease;
-}
-.tv__list--grid .tvrow:hover .tvrow__play, .tv__list--grid .tvrow.is-cur .tvrow__play { opacity: 1; }
-.tv__list--grid .tvrow__kbd {
-  display: inline-flex; position: absolute; left: 8px; bottom: 8px; padding: 1px 8px;
-  border-radius: 999px; font-size: 11px; line-height: 18px; color: #fff;
-  background: rgb(15 23 42 / 55%);
-}
-.tv__list--grid .tvrow__main { width: auto; padding: 10px 12px 0; gap: 3px; }
-.tv__list--grid .tvrow__name { font-size: var(--fs-sm); font-weight: 600; }
-.tv__list--grid .tvrow__dir { font-size: 11px; }
-.tv__list--grid .tvrow__size,
-.tv__list--grid .tvrow__time { display: none; }
-
-@media (max-width: 900px) {
-  .tvrow { grid-template-columns: 18px minmax(0, 1fr) 84px; }
-  .tvrow__time { display: none; }
-}
-
 .browse__scope { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); }
 
 .browse__main :deep(.feg__thumb) { border-radius: var(--radius-md) var(--radius-md) 0 0; }
