@@ -48,6 +48,11 @@ type User struct {
 	// MustChangePassword 为 true 时前端应提示用户尽快修改密码。
 	// 仅首次启动自动创建的默认 admin/admin 账号会带上该标记,改密后清除。
 	MustChangePassword bool `json:"mustChangePassword,omitempty"`
+	// DisplayName 是个人中心可改的展示名;空值时前端回退到 Username。
+	DisplayName string `json:"displayName,omitempty"`
+	// AvatarVersion 是头像文件名之外的版本号:<img src> 带上它破缓存,
+	// 换头像/恢复默认都自增,不复用同一 URL。
+	AvatarVersion int64 `json:"avatarVersion,omitempty"`
 }
 
 type usersDoc struct {
@@ -497,7 +502,48 @@ func (a *authStore) SetRole(id, role string) error {
 	if role != "admin" && role != "user" && role != "viewer" {
 		return fmt.Errorf("角色无效")
 	}
+	// 与 DeleteUser 同一条底线:最后一个管理员不能降权,否则没人能再管用户。
+	if u.Role == "admin" && role != "admin" && a.adminCountLocked() <= 1 {
+		return fmt.Errorf("至少需要保留一个管理员")
+	}
 	u.Role = role
+	return a.saveLocked()
+}
+
+func (a *authStore) adminCountLocked() int {
+	n := 0
+	for _, x := range a.users {
+		if x.Role == "admin" && !x.Disabled {
+			n++
+		}
+	}
+	return n
+}
+
+// SetDisabled 停用/启用账号。停用会立刻吊销该用户的全部会话,
+// 否则界面上「已停用」但老 token 还能继续用。
+func (a *authStore) SetDisabled(id string, disabled bool) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	u := a.findByID(id)
+	if u == nil {
+		return fmt.Errorf("用户不存在")
+	}
+	if disabled && u.Role == "admin" && a.adminCountLocked() <= 1 {
+		return fmt.Errorf("至少需要保留一个可用的管理员")
+	}
+	if u.Disabled == disabled {
+		return nil
+	}
+	u.Disabled = disabled
+	if disabled {
+		for tok, s := range a.sessions {
+			if s.UserID == id {
+				delete(a.sessions, tok)
+			}
+		}
+		a.saveSessionsLocked()
+	}
 	return a.saveLocked()
 }
 
@@ -547,6 +593,9 @@ func (a *authStore) List() []map[string]any {
 			"id": u.ID, "username": u.Username, "role": u.Role,
 			"createdAt": u.CreatedAt, "disabled": u.Disabled,
 			"mustChangePassword": u.MustChangePassword,
+			"displayName": u.DisplayName,
+			"avatarVersion": u.AvatarVersion,
+			"avatarUrl": avatarURL(u.ID, u.AvatarVersion),
 		})
 	}
 	return out
@@ -959,6 +1008,8 @@ func (l *auditLog) Recent(limit int) []AuditEntry {
 
 var auditActions = []struct{ prefix, action string }{
 	{"/api/users", "用户管理"},
+	{"/api/auth/profile", "修改个人资料"},
+	{"/api/auth/avatar", "更换头像"},
 	{"/api/auth/revoke", "吊销会话"},
 	{"/api/maintenance/cleanup", "维护清理"},
 	{"/api/wol", "网络唤醒"},
@@ -1534,6 +1585,9 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 		"username": u.Username, "role": u.Role, "multiUser": s.auth.MultiUser(),
 		"idleLockMinutes":    s.auth.IdleMinutes(),
 		"mustChangePassword": s.auth.MustChangePasswordFor(u.UserID),
+		"displayName":        s.auth.DisplayNameFor(u.UserID),
+		"avatarUrl":          avatarURL(u.UserID, s.auth.AvatarVersionFor(u.UserID)),
+		"avatarVersion":      s.auth.AvatarVersionFor(u.UserID),
 	})
 }
 
@@ -1587,6 +1641,10 @@ func (s *Server) handleUsersCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUsersDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
+	if caller := userFrom(r); caller != nil && caller.UserID == id {
+		writeErr(w, 400, "不能删除当前登录的账号")
+		return
+	}
 	if err := s.auth.DeleteUser(id); err != nil {
 		writeErr(w, 400, err.Error())
 		return
@@ -1596,12 +1654,19 @@ func (s *Server) handleUsersDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUsersUpdate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID       string `json:"id"`
-		Password string `json:"password"`
-		Role     string `json:"role"`
+		ID          string `json:"id"`
+		Password    string `json:"password"`
+		Role        string `json:"role"`
+		Disabled    *bool  `json:"disabled"`
+		DisplayName string `json:"displayName"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
+		return
+	}
+	caller := userFrom(r)
+	if caller != nil && caller.UserID == req.ID && req.Disabled != nil && *req.Disabled {
+		writeErr(w, 400, "不能停用当前登录的账号")
 		return
 	}
 	if req.Password != "" {
@@ -1609,9 +1674,26 @@ func (s *Server) handleUsersUpdate(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, err.Error())
 			return
 		}
+		// 管理员重置的密码本人并不知道,强制下次登录后先改密。
+		if err := s.auth.SetMustChangePassword(req.ID, true); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
 	}
 	if req.Role != "" {
 		if err := s.auth.SetRole(req.ID, req.Role); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+	}
+	if req.Disabled != nil {
+		if err := s.auth.SetDisabled(req.ID, *req.Disabled); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+	}
+	if req.DisplayName != "" {
+		if err := s.auth.SetDisplayName(req.ID, req.DisplayName); err != nil {
 			writeErr(w, 400, err.Error())
 			return
 		}

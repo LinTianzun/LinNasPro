@@ -168,6 +168,12 @@
             android:exported="false"
             android:theme="@style/Theme.LinNasPro.Child"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- 个人中心:头像 / 显示名 / 自助操作 -->
+        <activity
+            android:name=".ProfileActivity"
+            android:exported="false"
+            android:theme="@style/Theme.LinNasPro.Child"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- v1.7.0 用户管理(管理员) -->
         <activity
             android:name=".UserAdminActivity"

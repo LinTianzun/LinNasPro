@@ -44,6 +44,10 @@ export interface UserItem {
   role: 'admin' | 'user' | 'viewer'
   createdAt: number
   disabled: boolean
+  displayName?: string
+  avatarVersion?: number
+  avatarUrl?: string
+  mustChangePassword?: boolean
 }
 
 export interface SessionItem {

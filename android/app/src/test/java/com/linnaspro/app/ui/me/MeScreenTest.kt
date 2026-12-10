@@ -16,6 +16,7 @@ class MeScreenTest {
         val items = groups.flatMap { it.rows }.map { it.item }
         assertTrue(items.contains(MeItem.Security))
         assertTrue(items.contains(MeItem.LibraryAdmin))
+        assertTrue(items.contains(MeItem.Profile))
     }
 
     @Test
@@ -27,6 +28,8 @@ class MeScreenTest {
         assertTrue(items.contains(MeItem.Vault))
         assertTrue(items.contains(MeItem.Backup))
         assertTrue(items.contains(MeItem.Appearance))
+        // 个人中心对所有登录角色开放,不受 adminOnly 过滤影响
+        assertTrue(items.contains(MeItem.Profile))
     }
 
     @Test

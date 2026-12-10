@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
 import SessionsModal from '@/components/settings/SessionsModal.vue'
 import PasswordModal from '@/components/settings/PasswordModal.vue'
 import NotificationBell from './NotificationBell.vue'
@@ -116,6 +117,11 @@ function onSessions() {
 function onSettings() {
   void router.push('/settings')
 }
+
+function onProfile() {
+  userOpen.value = false
+  void router.push('/profile')
+}
 </script>
 
 <template>
@@ -214,8 +220,9 @@ function onSettings() {
       <span class="topbar__divider" aria-hidden="true" />
 
       <div ref="userWrap" class="topbar__menu-wrap">
-        <button class="topbar__avatar" type="button" title="账号" @click="userOpen = !userOpen">
-          {{ (auth.username || 'U').slice(0, 1).toUpperCase() }}
+        <button class="topbar__avatar" type="button" title="个人中心" data-testid="topbar-avatar" @click="userOpen = !userOpen">
+          <img v-if="auth.avatarUrl" class="topbar__avatar-img" :src="auth.avatarUrl" alt="头像">
+          <span v-else>{{ (auth.displayName || auth.username || 'U').slice(0, 1).toUpperCase() }}</span>
         </button>
         <Transition name="pop">
           <div v-if="userOpen" class="topbar__pop topbar__pop--right ln-pop">
@@ -223,6 +230,7 @@ function onSettings() {
               <span class="topbar__um-name">{{ auth.username || '单用户模式' }}</span>
               <span class="topbar__um-role">{{ auth.role || 'admin' }}</span>
             </div>
+            <LnBtn class="topbar__pop-item ln-pop__item" variant="ghost" size="sm" icon="user" data-testid="topbar-profile" @click="onProfile">个人中心</LnBtn>
             <button class="topbar__pop-item ln-pop__item" type="button" @click="onPw"><LnIcon name="key" :size="15" class="ln-pop__icon" /><span class="ln-pop__label">修改密码</span></button>
             <button class="topbar__pop-item ln-pop__item" type="button" @click="onSessions"><LnIcon name="monitor" :size="15" class="ln-pop__icon" /><span class="ln-pop__label">活跃会话</span></button>
             <button class="topbar__pop-item ln-pop__item" type="button" @click="onLock"><LnIcon name="lock" :size="15" class="ln-pop__icon" /><span class="ln-pop__label">锁定屏幕</span></button>
@@ -492,6 +500,7 @@ function onSettings() {
   letter-spacing: 0.02em;
   transition: box-shadow var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease);
 }
+.topbar__avatar-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .topbar__avatar:hover {
   filter: brightness(1.06);
   box-shadow: 0 0 0 3px var(--l-outline);
@@ -514,6 +523,19 @@ function onSettings() {
   padding: 2px 10px 10px;
   margin-bottom: var(--sp-1);
   border-bottom: var(--stroke) solid var(--l-outline);
+}
+/* 弹出菜单里的 LnBtn 要和其他 ln-pop__item 一样左对齐:
+ * LnBtn 自身是 justify-content:center + 文字不撑开,单加 class 不够,用 :deep 压过其 scoped 样式。 */
+.topbar__pop :deep(.topbar__pop-item.ln-btn) {
+  justify-content: flex-start;
+  min-height: var(--pop-item-h);
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  font-weight: inherit;
+}
+.topbar__pop :deep(.topbar__pop-item.ln-btn .ln-btn__text) {
+  flex: 1 1 auto;
+  text-align: left;
 }
 .topbar__um-name {
   min-width: 0;

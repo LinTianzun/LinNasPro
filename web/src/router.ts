@@ -26,6 +26,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'browse', component: () => import('@/features/browse/BrowseView.vue'), meta: { title: '文件浏览', icon: 'folder' } },
       { path: 'tasks', component: () => import('@/features/tasks/TasksView.vue'), meta: { title: '任务中心', icon: 'refresh' } },
       { path: 'settings', component: () => import('@/features/settings/SettingsView.vue'), meta: { title: '系统设置', icon: 'settings' } },
+      { path: 'profile', component: () => import('@/features/profile/ProfileView.vue'), meta: { title: '个人中心', icon: 'user' } },
       { path: 'vault', component: () => import('@/features/vault/VaultView.vue'), meta: { title: '隐私保险箱', icon: 'lock' } },
       { path: 'media', component: () => import('@/features/media/MediaView.vue'), meta: { title: '媒体库', icon: 'film' } },
       { path: 'music', component: () => import('@/features/music/MusicView.vue'), meta: { title: '音乐', icon: 'music' } },

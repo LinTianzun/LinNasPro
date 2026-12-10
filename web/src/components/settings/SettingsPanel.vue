@@ -1191,7 +1191,16 @@ onUnmounted(() => {
 }
 .set__wol-name { flex: 1; min-width: 0; font-size: var(--fs-sm); }
 .set__wol-mac { font-size: var(--fs-caption); color: var(--l-text-dim); font-family: monospace; }
-.set__users { min-height: 300px; }
+/* 用户管理是唯一没套 SettingsSection 的视图,补上和其他分节一致的卡片底色与描边,
+ * 否则列表行直接浮在页面白底上,看起来像"忘了做背景"。 */
+.set__users {
+  min-height: 300px;
+  padding: var(--sp-5);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  background: var(--l-surface);
+  scroll-margin-top: calc(var(--header-h) + var(--sp-4));
+}
 
 .set__check {
   display: flex;

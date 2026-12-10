@@ -100,7 +100,12 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   let reqBody: BodyInit | undefined
   if (opts.rawBody !== undefined) {
     reqBody = opts.rawBody
-    headers['Content-Type'] = opts.contentType ?? 'application/octet-stream'
+    // FormData 的 boundary 由浏览器生成,手写 Content-Type 会让 multipart 解析失败。
+    if (opts.rawBody instanceof FormData) {
+      if (opts.contentType) headers['Content-Type'] = opts.contentType
+    } else {
+      headers['Content-Type'] = opts.contentType ?? 'application/octet-stream'
+    }
   } else if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json'
     reqBody = JSON.stringify(opts.body)

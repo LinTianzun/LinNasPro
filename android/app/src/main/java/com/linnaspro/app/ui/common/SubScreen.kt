@@ -239,12 +239,15 @@ private fun SubRowBody(
                 Spacer(Modifier.width(10.dp))
                 Text(trailing, fontSize = LinNasType.CAPTION.sp, color = c.textDim, maxLines = 1)
             }
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron),
-                contentDescription = null,
-                tint = c.textDim.copy(alpha = 0.55f),
-                modifier = Modifier.padding(start = 6.dp).size(14.dp),
-            )
+            // 右箭头只在可点击时显示:只读信息行若也带箭头,用户点了没反应会以为功能坏了。
+            if (onClick != null || onLongClick != null) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron),
+                    contentDescription = null,
+                    tint = c.textDim.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(start = 6.dp).size(14.dp),
+                )
+            }
         }
     }
 }

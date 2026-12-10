@@ -157,16 +157,17 @@ async function doReset() {
       </div>
       <div v-for="u in items" :key="u.id" class="urow">
         <span class="urow__main">
-          <span class="urow__av">{{ initial(u) }}</span>
+          <img v-if="u.avatarUrl && u.avatarVersion" class="urow__av urow__av--img" :src="u.avatarUrl" alt="">
+          <span v-else class="urow__av">{{ initial(u) }}</span>
           <span class="urow__who">
-            <span class="urow__name">{{ u.username }}</span>
-            <span class="urow__meta">创建于 {{ fmtTime(u.createdAt) }}</span>
+            <span class="urow__name">{{ u.displayName || u.username }}</span>
+            <span class="urow__meta">@{{ u.username }} · 创建于 {{ fmtTime(u.createdAt) }}</span>
           </span>
         </span>
         <LnSelect class="up__role" :model-value="u.role" :options="roleOptions" :disabled="u.disabled" @change="setRole(u, String($event))" />
         <span class="urow__seen">{{ lastSeenText(u) }}</span>
         <span class="urow__state" :class="u.disabled ? 'urow__state--off' : 'urow__state--ok'">
-          {{ u.disabled ? '已停用' : '正常' }}
+          {{ u.disabled ? '已停用' : u.mustChangePassword ? '待改密' : '正常' }}
         </span>
         <div class="up__ops">
           <LnBtn variant="ghost" size="sm" icon="key" @click="openReset(u)">改密</LnBtn>
@@ -229,6 +230,7 @@ async function doReset() {
 }
 .urow:hover { background: var(--l-surface-high); }
 .urow__main { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.urow__av--img { object-fit: cover; border: var(--stroke) solid var(--l-outline); }
 .urow__av {
   width: 30px;
   height: 30px;

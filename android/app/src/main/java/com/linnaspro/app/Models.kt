@@ -229,6 +229,9 @@ data class MeResp(
     val multiUser: Boolean,
     val idleLockMinutes: Int,
     val mustChangePassword: Boolean = false,
+    val displayName: String = "",
+    val avatarUrl: String = "",
+    val avatarVersion: Int = 0,
 )
 
 /** 服务器端用户(/api/users)。 */
@@ -238,6 +241,22 @@ data class ServerUser(
     val role: String,
     val createdAt: Long,
     val disabled: Boolean,
+    val displayName: String = "",
+    val avatarUrl: String = "",
+    val avatarVersion: Int = 0,
+    val mustChangePassword: Boolean = false,
+)
+
+/** 个人中心资料(/api/auth/profile)。 */
+data class ServerProfile(
+    val id: String,
+    val username: String,
+    val displayName: String,
+    val role: String,
+    val avatarUrl: String,
+    val avatarVersion: Int,
+    val hasAvatar: Boolean,
+    val mustChangePassword: Boolean,
 )
 
 /** 活跃会话(/api/auth/sessions);id 为 token 前 6 位。 */

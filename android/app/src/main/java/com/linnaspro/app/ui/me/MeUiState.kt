@@ -6,6 +6,9 @@ import com.linnaspro.app.Library
 /** 「我的」页 profile 卡的展示数据。 */
 data class MeProfile(
     val userName: String,
+    /** 显示名优先于登录名;头像直链为空时回退首字母。 */
+    val displayName: String = "",
+    val avatarUrl: String = "",
     val roleAdmin: Boolean,
     val serverName: String,
     val serverVersion: String,

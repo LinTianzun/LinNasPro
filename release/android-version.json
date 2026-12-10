@@ -1,9 +1,9 @@
 {
-    "versionName":  "2.4.41",
-    "versionCode":  252,
-    "file":  "linNasPro-2.4.41-release.apk",
-    "sha256":  "7160452eff1fd07233192841ca4783079240b1218f1379dbac61469a303a0c58",
-    "notes":  "**B1 播放器弹层手势统一**：竖屏 5 个底部弹层（选集 / 更多 / 设置 / 选项 / 消息）此前是 `BottomSheetDialog` + Material 自带拖拽，阻尼与阈值和应用内其他弹层不一致。现在 Material 拖拽关闭（`behavior.isDraggable = false`），下拉统一走共享的 `rememberSheetDragState` / `SheetDragHandle`（与 `ActionSheet`、`DirBrowserSheet` 同一套：拖动跟随、96dp 阈值、松手回弹）。\n**B2 排序菜单改 Compose**：文件页排序从 `PopupMenu(ctx, headerCompose)`（View 层系统菜单，圆角/字号/深浅主题都不跟令牌）改为 `ChoiceSheet`，带当前项勾选；新增 `files_sort_by` 中英文案。多选条与多选浮条本已是 Compose，补齐大字体省略。\n**B5 空间附件保存目录统一**：`SpaceActivity.pickLibrary` 的目录浏览原先「每进一层重开一张 ActionSheet」，没有面包屑、不能回根、不能在当前目录直接保存。现改为与保险箱/存储库共用的 `DirBrowserSheet`（面包屑 + 回上级 + 根目录 + 当前目录保存）。\n**B6 大字体不再硬裁**：仓库内 5 处 `LinNasType.TITLE` 标题补齐 `maxLines = 1` + `TextOverflow.Ellipsis`（`HomeScreen` / `SecurityCenterScreen` / `TransferScreen` / `SeriesCover` / `VaultScreen`），`HeaderTextButton` 加省略号并限制最大宽度（160dp），避免 1.3× 字号下把右侧图标挤出屏幕。\n**护栏**：新增 `SheetUnificationGuardTest` 3 例（5 个弹层必须关 Material 拖拽且挂共享 drag、`PlayerSheetCard` 必须用共享拖柄、保存目录必须走 `DirBrowserSheet`）与 `LargeFontGuardTest` 4 例（所有 TITLE 标题必须有 `maxLines`、页头文字按钮与多选计数必须省略、排序不得再用 `PopupMenu`）。\n**产物**：`release/linNasPro-2.4.41-release.apk` 与 `release/android-version.json`（App 内可检查到更新）。",
+    "versionName":  "2.4.44",
+    "versionCode":  255,
+    "file":  "linNasPro-2.4.44-release.apk",
+    "sha256":  "3c1163ee7a9f9627ff1918444d10ac49dc2b6dc220c2181377f89939deddd5a7",
+    "notes":  "LinNasPro Android 2.4.44",
     "history":  [
                     {
                         "version":  "2.4.41",
@@ -63,6 +63,30 @@
                                   ]
                     },
                     {
+                        "version":  "2.4.43",
+                        "notes":  [
+                                      "**Web 顶栏头像菜单对齐**：「个人中心」此前用 LnBtn 渲染，内部 `justify-content:center` + 文字不撑开，导致图标+文字居中，和其余左对齐菜单项对不上。用 `:deep()` 压过其 scoped 样式，改为左对齐并撑开文字。",
+                                      "**Web 用户与权限背景**：用户管理是设置页里唯一没套 `SettingsSection` 的视图，列表行直接浮在页面白底上。给 `.set__users` 补上和其他分节一致的卡片底色、描边与圆角。",
+                                      "**Android「我的」页显示头像**：顶部 profile 卡的通用图标改为按头像直链加载真实头像（无头像时回退显示名/登录名首字母）。`auth/me` 补 `displayName`/`avatarUrl`/`avatarVersion` 字段，相对路径在端上拼成带 token 的绝对直链；单用户模式另走 `/api/auth/profile` 补取，回到前台即刷新。",
+                                      "**Android 个人中心「无效选项」修复**：根因是 `SubRow` 无条件渲染右箭头 chevron——三行只读信息（登录名/角色/头像）看着像可点菜单项，点了却没反应。改成箭头只在 `onClick`/`onLongClick` 存在时显示。顺带修「修改显示名」打开时草稿为空的问题（现在带入当前显示名）。",
+                                      "**双端本地相册上传**：Web 头像选择器加「本地图片」按钮 + file input，Android 加系统照片选择器（`PickVisualMedia`，13+ 免权限），选完都走原有的 1:1 居中裁剪 → 256×256 JPG → 上传链路，Web 限制 5MB、非图片拒绝；裁剪预览/确认/破缓存逻辑复用。",
+                                      "**回归**：Web 新增 e2e 2 例（本地图片上传走裁剪链路、头像菜单项左对齐）；`go test ./...`、Android 全量单测、`vue-tsc -b`、Vitest 484 例、全量 e2e 242 例全绿。",
+                                      "**产物**：`release/linNasPro-server-1.18.62-windows-amd64.exe`（subsystem=2，sha256 `84bcedef…d762916`，内嵌 `index-CfQm4rdz.js` / `BrowseView-LWMCYASN.js`）；`release/linNasPro-2.4.43-release.apk`（R8 签名包，sha256 `04321c97…f50d58f6`，`android-version.json` 已更新到 vc254）。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.42",
+                        "notes":  [
+                                      "**服务端新增个人资料与头像接口**：`GET/POST /api/auth/profile` 读写 `displayName`，`POST/DELETE /api/auth/avatar` 上传/恢复头像，`GET /api/auth/avatar?id=\u0026v=` 出图（带版本破缓存、5 分钟私有缓存）。头像是端上从存储库选图后裁成 256×256 的 JPG，服务端只校验类型/5MB 上限并重编码落 `DataDir/avatars/{userId}.jpg`——不存库内 vpath，避免文件被移动/删除后头像挂掉。新字段全部 `omitempty`，旧 `users.json` 无需迁移。",
+                                      "**用户管理的真 bug 与护栏**：`handleUsersUpdate` 此前**根本不接 `disabled`**，全仓也没有 `SetDisabled`——Web 的「停用/启用」按钮是空操作。现在补上字段与 `SetDisabled`（停用立即吊销该用户全部会话）；补「最后一个管理员不得降权」（`DeleteUser` 早有此保护，`SetRole` 没有）、禁止自停用/自删、管理员重置密码后置 `mustChangePassword`；`/api/users` 列表补 `displayName`/头像/`mustChangePassword`。",
+                                      "**Web 个人中心**：新路由 `/#/profile`，顶栏头像可点开菜单进入；页面含头像大卡、显示名编辑、账号信息、改密/会话/锁定/退出与管理员入口。头像选择器走 `/api/files/by-kind?kind=image`（按库筛选 + 翻页 + 缩略图），选中后 1:1 居中裁剪（缩放滑块）再上传。用户管理列表同步显示显示名、头像与「待改密」状态。",
+                                      "**Android 个人中心**：`ProfileActivity`（我的 → 个人资料与头像）复用 `DirBrowserSheet` 浏览存储库图片，选中后居中裁剪上传；`ClientProfile.kt` 封装 profile/头像接口；用户管理补显示名、头像、状态列与停用/启用动作。中英文案齐全。",
+                                      "**审计**：`修改个人资料` / `更换头像` 写入现有操作日志。",
+                                      "**回归**：服务端新增 `profile_test.go`（头像往返、非法输入、停用吊销会话、角色护栏、auth/me 字段）；Web 新增 `e2e/profile.spec.ts` 3 例（资料与显示名、选图裁剪上传恢复、停用提交）。`go test ./...`、Android **767 例**、`vue-tsc -b`、Vitest **68 文件 484 例**、全量 e2e **240 例全绿**。",
+                                      "**产物**：`release/linNasPro-server-1.18.61-windows-amd64.exe`（subsystem=2，sha256 `645d8b17…7d09b`，内嵌 `index-DY0WQRl7.js`）；`release/linNasPro-2.4.42-release.apk`（R8 签名包，sha256 `0998b681…30880d0c821`，`android-version.json` 已更新到 vc253）。"
+                                  ]
+                    },
+                    {
                         "version":  "2.4.32",
                         "notes":  [
                                       "**安全：/api/ 公开接口补齐中间件链**：Go ServeMux 最长前缀优先，`/api/pair`、`/api/share/{id}`、`/api/inbox/{id}` 这些更具体的 pattern 一直绕过了 `/api/` 那层，过去没有限流、访问日志、审计与设备记录。新增 `publicAPI()`（`rateLimit → auditLog → recordDevice → logRequests`，刻意不加 `withToken`，配对/分享必须免凭据），公开接口与 WebDAV 全部接入（WebDAV 的限流放在鉴权之前，匿名洪水也挡住）。",
@@ -108,22 +132,6 @@
                                       "**写操作不再能用 URL 里的 token 鉴权**：`?token=` 现在只对 GET/HEAD 生效（保留外部播放器与旧书签兼容），POST/PUT/DELETE 必须带 `X-Token`；WebDAV 同样收紧——写方法要 header 或 BasicAuth，口令比较改为恒定时间，`/dav/` 也挂上限流。",
                                       "**被禁用户的旧会话立即失效**：只要用户被明确标记为禁用，其已签发的 token 立刻 401（重新启用后恢复）；全局口令 / 单用户模式不受影响。",
                                       "**扫码配对的 Android 侧收尾**：配对成功后完整写入会话（不再只写 token 就弹回登录页），网络请求移出主线程避免卡顿；二维码里的 TLS 指纹现在真正参与证书校验，不再盲信首次证书；claim 阶段会剥掉旧服务器的 token，避免把上一台服务器的凭据发给新服务器；限流 / 指纹不符 / 断网分别给出准确提示。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.28",
-                        "notes":  [
-                                      "**扫码连接改成「真正的一次性配对码」**：电脑端「配对 / 首启引导」页生成的二维码里带一枚 120 秒有效的配对码，手机扫码后先用它换一个正式会话，再用这个会话登录。此前的版本把二维码里的码直接当成长期凭据存进手机——码一旦被截图或在日志里出现，就相当于一把长期钥匙；现在换完即作废，换出来的令牌与原码无关，也能在电脑端「活跃会话」里单独吊销。",
-                                      "**配对失败会明确告知**：码过期或已被用过时直接提示「请在电脑端刷新二维码后重新扫码」，不会再把失效的码当成凭据存下、导致连上服务器却处处 401。",
-                                      "**权限不越权**：扫谁的二维码就拿到谁的权限（管理员 / 普通用户 / 只读），和登录的是同一个账号。",
-                                      "**TLS 二维码可直接用**：二维码里带 `tls=1` 时按 https 连接（证书指纹沿用既有信任流程）。",
-                                      "**内部**：新增 `PairClaimTest`（8 例）锁住「扫码只取码、不直接写全局凭据」「code 优先 / token 兜底」「claim 响应缺 token 视为失败」。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.27",
-                        "notes":  [
-                                      "**改进：保险箱解锁一次就够**——解锁后在这次使用 App 期间一直保持，切到后台、锁屏、回前台都不再重复要密码。重新需要验证的时机只有：手动点「锁定」、修改保险箱密码、退出登录、App 升级或手机把 App 杀掉重启。"
                                   ]
                     }
                 ]

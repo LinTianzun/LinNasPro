@@ -219,6 +219,12 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/auth/status", accessPublic, (*Server).handleAuthStatus},
 	{http.MethodPost, "/api/auth/login", accessPublic, (*Server).handleAuthLogin},
 	{http.MethodGet, "/api/auth/me", accessUser, (*Server).handleAuthMe},
+	// 个人中心:展示名 + 头像(头像 URL 也走 /api/auth/ 前缀,复用非管理员白名单)
+	{http.MethodGet, "/api/auth/profile", accessUser, (*Server).handleAuthProfileGet},
+	{http.MethodPost, "/api/auth/profile", accessUser, (*Server).handleAuthProfileUpdate},
+	{http.MethodGet, "/api/auth/avatar", accessUser, (*Server).handleAuthAvatarGet},
+	{http.MethodPost, "/api/auth/avatar", accessUser, (*Server).handleAuthAvatarPost},
+	{http.MethodDelete, "/api/auth/avatar", accessUser, (*Server).handleAuthAvatarDelete},
 	{http.MethodPost, "/api/auth/logout", accessUser, (*Server).handleAuthLogout},
 	{http.MethodGet, "/api/auth/sessions", accessUser, (*Server).handleAuthSessions},
 	{http.MethodPost, "/api/auth/revoke", accessUser, (*Server).handleAuthRevoke},

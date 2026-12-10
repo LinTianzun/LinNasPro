@@ -4,6 +4,7 @@ import { setAuthBridge } from '@/api/client'
 import * as systemApi from '@/api/modules/system'
 import * as authApi from '@/api/modules/auth'
 import * as adminApi from '@/api/modules/admin'
+import * as profileApi from '@/api/modules/profile'
 
 const LS_TOKEN = 'linnas_token'
 const LS_USER = 'linnas_user'
@@ -27,6 +28,10 @@ export const useAuthStore = defineStore('auth', {
     idleLockMinutes: 10080,
     /** 当前账号仍在使用默认/弱密码,需要提醒修改 */
     mustChangePassword: false,
+    /** 个人中心资料:展示名优先于用户名,头像 URL 自带版本破缓存 */
+    displayName: '',
+    avatarUrl: '',
+    avatarVersion: 0,
     /** 首次启动向导是否还需要展示 */
     setupNeeded: false,
   }),
@@ -58,6 +63,9 @@ export const useAuthStore = defineStore('auth', {
       this.username = ''
       this.role = ''
       this.mustChangePassword = false
+      this.displayName = ''
+      this.avatarUrl = ''
+      this.avatarVersion = 0
       localStorage.removeItem(LS_TOKEN)
       localStorage.removeItem(LS_USER)
       localStorage.removeItem(LS_ROLE)
@@ -76,6 +84,9 @@ export const useAuthStore = defineStore('auth', {
               this.multiUser = me.multiUser
               this.idleLockMinutes = me.idleLockMinutes ?? 10080
               this.mustChangePassword = me.mustChangePassword ?? false
+              this.displayName = me.displayName ?? ''
+              this.avatarUrl = me.avatarUrl ?? ''
+              this.avatarVersion = me.avatarVersion ?? 0
               localStorage.setItem(LS_USER, this.username)
               localStorage.setItem(LS_ROLE, this.role)
             } catch {
@@ -104,6 +115,20 @@ export const useAuthStore = defineStore('auth', {
         this.setupNeeded = st.needsSetup
       } catch {
         /* 服务不可达时保持现状 */
+      }
+    },
+
+    /** 个人中心改完资料/头像后同步顶栏;强制改密期间接口被拦,静默忽略。 */
+    async refreshProfile() {
+      if (!this.token) return
+      try {
+        const p = await profileApi.profileGet()
+        this.displayName = p.displayName
+        this.avatarUrl = p.avatarUrl
+        this.avatarVersion = p.avatarVersion
+        this.mustChangePassword = p.mustChangePassword
+      } catch {
+        /* 密码未改前服务端只放行改密,这里不报错 */
       }
     },
 
@@ -136,6 +161,7 @@ export const useAuthStore = defineStore('auth', {
       const r = await authApi.login(username, password)
       this.saveSession(r.token, r.username, r.role)
       this.mustChangePassword = r.mustChangePassword ?? false
+      await this.refreshProfile()
       await this.refreshSetup()
     },
 
@@ -165,6 +191,7 @@ export const useAuthStore = defineStore('auth', {
         if (!probe.ok) throw new Error('访问口令不正确')
         this.saveSession(password, '', 'admin')
       }
+      await this.refreshProfile()
       this.locked = false
     },
 

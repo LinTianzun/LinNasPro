@@ -51,6 +51,7 @@ import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.compose.linPressScale
 import com.linnaspro.app.compose.rememberPressSource
+import com.linnaspro.app.ui.common.AvatarImage
 
 /** 「我的」里的可点入口;值即 MainActivity 的路由 key。 */
 enum class MeItem(val adminOnly: Boolean = false) {
@@ -60,6 +61,7 @@ enum class MeItem(val adminOnly: Boolean = false) {
     Password, Security, Sessions, Devices, Biometric, NewDeviceAlert, Trash,
     Appearance, Theme, DarkMode, Language,
     BackupPrefs, DownloadDir, OfflineCache,
+    Profile,
     VersionCheck, About, Help,
     Alerts, Audit, Users(true),
 }
@@ -95,6 +97,7 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.Tasks, R.string.me_item_tasks, enabled = false),
     )),
     MeGroup(R.string.me_group_account, listOf(
+        MeRow(MeItem.Profile, R.string.profile_me_item),
         MeRow(MeItem.Password, R.string.me_item_password),
         MeRow(MeItem.Biometric, R.string.me_item_biometric),
         MeRow(MeItem.NewDeviceAlert, R.string.me_item_new_device, enabled = false),
@@ -122,7 +125,7 @@ private fun iconOf(item: MeItem): Int = when (item) {
     MeItem.Storage -> R.drawable.ic_grid
     MeItem.Maintenance -> R.drawable.ic_wrench
     MeItem.Tasks -> R.drawable.ic_scan
-    MeItem.Password -> R.drawable.ic_key
+    MeItem.Password, MeItem.Profile -> R.drawable.ic_key
     MeItem.Security -> R.drawable.ic_shield
     MeItem.Sessions -> R.drawable.ic_session
     MeItem.Devices -> R.drawable.ic_devices
@@ -197,20 +200,33 @@ fun MeScreen(
                 .padding(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(44.dp).clip(RoundedCornerShape(999.dp))
-                        .background(lin.primary.copy(alpha = .16f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_user), null,
-                        tint = lin.primary, modifier = Modifier.size(24.dp),
+                if (profile.avatarUrl.isNotBlank()) {
+                    AvatarImage(
+                        url = profile.avatarUrl,
+                        size = 44.dp,
+                        contentDescription = stringResource(R.string.profile_avatar_row),
                     )
+                } else {
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(999.dp))
+                            .background(lin.primary.copy(alpha = .16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val initial = (profile.displayName.ifBlank { profile.userName }).take(1).uppercase()
+                        if (initial.isNotBlank()) {
+                            Text(initial, color = lin.primary, fontSize = LinNasType.SUBTITLE.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(
+                                painterResource(R.drawable.ic_user), null,
+                                tint = lin.primary, modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        profile.userName.ifBlank { stringResource(R.string.me_server_title) },
+                        profile.displayName.ifBlank { profile.userName }.ifBlank { stringResource(R.string.me_server_title) },
                         color = lin.text, fontSize = LinNasType.SUBTITLE.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )

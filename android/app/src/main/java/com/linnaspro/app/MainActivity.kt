@@ -400,6 +400,11 @@ class MainActivity : AppCompatActivity(), TabHost {
                     ServerConfig.sessionUser = me.username
                     ServerConfig.sessionRole = me.role
                 }
+                // 头像/显示名每次回到前台都刷新:在个人中心改完返回时能立刻看到新头像。
+                if (me != null) {
+                    meDisplayName.value = me.displayName
+                    meAvatarUrl.value = me.avatarUrl
+                }
             }
         }
     }
@@ -588,6 +593,8 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     /** 「我的」页展示用的服务器/容量数据(由概览刷新时更新)。 */
+    private val meDisplayName = androidx.compose.runtime.mutableStateOf("")
+    private val meAvatarUrl = androidx.compose.runtime.mutableStateOf("")
     private val meVersion = androidx.compose.runtime.mutableStateOf("")
     private val meUsed = androidx.compose.runtime.mutableStateOf("")
     private val meTotal = androidx.compose.runtime.mutableStateOf("")
@@ -651,6 +658,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.OfflineCache -> OfflineCacheActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.About -> AboutActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.Connection -> ServerConnectActivity.start(this)
+            com.linnaspro.app.ui.me.MeItem.Profile -> startActivity(Intent(this, ProfileActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Password ->
                 com.linnaspro.app.ui.settings.ChangePasswordActivity.start(this)
             else -> toast(getString(R.string.me_soon))
@@ -662,6 +670,14 @@ class MainActivity : AppCompatActivity(), TabHost {
         lifecycleScope.launch {
             val disks = runCatching { repo.disks() }.getOrDefault(emptyList())
             meDisks.value = com.linnaspro.app.ui.me.meDiskRows(mLibs, disks)
+        }
+        // 头像/显示名:单用户模式没有 authMe 校验,这里统一补一次(全局口令模式会返回空值,自动回退首字母)。
+        lifecycleScope.launch {
+            val me = runCatching { client.profile() }.getOrNull()
+            if (me != null) {
+                meDisplayName.value = me.displayName.ifBlank { me.username }
+                meAvatarUrl.value = if (me.hasAvatar) client.avatarUrl(me.id, me.avatarVersion) else ""
+            }
         }
     }
 
@@ -717,6 +733,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                     com.linnaspro.app.ui.me.MeScreen(
                         profile = com.linnaspro.app.ui.me.MeProfile(
                             userName = ServerConfig.sessionUser,
+                            displayName = meDisplayName.value,
+                            avatarUrl = meAvatarUrl.value,
                             roleAdmin = ServerConfig.sessionRole == "admin",
                             serverName = Prefs.get("server_name", ""),
                             serverVersion = meVersion.value,

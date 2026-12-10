@@ -103,11 +103,13 @@ class UserAdminActivity : ScreenScaffold() {
     @Composable
     private fun UserRow(u: ServerUser) {
         val c = LocalLinNasColors.current
-        val status = if (u.disabled) getString(R.string.state_disabled) else roleText(u.role)
+        val status = if (u.disabled) getString(R.string.state_disabled)
+        else if (u.mustChangePassword) getString(R.string.user_pending_password)
+        else roleText(u.role)
         SubRow(
             iconRes = if (u.role == "admin") R.drawable.ic_lock else R.drawable.ic_user,
-            title = u.username,
-            subtitle = "ID ${u.id}  ·  ${roleText(u.role)}",
+            title = u.displayName.ifBlank { u.username },
+            subtitle = "@${u.username}  ·  ID ${u.id}  ·  ${roleText(u.role)}",
             trailing = status,
             tint = if (u.disabled) c.textDim else c.primary,
             onClick = { showEdit(u) },
@@ -172,6 +174,22 @@ class UserAdminActivity : ScreenScaffold() {
                                     }
                                     sheets.dismiss()
                                     toast(getString(R.string.state_saved))
+                                    load()
+                                } catch (e: Exception) {
+                                    toast(getString(R.string.save_failed, e.message ?: ""))
+                                }
+                            }
+                        },
+                        FormAction(
+                            if (u.disabled) getString(R.string.user_enable) else getString(R.string.user_disable),
+                            FormActionStyle.Tonal,
+                        ) { _, _ ->
+                            lifecycleScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        client.updateUser(u.id, null, null, !u.disabled)
+                                    }
+                                    sheets.dismiss()
                                     load()
                                 } catch (e: Exception) {
                                     toast(getString(R.string.save_failed, e.message ?: ""))

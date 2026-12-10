@@ -20,6 +20,9 @@ export interface AuthMe {
   multiUser: boolean
   idleLockMinutes?: number
   mustChangePassword?: boolean
+  displayName?: string
+  avatarUrl?: string
+  avatarVersion?: number
 }
 
 // ---- 首次启动向导 ----

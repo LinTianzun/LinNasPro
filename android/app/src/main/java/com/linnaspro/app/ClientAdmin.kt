@@ -412,6 +412,17 @@ internal fun LinNasProClient.login(username: String, password: String): LoginRes
 
 /** GET /api/auth/me → MeResp(未登录时 username 为空)。 */
 /** GET /api/auth/me → MeResp(未登录时 username 为空)。 */
+/** 把服务端返回的头像相对路径转成带令牌的绝对直链。 */
+private fun LinNasProClient.urlOfAvatar(raw: String): String {
+    if (raw.isBlank()) return ""
+    val q = raw.substringAfter('?', "")
+    val params = q.split('&').mapNotNull { part ->
+        val i = part.indexOf('=')
+        if (i <= 0) null else part.substring(0, i) to part.substring(i + 1)
+    }.toMap()
+    return url("/api/auth/avatar", params, withToken = true)
+}
+
 internal fun LinNasProClient.authMe(): MeResp {
     val o = JSONObject(get("/api/auth/me"))
     val me = MeResp(
@@ -420,6 +431,10 @@ internal fun LinNasProClient.authMe(): MeResp {
         multiUser = o.optBoolean("multiUser"),
         idleLockMinutes = o.optInt("idleLockMinutes"),
         mustChangePassword = o.optBoolean("mustChangePassword"),
+        displayName = o.optString("displayName"),
+        // 服务端给的是相对路径 /api/auth/avatar?id=&v=;图片直链要拼绝对地址并带 token。
+        avatarUrl = urlOfAvatar(o.optString("avatarUrl")),
+        avatarVersion = o.optInt("avatarVersion"),
     )
     ServerConfig.mustChangePassword = me.mustChangePassword
     return me
@@ -544,6 +559,10 @@ internal fun LinNasProClient.users(): List<ServerUser> = try {
             role = o.optString("role"),
             createdAt = o.optLong("createdAt"),
             disabled = o.optBoolean("disabled"),
+            displayName = o.optString("displayName"),
+            avatarUrl = o.optString("avatarUrl"),
+            avatarVersion = o.optInt("avatarVersion"),
+            mustChangePassword = o.optBoolean("mustChangePassword"),
         )
     }
 } catch (_: Exception) {
@@ -565,10 +584,11 @@ internal fun LinNasProClient.createUser(username: String, password: String, role
 
 /** POST /api/users/update {id,password?,role?} → 修改用户(密码/角色)。 */
 /** POST /api/users/update {id,password?,role?} → 修改用户(密码/角色)。 */
-internal fun LinNasProClient.updateUser(id: String, password: String?, role: String?) {
+internal fun LinNasProClient.updateUser(id: String, password: String?, role: String?, disabled: Boolean? = null) {
     val o = JSONObject().put("id", id)
     if (!password.isNullOrBlank()) o.put("password", password)
     if (!role.isNullOrBlank()) o.put("role", role)
+    if (disabled != null) o.put("disabled", disabled)
     post("/api/users/update", o.toString())
 }
 
