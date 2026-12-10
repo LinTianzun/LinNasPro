@@ -80,18 +80,23 @@ class P2RegressionTest {
 
     @Test
     fun 字幕选择跨集记住() {
-        val src = readMain("PlayerController.kt")
+        // 弹层代码已拆到 ui/player/PlayerSheetsController.kt（B1），两文件合并断言
+        val src = readMain("PlayerController.kt") + readMain("ui/player/PlayerSheetsController.kt")
         assertTrue("要有字幕偏好键", src.contains("PREF_SUBTITLE = \"player_subtitle\""))
-        assertTrue("要有稳定的轨标识", src.contains("private fun subtitleKey(t: SubtitleTrack)"))
+        assertTrue("要有稳定的轨标识", src.contains("fun subtitleKey(t: SubtitleTrack)"))
         val find = src.substringAfter("private fun findSubFor").substringBefore("private fun updateTitleWithIndex")
         assertTrue("取字幕时要先看用户的选择", find.contains("PREF_SUBTITLE"))
-        assertTrue("用户主动关闭要记住", src.contains("putString(PREF_SUBTITLE, \"off\")"))
+        assertTrue(
+            "用户主动关闭要记住",
+            src.contains("putString(PREF_SUBTITLE, \"off\")") ||
+                src.contains("putString(PlayerController.PREF_SUBTITLE, \"off\")"),
+        )
     }
 
     @Test
     fun 多音轨可选且换集自动复位() {
-        val src = readMain("PlayerController.kt")
-        assertTrue("要有音轨面板", src.contains("private fun showAudioTrackPanel()"))
+        val src = readMain("PlayerController.kt") + readMain("ui/player/PlayerSheetsController.kt")
+        assertTrue("要有音轨面板", src.contains("showAudioTrackPanel()"))
         assertTrue("切换要走 TrackSelectionOverride", src.contains("setOverrideForType("))
         assertTrue("换视频必须清掉上一集的音轨覆盖", src.contains("clearOverrides()"))
         val sheets = readMain("ui/player/PlayerSheets.kt")

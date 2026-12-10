@@ -24,7 +24,8 @@ class SheetUnificationGuardTest {
 
     @Test
     fun playerBottomSheetsUseSharedDrag() {
-        val text = src("PlayerController.kt")
+        // B1 后弹层代码拆到 ui/player/PlayerSheetsController.kt：两文件合并计数
+        val text = src("PlayerController.kt") + "\n" + src("ui/player/PlayerSheetsController.kt")
         val sheets = Regex("BottomSheetDialog\\(activity\\)").findAll(text).count()
         assertEquals("播放器竖屏弹层应为 5 个（选集/更多/设置/选项/消息）", 5, sheets)
         val noDrag = Regex("BottomSheetDialog\\(activity\\)").findAll(text).count()

@@ -19,7 +19,7 @@
 4	com/linnaspro/app/Models.kt
 5	com/linnaspro/app/OfflineDownloadProtocol.kt
 29	com/linnaspro/app/OfflineDownloader.kt
-36	com/linnaspro/app/PlayerController.kt
+33	com/linnaspro/app/PlayerController.kt
 8	com/linnaspro/app/ScreenScaffold.kt
 32	com/linnaspro/app/SessionsActivity.kt
 14	com/linnaspro/app/SharesActivity.kt
@@ -47,3 +47,4 @@
 1	com/linnaspro/app/ui/tabs/MediaTabController.kt
 32	com/linnaspro/app/ui/tabs/TransferTabController.kt
 16	com/linnaspro/app/upload/UploadService.kt
+3	com/linnaspro/app/ui/player/PlayerSheetsController.kt

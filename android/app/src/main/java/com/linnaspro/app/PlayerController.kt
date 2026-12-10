@@ -154,10 +154,10 @@ private object VideoCacheStore {
  * 外部播放器 / finish),本类不直接持有 Activity;[PlayerActivity] 退化为薄壳。
  */
 @UnstableApi
-class PlayerController(private val host: PlayerHost) {
+class PlayerController(internal val host: PlayerHost) {
 
-    private val context get() = host.context
-    private val activity get() = host.activity
+    internal val context get() = host.context
+    internal val activity get() = host.activity
 
     // ---------- 常量(原 companion) ----------
 
@@ -176,14 +176,14 @@ class PlayerController(private val host: PlayerHost) {
         private const val HIDE_DELAY = 3000L
 
         /** 「定时关闭」分段预设(分钟);最后一项 -2 代表「自定义」。 */
-        private val SLEEP_PRESETS = listOf(0, 15, 30, 60, -2)
+        internal val SLEEP_PRESETS = listOf(0, 15, 30, 60, -2)
 
         /** linnas_ui 开关键(1.9.59 统一命名,规格见 C5):倍速 / 自动连播 / 后台播放。 */
         private const val PREF_SPEED = "player_speed"
 
         /** 字幕选择(评审 P2):空=跟随默认中文轨,off=关闭,其余为轨标识,跨集/跨视频记住。 */
-        private const val PREF_SUBTITLE = "player_subtitle"
-        private const val PREF_AUTOPLAY_NEXT = "player_autoplay_next"
+        internal const val PREF_SUBTITLE = "player_subtitle"
+        internal const val PREF_AUTOPLAY_NEXT = "player_autoplay_next"
         private const val PREF_BACKGROUND = "player_background"
 
         /** 旧键:只在读取时兜底迁移(老版本写入的是这两个名字)。 */
@@ -213,7 +213,7 @@ class PlayerController(private val host: PlayerHost) {
 
     // ---------- 播放器与视图 ----------
 
-    private var player: ExoPlayer? = null
+    internal var player: ExoPlayer? = null
 
     /**
      * 播放器布局根视图(C1b 阶段0)。由宿主 inflate 后传入 [bind],
@@ -221,7 +221,19 @@ class PlayerController(private val host: PlayerHost) {
      * 使 Compose `setContent` + `AndroidView` 宿主与原 `setContentView` 行为一致。
      */
     /** 视频渲染面(C1b 阶段5b):由控制器 inflate,交给 Compose 的 AndroidView 挂载。 */
-    private lateinit var view: PlayerView
+    internal lateinit var view: PlayerView
+
+    /**
+     * 拆到 ui/player/PlayerSheetsController.kt 的弹层代码不能直连 HTTP 客户端
+     * (ui 层数据访问守卫),字幕列表与绝对 URL 都由主类代转。
+     */
+    internal fun fetchSubtitleTracks(): List<SubtitleTrack> =
+        try { client.subtitles(playbackKey) } catch (_: Exception) { emptyList() }
+
+    internal fun absoluteUrlOf(url: String): String = client.absoluteUrl(url)
+
+    /** 供拆出的弹层扩展函数判断视图是否已绑定。 */
+    internal fun isViewReady(): Boolean = ::view.isInitialized
     private lateinit var audioManager: AudioManager
     /** 视频区当前尺寸(Compose 布局回调),手势据此换算音量/亮度/进度步长。 */
     private var videoW = 0
@@ -234,18 +246,18 @@ class PlayerController(private val host: PlayerHost) {
     private var longPressing = false
 
     /** C1b:Compose 覆盖层状态(阶段1 只有顶栏标题)。 */
-    private val uiState = PlayerUiState()
+    internal val uiState = PlayerUiState()
     /** 竖屏详情区状态(阶段5:详情/选集整块 Compose,控制器只写状态)。 */
     private val detailState = PlayerDetailState()
 
     /** linnas_ui:更多面板的开关/分段与竖屏详情折叠状态都存在这里。 */
-    private val uiPrefs by lazy { context.getSharedPreferences("linnas_ui", Context.MODE_PRIVATE) }
-    private var autoNext = true              // 自动连播(播完自动下一集)
-    private var loopMode = "none"            // 循环播放:single | list | none
-    private var mirror = false               // 镜像翻转
-    private var bgAudio = false              // 后台播放(切后台/锁屏继续出声)
+    internal val uiPrefs by lazy { context.getSharedPreferences("linnas_ui", Context.MODE_PRIVATE) }
+    internal var autoNext = true              // 自动连播(播完自动下一集)
+    internal var loopMode = "none"            // 循环播放:single | list | none
+    internal var mirror = false               // 镜像翻转
+    internal var bgAudio = false              // 后台播放(切后台/锁屏继续出声)
     // 播放设置(C③:持久化与钳制在 PlayerSettingsStore)
-    private val settings = PlayerSettingsStore(uiPrefs)
+    internal val settings = PlayerSettingsStore(uiPrefs)
 
     /** 播放器已转交后台持有者(退出播放页但音频继续),销毁时不再释放。 */
     private var transferred = false
@@ -254,8 +266,8 @@ class PlayerController(private val host: PlayerHost) {
     private var leavingPage = false
     private val appContext by lazy { context.applicationContext }
 
-    private val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-    private var speedIdx = speeds.indexOf(1.0f).coerceAtLeast(0)
+    internal val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+    internal var speedIdx = speeds.indexOf(1.0f).coerceAtLeast(0)
     private val resizeModes = listOf(
         AspectRatioFrameLayout.RESIZE_MODE_FIT,
         AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
@@ -263,7 +275,7 @@ class PlayerController(private val host: PlayerHost) {
     )
     private var resizeIdx = 0
 
-    private var playbackKey = ""
+    internal var playbackKey = ""
     private var brightness = -1f
     private var startPosition = 0L
     // 转码流时间轴:服务端从 ?t= 起点重新转码,播放器内部从 0 开始,
@@ -274,7 +286,7 @@ class PlayerController(private val host: PlayerHost) {
     private var transcodeReloading = false
     private var subtitleUrl: String? = null
     private var currentMediaUrl = ""
-    private var currentSubtitleUrl: String? = null
+    internal var currentSubtitleUrl: String? = null
     // 播放失败自动兜底:0=正常 1=已重试直连 2=已切转码;切集/换片时重置。
     private var playbackFallbacks = 0
     private var forceTranscode = false
@@ -284,7 +296,7 @@ class PlayerController(private val host: PlayerHost) {
     private var introLoading = false
 
     // ---------- 睡眠定时(C③:计时与状态机在 PlayerSleepTimer) ----------
-    private val sleep: PlayerSleepTimer by lazy {
+    internal val sleep: PlayerSleepTimer by lazy {
         PlayerSleepTimer(
             handler = handler,
             prefs = uiPrefs,
@@ -297,20 +309,20 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     // ---------- 字幕轨 ----------
-    private val subTracks = mutableListOf<SubtitleTrack>()
-    private var subsLoaded = false
+    internal val subTracks = mutableListOf<SubtitleTrack>()
+    internal var subsLoaded = false
 
     // ---------- 播放列表 ----------
-    private val client = LinNasProClient()
-    private var playlist = emptyList<Pair<String, String>>() // (vpath, name)
-    private var playIdx = -1
+    internal val client = LinNasProClient()
+    internal var playlist = emptyList<Pair<String, String>>() // (vpath, name)
+    internal var playIdx = -1
 
     // ---------- 更多 / 二级面板 ----------
     // 横屏右侧面板(与选集面板互斥):更多、倍速、字幕、播放错误都复用这块玻璃浮层
-    private var moreSheet: BottomSheetDialog? = null    // 竖屏「更多」弹窗(内容较复杂,单独持有以便关闭)
-    private var sheetPanel: BottomSheetDialog? = null   // 竖屏二级面板(倍速/字幕/播放错误)
+    internal var moreSheet: BottomSheetDialog? = null    // 竖屏「更多」弹窗(内容较复杂,单独持有以便关闭)
+    internal var sheetPanel: BottomSheetDialog? = null   // 竖屏二级面板(倍速/字幕/播放错误)
 
-    private val handler = Handler(Looper.getMainLooper())
+    internal val handler = Handler(Looper.getMainLooper())
 
     // ---------- 进度与界面刷新 ----------
 
@@ -561,7 +573,7 @@ class PlayerController(private val host: PlayerHost) {
     )
 
     /** 选集正序 / 倒序:只改展示顺序,播放下标与续播键都不变。 */
-    private fun toggleEpisodeOrder() {
+    internal fun toggleEpisodeOrder() {
         uiState.episodeOrder = nextEpisodeOrder(uiState.episodeOrder)
         uiPrefs.edit().putString("player_episode_order", uiState.episodeOrder).apply()
     }
@@ -616,7 +628,7 @@ class PlayerController(private val host: PlayerHost) {
         }
     }
 
-    private fun isLandscape(): Boolean =
+    internal fun isLandscape(): Boolean =
         context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     // ---------- 控制层显隐 ----------
@@ -625,7 +637,7 @@ class PlayerController(private val host: PlayerHost) {
      * 控制层可见性的唯一写入口(阶段4):先写状态再落到 View。
      * 之后整块控制层搬进 Compose 时只需读 [PlayerUiState.showControls]。
      */
-    private fun setControlsShown(shown: Boolean) {
+    internal fun setControlsShown(shown: Boolean) {
         uiState.showControls = shown
     }
 
@@ -643,7 +655,7 @@ class PlayerController(private val host: PlayerHost) {
         setControlsShown(false)
     }
 
-    private fun scheduleHide() {
+    internal fun scheduleHide() {
         if (!isLandscape()) return
         // 面板打开期间暂停自动隐藏,关闭后再恢复
         if (uiState.landEpisodesOpen || uiState.landSheetOpen) return
@@ -693,7 +705,7 @@ class PlayerController(private val host: PlayerHost) {
      * 「后台播放」开关:开启后切后台/锁屏时不停播,由 [PlaybackService] 把进程提升为前台
      * 并显示一条可暂停/关闭的通知;关闭时立即收掉服务。
      */
-    private fun applyBackgroundAudio(on: Boolean) {
+    internal fun applyBackgroundAudio(on: Boolean) {
         bgAudio = on
         uiPrefs.edit().putBoolean(PREF_BACKGROUND, on).apply()
         uiState.backgroundAudio = on
@@ -786,7 +798,7 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     /** 切到播放列表第 i 集:本地缓存/转码/原流 + 服务端字幕 + 每集独立续播。 */
-    private fun loadListIndex(i: Int) {
+    internal fun loadListIndex(i: Int) {
         if (i < 0 || i >= playlist.size) return
         val (vp, name) = playlist[i]
         playIdx = i
@@ -827,7 +839,7 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     /** 字幕轨的稳定标识(语言 + 名称 + 标签),用于跨集记住用户的选择。 */
-    private fun subtitleKey(t: SubtitleTrack): String = "${t.lang}|${t.name}|${t.label}"
+    internal fun subtitleKey(t: SubtitleTrack): String = "${t.lang}|${t.name}|${t.label}"
 
     private fun updateTitleWithIndex(name: String) {
         // playIdx < 0(单文件、未定位到列表项)时不显示 n/N 前缀,避免出现「0/72」
@@ -843,87 +855,8 @@ class PlayerController(private val host: PlayerHost) {
         uiState.episodeIndex = playIdx
     }
 
-    /** 选集:横屏从右侧滑出面板;竖屏用底部弹层。 */
-    private fun showEpisodeSheet() {
-        handler.removeCallbacks(hideControlsRunnable)
-        if (isLandscape()) {
-            toggleLandEpisodes(true)
-            return
-        }
-        // 阶段3c:内容改 Compose 渲染(与横屏面板共用 PlayerEpisodeRow),
-        // 抽屉高度上限由列表自身 heightIn 控制,不再手调 RecyclerView 高度。
-        val navPx = mutableStateOf(0)
-        val episodes = playlist
-        val current = playIdx
-        val content = ComposeView(activity).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            installHostOwners()
-            setContent {
-                LinNasTheme {
-                    val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
-                    PlayerEpisodesSheet(
-                        drag = sheetDrag,
-                        title = "选集(${episodes.size})",
-                        items = episodes,
-                        selected = current,
-                        order = uiState.episodeOrder,
-                        thumbUrlOf = { vp -> thumbUrlFor(vp) },
-                        onPick = { i -> sheetPanel?.dismiss(); loadListIndex(i) },
-                        onToggleOrder = { toggleEpisodeOrder() },
-                        onClose = { sheetPanel?.dismiss() },
-                        bottomInsetPx = navPx.value,
-                    )
-                }
-            }
-        }
-        content.post { navPx.value = navBottomPx(content) }
-        sheetPanel = BottomSheetDialog(activity).apply {
-            setContentView(content)
-            // 与「更多」/「倍速」同款:去掉系统白背板,只留内容自带的圆角底
-            findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-                ?.setBackgroundColor(Color.TRANSPARENT)
-            // 手势统一:下拉交给 Compose 的共享 SheetDrag,关掉 Material 自带拖拽
-            behavior.isDraggable = false
-            setOnDismissListener { sheetPanel = null; if (player?.isPlaying == true) scheduleHide() }
-        }
-        val sheet = sheetPanel!!
-        sheet.show()
-        // 弹层直接展开到位;peekHeight 按屏幕 62% 给足,避免抽屉停在半屏。
-        val maxH = (context.resources.displayMetrics.heightPixels * 0.62f).toInt()
-        sheet.behavior.peekHeight = maxH
-        sheet.behavior.skipCollapsed = true
-        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-    }
 
-    /**
-     * v1.9:横屏右侧选集面板的显示/隐藏。
-     * 打开:面板宽 min(300dp, 屏宽*42%)、铺一层可点关闭的 scrim、暂停控制层自动隐藏;
-     * 关闭:面板滑出后 GONE,scrim 同时消失,恢复自动隐藏。
-     */
-    private fun toggleLandEpisodes(show: Boolean) {
-        if (show) {
-            // 与右侧「更多/二级面板」互斥:先收起它再开选集,两块浮层不会叠
-            if (uiState.landSheetOpen) closeLandSheet(animate = false)
-            uiState.landEpisodesOpen = true
-            // 列表交给 Compose:装载当前播放列表,并自动定位到正在播的一集
-            uiState.landEpisodes.load(playlist, playIdx) { i ->
-                // 选完某一集自动收起面板
-                toggleLandEpisodes(false)
-                loadListIndex(i)
-            }
-            // 面板开着时暂停自动隐藏,并保证控制层可见(关闭按钮在面板里)
-            handler.removeCallbacks(hideControlsRunnable)
-            setControlsShown(true)
-        } else {
-            uiState.landEpisodesOpen = false
-            if (player?.isPlaying == true) scheduleHide()
-        }
-    }
 
-    /** 选集按钮仅横屏且有多集时显示(竖屏隐藏在下方内容区)。 */
-    private fun updateEpisodeButtonVisibility() {
-        uiState.showEpisodes = playlist.size > 1 && isLandscape()
-    }
 
     // ---------- 简介 ----------
 
@@ -990,12 +923,12 @@ class PlayerController(private val host: PlayerHost) {
 
     // ---------- 面板 ----------
 
-    private fun updateSpeedButton() {
+    internal fun updateSpeedButton() {
         uiState.speed = speedLabel(speeds[speedIdx])
     }
 
     /** 倍速持久化:面板选中与顶栏循环都写入 player_speed,下次进播放页恢复。 */
-    private fun persistSpeed(speed: Float) {
+    internal fun persistSpeed(speed: Float) {
         uiPrefs.edit().putFloat(PREF_SPEED, speed).apply()
     }
 
@@ -1020,101 +953,9 @@ class PlayerController(private val host: PlayerHost) {
         toast(activity.getString(R.string.player_speed_toast, speedLabel(next)))
     }
 
-    /** 倍速面板:0.5 / 0.75 / 1.0 / 1.25 / 1.5 / 2.0,玻璃面板选中态列表(替代 AlertDialog 单选)。 */
-    private fun showSpeedPanel() {
-        handler.removeCallbacks(hideControlsRunnable)
-        val labels = speeds.map { speedLabel(it) }
-        showOptionSheet("倍速播放", labels, speedIdx) { i ->
-            speedIdx = i
-            player?.setPlaybackSpeed(speeds[i])
-            persistSpeed(speeds[i])
-            updateSpeedButton()
-            dismissPlayerSheets()
-        }
-    }
 
-    /** 字幕面板:关闭 + 各字幕轨,玻璃面板列表并显示当前选中。 */
-    private fun showSubtitlePanel() {
-        handler.removeCallbacks(hideControlsRunnable)
-        if (!subsLoaded) {
-            subsLoaded = true
-            host.scope.launch {
-                val tracks = withContext(Dispatchers.IO) {
-                    try { client.subtitles(playbackKey) } catch (_: Exception) { emptyList() }
-                }
-                subTracks.clear()
-                subTracks.addAll(tracks)
-                showSubtitlePanel()
-            }
-            return
-        }
-        var checked = 0
-        if (currentSubtitleUrl != null) {
-            val pos = subTracks.indexOfFirst { track ->
-                try { client.absoluteUrl(track.url) == currentSubtitleUrl } catch (_: Exception) { false }
-            }
-            if (pos >= 0) checked = pos + 1
-        }
-        val labels = listOf("关闭") + subTracks.map { track ->
-            track.label.ifBlank { track.name }.ifBlank { track.lang }
-        }
-        showOptionSheet(
-            title = activity.getString(R.string.player_subtitle),
-            options = labels,
-            selected = checked,
-            emptyHint = activity.getString(R.string.player_no_subtitle_track),
-            onPick = { index ->
-            if (index == 0) {
-                // 主动关闭 = 记住「关」,后续集/视频也不再自动挂字幕。
-                uiPrefs.edit().putString(PREF_SUBTITLE, "off").apply()
-                applySubtitle(null)
-            } else {
-                val track = subTracks.getOrNull(index - 1)
-                val url = try { track?.let { client.absoluteUrl(it.url) } } catch (_: Exception) { null }
-                track?.let { uiPrefs.edit().putString(PREF_SUBTITLE, subtitleKey(it)).apply() }
-                applySubtitle(url)
-            }
-            dismissPlayerSheets()
-        },
-        )
-    }
 
-    /** 音轨面板(评审 P2):多音轨视频可以切音轨;只对当前播放项生效,换集自动清除。 */
-    private fun showAudioTrackPanel() {
-        handler.removeCallbacks(hideControlsRunnable)
-        val p = player ?: return
-        val groups = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-        val labels = mutableListOf<String>()
-        val overrides = mutableListOf<androidx.media3.common.TrackSelectionOverride>()
-        for (g in groups) {
-            for (i in 0 until g.length) {
-                labels.add(audioTrackLabel(g.getTrackFormat(i), labels.size + 1))
-                overrides.add(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i))
-            }
-        }
-        when {
-            labels.isEmpty() -> { host.toast(activity.getString(R.string.player_no_audio_track)); return }
-            labels.size == 1 -> { host.toast(activity.getString(R.string.player_single_audio_track)); return }
-        }
-        val current = p.trackSelectionParameters.overrides.values.firstOrNull()
-            ?.trackIndices?.firstOrNull() ?: 0
-        showOptionSheet(activity.getString(R.string.player_audio), labels, current) { index ->
-            overrides.getOrNull(index)?.let { override ->
-                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
-                    .setOverrideForType(override)
-                    .build()
-            }
-            dismissPlayerSheets()
-        }
-    }
 
-    /** 音轨显示名:优先容器里的语言/标题,退化到「音轨 N」。 */
-    private fun audioTrackLabel(format: androidx.media3.common.Format, ordinal: Int): String {
-        val name = format.label?.takeIf { it.isNotBlank() }
-            ?: format.language?.takeIf { it.isNotBlank() && it != "und" }
-        val channels = if (format.channelCount > 0) " · ${format.channelCount}ch" else ""
-        return (name ?: activity.getString(R.string.player_audio_track_ordinal, ordinal)) + channels
-    }
 
     /** 画中画(评审 P2):按 Home 离开时自动进小窗,而不是把播放丢到后台。 */
     fun onUserLeaveHintEnterPip() {
@@ -1124,7 +965,7 @@ class PlayerController(private val host: PlayerHost) {
         enterPictureInPictureIfPossible()
     }
 
-    private fun applySubtitle(sub: String?) {
+    internal fun applySubtitle(sub: String?) {
         val p = player ?: return
         currentSubtitleUrl = sub
         val pos = p.currentPosition.coerceAtLeast(0)
@@ -1136,352 +977,23 @@ class PlayerController(private val host: PlayerHost) {
         p.playWhenReady = wasPlaying
     }
 
-    /** 把「更多」面板的状态(定时/连播/循环/镜像)同步给 Compose 侧。 */
-    private fun syncMoreState() {
-        val seg = sleep.segIndex
-        uiState.sleepSeg = seg
-        uiState.sleepCustomLabel = sleepCustomLabel(activity.getString(R.string.player_sleep_custom), seg, sleep.minutes)
-        uiState.autoNext = autoNext
-        uiState.loopMode = loopMode
-        uiState.mirror = mirror
-        uiState.backgroundAudio = bgAudio
-    }
 
-    /**
-     * 「更多」面板入口:横竖屏共用同一份 Compose 内容(PlayerMoreSections),只是承载容器不同。
-     * 竖屏 = 底部 BottomSheetDialog 里的玻璃卡;横屏 = 右侧滑出的 playerMorePanel(与选集面板同款)。
-     */
-    private fun showMorePanel() {
-        handler.removeCallbacks(hideControlsRunnable)
-        if (isLandscape()) {
-            // 面板可能已经开着(「更多」→「倍速」),原地换内容,不重复滑入
-            uiState.landSheet.showMore()
-            openLandSheet()
-        } else {
-            // 竖屏弹窗不叠层:先把已开的收起再开
-            moreSheet?.dismiss()
-            moreSheet = null
-            sheetPanel?.dismiss()
-            sheetPanel = null
-            showPortraitMoreSheet()
-        }
-    }
 
-    /**
-     * 竖屏「更多」:内容由 Compose [PlayerMoreSheet] 渲染,
-     * BottomSheetDialog 只当容器用(透明背板 + 0.12 压暗,与改造前一致)。
-     */
-    private fun showPortraitMoreSheet() {
-        syncMoreState()
-        val navPx = mutableStateOf(0)
-        val content = ComposeView(activity).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            installHostOwners()
-            setContent {
-                LinNasTheme {
-                    val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
-                    PlayerMoreSheet(
-                        drag = sheetDrag,
-                        ui = uiState,
-                        bottomInsetPx = navPx.value,
-                        onAction = { action -> onMoreAction(action) },
-                        onSleepSeg = { index ->
-                            val preset = SLEEP_PRESETS[index]
-                            if (preset == -2) {
-                                showCustomSleepPicker()
-                            } else {
-                                sleep.apply(preset)
-                            }
-                            syncMoreState()
-                        },
-                        onAutoNext = { on ->
-                            autoNext = on
-                            uiPrefs.edit().putBoolean(PREF_AUTOPLAY_NEXT, on).apply()
-                            syncMoreState()
-                        },
-                        onBackground = { on -> applyBackgroundAudio(on) },
-                        onLoop = { mode ->
-                            loopMode = mode
-                            uiPrefs.edit().putString("player_loop", mode).apply()
-                            syncMoreState()
-                        },
-                        onMirror = { on -> applyMirror(on) },
-                    )
-                }
-            }
-        }
-        content.post { navPx.value = navBottomPx(content) }
-        moreSheet = BottomSheetDialog(activity).apply {
-            setContentView(content)
-            // 去掉 BottomSheet 默认白色圆角背板,改用内容自带的深色半透明圆角
-            findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-                ?.setBackgroundColor(Color.TRANSPARENT)
-            // 手势统一:下拉交给 Compose 的共享 SheetDrag,关掉 Material 自带拖拽
-            behavior.isDraggable = false
-            // 压暗程度调低:面板本身已半透明,再叠默认 0.32 遮罩会显得像不透明的实心灰块
-            window?.setDimAmount(0.12f)
-            setOnDismissListener { moreSheet = null; if (player?.isPlaying == true) scheduleHide() }
-        }
-        moreSheet?.show()
-    }
 
-    /** 「更多」六个入口的统一分发:竖屏先收起弹窗再开二级面板,横屏原地换内容。 */
-    private fun onMoreAction(action: PlayerMoreAction) {
-        // 竖屏先收起弹窗再开二级面板,避免叠两层
-        if (!isLandscape()) dismissPlayerSheets()
-        when (action) {
-            PlayerMoreAction.SPEED -> showSpeedPanel()
-            PlayerMoreAction.SUBTITLE -> showSubtitlePanel()
-            PlayerMoreAction.AUDIO -> showAudioTrackPanel()
-            PlayerMoreAction.ASPECT -> cycleResize()
-            PlayerMoreAction.PIP -> enterPictureInPictureIfPossible()
-            PlayerMoreAction.EXTERNAL -> openExternalPlayer()
-            PlayerMoreAction.ROTATE -> toggleRotationLock()
-            PlayerMoreAction.SETTINGS -> showSettingsSheet()
-        }
-    }
 
-    /**
-     * 打开横屏右侧面板(「更多」/倍速/字幕/播放错误共用):
-     * 与选集面板互斥;width = min(340dp, 屏宽 44%),首次打开从右侧滑入 180ms。
-     * 若面板已经开着(如「更多」→「倍速」),只原地换内容,不再滑一次,避免闪。
-     */
-    private fun openLandSheet() {
-        // 互斥:选集面板开着就先收起,两块浮层不会叠在一起
-        if (uiState.landEpisodesOpen) toggleLandEpisodes(false)
-        uiState.landSheetOpen = true
-        // 面板开着时暂停控制层自动隐藏,并保证控制层可见(关闭入口在面板里)
-        handler.removeCallbacks(hideControlsRunnable)
-        setControlsShown(true)
-    }
 
-    /** 关闭横屏右侧面板(滑出动画在 Compose 侧,内容下次打开时重建)。 */
-    private fun closeLandSheet(animate: Boolean = true) {
-        if (!uiState.landSheetOpen) return
-        uiState.landSheetOpen = false
-        if (player?.isPlaying == true) scheduleHide()
-    }
 
-    /** 收起当前打开的任意玻璃面板(竖屏 BottomSheet / 横屏右侧面板)。 */
-    private fun dismissPlayerSheets() {
-        moreSheet?.dismiss()
-        moreSheet = null
-        sheetPanel?.dismiss()
-        sheetPanel = null
-        closeLandSheet(animate = true)
-    }
 
-    /**
-     * 底部弹层内容预留系统手势区高度:否则最后一行开关会贴着导航条/手势条,
-     * 既难点也容易被手势条挡住(和 bottomBar 是同一个原因)。
-     */
-    private fun padForNavIfNeeded(v: View) {
-        v.post {
-            val nav = navBottomPx(v)
-            if (nav > v.paddingBottom) {
-                v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, nav)
-            }
-        }
-    }
 
-    /**
-     * 弹层里的 ComposeView 不在 Activity 的 View 树上,默认找不到 Lifecycle / SavedStateRegistry
-     * 宿主,组合时会直接抛异常;这里显式补上(宿主就是当前 Activity)。
-     */
-    private fun ComposeView.installHostOwners() {
-        // 播放页宿主是 PlayerActivity(ComponentActivity),三种 owner 它都实现了
-        val owner = activity as? ComponentActivity ?: return
-        setViewTreeLifecycleOwner(owner)
-        setViewTreeViewModelStoreOwner(owner)
-        setViewTreeSavedStateRegistryOwner(owner)
-    }
 
-    /** 取窗口底部导航 / 手势区高度(px);拿不到 insets 时返回 0。 */
-    private fun navBottomPx(v: View): Int {
-        val insets = v.rootWindowInsets ?: return 0
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-        } else {
-            @Suppress("DEPRECATION") insets.stableInsetBottom
-        }
-    }
 
     /** 二级单选面板(倍速 / 字幕):竖屏 Compose 玻璃弹层,横屏仍走右侧面板 + XML 行。 */
     // ---------- 播放设置(1.8.65) ----------
 
-    /** 竖屏玻璃卡 / 横屏右侧面板共用的设置入口。 */
-    private fun showSettingsSheet() {
-        handler.removeCallbacks(hideControlsRunnable)
-        if (isLandscape()) {
-            uiState.landSheet.showSettings { group, value -> applyPlayerSetting(group, value) }
-            openLandSheet()
-            return
-        }
-        // 与倍速 / 字幕面板同一套做法:先收起已开的弹层,再挂 Compose 内容
-        moreSheet?.dismiss()
-        moreSheet = null
-        sheetPanel?.dismiss()
-        sheetPanel = null
-        val navPx = mutableStateOf(0)
-        val content = ComposeView(activity).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            installHostOwners()
-            setContent {
-                LinNasTheme {
-                    val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
-                    PlayerSettingsSheet(
-                        drag = sheetDrag,
-                        seekStepSec = settings.seekStepSec,
-                        gestureSens = settings.gestureSens,
-                        brightSens = settings.brightSens,
-                        longPressIdx = settings.longPressIdx,
-                        subtitleScale = settings.subtitleScale,
-                        subtitleBg = settings.subtitleBg,
-                        onSeekStep = { applyPlayerSetting(0, it) },
-                        onGestureSens = { applyPlayerSetting(1, it) },
-                        onBrightSens = { applyPlayerSetting(4, it) },
-                        onLongPressIdx = { applyPlayerSetting(5, it) },
-                        onSubtitleScale = { applyPlayerSetting(2, it) },
-                        onSubtitleBg = { applyPlayerSetting(3, it) },
-                        onClose = { sheetPanel?.dismiss() },
-                        bottomInsetPx = navPx.value,
-                    )
-                }
-            }
-        }
-        content.post { navPx.value = navBottomPx(content) }
-        sheetPanel = BottomSheetDialog(activity).apply {
-            setContentView(content)
-            findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-                ?.setBackgroundColor(Color.TRANSPARENT)
-            // 手势统一:下拉交给 Compose 的共享 SheetDrag,关掉 Material 自带拖拽
-            behavior.isDraggable = false
-            window?.setDimAmount(0.12f)
-            setOnDismissListener { sheetPanel = null; if (player?.isPlaying == true) scheduleHide() }
-        }
-        sheetPanel?.show()
-    }
 
-    /**
-     * 播放设置回写:group 0 快进步长 / 1 手势灵敏度 / 2 字幕字号,value 为分段下标。
-     * 三个值都落 uiPrefs,下次进播放页自动恢复。
-     */
-    private fun applyPlayerSetting(group: Int, value: Int) {
-        when (group) {
-            0 -> {
-                val sec = settings.setSeekStep(
-                    SEEK_STEP_SECONDS[clampSettingIndex(value, SEEK_STEP_SECONDS.size, PlayerSettingsStore.DEFAULT_INDEX)],
-                    persist = true,
-                )
-                uiState.seekStepSec = sec
-            }
-            1 -> {
-                val index = settings.setGestureSens(value, persist = true)
-                uiState.gestureSens = index
-            }
-            2 -> {
-                val index = settings.setSubtitleScale(value, persist = true)
-                uiState.subtitleScale = index
-                applySubtitleStyle()
-            }
-            4 -> {
-                val index = settings.setBrightSens(value, persist = true)
-                uiState.brightSens = index
-            }
-            5 -> {
-                val index = settings.setLongPressIdx(value, persist = true)
-                uiState.longPressIdx = index
-            }
-            else -> {
-                val index = settings.setSubtitleBg(value, persist = true)
-                uiState.subtitleBg = index
-                applySubtitleStyle()
-            }
-        }
-    }
 
-    /**
-     * 字幕样式只作用于 PlayerView 的 subtitleView,内嵌 / 外部字幕轨一起生效:
-     * 字号走 fractionalTextSize,底色 / 描边走 CaptionStyleCompat(0 无底 / 1 半透明 / 2 实底)。
-     */
-    private fun applySubtitleStyle() {
-        if (!::view.isInitialized) return
-        val sv = view.subtitleView ?: return
-        sv.setFractionalTextSize(settings.subtitleFraction)
-        val bg = when (settings.subtitleBg) {
-            0 -> Color.TRANSPARENT
-            2 -> 0xE6000000.toInt()
-            else -> 0x99000000.toInt()
-        }
-        sv.setStyle(
-            CaptionStyleCompat(
-                Color.WHITE,
-                bg,
-                Color.TRANSPARENT,
-                CaptionStyleCompat.EDGE_TYPE_OUTLINE,
-                Color.BLACK,
-                null,
-            ),
-        )
-    }
 
-    private fun showOptionSheet(title: String, options: List<String>, selected: Int, emptyHint: String? = null, onPick: (Int) -> Unit) {
-        handler.removeCallbacks(hideControlsRunnable)
-        if (isLandscape()) {
-            uiState.landSheet.showOptions(title, options, selected, onPick = { i ->
-                onPick(i)
-                dismissPlayerSheets()
-            }, emptyHint = emptyHint)
-            openLandSheet()
-            return
-        }
-        // 竖屏弹层不叠层:先把已开的收起
-        moreSheet?.dismiss()
-        moreSheet = null
-        sheetPanel?.dismiss()
-        sheetPanel = null
-        val navPx = mutableStateOf(0)
-        val content = ComposeView(activity).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            installHostOwners()
-            setContent {
-                LinNasTheme {
-                    val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
-                    PlayerOptionSheet(
-                        drag = sheetDrag,
-                        title = title,
-                        options = options,
-                        selected = selected,
-                        bottomInsetPx = navPx.value,
-                        onPick = { i -> onPick(i) },
-                        emptyHint = emptyHint,
-                        onClose = { sheetPanel?.dismiss() },
-                    )
-                }
-            }
-        }
-        content.post { navPx.value = navBottomPx(content) }
-        sheetPanel = BottomSheetDialog(activity).apply {
-            setContentView(content)
-            // 与「更多」同一套做法:去掉默认白色背板,只留内容自带的深色玻璃圆角
-            findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-                ?.setBackgroundColor(Color.TRANSPARENT)
-            // 手势统一:下拉交给 Compose 的共享 SheetDrag,关掉 Material 自带拖拽
-            behavior.isDraggable = false
-            window?.setDimAmount(0.12f)
-            setOnDismissListener { sheetPanel = null; if (player?.isPlaying == true) scheduleHide() }
-        }
-        sheetPanel?.show()
-    }
 
-    /** 自定义定时:系统时间选择器(24h),得到 h:mm 后换算成分钟。 */
-    private fun showCustomSleepPicker() {
-        val base = if (sleep.minutes in 1..1439) sleep.minutes else 0
-        android.app.TimePickerDialog(context, { _, hour, minute ->
-            sleep.apply(hour * 60 + minute)
-            syncMoreState()
-        }, base / 60, base % 60, true).show()
-    }
 
     /** 进入横屏全屏(B 站式):切横屏、隐藏系统栏、显示控制层。 */
     private fun enterFullscreen() {
@@ -1497,7 +1009,7 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     /** 锁定/恢复横屏(沿用 v1.5 的旋转锁定能力)。 */
-    private fun toggleRotationLock() {
+    internal fun toggleRotationLock() {
         locked = !locked
         host.requestOrientation(if (locked) {
             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -1507,7 +1019,7 @@ class PlayerController(private val host: PlayerHost) {
         showHint(if (locked) "已锁定横屏" else "已恢复自动旋转")
     }
 
-    private fun cycleResize() {
+    internal fun cycleResize() {
         resizeIdx = (resizeIdx + 1) % resizeModes.size
         view.resizeMode = resizeModes[resizeIdx]
         val label = when (resizeIdx) { 0 -> "适应"; 1 -> "裁剪"; else -> "拉伸" }
@@ -1557,7 +1069,7 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     /** 镜像翻转:只翻 PlayerView 画面本身(scaleX = -1),字幕层以外的 UI 不动。 */
-    private fun applyMirror(on: Boolean) {
+    internal fun applyMirror(on: Boolean) {
         mirror = on
         view.scaleX = if (on) -1f else 1f
         uiPrefs.edit().putBoolean("player_mirror", on).apply()
@@ -1605,7 +1117,7 @@ class PlayerController(private val host: PlayerHost) {
         return b.build()
     }
 
-    private fun enterPictureInPictureIfPossible() {
+    internal fun enterPictureInPictureIfPossible() {
         if (!supportsPip()) { host.toast("当前设备不支持画中画"); return }
         if (host.isInPipMode()) {
             // 已在画中画:结束页面即关闭小窗(兼容性最好)
@@ -1772,7 +1284,7 @@ class PlayerController(private val host: PlayerHost) {
         showControls()
     }
 
-    private fun openExternalPlayer() {
+    internal fun openExternalPlayer() {
         if (currentMediaUrl.isBlank()) return
         val uri = android.net.Uri.parse(currentMediaUrl)
         val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
@@ -2016,7 +1528,7 @@ class PlayerController(private val host: PlayerHost) {
      * 客户端再按 transcodeBaseMs 把内部位置映射回完整时间轴。
      */
     /** 选集缩略图:保险箱条目走服务端保险箱缩略图接口,其余走普通缩略图。 */
-    private fun thumbUrlFor(vp: String): String {
+    internal fun thumbUrlFor(vp: String): String {
         if (!vp.startsWith(VAULT_PREFIX)) return client.thumbUrl(vp, 240)
         val vt = VaultSession.token()
         return if (vt.isNullOrBlank()) "" else client.vaultThumbUrl(vt, vp.removePrefix(VAULT_PREFIX), 240)
@@ -2180,7 +1692,7 @@ class PlayerController(private val host: PlayerHost) {
     }
 
     // 选集面板打开期间不自动隐藏控制层(否则面板关不掉)
-    private val hideControlsRunnable = Runnable {
+    internal val hideControlsRunnable = Runnable {
         if (uiState.landEpisodesOpen || uiState.landSheetOpen) return@Runnable
         if (uiState.landSheetOpen) return@Runnable
         if (player?.isPlaying == true) hideControls()

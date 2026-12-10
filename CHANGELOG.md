@@ -1,3 +1,12 @@
+## 2.4.45 (versionCode 256) — 2026-12-10
+
+### Android（纯重构，行为不变）
+- **PlayerController.kt 拆分第一批**：把「选集 / 倍速 / 字幕 / 音轨 / 更多 / 设置 / 通用选项 / 睡眠定时」这 22 个弹层函数（约 430 行）整体搬到新文件 `ui/player/PlayerSheetsController.kt`，以 `PlayerController` 的扩展函数挂回。主文件从 2204 行降到 1716 行，只保留播放内核（进度、转码、手势、生命周期、播放列表）。
+- 被弹层共用的成员（`handler`、`uiState`、`playlist`、`playIdx`、`subtitles` 等 42 个）可见性由 `private` 放宽为 `internal`；`SLEEP_PRESETS`/`PREF_SUBTITLE`/`PREF_AUTOPLAY_NEXT` 同步 `internal`。
+- ui 层数据访问守卫要求界面不直连 HTTP 客户端：新文件用到的 `client.subtitles` / `client.absoluteUrl` 由主类 `fetchSubtitleTracks()` / `absoluteUrlOf()` 代转，ui 层仍然零 `client.` 调用。
+- 护栏随重构更新：`SheetUnificationGuardTest` 合并两文件计数（5 个 BottomSheetDialog / isDraggable / rememberSheetDragState）；`FeedbackAndTicketGuardTest` 与 `P2RegressionTest` 的字幕/音轨断言改为两文件合并；`i18n-baseline.txt` 的 `PlayerController.kt` 由 36 降到 33，新增 `PlayerSheetsController.kt: 3`。
+- 回归：Android 全量 **771 例 0 失败**、`:app:lintDebug` 通过（`abortOnError=true`）。
+
 ## Web 2.5.32 / 服务端 1.18.63（2026-12-10）
 
 隐私保险箱改造收尾：底部进度栏、安全交互、批量操作与规模性能一起落地。

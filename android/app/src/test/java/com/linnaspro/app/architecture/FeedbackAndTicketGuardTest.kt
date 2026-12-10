@@ -57,7 +57,8 @@ class FeedbackAndTicketGuardTest {
         assertTrue("字幕背景必须有独立存储键", store.contains("KEY_SUBTITLE_BG"))
         assertTrue("字幕背景必须走档位钳制", store.contains("setSubtitleBg"))
 
-        val ctrl = read("app/src/main/java/com/linnaspro/app/PlayerController.kt")
+        val ctrl = read("app/src/main/java/com/linnaspro/app/PlayerController.kt") +
+            read("app/src/main/java/com/linnaspro/app/ui/player/PlayerSheetsController.kt")
         assertTrue("字幕背景必须用 CaptionStyleCompat 应用", ctrl.contains("CaptionStyleCompat"))
         assertTrue("必须把样式交给 subtitleView", ctrl.contains(".setStyle("))
     }
