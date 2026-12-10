@@ -30,6 +30,7 @@ import { buildTimeline, fmtDuration, monthRange } from '@/lib/mediaTimeline'
 import MusicView from '@/features/music/MusicView.vue'
 import { useMediaPlayer } from './useMediaPlayer'
 import { useMediaImageViewer } from './useMediaImageViewer'
+import { useMediaPlayback } from './useMediaPlayback'
 
 const router = useRouter()
 const route = useRoute()
@@ -40,6 +41,7 @@ const playInline = ref(false)
 // 播放器舞台 / 容器 ref 留在父组件(模板直接绑定),传给组合式内部用。
 const vidHost = ref<HTMLElement | null>(null)
 const vidStage = ref<HTMLElement | null>(null)
+const player = useMediaPlayer({ vidHost, vidStage })
 const {
   vidOpen, vidEl, vidCur, vidDur, vidSeek, vidPlaying, vidList, vidIndex,
   vidLoading, vidError, vidPipOn, vidFullOn, vidNextHint, vidMenu, vidRetryTick,
@@ -53,9 +55,10 @@ const {
   vidToggle, applyVidPrefs, vidSetRate, vidCycleLoop, vidToggleMute, vidVolume,
   vidPickTrack, vidPrev, vidPip, vidFull,
   openVideo, pickVidRow,
-} = useMediaPlayer({ vidHost, vidStage })
+} = player
 // 页内图片查看器(状态/查看增强/幻灯片/胶片条)已抽到 useMediaImageViewer;refs 与函数
 // 解构到顶层,模板照常绑定。打开入口 openImage() 由 startTypePlayer / openIn 调用。
+const image = useMediaImageViewer()
 const {
   imgOpen, imgList, imgIndex, imgStage,
   imgZoom, imgSlide, imgInfo, imgInfoBusy, imgFailed,
@@ -65,7 +68,7 @@ const {
   stopImgSlide, imgToggleSlide, loadImgInfo, onImgError, imgRetryLoad,
   imgDownload, copyImgPath,
   openImage, pickImgRow,
-} = useMediaImageViewer()
+} = image
 /** 播放/查看列表的搜索词(与目录 chip 叠加)与深链起始位置。 */
 const playerFilter = ref('')
 const playStart = ref('')
@@ -480,112 +483,6 @@ const isThumbable = (h: IndexHit) => (type.value === 'image' || type.value === '
 
 
 /** 播放界面的「返回媒体库」:三类统一走同一退出逻辑。 */
-function backToLibrary(): void {
-  closePlayers(false)
-}
-
-/** 真正的页面滚动容器是布局里的 .shell__main(不是 window),两者都要照顾。 */
-function scrollHost(): HTMLElement | null {
-  return document.querySelector<HTMLElement>('.shell__main')
-}
-/** 进入播放界面前的滚动位置;关闭后还原,避免从列表中部点开、返回时弹回顶部。 */
-let playerEntryScrollTop = 0
-function rememberPlayerScroll(): void {
-  playerEntryScrollTop = scrollHost()?.scrollTop ?? window.scrollY
-}
-function restorePlayerScroll(): void {
-  // 浏览区重新挂载后高度才恢复;连补两帧,等列表行落定再还原。
-  void nextTick(() => requestAnimationFrame(() => {
-    const host = scrollHost()
-    if (host) host.scrollTop = playerEntryScrollTop
-    window.scrollTo(0, playerEntryScrollTop)
-    requestAnimationFrame(() => {
-      const again = scrollHost()
-      if (again) again.scrollTop = playerEntryScrollTop
-    })
-  }))
-}
-/** 打开播放界面时把容器与文档一起归位,避免从列表中段点开时舞台停在半空。 */
-function resetPlayerScroll(): void {
-  const host = scrollHost()
-  if (host) host.scrollTop = 0
-  window.scrollTo({ top: 0 })
-}
-
-/**
- * 播放态压一条同 URL 的历史记录:浏览器「后退」先退出播放界面,而不是直接离开媒体库。
- * 主动关闭时把这条记录消费掉,避免下次后退多退一页。
- */
-let playerHistoryPushed = false
-function pushPlayerHistory(): void {
-  if (playerHistoryPushed) return
-  try {
-    history.pushState({ ...(history.state || {}), mediaPlayer: true }, '')
-    playerHistoryPushed = true
-  } catch {
-    /* 隐私模式 / 沙箱限制:退化为只能点按钮退出 */
-  }
-}
-function onPlayerPopState(): void {
-  if (!playerHistoryPushed) return
-  playerHistoryPushed = false
-  if (playingNow.value) closePlayers(false)
-}
-
-/* ---------- 播放态隔离:三种类型各自持有列表与索引 ---------- */
-/**
- * 完整退出所有播放/查看态。clearLists=true 时同时清空列表与索引,
- * 用于「切换类型」和深链切换;普通返回只关界面,保留当前类型的列表。
- */
-function closePlayers(clearLists: boolean): void {
-  const wasOpen = vidOpen.value || imgOpen.value || playInline.value
-  stopImgSlide()
-  // 关闭前强制保存视频进度:此时 vpath() 仍指向当前片源,清零 vidCur 之后就读不到了。
-  if (vidOpen.value) videoExtras.dispose(vidCur.value, vidDur.value)
-  playInline.value = false
-  vidOpen.value = false
-  imgOpen.value = false
-  vidMenu.value = null
-  vidCur.value = 0
-  vidDur.value = 0
-  vidSeek.value = 0
-  vidPlaying.value = false
-  vidLoading.value = false
-  vidError.value = ''
-  cancelVidNextHint()
-  imgReset()
-  imgInfo.value = null
-  imgInfoBusy.value = false
-  imgFailed.value = new Set()
-  listChip.value = ''
-  playerFilter.value = ''
-  if (clearLists) {
-    vidList.value = []
-    vidIndex.value = 0
-    imgList.value = []
-    imgIndex.value = 0
-    playStart.value = ''
-  }
-  if (wasOpen) {
-    restorePlayerScroll()
-    if (playerHistoryPushed) {
-      playerHistoryPushed = false
-      history.back()
-    }
-  }
-}
-
-/** 用指定类型自己的列表进入对应播放界面(不读其他类型的状态)。 */
-function startTypePlayer(t: MediaType, list: PlayerRow[]): void {
-  if (!list.length) return
-  if (t === 'audio') {
-    openMusicInline(list[0]?.path)
-  } else if (t === 'image') {
-    openImage(list, 0)
-  } else {
-    openVideo(list, 0)
-  }
-}
 
 /* ---------- 播放界面快捷键(输入框内不拦截) ---------- */
 function onPlayKey(e: KeyboardEvent): void {
@@ -897,6 +794,13 @@ function openMusicInline(path?: string) {
   // 内联播放器同样替换浏览区,显式归位避免滚动位置被钳制跳动。
   void nextTick(resetPlayerScroll)
 }
+
+// 播放态生命周期(滚动记忆/历史记录/closePlayers/startTypePlayer)已抽到
+// useMediaPlayback;player 与 image 是上面两个组合式的解构结果。
+const {
+  backToLibrary, rememberPlayerScroll, restorePlayerScroll, resetPlayerScroll,
+  pushPlayerHistory, onPlayerPopState, closePlayers, startTypePlayer,
+} = useMediaPlayback({ player, image, playingNow, listChip, playerFilter, playStart, playInline, openMusicInline })
 function openItem(h: IndexHit) {
   const all = hits.value
   openIn(
