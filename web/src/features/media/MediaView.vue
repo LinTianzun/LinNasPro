@@ -19,7 +19,7 @@ import {
   type MediaType,
 } from '@/api/modules/media'
 import { collectionAddEntries, collectionCreate } from '@/api/modules/collection'
-import { info as fileInfo, rawDownloadUrl, rawUrl, thumbUrl, type InfoResult } from '@/api/modules/files'
+import { info as fileInfo, rawDownloadUrl, thumbUrl, type InfoResult } from '@/api/modules/files'
 import { streamUrl } from '@/api/client'
 import { dupScan, dupStatus, overview, type DupStatus } from '@/api/modules/storage'
 import { useAppStore } from '@/stores/app'
@@ -29,7 +29,7 @@ import { fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { buildTimeline, fmtDuration, monthRange } from '@/lib/mediaTimeline'
 import MusicView from '@/features/music/MusicView.vue'
 import { useMediaPlayer } from './useMediaPlayer'
-import { useImageStage } from './useImageStage'
+import { useMediaImageViewer } from './useMediaImageViewer'
 
 const router = useRouter()
 const route = useRoute()
@@ -54,32 +54,28 @@ const {
   vidPickTrack, vidPrev, vidPip, vidFull,
   openVideo, pickVidRow,
 } = useMediaPlayer({ vidHost, vidStage })
-/** 页内图片查看器状态(点图片在当前页查看,不弹全屏 viewer)。 */
-const imgOpen = ref(false)
-const imgList = ref<{ path: string; name: string; size: number; modTime: number }[]>([])
-const imgIndex = ref(0)
-const imgStage = ref<HTMLElement | null>(null)
-const thumbStrip = ref<HTMLElement | null>(null)
-/** 图片查看器:缩放/旋转/幻灯片/EXIF 信息。 */
-const imgZoom = ref(1)
-const imgRotate = ref(0)
-const imgSlide = ref(false)
-const imgInfo = ref<InfoResult | null>(null)
-const imgInfoBusy = ref(false)
-let imgSlideTimer: number | undefined
-/** 播放/查看列表的搜索词(与目录 chip 叠加)。 */
+// 页内图片查看器(状态/查看增强/幻灯片/胶片条)已抽到 useMediaImageViewer;refs 与函数
+// 解构到顶层,模板照常绑定。打开入口 openImage() 由 startTypePlayer / openIn 调用。
+const {
+  imgOpen, imgList, imgIndex, imgStage,
+  imgZoom, imgSlide, imgInfo, imgInfoBusy, imgFailed,
+  imgSrc, imgHasFailed,
+  imageStage,
+  imgFull, imgZoomBy, imgRotateBy, imgReset, imgStep, scrollActiveThumb,
+  stopImgSlide, imgToggleSlide, loadImgInfo, onImgError, imgRetryLoad,
+  imgDownload, copyImgPath,
+  openImage, pickImgRow,
+} = useMediaImageViewer()
+/** 播放/查看列表的搜索词(与目录 chip 叠加)与深链起始位置。 */
 const playerFilter = ref('')
 const playStart = ref('')
-/** 播放器右侧列表的行结构(三种类型共用,但它属于各自类型,不跨类型复用)。 */
+/** 播放/查看列表的行结构(三种类型共用)。 */
 type PlayerRow = { path: string; name: string; size: number; modTime: number }
 /**
  * 等待新类型数据到位后再自动进入播放态的标记。
  * 切类型时绝不能拿上一类型的 visibleHits 去塞给新播放器。
  */
 const autoPlayType = ref<MediaType | null>(null)
-/** 图片加载失败兜底:按 path 记录,重试时清掉并用新查询串重新取原图。 */
-const imgFailed = ref<Set<string>>(new Set())
-const imgRetry = ref(0)
 const app = useAppStore()
 const tasks = useTaskStore()
 
@@ -483,70 +479,6 @@ function thumbFailedOnce(p: string) {
 const isThumbable = (h: IndexHit) => (type.value === 'image' || type.value === 'video') && !thumbFailed.value.has(h.path)
 
 
-/* ---------- 图片:缩放 / 旋转 / 幻灯片 / 信息 ---------- */
-// 工具栏/快捷键的缩放旋转委托给 imageStage:中心锚点缩放 + 统一 Transform(含平移)。
-// imageStage 在下方实例化,这些函数在事件触发时(setup 完成后)调用,不存在时序问题。
-function imgZoomBy(d: number): void {
-  imageStage.zoomBy(d)
-}
-function imgRotateBy(d: number): void {
-  imageStage.rotateByStep(d)
-}
-function imgReset(): void {
-  imageStage.reset()
-}
-function imgStep(d: number): void {
-  const n = imgIndex.value + d
-  if (n >= 0 && n < imgList.value.length) imgIndex.value = n
-}
-
-/** 图片「新窗口打开原图」:当前图在浏览器新标签页打开原文件。 */
-function imgFull() {
-  const cur = imgList.value[imgIndex.value]
-  if (cur) window.open(rawUrl(cur.path), '_blank')
-}
-/** 胶片条跟随当前图片:把激活小图滚到可视区中央,避免切到第 N 张时条还停在最左侧。 */
-function scrollActiveThumb(): void {
-  const host = thumbStrip.value
-  if (!host) return
-  const item = host.children[imgIndex.value] as HTMLElement | undefined
-  if (!item) return
-  const left = item.offsetLeft - (host.clientWidth - item.offsetWidth) / 2
-  const target = Math.max(0, Math.min(left, host.scrollWidth - host.clientWidth))
-  if (Math.abs(target - host.scrollLeft) > 2) host.scrollTo({ left: target, behavior: 'smooth' })
-}
-function stopImgSlide(): void {
-  imgSlide.value = false
-  if (imgSlideTimer) {
-    window.clearInterval(imgSlideTimer)
-    imgSlideTimer = undefined
-  }
-}
-function imgToggleSlide(): void {
-  if (imgSlide.value) {
-    stopImgSlide()
-    return
-  }
-  imgSlide.value = true
-  imgSlideTimer = window.setInterval(() => {
-    if (imgIndex.value < imgList.value.length - 1) imgIndex.value++
-    else imgIndex.value = 0
-  }, 3000)
-}
-async function loadImgInfo(): Promise<void> {
-  const cur = imgList.value[imgIndex.value]
-  imgInfo.value = null
-  if (!cur) return
-  imgInfoBusy.value = true
-  try {
-    imgInfo.value = await fileInfo(cur.path)
-    // 查看区大小固定,不随图片横竖/尺寸变化(用户明确要求)。图片只按统一舞台等比缩放。
-  } catch {
-    imgInfo.value = null
-  } finally {
-    imgInfoBusy.value = false
-  }
-}
 /** 播放界面的「返回媒体库」:三类统一走同一退出逻辑。 */
 function backToLibrary(): void {
   closePlayers(false)
@@ -600,33 +532,6 @@ function onPlayerPopState(): void {
   if (playingNow.value) closePlayers(false)
 }
 
-/** 图片加载失败:标记 path 并允许按新查询串重试,不整页白屏。 */
-function onImgError(): void {
-  const cur = imgList.value[imgIndex.value]
-  if (cur) imgFailed.value = new Set([...imgFailed.value, cur.path])
-}
-function imgRetryLoad(): void {
-  imgRetry.value++
-  imgFailed.value = new Set()
-}
-
-function imgDownload(): void {
-  const cur = imgList.value[imgIndex.value]
-  if (!cur) return
-  toast(`已开始下载:${cur.name}`, 'info')
-  void tasks.downloadRaw(cur.path, cur.name, rawDownloadUrl(cur.path))
-}
-async function copyImgPath(): Promise<void> {
-  const cur = imgList.value[imgIndex.value]
-  if (!cur) return
-  try {
-    await navigator.clipboard.writeText(cur.path)
-    toast('路径已复制', 'ok')
-  } catch {
-    toast('复制失败,请手动复制', 'err')
-  }
-}
-
 /* ---------- 播放态隔离:三种类型各自持有列表与索引 ---------- */
 /**
  * 完整退出所有播放/查看态。clearLists=true 时同时清空列表与索引,
@@ -676,9 +581,7 @@ function startTypePlayer(t: MediaType, list: PlayerRow[]): void {
   if (t === 'audio') {
     openMusicInline(list[0]?.path)
   } else if (t === 'image') {
-    imgList.value = list
-    imgIndex.value = 0
-    imgOpen.value = true
+    openImage(list, 0)
   } else {
     openVideo(list, 0)
   }
@@ -840,19 +743,13 @@ watch(imgIndex, () => {
 function focusStage(el: HTMLElement | null): void {
   el?.focus({ preventScroll: true })
 }
-function pickImgRow(path: string): void {
-  const i = imgList.value.findIndex((x) => x.path === path)
-  if (i >= 0) imgIndex.value = i
-}
 function openIn(list: PlayerRow[], i: number) {
   if (i < 0) return
   // 点卡片打开另一条内容时,先关掉其它两类的播放态,但不能拿它们的列表充数。
   closePlayers(false)
   imgReset()
   if (type.value === 'image') {
-    imgList.value = list
-    imgIndex.value = i
-    imgOpen.value = true
+    openImage(list, i)
   } else if (type.value === 'audio') {
     // 音乐在当前页展开播放界面(不跳转)。
     openMusicInline(list[i]?.path)
@@ -897,14 +794,6 @@ const activePlayerList = computed<PlayerRow[]>(() =>
 )
 const currentImg = computed(() => imgList.value[imgIndex.value] ?? null)
 
-/** 原图地址:重试时追加查询参数绕开浏览器缓存;失败态由 imgFailed 接管。 */
-const imgSrc = computed(() => {
-  const cur = currentImg.value
-  if (!cur) return ''
-  const base = rawUrl(cur.path)
-  return imgRetry.value ? `${base}&retry=${imgRetry.value}` : base
-})
-const imgHasFailed = computed(() => !!currentImg.value && imgFailed.value.has(currentImg.value.path))
 /** 列表筛选 chip(「全部」+ 各条目父目录名)。 */
 const listChip = ref('')
 /** 选集升/降序:只影响列表展示,不改 vidIndex/imgIndex 指向的原始列表。 */
@@ -919,20 +808,6 @@ function toggleImgFit(): void {
 }
 
 /** 图片查看增强:滚轮/双指缩放(指针锚点)、拖拽平移、双击放大、相邻预取、加载淡入。 */
-const imageStage = useImageStage({
-  stageEl: imgStage,
-  scale: imgZoom,
-  rotation: imgRotate,
-  enabled: () => imgOpen.value,
-  canPrev: () => imgIndex.value > 0,
-  canNext: () => imgIndex.value < imgList.value.length - 1,
-  onStep: (d) => imgStep(d),
-  onManual: () => stopImgSlide(),
-  srcAt: (i) => {
-    const row = imgList.value[i]
-    return row ? rawUrl(row.path) : ''
-  },
-})
 // 模板需要自动解包的引用。
 const { loaded: imgLoaded, transformStyle: imgTransformStyle } = imageStage
 /** 当前播放项自动滚进视野,长播放列表不用手动找。
