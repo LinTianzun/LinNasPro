@@ -27,6 +27,7 @@ import { useSeriesBrowser } from './useSeriesBrowser'
 import { useSeriesCover } from './useSeriesCover'
 import { useSeriesEntries } from './useSeriesEntries'
 import { useSeriesCrud } from './useSeriesCrud'
+import { useVaultEntryMenu } from './useVaultEntryMenu'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
@@ -42,18 +43,13 @@ import {
   vaultRawUrl,
   vaultThumbUrl,
   vaultChangePassword,
-  vaultRename,
-  vaultMove,
-  vaultCopy,
-  vaultInfo,
-  vaultZipUrl,
-  vaultSeriesList,
+    vaultMove,
+        vaultSeriesList,
   vaultSeriesCreate,
   vaultSeriesDelete,
   vaultSeriesAdd,
   vaultSeriesRemove,
   type VaultEntry,
-  type VaultInfo,
   type VaultMigratePlan,
   type VaultSeriesItem,
 } from '@/api/modules/vault'
@@ -983,143 +979,6 @@ async function onExportConfirm(dest: string) {
 }
 
 // ---------- 行菜单 / 重命名 / 详情 / 移动复制 ----------
-const menuFor = ref<VaultEntry | null>(null)
-const menuOpen = ref(false)
-const menuPos = ref({ x: 0, y: 0 })
-function openMenu(e: VaultEntry, ev: MouseEvent) {
-  menuPos.value = { x: Math.min(ev.clientX, window.innerWidth - 170), y: Math.min(ev.clientY, window.innerHeight - 280) }
-  menuFor.value = e
-  menuOpen.value = true
-}
-
-const renameOpen = ref(false)
-const renameValue = ref('')
-const renameBusy = ref(false)
-async function doRename() {
-  // 防重入:Enter 与「确定」连点会并发两次重命名,第二次打到旧路径(404)。
-  if (renameBusy.value) return
-  const e = menuFor.value
-  const name = renameValue.value.trim()
-  if (!e || !name) return
-  renameBusy.value = true
-  try {
-    await vaultRename(vault.vt, e.path, name)
-    renameOpen.value = false
-    toast('已重命名', 'ok')
-    await load()
-  } catch (err) {
-    toast(err instanceof Error ? err.message : '重命名失败', 'err')
-  } finally {
-    renameBusy.value = false
-  }
-}
-
-const infoOpen = ref(false)
-const infoData = ref<VaultInfo | null>(null)
-async function openInfo(e: VaultEntry) {
-  infoOpen.value = true
-  infoData.value = null
-  try {
-    infoData.value = await vaultInfo(vault.vt, e.path)
-  } catch {
-    infoData.value = null
-  }
-}
-
-const pickMode = ref<'move' | 'copy' | null>(null)
-const pickPaths = ref<string[]>([])
-const pickDir = ref('')
-const pickDirs = ref<VaultEntry[]>([])
-const pickLoading = ref(false)
-const pickOpenVault = ref(false)
-
-async function openPicker(mode: 'move' | 'copy', e: VaultEntry) {
-  pickMode.value = mode
-  pickPaths.value = [e.path]
-  pickDir.value = ''
-  pickOpenVault.value = true
-  await loadPickDirs()
-}
-async function loadPickDirs() {
-  pickLoading.value = true
-  try {
-    const all = await vaultLs(vault.vt, pickDir.value)
-    pickDirs.value = all.filter((x) => x.isDir)
-  } catch {
-    pickDirs.value = []
-  } finally {
-    pickLoading.value = false
-  }
-}
-function pickEnter(d: VaultEntry) {
-  pickDir.value = d.path
-  void loadPickDirs()
-}
-function pickUp() {
-  pickDir.value = pickDir.value.includes('/') ? pickDir.value.slice(0, pickDir.value.lastIndexOf('/')) : ''
-  void loadPickDirs()
-}
-async function confirmPick() {
-  if (!pickMode.value || pickPaths.value.length === 0) return
-  try {
-    const fn = pickMode.value === 'move' ? vaultMove : vaultCopy
-    const r = await fn(vault.vt, pickPaths.value, pickDir.value)
-    if (r.errors.length) toast(r.errors[0], 'err')
-    else toast(pickMode.value === 'move' ? '已移动' : '已复制', 'ok')
-    pickOpenVault.value = false
-    await load()
-  } catch (err) {
-    toast(err instanceof Error ? err.message : '操作失败', 'err')
-  }
-}
-
-function menuSelect(key: string) {
-  const e = menuFor.value
-  menuOpen.value = false
-  if (!e) return
-  switch (key) {
-    case 'open':
-      enter(e)
-      break
-    case 'download':
-      if (!e.isDir) location.href = vaultRawUrl(vault.vt, e.path, true)
-      break
-    case 'zip':
-      location.href = vaultZipUrl(vault.vt, [e.path], e.name)
-      break
-    case 'rename':
-      renameValue.value = e.name
-      renameOpen.value = true
-      break
-    case 'move':
-      void openPicker('move', e)
-      break
-    case 'copy':
-      void openPicker('copy', e)
-      break
-    case 'export':
-      if (!e.isDir) exportEntry(e)
-      break
-    case 'series':
-      openAddSeries(e)
-      break
-    case 'unseries':
-      void removeFromSeries(e)
-      break
-    case 's-up':
-      void moveSeriesEntry(e, -1)
-      break
-    case 's-down':
-      void moveSeriesEntry(e, 1)
-      break
-    case 'info':
-      void openInfo(e)
-      break
-    case 'delete':
-      delConfirm.value = e
-      break
-  }
-}
 
 // ---------- 键盘导航(↑↓/Enter/空格/Delete/Backspace/u/n/m/l/e/d) ----------
 const cursor = ref(-1)
@@ -1154,6 +1013,21 @@ const {
   vault, series, seriesOpen, seriesMode, seriesName, seriesEditId, seriesTarget, seriesBusy,
   seriesRecordPath, replaceSeries, openSeries,
 })
+
+// 条目操作菜单(定位/重命名/信息/移入复制选择器/动作分发)已抽到 useVaultEntryMenu;
+// 菜单 refs 与函数解构到顶层,模板照常绑定。
+const {
+  menuFor, menuOpen, menuPos, openMenu,
+  renameOpen, renameValue, renameBusy, doRename,
+  infoOpen, infoData, openInfo,
+  pickMode, pickDir, pickDirs, pickLoading, pickOpenVault,
+  openPicker, pickEnter, pickUp, confirmPick,
+  menuSelect,
+} = useVaultEntryMenu({
+  vault, enter, exportEntry, openAddSeries, removeFromSeries, moveSeriesEntry,
+  delConfirm, load, rawUrl: vaultRawUrl,
+})
+
 
 const vaultNavEnabled = computed(
   () =>
