@@ -821,7 +821,8 @@ async function deleteCombo() {
         <!-- 第 2 行:工具条,顺序与上级页「我的收藏」一致:
              类型胶囊 → 当前目录(如有) → 搜索 → 已选态 → 视图 → 全选 → 最近 → 更多。 -->
         <div class="combo__bar-l2">
-          <div class="combo__tools">
+          <!-- 左组:分类胶囊 + 当前目录工具,占满剩余宽度、内部横向滚动,靠左。 -->
+          <div class="combo__filters">
             <!-- 类型胶囊(最左):与聚合页 .ftb__filters 同位置、同点击语义。 -->
             <div class="combo__cats" role="group" aria-label="内容分类">
               <button
@@ -844,7 +845,10 @@ async function deleteCombo() {
               <span class="combo__dirpath" :title="currentDir">{{ currentDir }}</span>
               <LnBtn v-if="dirError" variant="ghost" size="sm" data-testid="combo-dir-retry" @click="retryDir">重试</LnBtn>
             </div>
+          </div>
 
+          <!-- 右组:搜索 / 批量态 / 视图 / 全选 / 最近 / 更多,固定宽度贴齐右边缘。 -->
+          <div class="combo__ops-right">
             <!-- 搜索框:固定宽度,不随内容伸缩。 -->
             <LnInput v-model="filter" class="combo__filter" placeholder="筛选名称或路径…" />
 
@@ -1147,20 +1151,38 @@ async function deleteCombo() {
 }
 .combo__bar-l2 {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 4px;
   min-width: 0;
   flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: thin;
 }
-/* 第 2 行是严格单行:所有子项按自身宽度排布,绝不压缩(压缩会把按钮文字挤成竖排单字)。 */
-.combo__bar-l2 > * { flex: 0 0 auto; }
+/* 第 2 行分左右两组:左组(分类/目录)占满剩余宽度并内部横向滚动,右组(操作)固定宽度贴齐右边缘。
+   默认竖排(独立 /combo 页),embedded 下由下面 .combo__toolbar--embedded 覆盖成左右横排。 */
+.combo__filters {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  min-width: 0;
+  width: 100%;
+}
+.combo__ops-right {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--sp-2);
+  width: 100%;
+}
 /* embedded:页头上面已经有「我的收藏 / 我的合集」的标题,工具条缩成两行紧凑条。
    横向内边距交给 .browse__comboslot(它已经给了 var(--sp-3)),这里再加会和上方标题错位。 */
 .combo__toolbar--embedded { gap: 2px; }
 .combo__toolbar--embedded .combo__bar-l1 { padding: 2px 0 0; }
-.combo__toolbar--embedded .combo__bar-l2 { padding: 2px 0 4px; }
+.combo__toolbar--embedded .combo__bar-l2 {
+  flex-direction: row;
+  align-items: center;
+  padding: 2px 0 4px;
+}
 .combo__toolbar--embedded .combo__back { width: 32px; height: 32px; }
 /* 面包屑首段(我的收藏 / 我的合集):弱化颜色,只做范围上下文,不和容器名抢视觉。 */
 .combo__crumb {
@@ -1180,18 +1202,26 @@ async function deleteCombo() {
   gap: var(--sp-2);
   min-width: 0;
 }
-/* 工具行:操作在左,分类与视图切换靠右,严格单行。
-   内容区在 1440 + 右侧详情栏下只有 ~645px,而控件合计 ~900px:按「我的文件」的做法
-   横向滚动而不是换行,保证面包屑行 + 工具行永远只有两行 chrome。 */
-.combo__tools { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-.combo__toolbar--embedded .combo__tools {
-  /* 不参与压缩:宽度按控件自身尺寸累加,超出部分由 .combo__bar-l2 横向滚动。 */
+/* embedded 工具行:左组(分类/目录)占满剩余并内部横向滚动,右组(操作)不压缩贴右。
+   内容区在 1440 + 右侧详情栏下只有 ~645px:左组横滚、右组固定,保证右端操作始终贴边可见,
+   且面包屑行 + 工具行永远只有两行 chrome。 */
+.combo__toolbar--embedded .combo__filters {
+  flex: 1 1 auto;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  width: auto;
+  gap: 3px;
+}
+.combo__toolbar--embedded .combo__ops-right {
   flex: 0 0 auto;
   flex-direction: row;
-  flex-wrap: nowrap;
   align-items: center;
+  flex-wrap: nowrap;
+  width: auto;
   gap: 3px;
-  min-width: 0;
 }
 /* 目录工具条:路径很长时跟着整条一起横向滚动,不把右侧控件挤走。 */
 .combo__toolbar--embedded .combo__dirhead {
@@ -1487,10 +1517,15 @@ async function deleteCombo() {
 }
 @media (max-width: 720px) {
   .combo__filter { width: 100%; }
-  .combo__tools { width: 100%; }
   /* 只有窄屏才允许第 2 行折行:再宽就靠横向滚动,保证 chrome 永远是两行。 */
-  .combo__bar-l2 { flex-wrap: wrap; overflow-x: visible; }
-  .combo__toolbar--embedded .combo__tools { flex-wrap: wrap; flex: 1 1 auto; width: 100%; }
+  .combo__bar-l2 { flex-wrap: wrap; }
+  .combo__toolbar--embedded .combo__filters,
+  .combo__toolbar--embedded .combo__ops-right {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    width: 100%;
+    overflow-x: visible;
+  }
 }
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */

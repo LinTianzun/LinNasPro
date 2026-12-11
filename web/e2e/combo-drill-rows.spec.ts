@@ -125,6 +125,12 @@ async function expectToolsOnRowTwo(page: Page) {
     expect(box.x, name).toBeGreaterThanOrEqual(l2Box.x - 1)
     expect(box.x + box.width, name).toBeLessThanOrEqual(l2Box.x + l2Box.width + 1)
   }
+
+  // 左右锚定:分类胶囊贴第 2 行左边缘,操作组(以 ⋯ 为末位)贴右边缘,两组之间有可见间隙。
+  // 用户参考截图:分类(全部/文件夹)在最左,搜索/视图/全选/最近/更多整体靠右贴边。
+  expect(cats.x - l2Box.x, '分类贴左').toBeLessThanOrEqual(8)
+  expect(l2Box.x + l2Box.width - (more.x + more.width), '操作贴右').toBeLessThanOrEqual(8)
+  expect(more.x - (cats.x + cats.width), '两组间隙').toBeGreaterThan(8)
 }
 
 /** 「最近」与「⋯ 菜单」的交互:按钮可用,菜单项按需挂载。 */
