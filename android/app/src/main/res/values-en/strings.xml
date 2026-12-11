@@ -2006,4 +2006,15 @@
     <string name="ui_collection_meta_fmt">%1$d items · updated %2$s</string>
     <string name="ui_no_media_kind_fmt">No %1$s yet</string>
     <string name="ui_add_media_kind_hint_fmt">Add %1$s to this collection from Files, or switch to another type</string>
+    <string name="settings_server_transfer_title">Server transfer policy</string>
+    <string name="settings_server_transfer_desc">Server-wide, shared by web and phone. Concurrency 1-16; 0 means unlimited.</string>
+    <string name="settings_max_uploads">Concurrent uploads</string>
+    <string name="settings_max_downloads">Concurrent downloads</string>
+    <string name="settings_upload_limit_kbps">Upload limit (KB/s)</string>
+    <string name="settings_download_limit_kbps">Download limit (KB/s)</string>
+    <string name="settings_throttle_playback">Slow down while video plays</string>
+    <string name="settings_throttle_playback_hint">Transfers drop to 30% of the limit during playback (2 MB/s fallback if none)</string>
+    <string name="settings_server_transfer_save">Save</string>
+    <string name="settings_transfer_saved">Transfer policy saved</string>
+    <string name="settings_transfer_admin_only">Admins only</string>
 </resources>

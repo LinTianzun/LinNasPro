@@ -2006,4 +2006,15 @@
     <string name="ui_collection_meta_fmt">%1$d 项 · 更新于 %2$s</string>
     <string name="ui_no_media_kind_fmt">暂无%1$s</string>
     <string name="ui_add_media_kind_hint_fmt">在文件里把%1$s加入这个合集,或切换其它类型看看</string>
+    <string name="settings_server_transfer_title">服务器传输策略</string>
+    <string name="settings_server_transfer_desc">服务端全局设置,Web 与手机改的是同一份;并发 1–16,限速填 0 表示不限。</string>
+    <string name="settings_max_uploads">同时上传数</string>
+    <string name="settings_max_downloads">同时下载数</string>
+    <string name="settings_upload_limit_kbps">上传限速(KB/s)</string>
+    <string name="settings_download_limit_kbps">下载限速(KB/s)</string>
+    <string name="settings_throttle_playback">播放视频时自动降速</string>
+    <string name="settings_throttle_playback_hint">有人在看视频时,上传/下载压到设定值的 30%(没设限速时按 2MB/s 兜底)</string>
+    <string name="settings_server_transfer_save">保存</string>
+    <string name="settings_transfer_saved">传输策略已保存</string>
+    <string name="settings_transfer_admin_only">只有管理员可以修改</string>
 </resources>

@@ -59,6 +59,9 @@ class SettingsUiState {
     var accountLabel by mutableStateOf("")
     var tokenSet by mutableStateOf(false)
 
+    /** 「传输」分区:服务端全局传输策略(管理员可改)。 */
+    val serverTransfer = ServerTransferState()
+
     /** 「传输」分区:下载目录名 + 上传限速。 */
     var downloadName by mutableStateOf("")
     var uploadLimitOn by mutableStateOf(false)
@@ -67,6 +70,31 @@ class SettingsUiState {
     /** 「安全」分区:生物识别。 */
     var bioEnabled by mutableStateOf(false)
     var bioAvailable by mutableStateOf(false)
+}
+
+/** 服务端传输策略的可编辑副本(Compose 状态)。 */
+class ServerTransferState {
+    var maxUploads by mutableStateOf(3)
+    var maxDownloads by mutableStateOf(3)
+    var uploadLimitKBps by mutableStateOf(0)
+    var downloadLimitKBps by mutableStateOf(0)
+    var throttleDuringPlayback by mutableStateOf(true)
+
+    fun toValues() = SettingsLogic.ServerTransferValues(
+        maxUploads = maxUploads,
+        maxDownloads = maxDownloads,
+        uploadLimitKBps = uploadLimitKBps,
+        downloadLimitKBps = downloadLimitKBps,
+        throttleDuringPlayback = throttleDuringPlayback,
+    )
+
+    fun apply(v: SettingsLogic.ServerTransferValues) {
+        maxUploads = v.maxUploads
+        maxDownloads = v.maxDownloads
+        uploadLimitKBps = v.uploadLimitKBps
+        downloadLimitKBps = v.downloadLimitKBps
+        throttleDuringPlayback = v.throttleDuringPlayback
+    }
 }
 
 /** 设置页的全部交互回调(纯事件,便于快照测试用默认空实现渲染)。 */
@@ -108,6 +136,8 @@ class SettingsActions(
     val onPickDownloadDir: () -> Unit = {},
     val onOpenBackup: () -> Unit = {},
     val onOpenBackupDevices: () -> Unit = {},
+    // 传输:服务端策略保存(并发/限速/播放降速)
+    val onSaveServerTransfer: (SettingsLogic.ServerTransferValues) -> Unit = {},
     // 安全
     val onBio: (Boolean) -> Unit = {},
     val onChangePassword: () -> Unit = {},
@@ -186,6 +216,9 @@ fun SettingsScreen(
                 )
 
                 SettingsSection.TRANSFER -> SettingsTransferScreen(
+                    serverTransfer = state.serverTransfer.toValues(),
+                    canEditServerTransfer = state.canAdmin,
+                    onSaveServerTransfer = actions.onSaveServerTransfer,
                     limitOn = state.uploadLimitOn,
                     limitText = state.uploadLimitText,
                     downloadName = state.downloadName,

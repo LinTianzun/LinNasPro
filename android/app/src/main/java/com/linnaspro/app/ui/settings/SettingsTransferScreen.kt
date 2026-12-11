@@ -11,6 +11,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -29,6 +33,9 @@ import com.linnaspro.app.compose.LocalLinNasColors
  */
 @Composable
 fun SettingsTransferScreen(
+    serverTransfer: SettingsLogic.ServerTransferValues,
+    canEditServerTransfer: Boolean,
+    onSaveServerTransfer: (SettingsLogic.ServerTransferValues) -> Unit,
     limitOn: Boolean,
     limitText: String,
     downloadName: String,
@@ -42,6 +49,108 @@ fun SettingsTransferScreen(
 ) {
     val colors = LocalLinNasColors.current
     Column(modifier = modifier.fillMaxWidth()) {
+        // 服务端全局传输策略:并发与带宽限制都由服务端执行,双端改的是同一份配置。
+        SettingsSectionTitle(
+            stringResource(R.string.settings_server_transfer_title),
+            Modifier.padding(top = 20.dp, bottom = 10.dp),
+        )
+        SettingsGroupCard {
+            Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 18.dp)) {
+                Text(
+                    stringResource(R.string.settings_server_transfer_desc),
+                    fontSize = LinNasType.CAPTION.sp,
+                    color = colors.textDim,
+                )
+                var maxUp by remember(serverTransfer.maxUploads) { mutableStateOf(serverTransfer.maxUploads.toString()) }
+                var maxDown by remember(serverTransfer.maxDownloads) { mutableStateOf(serverTransfer.maxDownloads.toString()) }
+                var upKbps by remember(serverTransfer.uploadLimitKBps) { mutableStateOf(serverTransfer.uploadLimitKBps.toString()) }
+                var downKbps by remember(serverTransfer.downloadLimitKBps) { mutableStateOf(serverTransfer.downloadLimitKBps.toString()) }
+                var throttlePlayback by remember(serverTransfer.throttleDuringPlayback) { mutableStateOf(serverTransfer.throttleDuringPlayback) }
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    OutlinedTextField(
+                        value = maxUp,
+                        onValueChange = { maxUp = it },
+                        label = { Text(stringResource(R.string.settings_max_uploads)) },
+                        singleLine = true,
+                        enabled = canEditServerTransfer,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    )
+                    OutlinedTextField(
+                        value = maxDown,
+                        onValueChange = { maxDown = it },
+                        label = { Text(stringResource(R.string.settings_max_downloads)) },
+                        singleLine = true,
+                        enabled = canEditServerTransfer,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    OutlinedTextField(
+                        value = upKbps,
+                        onValueChange = { upKbps = it },
+                        label = { Text(stringResource(R.string.settings_upload_limit_kbps)) },
+                        singleLine = true,
+                        enabled = canEditServerTransfer,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    )
+                    OutlinedTextField(
+                        value = downKbps,
+                        onValueChange = { downKbps = it },
+                        label = { Text(stringResource(R.string.settings_download_limit_kbps)) },
+                        singleLine = true,
+                        enabled = canEditServerTransfer,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.settings_throttle_playback),
+                            fontSize = LinNasType.BODY.sp,
+                            color = colors.text,
+                        )
+                        Text(
+                            stringResource(R.string.settings_throttle_playback_hint),
+                            fontSize = LinNasType.CAPTION.sp,
+                            color = colors.textDim,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    Switch(
+                        checked = throttlePlayback,
+                        onCheckedChange = { throttlePlayback = it },
+                        enabled = canEditServerTransfer,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                    Text(
+                        if (canEditServerTransfer) serverTransfer.summary() else stringResource(R.string.settings_transfer_admin_only),
+                        fontSize = LinNasType.CAPTION.sp,
+                        color = colors.textDim,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        enabled = canEditServerTransfer,
+                        onClick = {
+                            onSaveServerTransfer(
+                                SettingsLogic.ServerTransferValues(
+                                    maxUploads = maxUp.toIntOrNull() ?: 3,
+                                    maxDownloads = maxDown.toIntOrNull() ?: 3,
+                                    uploadLimitKBps = upKbps.toIntOrNull() ?: 0,
+                                    downloadLimitKBps = downKbps.toIntOrNull() ?: 0,
+                                    throttleDuringPlayback = throttlePlayback,
+                                ).normalized(),
+                            )
+                        },
+                    ) { Text(stringResource(R.string.settings_server_transfer_save)) }
+                }
+            }
+        }
+
         SettingsSectionTitle(
             stringResource(R.string.me_group_transfer),
             Modifier.padding(top = 20.dp, bottom = 10.dp),

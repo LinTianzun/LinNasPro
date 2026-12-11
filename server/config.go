@@ -6,7 +6,7 @@ import (
 )
 
 // Version of LinNasPro server.
-const Version = "1.18.69"
+const Version = "1.18.70"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //
@@ -54,6 +54,14 @@ type Config struct {
 	SpaceQuotaMB int `json:"spaceQuotaMB"`
 	// SpaceMaxFileMB 对话空间单附件上限(MB),默认 5120。
 	SpaceMaxFileMB int `json:"spaceMaxFileMB"`
+	// 传输限速与并发(服务端全局,Web / Android 都能改,改完立即生效)。
+	// 限速单位 KB/s,0 = 不限;并发为 0 表示用默认值(3)。
+	MaxUploads             int  `json:"maxUploads"`
+	MaxDownloads           int  `json:"maxDownloads"`
+	UploadLimitKBps        int  `json:"uploadLimitKBps"`
+	DownloadLimitKBps      int  `json:"downloadLimitKBps"`
+	ThrottleDuringPlayback bool `json:"throttleDuringPlayback"`
+
 	// MaxFileMB 全局单文件上传上限(MB):init 按声明大小拦、complete 按实际
 	// 落盘大小复核;0 = 不限制(默认,升级不受影响)。库上传走这里,
 	// 对话空间附件另有 SpaceMaxFileMB。防超大文件把盘写满。

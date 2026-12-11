@@ -1,3 +1,14 @@
+## 服务端 1.18.70 / Android 2.4.63 / Web 2.5.38（2026-12-12）
+
+传输限速与并发（双端同一个功能、改的是同一份 `config.json`）：
+- 服务端：新增 `throttle.go` —— 令牌桶限速（上传/下载各一）+ 动态并发闸门 + 播放活动计数；`GET/POST /api/settings` 增加 `maxUploads`（1–16）、`maxDownloads`（1–16）、`uploadLimitKBps`、`downloadLimitKBps`（0–1GB/s，0 = 不限）、`throttleDuringPlayback`。默认并发 3/3、不限速、开播自动降速；老配置缺字段按默认迁移。
+- 播放时自动降速：限速值压到 30%；没设限速时按 2MB/s 兜底；播放流本身（`/api/stream`）永不限速、也不占并发名额，避免「看视频把自己卡住」。
+- 覆盖范围：原始文件/下载走下载限速与下载并发，上传分片走上行限速与上传并发，转码/缩略图等非传输接口不受影响。
+- Web：设置 → 存储 → 「传输与限速」，四个数字 + 一个开关，保存后立即生效（显示「已同步」）。
+- Android：设置 → 传输 → 「服务器传输策略」卡片，与 Web 同一份值；非管理员只读。
+- 测试：服务端 `throttle_test.go`（限速节奏、播放 30%、闸门上限、默认值迁移、播放流不包装等）；Android 新增 `ServerTransferGuardTest`（取值归一化、双语文案、设置页接线，能读到服务端源码时校验字段名与实现不被改回）。
+- 取消：为兼容测试里直接构造的 `Server{}`，限速/闸门在缺省时自动跳过（等价不限并发、不限速）。
+
 ## Web 2.5.37 / 服务端 1.18.69（2026-12-11）
 
 「我的收藏 / 我的合集」下钻工具条按参考截图对齐左右分组：`.combo__bar-l2` 拆成左组 `.combo__filters`（分类胶囊 + 目录工具，`flex:1 1 auto` 占满剩余、内部横向滚动）与右组 `.combo__ops-right`（搜索 / 批量态 / 视图 / 全选 / 最近 / ⋯，`flex:0 0 auto` 贴齐右边缘），复用上级页 `FileToolbar.vue` 的 `.ftb__filters` + `.ftb__ops` 范式；只在 embedded 下横排生效，独立 `/combo` 页保留竖排兜底。`ComboView.vue` 的面包屑行、更多菜单 Teleport 定位与业务逻辑均未改动。`combo-drill-rows.spec.ts` 补左右锚定几何断言（分类贴左 ≤8px、⋯ 贴右 ≤8px、两组间隙 >8px）。vue-tsc 通过；定向 E2E 32 例全绿（combo-drill-rows / combo / qa-flat-compact-independent）。产物 `release/linNasPro-server-1.18.69-windows-amd64.exe`（17,541,120 字节，subsystem=2，sha256 `23fda464…8de7`）。

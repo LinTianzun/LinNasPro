@@ -162,10 +162,10 @@ var zipGenGate = make(chan struct{}, 4)
 // startZipGen 启动一个后台协程生成临时 zip,逐条目更新进度并检查取消。
 func (s *Server) startZipGen(taskID, owner, name string, items []dlItem) {
 	select {
-		case zipGenGate <- struct{}{}:
-		default:
-			s.tasks.setState(owner, taskID, TaskFailed, "打包任务过多,请稍后再试")
-			return
+	case zipGenGate <- struct{}{}:
+	default:
+		s.tasks.setState(owner, taskID, TaskFailed, "打包任务过多,请稍后再试")
+		return
 	}
 	defer func() { <-zipGenGate }()
 	job := &zipGenJob{cancel: make(chan struct{})}
@@ -186,7 +186,7 @@ func (s *Server) startZipGen(taskID, owner, name string, items []dlItem) {
 // runZipGen 执行打包:先统计总字节回填 TotalBytes,再逐条目写入并更新进度。
 func (s *Server) runZipGen(job *zipGenJob, taskID, owner, name string, items []dlItem) {
 	if err := os.MkdirAll(s.downloads.dir, 0o755); err != nil {
-		s.tasks.setState(owner, taskID, TaskFailed, "准备下载目录失败: " + err.Error())
+		s.tasks.setState(owner, taskID, TaskFailed, "准备下载目录失败: "+err.Error())
 		return
 	}
 	s.tasks.setState(owner, taskID, TaskRunning, "")
@@ -202,7 +202,7 @@ func (s *Server) runZipGen(job *zipGenJob, taskID, owner, name string, items []d
 	dstPath := s.downloads.zipPath(taskID)
 	dst, err := os.Create(dstPath)
 	if err != nil {
-		s.tasks.setState(owner, taskID, TaskFailed, "创建临时文件失败: " + err.Error())
+		s.tasks.setState(owner, taskID, TaskFailed, "创建临时文件失败: "+err.Error())
 		return
 	}
 	zw := zip.NewWriter(dst)
@@ -248,7 +248,7 @@ func (s *Server) runZipGen(job *zipGenJob, taskID, owner, name string, items []d
 			s.tasks.setState(owner, taskID, TaskCanceled, "")
 			return
 		}
-		s.tasks.setState(owner, taskID, TaskFailed, "打包失败: " + genErr.Error())
+		s.tasks.setState(owner, taskID, TaskFailed, "打包失败: "+genErr.Error())
 		return
 	}
 	// 完成:meta.url 指向 Range 下发端点。
@@ -415,7 +415,14 @@ func (s *Server) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+urlPathEscape(name))
 	w.Header().Set("Cache-Control", "no-store")
-	http.ServeContent(w, r, name, st.ModTime(), f)
+	if !skipThrottle(r.Context()) {
+		release, gerr := s.acquireTransfer(r.Context(), true)
+		if gerr != nil {
+			return
+		}
+		defer release()
+	}
+	http.ServeContent(s.wrapDownload(w, r), r, name, st.ModTime(), f)
 }
 
 // handleDownloadRaw POST /api/downloads/raw  body: {"vpath":"..."}

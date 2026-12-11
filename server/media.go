@@ -483,6 +483,12 @@ func generateSeekFrame(ff, abs, out string, width int, seek float64, modNano int
 // via ffmpeg. Optional ?t=SECONDS seeks to a start offset (transcode only).
 // GET /api/stream?vpath=/lib1/old.avi&t=0
 func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
+	// 播放/转码期间:(1) 打标记,让下载限速与并发闸门放行这条流;
+	// (2) 计入播放计数,「播放时自动降速」据此把上传/下载压到设定值的 30%。
+	r = r.WithContext(withSkipThrottle(r.Context()))
+	s.playGauge.inc()
+	defer s.playGauge.dec()
+
 	vp := r.URL.Query().Get("vpath")
 	_, abs, err := s.cfg.Resolve(vp)
 	if err != nil {

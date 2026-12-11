@@ -79,6 +79,32 @@ object SettingsLogic {
         }
     }
 
+    /**
+     * 服务端全局传输策略(并发 + 限速 + 播放时降速)。
+     * 四个数字与 Web 端设置页是同一份 config.json,双端改的是同一个值。
+     */
+    data class ServerTransferValues(
+        val maxUploads: Int = 3,
+        val maxDownloads: Int = 3,
+        val uploadLimitKBps: Int = 0,
+        val downloadLimitKBps: Int = 0,
+        val throttleDuringPlayback: Boolean = true,
+    ) {
+        /** 与服务端一致的取值范围:并发 1–16,限速 0–1GB/s(0 = 不限)。 */
+        fun normalized(): ServerTransferValues = copy(
+            maxUploads = maxUploads.coerceIn(1, 16),
+            maxDownloads = maxDownloads.coerceIn(1, 16),
+            uploadLimitKBps = uploadLimitKBps.coerceIn(0, 1024 * 1024),
+            downloadLimitKBps = downloadLimitKBps.coerceIn(0, 1024 * 1024),
+        )
+
+        /** 一句话摘要,用于卡片副标题(纯 ASCII,避免硬编码中文进 I18nGuard 基线)。 */
+        fun summary(): String =
+            "U $maxUploads / D $maxDownloads · " +
+                (if (uploadLimitKBps == 0) "U∞" else "U ${uploadLimitKBps}KB/s") + " · " +
+                (if (downloadLimitKBps == 0) "D∞" else "D ${downloadLimitKBps}KB/s")
+    }
+
     /** 系统信息弹层的服务端字段(纯数据,便于单测分组逻辑)。 */
     data class SysInfoValues(
         val version: String = "",

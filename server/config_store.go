@@ -16,23 +16,26 @@ func LoadConfig(dataDir string) (*Config, error) {
 		return nil, err
 	}
 	cfg := &Config{
-		Port:                 DefaultPort,
-		Host:                 "",
-		DataDir:              dataDir,
-		Tray:                 true,
-		IdleLockMinutes:      defaultIdleLockMinutes,
-		SessionMaxDays:       defaultSessionMaxDays,
-		TrashRetentionDays:   defaultTrashRetentionDays,
-		TrashMaxMB:           defaultTrashMaxMB,
-		TranscodeCacheMB:     defaultTranscodeCacheMB,
-		IndexRefreshSeconds:  120,
-		SpaceWarnPercent:     defaultSpaceWarnPercent,
-		SpaceCriticalPercent: defaultSpaceCriticalPercent,
-		SpaceQuotaMB:         defaultSpaceQuotaMB,
-		SpaceMaxFileMB:       defaultSpaceMaxFileMB,
-		SpaceRetentionDays:   0,
-		BackupIntervalHours:  defaultBackupIntervalHours,
-		BackupKeep:           defaultBackupKeep,
+		Port:                   DefaultPort,
+		Host:                   "",
+		DataDir:                dataDir,
+		Tray:                   true,
+		IdleLockMinutes:        defaultIdleLockMinutes,
+		SessionMaxDays:         defaultSessionMaxDays,
+		TrashRetentionDays:     defaultTrashRetentionDays,
+		TrashMaxMB:             defaultTrashMaxMB,
+		TranscodeCacheMB:       defaultTranscodeCacheMB,
+		IndexRefreshSeconds:    120,
+		SpaceWarnPercent:       defaultSpaceWarnPercent,
+		SpaceCriticalPercent:   defaultSpaceCriticalPercent,
+		SpaceQuotaMB:           defaultSpaceQuotaMB,
+		SpaceMaxFileMB:         defaultSpaceMaxFileMB,
+		SpaceRetentionDays:     0,
+		BackupIntervalHours:    defaultBackupIntervalHours,
+		BackupKeep:             defaultBackupKeep,
+		MaxUploads:             defaultMaxUploads,
+		MaxDownloads:           defaultMaxDownloads,
+		ThrottleDuringPlayback: true,
 	}
 	raw, err := os.ReadFile(filepath.Join(dataDir, configFileName))
 	if errors.Is(err, os.ErrNotExist) {
@@ -51,6 +54,23 @@ func LoadConfig(dataDir string) (*Config, error) {
 	var rawKeys map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &rawKeys); err != nil {
 		return nil, err
+	}
+	// 老配置没有这些键:并发按默认 3,播放时自动降速默认开启,bool 的零值 false
+	// 会被误认为「用户关了」,所以按原始 map 判断键是否存在。
+	if _, present := rawKeys["throttleDuringPlayback"]; !present {
+		cfg.ThrottleDuringPlayback = true
+	}
+	if cfg.MaxUploads <= 0 {
+		cfg.MaxUploads = defaultMaxUploads
+	}
+	if cfg.MaxDownloads <= 0 {
+		cfg.MaxDownloads = defaultMaxDownloads
+	}
+	if cfg.UploadLimitKBps < 0 {
+		cfg.UploadLimitKBps = 0
+	}
+	if cfg.DownloadLimitKBps < 0 {
+		cfg.DownloadLimitKBps = 0
 	}
 	if _, present := rawKeys["trashMaxMB"]; !present {
 		cfg.TrashMaxMB = 0

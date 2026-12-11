@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.settings
 
+import org.json.JSONObject
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -173,6 +175,7 @@ class PreferencesActivity : ComponentActivity() {
         onLimitToggle = { applyUploadLimitToggle(it) },
         onLimitText = { state.uploadLimitText = it },
         onSaveLimit = { saveUploadLimit() },
+        onSaveServerTransfer = { saveServerTransfer(it) },
         onPickDownloadDir = { downloadTreeLauncher.launch(null) },
         onOpenBackup = { startActivity(Intent(this, BackupActivity::class.java)) },
         onOpenBackupDevices = { startActivity(Intent(this, BackupActivity::class.java)) },
@@ -261,6 +264,9 @@ class PreferencesActivity : ComponentActivity() {
             val serverName = runCatching { withContext(Dispatchers.IO) { repo.serverName() } }.getOrNull().orEmpty()
             if (serverName.isNotBlank() && ServerConfig.baseUrl.isNotBlank()) {
                 Prefs.setServerName(ServerConfig.baseUrl, serverName)
+            }
+            runCatching { withContext(Dispatchers.IO) { repo.settingsInfo() } }.getOrNull()?.let { j ->
+                state.serverTransfer.apply(serverTransferValues(j))
             }
             val name = Prefs.serverNameFor(ServerConfig.baseUrl)
             val view = SettingsState.view(
@@ -383,6 +389,38 @@ class PreferencesActivity : ComponentActivity() {
             try {
                 val json = withContext(Dispatchers.IO) { repo.settingsInfo() }
                 sysInfoGroups = SettingsLogic.sysInfoGroups(SettingsLogic.sysInfoValues(json))
+            } catch (e: Exception) {
+                toast(getString(R.string.settings_token_failed, e.message ?: ""))
+            }
+        }
+    }
+
+    /** 服务端传输策略 → 值对象(缺字段按服务端默认 3/3/不限/播放降速)。 */
+    private fun serverTransferValues(j: JSONObject) = SettingsLogic.ServerTransferValues(
+        maxUploads = j.optInt("maxUploads", 3),
+        maxDownloads = j.optInt("maxDownloads", 3),
+        uploadLimitKBps = j.optInt("uploadLimitKBps", 0),
+        downloadLimitKBps = j.optInt("downloadLimitKBps", 0),
+        throttleDuringPlayback = j.optBoolean("throttleDuringPlayback", true),
+    ).normalized()
+
+    /** 保存服务端传输策略(双端同一份 config.json)。 */
+    private fun saveServerTransfer(v: SettingsLogic.ServerTransferValues) {
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    repo.settingsUpdate(
+                        mapOf(
+                            "maxUploads" to v.maxUploads,
+                            "maxDownloads" to v.maxDownloads,
+                            "uploadLimitKBps" to v.uploadLimitKBps,
+                            "downloadLimitKBps" to v.downloadLimitKBps,
+                            "throttleDuringPlayback" to v.throttleDuringPlayback,
+                        ),
+                    )
+                }
+                state.serverTransfer.apply(v)
+                toast(getString(R.string.settings_transfer_saved))
             } catch (e: Exception) {
                 toast(getString(R.string.settings_token_failed, e.message ?: ""))
             }

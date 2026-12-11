@@ -13,39 +13,44 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 	// 却不知道离上限还有多远。
 	_, trashUsedBytes := s.trashUsage()
 	info := map[string]any{
-		"version":              Version,
-		"serverName":           s.cfg.ServerName,
-		"port":                 s.cfg.Port,
-		"tray":                 s.cfg.Tray,
-		"host":                 s.cfg.Host,
-		"dataDir":              s.cfg.DataDir,
-		"tokenSet":             s.cfg.Token != "",
-		"libCount":             len(s.cfg.Libraries),
-		"goos":                 runtime.GOOS,
-		"goarch":               runtime.GOARCH,
-		"ffmpeg":               findFFmpeg() != "",
-		"vaultDir":             s.vaultDir(),
-		"serverNow":            time.Now().Unix(),
-		"idleLockMinutes":      s.auth.IdleMinutes(),
-		"sessionMaxDays":       s.auth.MaxAgeDays(),
-		"multiUser":            s.auth.MultiUser(),
-		"userCount":            s.auth.UserCount(),
-		"trashRetentionDays":   s.cfg.TrashRetentionDays,
-		"trashMaxMB":           s.cfg.TrashMaxMB,
-		"maxFileMB":            s.cfg.MaxFileMB,
-		"trashUsedBytes":       trashUsedBytes,
-		"transcodeCacheMB":     s.cfg.TranscodeCacheMB,
-		"indexRefreshSeconds":  s.cfg.IndexRefreshSeconds,
-		"spaceWarnPercent":     s.cfg.SpaceWarnPercent,
-		"spaceCriticalPercent": s.cfg.SpaceCriticalPercent,
-		"spaceQuotaMB":         s.effectiveSpaceQuotaMB(),
-		"spaceMaxFileMB":       s.effectiveSpaceMaxFileMB(),
-		"spaceRetentionDays":   s.cfg.SpaceRetentionDays,
-		"backupEnabled":        s.cfg.BackupEnabled,
-		"backupTarget":         s.cfg.BackupTarget,
-		"backupIntervalHours":  s.cfg.BackupIntervalHours,
-		"backupKeep":           s.cfg.BackupKeep,
-		"backupPasswordSet":    s.cfg.BackupPassword != "",
+		"version":                Version,
+		"serverName":             s.cfg.ServerName,
+		"port":                   s.cfg.Port,
+		"tray":                   s.cfg.Tray,
+		"host":                   s.cfg.Host,
+		"dataDir":                s.cfg.DataDir,
+		"tokenSet":               s.cfg.Token != "",
+		"libCount":               len(s.cfg.Libraries),
+		"goos":                   runtime.GOOS,
+		"goarch":                 runtime.GOARCH,
+		"ffmpeg":                 findFFmpeg() != "",
+		"vaultDir":               s.vaultDir(),
+		"serverNow":              time.Now().Unix(),
+		"idleLockMinutes":        s.auth.IdleMinutes(),
+		"sessionMaxDays":         s.auth.MaxAgeDays(),
+		"multiUser":              s.auth.MultiUser(),
+		"userCount":              s.auth.UserCount(),
+		"trashRetentionDays":     s.cfg.TrashRetentionDays,
+		"trashMaxMB":             s.cfg.TrashMaxMB,
+		"maxFileMB":              s.cfg.MaxFileMB,
+		"maxUploads":             s.maxUploads(),
+		"maxDownloads":           s.maxDownloads(),
+		"uploadLimitKBps":        s.cfg.UploadLimitKBps,
+		"downloadLimitKBps":      s.cfg.DownloadLimitKBps,
+		"throttleDuringPlayback": s.cfg.ThrottleDuringPlayback,
+		"trashUsedBytes":         trashUsedBytes,
+		"transcodeCacheMB":       s.cfg.TranscodeCacheMB,
+		"indexRefreshSeconds":    s.cfg.IndexRefreshSeconds,
+		"spaceWarnPercent":       s.cfg.SpaceWarnPercent,
+		"spaceCriticalPercent":   s.cfg.SpaceCriticalPercent,
+		"spaceQuotaMB":           s.effectiveSpaceQuotaMB(),
+		"spaceMaxFileMB":         s.effectiveSpaceMaxFileMB(),
+		"spaceRetentionDays":     s.cfg.SpaceRetentionDays,
+		"backupEnabled":          s.cfg.BackupEnabled,
+		"backupTarget":           s.cfg.BackupTarget,
+		"backupIntervalHours":    s.cfg.BackupIntervalHours,
+		"backupKeep":             s.cfg.BackupKeep,
+		"backupPasswordSet":      s.cfg.BackupPassword != "",
 	}
 	if s.index != nil {
 		st := s.index.Status()
@@ -71,28 +76,33 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 // handleSettingsUpdate POST /api/settings {token} — 修改访问口令(立即生效)
 func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Token                *string `json:"token"`
-		ServerName           *string `json:"serverName"`
-		Port                 *int    `json:"port"`
-		Tray                 *bool   `json:"tray"`
-		IdleLockMinutes      *int    `json:"idleLockMinutes"`
-		SessionMaxDays       *int    `json:"sessionMaxDays"`
-		TrashRetentionDays   *int    `json:"trashRetentionDays"`
-		TrashMaxMB           *int    `json:"trashMaxMB"`
-		MaxFileMB           *int    `json:"maxFileMB"`
-		TranscodeCacheMB     *int    `json:"transcodeCacheMB"`
-		IndexRefreshSeconds  *int    `json:"indexRefreshSeconds"`
-		SpaceWarnPercent     *int    `json:"spaceWarnPercent"`
-		SpaceCriticalPercent *int    `json:"spaceCriticalPercent"`
-		SpaceQuotaMB         *int    `json:"spaceQuotaMB"`
-		SpaceMaxFileMB       *int    `json:"spaceMaxFileMB"`
-		SpaceRetentionDays   *int    `json:"spaceRetentionDays"`
-		BackupEnabled        *bool   `json:"backupEnabled"`
-		BackupTarget         *string `json:"backupTarget"`
-		BackupIntervalHours  *int    `json:"backupIntervalHours"`
-		BackupKeep           *int    `json:"backupKeep"`
-		BackupPassword       *string `json:"backupPassword"`
-		ClearBackupPassword  bool    `json:"clearBackupPassword"`
+		Token                  *string `json:"token"`
+		ServerName             *string `json:"serverName"`
+		Port                   *int    `json:"port"`
+		Tray                   *bool   `json:"tray"`
+		IdleLockMinutes        *int    `json:"idleLockMinutes"`
+		SessionMaxDays         *int    `json:"sessionMaxDays"`
+		TrashRetentionDays     *int    `json:"trashRetentionDays"`
+		TrashMaxMB             *int    `json:"trashMaxMB"`
+		MaxFileMB              *int    `json:"maxFileMB"`
+		MaxUploads             *int    `json:"maxUploads"`
+		MaxDownloads           *int    `json:"maxDownloads"`
+		UploadLimitKBps        *int    `json:"uploadLimitKBps"`
+		DownloadLimitKBps      *int    `json:"downloadLimitKBps"`
+		ThrottleDuringPlayback *bool   `json:"throttleDuringPlayback"`
+		TranscodeCacheMB       *int    `json:"transcodeCacheMB"`
+		IndexRefreshSeconds    *int    `json:"indexRefreshSeconds"`
+		SpaceWarnPercent       *int    `json:"spaceWarnPercent"`
+		SpaceCriticalPercent   *int    `json:"spaceCriticalPercent"`
+		SpaceQuotaMB           *int    `json:"spaceQuotaMB"`
+		SpaceMaxFileMB         *int    `json:"spaceMaxFileMB"`
+		SpaceRetentionDays     *int    `json:"spaceRetentionDays"`
+		BackupEnabled          *bool   `json:"backupEnabled"`
+		BackupTarget           *string `json:"backupTarget"`
+		BackupIntervalHours    *int    `json:"backupIntervalHours"`
+		BackupKeep             *int    `json:"backupKeep"`
+		BackupPassword         *string `json:"backupPassword"`
+		ClearBackupPassword    bool    `json:"clearBackupPassword"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -183,6 +193,50 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 			mb = 100 * 1024 * 1024
 		}
 		s.cfg.MaxFileMB = mb
+	}
+	if req.MaxUploads != nil {
+		n := *req.MaxUploads
+		if n < 1 {
+			n = 1
+		}
+		if n > 16 {
+			n = 16
+		}
+		s.cfg.MaxUploads = n
+	}
+	if req.MaxDownloads != nil {
+		n := *req.MaxDownloads
+		if n < 1 {
+			n = 1
+		}
+		if n > 16 {
+			n = 16
+		}
+		s.cfg.MaxDownloads = n
+	}
+	if req.UploadLimitKBps != nil {
+		v := *req.UploadLimitKBps
+		if v < 0 {
+			v = 0
+		}
+		// 上限 1 GB/s,再大就等于不限,填了也没意义。
+		if v > 1024*1024 {
+			v = 1024 * 1024
+		}
+		s.cfg.UploadLimitKBps = v
+	}
+	if req.DownloadLimitKBps != nil {
+		v := *req.DownloadLimitKBps
+		if v < 0 {
+			v = 0
+		}
+		if v > 1024*1024 {
+			v = 1024 * 1024
+		}
+		s.cfg.DownloadLimitKBps = v
+	}
+	if req.ThrottleDuringPlayback != nil {
+		s.cfg.ThrottleDuringPlayback = *req.ThrottleDuringPlayback
 	}
 	if req.TranscodeCacheMB != nil {
 		mb := *req.TranscodeCacheMB

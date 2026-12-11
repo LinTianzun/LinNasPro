@@ -513,6 +513,14 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxChunk)
 
+	// 并发闸门 + 上传限速:超出「同时上传数」的分片请求在这里排队。
+	if release, gerr := s.acquireTransfer(r.Context(), false); gerr != nil {
+		return
+	} else {
+		defer release()
+	}
+	s.wrapUpload(r)
+
 	// 复用会话常驻句柄;TRUNCATE/SEEK 只用于丢弃上次失败分片可能残留的尾部。
 	f, err := sess.partFile()
 	if err != nil {

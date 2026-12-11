@@ -70,6 +70,13 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
     title: '访问',
     items: [
       {
+        key: 'transfer',
+        label: '传输与限速',
+        desc: '上传下载并发与带宽限制',
+        icon: 'upload',
+        keywords: ['上传', '下载', '限速', '带宽', '并发', '速度', '传输', '限流', '占用', '卡顿'],
+      },
+      {
         key: 'security',
         label: '账号与安全',
         desc: '访问口令与闲置锁定',

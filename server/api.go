@@ -94,6 +94,13 @@ type Server struct {
 	// rateLimiter 是登录外接口的速率限制(T-11),同样惰性初始化,见 rateLimiterOf。
 	rateLimiter *rateLimiter
 	rlOnce      sync.Once
+	// upFlow / downFlow 是全局限速令牌桶;upGate / downGate 是并发闸门。
+	// playGauge 记录正在播放/转码的会话数,用于「播放时自动降速」。
+	upFlow    *flowLimiter
+	downFlow  *flowLimiter
+	upGate    *dynGate
+	downGate  *dynGate
+	playGauge *activityGauge
 	// startedAt 服务启动时间,用于总览 uptime。
 	startedAt time.Time
 }
@@ -134,6 +141,11 @@ func NewServer(cfg *Config) *Server {
 		setup:          newSetupStore(cfg.DataDir),
 		inbox:          newInboxStore(cfg.DataDir),
 		net:            newNetMeter(),
+		upFlow:         &flowLimiter{},
+		downFlow:       &flowLimiter{},
+		upGate:         newDynGate(),
+		downGate:       newDynGate(),
+		playGauge:      &activityGauge{},
 		startedAt:      time.Now(),
 	}
 	// 会话绝对存活上限(天);0 = 不限制。闲置锁定在 newAuthStore 里已按 IdleLockMinutes 设好。
@@ -415,9 +427,9 @@ var nonAdminReadPaths = map[string]bool{
 	// 配对二维码(带短时效码):配对码继承签发者自己的角色,因此任何登录角色都可以
 	// 给自己的手机签一枚,不会越权。
 	"/api/pair/qr/connect": true,
-	"/api/files/by-kind":  true,
-	"/api/counts":         true,
-	"/api/content/status": true, "/api/media": true, "/api/media/stats": true, "/api/index/status": true,
+	"/api/files/by-kind":   true,
+	"/api/counts":          true,
+	"/api/content/status":  true, "/api/media": true, "/api/media/stats": true, "/api/index/status": true,
 	"/api/upload/status": true, "/api/settings": true,
 	"/api/devices": true, "/api/remote": true, "/api/autostart": true,
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
@@ -929,6 +941,16 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer f.Close()
+
+	// 并发闸门 + 下载限速(播放流由 handleStream 打了 skip 标记,不受影响)。
+	if !skipThrottle(r.Context()) {
+		release, gerr := s.acquireTransfer(r.Context(), true)
+		if gerr != nil {
+			return
+		}
+		defer release()
+	}
+	w = s.wrapDownload(w, r)
 
 	if r.URL.Query().Get("dl") != "" {
 		w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+urlPathEscape(BaseVirtual(vp)))

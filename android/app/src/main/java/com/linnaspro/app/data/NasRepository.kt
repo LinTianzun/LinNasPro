@@ -116,6 +116,9 @@ class NasRepository @Inject constructor(
 
     suspend fun settingsInfo() = io { client.settingsInfo() }
 
+    /** POST /api/settings:部分更新(传输策略等)。 */
+    suspend fun settingsUpdate(fields: Map<String, Any>) = io { client.settingsUpdate(fields) }
+
     suspend fun backupPrefs() = io { client.backupPrefs() }
 
     suspend fun backupSave(dir: String? = null, clearKeys: Boolean = false) =

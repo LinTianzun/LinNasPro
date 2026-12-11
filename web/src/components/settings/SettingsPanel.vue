@@ -55,6 +55,12 @@ const trashDays = ref(30)
 // 回收站容量上限(MB);0 = 不限制。老配置里没有该字段,按 0(不限制)展示。
 const trashMaxMB = ref(0)
 const cacheMB = ref(2048)
+// 传输:并发与限速(服务端全局,双端可改)。0 = 不限速;0 并发表示用默认值 3。
+const maxUploads = ref(3)
+const maxDownloads = ref(3)
+const uploadLimitKBps = ref(0)
+const downloadLimitKBps = ref(0)
+const throttleDuringPlayback = ref(true)
 const refreshSec = ref(600)
 const warnPct = ref(10)
 const critPct = ref(3)
@@ -113,6 +119,11 @@ async function loadSettings() {
     trashDays.value = s.trashRetentionDays
     trashMaxMB.value = s.trashMaxMB ?? 0
     cacheMB.value = s.transcodeCacheMB
+    maxUploads.value = s.maxUploads ?? 3
+    maxDownloads.value = s.maxDownloads ?? 3
+    uploadLimitKBps.value = s.uploadLimitKBps ?? 0
+    downloadLimitKBps.value = s.downloadLimitKBps ?? 0
+    throttleDuringPlayback.value = s.throttleDuringPlayback ?? true
     refreshSec.value = s.indexRefreshSeconds
     warnPct.value = s.spaceWarnPercent
     critPct.value = s.spaceCriticalPercent
@@ -182,6 +193,11 @@ const dirty = computed(() =>
     trashDays.value !== info.value.trashRetentionDays ||
     trashMaxMB.value !== (info.value.trashMaxMB ?? 0) ||
     cacheMB.value !== info.value.transcodeCacheMB ||
+    maxUploads.value !== (info.value.maxUploads ?? 3) ||
+    maxDownloads.value !== (info.value.maxDownloads ?? 3) ||
+    uploadLimitKBps.value !== (info.value.uploadLimitKBps ?? 0) ||
+    downloadLimitKBps.value !== (info.value.downloadLimitKBps ?? 0) ||
+    throttleDuringPlayback.value !== (info.value.throttleDuringPlayback ?? true) ||
     refreshSec.value !== info.value.indexRefreshSeconds ||
     warnPct.value !== info.value.spaceWarnPercent ||
     critPct.value !== info.value.spaceCriticalPercent ||
@@ -206,6 +222,11 @@ async function save() {
       trashRetentionDays: trashDays.value,
       trashMaxMB: trashMaxMB.value,
       transcodeCacheMB: cacheMB.value,
+      maxUploads: maxUploads.value,
+      maxDownloads: maxDownloads.value,
+      uploadLimitKBps: uploadLimitKBps.value,
+      downloadLimitKBps: downloadLimitKBps.value,
+      throttleDuringPlayback: throttleDuringPlayback.value,
       indexRefreshSeconds: refreshSec.value,
       spaceWarnPercent: warnPct.value,
       spaceCriticalPercent: critPct.value,
@@ -684,6 +705,44 @@ onUnmounted(() => {
             {{ info?.ffmpeg ? '可用(老格式可实时转码)' : '未安装(老格式无法转码)' }}
           </span>
         </div>
+      </SettingsSection>
+    </div>
+
+    <!-- 传输与限速 -->
+    <div v-if="view === 'transfer'" class="set__form">
+      <SettingsSection
+        id="set-transfer"
+        title="传输并发与限速"
+        desc="服务端全局设置,Web 与 Android 改的是同一份;改完立即生效、不用重启。带宽是 NAS 的物理资源,在这里限才管得住所有客户端。"
+      >
+        <div class="set__grid set__grid--num">
+          <LnField label="同时上传数" hint="1–16,默认 3">
+            <LnInput v-model.number="maxUploads" :disabled="!auth.isAdmin" data-testid="max-uploads" />
+          </LnField>
+          <LnField label="同时下载数" hint="1–16,默认 3">
+            <LnInput v-model.number="maxDownloads" :disabled="!auth.isAdmin" data-testid="max-downloads" />
+          </LnField>
+          <LnField label="上传限速(KB/s)" hint="0 = 不限速">
+            <LnInput v-model.number="uploadLimitKBps" :disabled="!auth.isAdmin" data-testid="upload-limit" />
+          </LnField>
+          <LnField label="下载限速(KB/s)" hint="0 = 不限速">
+            <LnInput v-model.number="downloadLimitKBps" :disabled="!auth.isAdmin" data-testid="download-limit" />
+          </LnField>
+        </div>
+        <label class="set__check">
+          <input
+            v-model="throttleDuringPlayback"
+            type="checkbox"
+            role="switch"
+            :aria-checked="throttleDuringPlayback"
+            :disabled="!auth.isAdmin"
+            data-testid="throttle-playback"
+          />
+          <span>播放视频时自动降速(把上传/下载压到设定值的 30%,未设限速时按 2MB/s 兜底)</span>
+        </label>
+        <p class="set__note">
+          提示:并发越高越吃路由器和机械盘;限速填 0 表示不限制。正在播放/转码的流不受限速影响,只影响同时进行的其它传输。
+        </p>
       </SettingsSection>
     </div>
 

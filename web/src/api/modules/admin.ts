@@ -34,6 +34,16 @@ export interface SettingsInfo {
   backupIntervalHours?: number
   backupKeep?: number
   backupPasswordSet?: boolean
+  /** 同时上传数(0 视为默认 3) */
+  maxUploads?: number
+  /** 同时下载数(0 视为默认 3) */
+  maxDownloads?: number
+  /** 上传限速 KB/s,0 = 不限 */
+  uploadLimitKBps?: number
+  /** 下载限速 KB/s,0 = 不限 */
+  downloadLimitKBps?: number
+  /** 有人正在播放/转码时自动把上传下载压到设定值的 30% */
+  throttleDuringPlayback?: boolean
   index: { scanning?: boolean; lastScan?: number; fileCount?: number; stats?: Record<string, unknown> } | null
   vaultExists?: boolean
 }
