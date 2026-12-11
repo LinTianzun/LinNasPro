@@ -1,10 +1,17 @@
 {
-    "versionName":  "2.4.61",
-    "versionCode":  272,
-    "file":  "linNasPro-2.4.61-release.apk",
-    "sha256":  "4c736a479bd74d275f64844a6348d5a977b6c12679e0b78ad9bc7cfb79674241",
-    "notes":  "修复：大图进入查看器时按 1:1 原尺寸绘制、看起来「铺满整个屏幕」（`ZoomableImageView` 在 drawable 先于布局设好时矩阵留成单位阵）。适屏计算改在 `onLayout` 兜底，不再依赖 `post` 的执行时机。\n修复：图片查看器**不再无条件禁止截屏**。`FLAG_SECURE` 改为只对保险箱来源生效（`ImageActivity.start(..., secure = true)`），普通相册 / 文件图片恢复可截图；保险箱图片仍禁止截屏 / 录屏。\n测试：新增 `ZoomableImageFitTest` 2 例（4000×3000 大图适屏、小图等比放大居中）；`P2RegressionTest` 补断言「FLAG_SECURE 必须按 EXTRA_SECURE 条件生效、保险箱调用必须 secure = true」。全量 **835 例 0 失败**。",
+    "versionName":  "2.4.62",
+    "versionCode":  273,
+    "file":  "linNasPro-2.4.62-release.apk",
+    "sha256":  "7b995f6f50119fec174b79de801905599fd7b323f08bef0b37b68d1b3bc5fd45",
+    "notes":  "修复：图片查看器版式回到三段式——顶栏 / **大图区** / 底部缩略图条，大图只占中间区域（`ImagePageHost(Modifier.weight(1f))`），不再整屏铺开被底栏压住、上下留大片空白。切换 chrome（单击隐藏顶底栏）时大图区自动伸展。\n测试：`ImageComposeGuardTest` 增加断言「大图区必须 `weight(1f)` 占中间，不得整屏」；全量 **836 例 0 失败**。",
     "history":  [
+                    {
+                        "version":  "2.4.62",
+                        "notes":  [
+                                      "修复：图片查看器版式回到三段式——顶栏 / **大图区** / 底部缩略图条，大图只占中间区域（`ImagePageHost(Modifier.weight(1f))`），不再整屏铺开被底栏压住、上下留大片空白。切换 chrome（单击隐藏顶底栏）时大图区自动伸展。",
+                                      "测试：`ImageComposeGuardTest` 增加断言「大图区必须 `weight(1f)` 占中间，不得整屏」；全量 **836 例 0 失败**。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.61",
                         "notes":  [
@@ -105,15 +112,6 @@
                                       "跨文件访问的字段/嵌套类型放宽为 `internal`（`PendingSend`/`Prepared` 保持嵌套、外部以 `SpaceActivity.Xxx` 引用）；`lateinit` 视图是否装配改走 `selBarReady()` / `boxReady()` 辅助（外部不能 `::prop.isInitialized`）；`this@SpaceActivity` 改为 `this@\u003c函数名\u003e` 标签。",
                                       "**护栏**：新增 `SpaceSplitGuardTest`（主文件 ≤700 行 + 关键函数在位 + 不得复制回主文件）；`SheetMigrationTest` / `TokenUrlTest` / `SheetUnificationGuardTest` 改为合并读取五文件；`i18n-baseline` 的 SpaceActivity 43 条按新文件重新分配（19/11/3/2/8）。",
                                       "回归：Android 全量单测 **785 例 0 失败**、`lintDebug` 通过。产物 `release/linNasPro-2.4.51-release.apk`（vc262）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.50",
-                        "notes":  [
-                                      "**`ui/tabs/FileTabController.kt` 1737 → 985 行**，按职责拆出四个同包文件，全部以 `internal fun FileTabController.xxx()` 扩展函数挂回，调用点零改动：",
-                                      "主文件只留 `UiState`、`bind`、数据加载、多选与详情栏装配；被扩展访问的成员放宽为 `internal`，`MainActivity` 增 `import com.linnaspro.app.ui.tabs.*`。",
-                                      "**护栏**：新增 `FileTabSplitGuardTest`（主文件 ≤1050 行、四文件关键函数仍在、主文件不得重复定义已拆出函数）；既有 7 个扫描 `FileTabController.kt` 的测试（`ActionSheetTest`/`SheetDialogsTest`/`P1RegressionTest`/`InteractionTest`/`PerfBudgetTest`/`SheetMigrationTest`/`VisibilityTest`/`LargeFontGuardTest`/`DbThreadingTest`）改为**合并读取五个文件**并把 `internal fun FileTabController.` / `internal fun` / `internal var|val` 归一化回 `private …`，断言文本不变。",
-                                      "回归：Android 全量单测 **782 例 0 失败**、`lintDebug` 通过（0 error）。产物 `release/linNasPro-2.4.50-release.apk`（vc261）。"
                                   ]
                     }
                 ]

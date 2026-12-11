@@ -28,6 +28,11 @@ class ImageComposeGuardTest {
         assertTrue("顶栏必须走 Compose", src.contains("ImageTopBar("))
         assertTrue("底栏必须走 Compose", src.contains("ImageBottomPanel("))
         assertTrue("pager 必须由 Compose 挂载", src.contains("ImagePageHost("))
+        // 2026-12-11:大图区必须夹在顶栏与底部面板之间(weight),不能再 fillMaxSize 整屏铺开。
+        assertTrue(
+            "大图区必须用 weight(1f) 占中间,而不是整屏",
+            src.contains("ImagePageHost(pager, Modifier.weight(1f).fillMaxWidth())"),
+        )
     }
 
     @Test

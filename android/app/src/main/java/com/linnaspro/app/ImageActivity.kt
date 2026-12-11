@@ -221,13 +221,13 @@ class ImageActivity : AppCompatActivity() {
             ComposeView(this).apply {
                 setContent {
                     LinNasTheme {
-                        Box(Modifier.fillMaxSize()) {
-                            ImagePageHost(pager, Modifier.fillMaxSize())
+                        // 版式对齐原版:顶栏 / 大图区 / 底部缩略图条三段式,
+                        // 大图只占中间那块,不再整屏铺开被底栏压住(2026-12-11 用户反馈)。
+                        Column(Modifier.fillMaxSize()) {
                             AnimatedVisibility(
                                 visible = chromeVisible.value,
                                 enter = fadeIn(tween(fadeMs)),
                                 exit = fadeOut(tween(fadeMs)),
-                                modifier = Modifier.align(Alignment.TopCenter),
                             ) {
                                 ImageTopBar(
                                     name = titleText.value,
@@ -240,11 +240,11 @@ class ImageActivity : AppCompatActivity() {
                                     onFav = { toggleFavorite() },
                                 )
                             }
+                            ImagePageHost(pager, Modifier.weight(1f).fillMaxWidth())
                             AnimatedVisibility(
                                 visible = chromeVisible.value,
                                 enter = fadeIn(tween(fadeMs)),
                                 exit = fadeOut(tween(fadeMs)),
-                                modifier = Modifier.align(Alignment.BottomCenter),
                             ) {
                                 ImageBottomPanel(
                                     stripData = stripData,
