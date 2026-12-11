@@ -2,6 +2,16 @@
 
 「我的收藏 / 我的合集」下钻工具条按参考截图对齐左右分组：`.combo__bar-l2` 拆成左组 `.combo__filters`（分类胶囊 + 目录工具，`flex:1 1 auto` 占满剩余、内部横向滚动）与右组 `.combo__ops-right`（搜索 / 批量态 / 视图 / 全选 / 最近 / ⋯，`flex:0 0 auto` 贴齐右边缘），复用上级页 `FileToolbar.vue` 的 `.ftb__filters` + `.ftb__ops` 范式；只在 embedded 下横排生效，独立 `/combo` 页保留竖排兜底。`ComboView.vue` 的面包屑行、更多菜单 Teleport 定位与业务逻辑均未改动。`combo-drill-rows.spec.ts` 补左右锚定几何断言（分类贴左 ≤8px、⋯ 贴右 ≤8px、两组间隙 >8px）。vue-tsc 通过；定向 E2E 32 例全绿（combo-drill-rows / combo / qa-flat-compact-independent）。产物 `release/linNasPro-server-1.18.69-windows-amd64.exe`（17,541,120 字节，subsystem=2，sha256 `23fda464…8de7`）。
 
+## Android 2.4.57（2026-12-11）
+
+- 图片查看器（C1-b）整页 Compose 化：删除 `activity_image.xml` 与 `findViewById` 顶栏/底栏，改由 `ui/image/ImageScreen.kt`
+  的 `ImageTopBar` / `ImageBottomPanel` / `ImagePageHost` 承载——文件名与「3 / 12」计数上顶栏、保存/详情/收藏收进顶栏图标
+  （保存按钮对非网络图自动置灰），底部仍是缩略图胶片条 + EXIF 信息卡；图片本体（自绘缩放 View、GIF `Movie`、背景混色）
+  原样保留，只是由 Compose 的 `AndroidView` 挂载。
+- 「减少动画」开启时 chrome 直接切终态，不再淡入淡出；顶栏/底栏内边距改用 Compose `WindowInsets` 处理系统栏。
+- 新增 `ImageScreenTest` 4 例（名称/计数、保存可用性、四个动作回调）、`ImageComposeGuardTest` 4 例（禁回退 View、布局文件不得复活、行数上限、主题与字号）。
+- 回归：Android 全量单测 **815 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.57-release.apk`（vc268）。
+
 ## Android 2.4.56（2026-12-11）
 
 C1 第一页：**合集页整页 Compose 化**（`CollectionsActivity` 654 行 → 456 行，视图全部交给 `ui/collections/CollectionsScreen.kt`）。

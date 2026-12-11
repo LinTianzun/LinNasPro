@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.69 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.56（versionCode 267） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.57（versionCode 268） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.37 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -161,6 +161,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   - `SpaceSplitGuardTest`（Android）：`SpaceActivity.kt` 不得超过 700 行，`SpaceMessageList.kt` / `SpaceComposeSend.kt` / `SpaceSelectSearch.kt` / `SpaceAttachmentOps.kt` 的关键扩展函数必须仍在；
   - `FileTabSplitGuardTest`（Android）：`ui/tabs/FileTabController.kt` 不得超过 1050 行，`FileTabBatchOps.kt` / `FileTabSortView.kt` / `FileTabDirPicker.kt` / `FileTabVaultTransfer.kt` 的关键扩展函数必须仍在（防止复制回主文件）；
   - `FavColSplitGuardTest`（Android）：`FavColActivity.kt` 不得超过 950 行，`FavColCards.kt` / `FavColDialogs.kt` / `FavColAddPanel.kt` / `FavColActions.kt` 的关键扩展函数必须仍在（新拆出的页面同理：主文件只留状态与页面骨架）；
+  - `ImageComposeGuardTest`（Android）：图片查看器 `ImageActivity` 不得回退 XML 顶栏/底栏（禁 `R.layout.activity_image`、
+    `R.id.topBar`、`lateinit var topBar`），必须经 `ImageTopBar(` / `ImageBottomPanel(` / `ImagePageHost(` 承载，
+    `activity_image.xml` 不得复活，主文件行数 ≤ 1000，`ui/image/ImageScreen.kt` 必须走 `LinNasType` 与主题色、不得写死 ARGB；
   - `LintGateTest` / `RememberSaveableGuardTest` / `ThemeFallbackGuardTest`（Android）：lint 必须保持
     `abortOnError = true` 且 CI 真调 `:app:lintDebug`、`lint-baseline.xml` 问题数只减不增；`ui/` 下
     `rememberSaveable` 调用数只增不减（搜索框/目录路径等旋转不丢）；`ThemeColors` 兜底色不得写死 ARGB，

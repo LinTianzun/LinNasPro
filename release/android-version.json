@@ -1,10 +1,19 @@
 {
-    "versionName":  "2.4.56",
-    "versionCode":  267,
-    "file":  "linNasPro-2.4.56-release.apk",
-    "sha256":  "d2f2a7b682c9cd1576abcabaa3260f426e88a5e51f3ca378a6c00841f5f9b1de",
-    "notes":  "新增 `CollectionsScreen.kt`：`CollectionsHeader`（标题单行省略、动作限宽）、`CollectionsListScreen`（2 列卡片：封面/名称/「N 项 · 更新于 …」+ 空态）、`CollectionDetailScreen`（类型分段条 + 播放全部 + 计数 + 2 列媒体网格 + 按类型空态）、`CoilThumb`（AndroidView 包 `loadThumb`，不新增 coil-compose 依赖）。\n`CollectionsActivity` 只留状态（`UiState` + `mutableStateOf`）与动作：数据加载、长按操作单、新建/重命名/删除、管理条目、播放列表拼接、打开图片查看器全部原样保留。\n全部文案进 `strings.xml` / `values-en/strings.xml`（6 条新增），不再硬编码中文。\n新护栏 `CollectionsComposeGuardTest`（3 例）：Activity 不得出现 `RecyclerView`/`buildListGrid`、必须引用两个 Screen、行数 ≤ 520；Screen 必须走主题色、复用 `EmptyStateView`、缩略图走 `loadThumb`、不得写死 ARGB。\n新单测 `CollectionsScreenTest`（5 例）：空态文案、卡片名称与 meta、点卡片回传 id、详情空态按类型、详情渲染条目 + 类型切换回调。\n回归：Android 全量单测 **807 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.56-release.apk`（vc267）。",
+    "versionName":  "2.4.57",
+    "versionCode":  268,
+    "file":  "linNasPro-2.4.57-release.apk",
+    "sha256":  "9d39d148d901239cec356ab4334c55c233e097096bbba414522e9be6acbfe49c",
+    "notes":  "图片查看器（C1-b）整页 Compose 化：删除 `activity_image.xml` 与 `findViewById` 顶栏/底栏，改由 `ui/image/ImageScreen.kt`\n「减少动画」开启时 chrome 直接切终态，不再淡入淡出；顶栏/底栏内边距改用 Compose `WindowInsets` 处理系统栏。\n新增 `ImageScreenTest` 4 例（名称/计数、保存可用性、四个动作回调）、`ImageComposeGuardTest` 4 例（禁回退 View、布局文件不得复活、行数上限、主题与字号）。\n回归：Android 全量单测 **815 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.57-release.apk`（vc268）。",
     "history":  [
+                    {
+                        "version":  "2.4.57",
+                        "notes":  [
+                                      "图片查看器（C1-b）整页 Compose 化：删除 `activity_image.xml` 与 `findViewById` 顶栏/底栏，改由 `ui/image/ImageScreen.kt`",
+                                      "「减少动画」开启时 chrome 直接切终态，不再淡入淡出；顶栏/底栏内边距改用 Compose `WindowInsets` 处理系统栏。",
+                                      "新增 `ImageScreenTest` 4 例（名称/计数、保存可用性、四个动作回调）、`ImageComposeGuardTest` 4 例（禁回退 View、布局文件不得复活、行数上限、主题与字号）。",
+                                      "回归：Android 全量单测 **815 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.57-release.apk`（vc268）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.56",
                         "notes":  [
@@ -117,16 +126,6 @@
                                       "**B4 主题兜底色不再写死**：`ThemeColors` 原先用 `0xFF88919F` 常量兜底，十套主题明暗差异下浅色主题会变成\"深灰字压浅底\"。改为取平台 `?android:attr/textColorSecondary`（随当前主题明暗），取不到才退回 `Color.GRAY`。新增 `ThemeFallbackGuardTest` 2 例（不得出现 ARGB 字面量、必须引用平台属性）。",
                                       "**C3 分享链接改为一次性票据（服务端）**：`GET /s/{id}` 分享页上的下载按钮不再输出 `?dl=1` 直链（该链接含明文密码且长期可用、可被转发/日志记录），改为 `GET /api/share/{id}/ticket?pw=\u0026p=` 换 60 秒、16 字节随机、**兑换即焚**的票据，`GET /api/sl/{ticket}` 兑换时才扣下载次数并 `http.ServeContent` 支持 Range。`/api/share/{id}/raw?dl=1` 现在直接 403 提示\"请使用分享页上的下载按钮\"。新增 `share_ticket_test.go` 11 例 + 改写 2 例既有分享下载测试。**服务端 1.18.55 已发版**：`release/linNasPro-server-1.18.55-windows-amd64.exe`（从提交 `e34ca786` 干净工作树构建，不含工作区里并行会话未提交的改动；已过 `check-exe-subsystem.ps1` GUI 子系统校验，冒烟验证 `/api/health` 报 1.18.55、`/api/share/{id}/ticket` 与 `/api/sl/{ticket}` 均按预期 404 且文案正确）。",
                                       "**护栏总数**：新增 7 例（LintGate 3 + RememberSaveable 2 + ThemeFallback 2）。Android 全套 124 suite / **760 例 0 失败**。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.39",
-                        "notes":  [
-                                      "**长按临时倍速可选 1.5x / 2x / 3x / 4x**：此前长按视频固定 2 倍速。现在「播放设置 → 长按临时倍速」四档可选并记忆（`player_longpress_speed`），松手仍立即恢复原速。",
-                                      "**亮度灵敏度与音量分开**：此前音量与亮度共用一个「手势灵敏度」。现在左半屏上下滑（亮度）有独立的低 / 中 / 高三档（`player_brightness_sens`），右半屏（音量）保持原档——避免「调音量顺手、调亮度太冲」。",
-                                      "**配对一次性票据（复核结论）**：`server/paircode.go` 自 2.4.28 起已是 120 秒短时效、绑定签发者身份、`Take` 单次消费的配对码，二维码/广播/公开接口都不含凭据，`POST /api/pair/claim` 用它换全新会话；已有 10 例 Go 单测（单次使用、过期、池上限、公开接口不泄露、claim 换会话）与 `PairClaimTest` 8 例。本批未新增服务端代码。",
-                                      "**已知残余**：≤2.4.27 的老客户端仍走「配对码直接升级成长期会话」的兼容路径（令牌即码值），建议下个大版本移除该兼容。",
-                                      "**护栏**：新增 `GestureTuningGuardTest` 4 例（长按倍速必须读设置不得写死 `2f`、亮度必须用独立灵敏度、两个新档位必须有持久化键、中英文案齐全）；`PlayerSettingsStoreTest` 增 2 例。Android 全套 753 例 0 失败。"
                                   ]
                     }
                 ]

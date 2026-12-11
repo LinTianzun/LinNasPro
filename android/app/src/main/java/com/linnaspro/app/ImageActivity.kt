@@ -26,7 +26,6 @@ import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.graphics.drawable.GradientDrawable
 import android.widget.TextView
@@ -38,9 +37,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
-import com.linnaspro.app.ui.image.ImageFilmstrip
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
@@ -48,9 +44,18 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.MaterialColors
 import androidx.viewpager2.widget.ViewPager2
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.share.ShareIntake
-import com.linnaspro.app.ui.image.ImageActionsCard
+import com.linnaspro.app.ui.image.ImageBottomPanel
+import com.linnaspro.app.ui.image.ImagePageHost
+import com.linnaspro.app.ui.image.ImageTopBar
 import com.linnaspro.app.ui.image.ImageActionsState
 import coil.load
 import coil.request.ErrorResult
@@ -79,7 +84,7 @@ class ImageActivity : AppCompatActivity() {
     private val sheets = SheetHost(this)
 
     /** 主题/图片自适应背景(见 [ImageBackdrop])。 */
-    private lateinit var rootView: android.view.View
+    private lateinit var rootView: FrameLayout
     private var themeSurface: Int = 0xFF101114.toInt()
     private var themeInk: Int = 0xFF050506.toInt()
     private var lightTheme: Boolean = false
@@ -128,24 +133,20 @@ class ImageActivity : AppCompatActivity() {
     private lateinit var names: ArrayList<String>
     private lateinit var urls: ArrayList<String>
 
-    private lateinit var topScrim: View
-
     private var pager0: ViewPager2? = null
 
     /** 胶片条当前页(Compose state,和 pager 双向同步)。 */
     private val stripIndex = androidx.compose.runtime.mutableStateOf(0)
     private var stripData: List<Any> = emptyList()
 
-    private lateinit var topBar: View
-    private lateinit var bottomBar: View
-    private lateinit var tvName: TextView
-    private lateinit var tvIndex: TextView
-    private lateinit var btnSave: ImageButton
-    private lateinit var btnFav: ImageButton
+    // chrome 全部交给 Compose:标题/计数/可否保存都是 state,顶栏不再有 View 引用。
+    private val chromeVisible = androidx.compose.runtime.mutableStateOf(true)
+    private val titleText = androidx.compose.runtime.mutableStateOf("")
+    private val indexText = androidx.compose.runtime.mutableStateOf("")
+    private val canSaveImage = androidx.compose.runtime.mutableStateOf(false)
     private val imageState = ImageActionsState()
 
     private var currentIndex = 0
-    private var chromeVisible = true
     // AND-P-03:这些请求只取图片字节,用全应用共享的客户端,不再单独建连接池。
     private val httpClient: OkHttpClient get() = SharedHttp.client
 
@@ -159,10 +160,11 @@ class ImageActivity : AppCompatActivity() {
         )
         // 内容延伸到系统栏下方,图片全屏铺满。
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        setContentView(R.layout.activity_image)
 
-        // 背景不再固定纯黑:先铺一层主题底色,等图片解码出来再混入图片主色([ImageBackdrop])。
-        rootView = findViewById(R.id.ivRoot)
+        // 根容器由代码建(ComposeView 作为唯一子 View),背景仍由 [ImageBackdrop] 逐页混色。
+        rootView = FrameLayout(this)
+        setContentView(rootView)
+
         lightTheme = !ThemeStore.all[ThemeStore.index(this)].dark
         themeSurface = ThemeColors.color(this, R.attr.lSurface)
         themeInk = ThemeColors.color(this, R.attr.lInk)
@@ -186,61 +188,74 @@ class ImageActivity : AppCompatActivity() {
             return
         }
         currentIndex = intent.getIntExtra(EXTRA_INDEX, 0).coerceIn(0, urls.size - 1)
-
-        topBar = findViewById(R.id.topBar)
-        bottomBar = findViewById(R.id.bottomBar)
-        topScrim = findViewById(R.id.topScrim)
         stripData = urls.map { imageData(it) }
         stripIndex.value = currentIndex
-        tvName = findViewById(R.id.tvName)
-        tvIndex = findViewById(R.id.tvIndex)
-        btnSave = findViewById(R.id.btnSave)
-        btnFav = findViewById(R.id.btnFav)
-
-        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
-        findViewById<ImageButton>(R.id.btnShare).setOnClickListener { shareCurrent() }
-        findViewById<ImageButton>(R.id.btnInfo).setOnClickListener { showInfo() }
-        btnSave.setOnClickListener { saveCurrent() }
-        btnFav.setOnClickListener { toggleFavorite() }
-        // 沉浸式布局下给顶栏/底栏补系统栏内边距,避免返回键压到状态栏、胶片条被手势条盖住。
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.ivRoot)) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            topBar.setPadding(topBar.paddingLeft, topBar.paddingTop + bars.top, topBar.paddingRight, topBar.paddingBottom)
-            bottomBar.setPadding(bottomBar.paddingLeft, bottomBar.paddingTop, bottomBar.paddingRight, bottomBar.paddingBottom + bars.bottom)
-            v.setPadding(bars.left, 0, bars.right, 0)
-            insets
-        }
-        val pagerView = findViewById<ViewPager2>(R.id.imagePager)
-        findViewById<ComposeView>(R.id.imageActionsCompose).setContent {
-            LinNasTheme {
-                Column(Modifier.fillMaxWidth()) {
-                    ImageFilmstrip(
-                        data = stripData,
-                        selected = stripIndex.value,
-                        onPick = { pos -> pagerView.setCurrentItem(pos, true) },
-                    )
-                    ImageActionsCard(
-                        state = imageState,
-                        onFav = { toggleFavorite() },
-                        onShare = { shareCurrent() },
-                    )
-                }
-            }
-        }
-
-        val pager = findViewById<ViewPager2>(R.id.imagePager)
-        pager0 = pager
-        pager.adapter = ImagePagerAdapter(urls, names)
-        pager.offscreenPageLimit = 1
-        pager.setCurrentItem(currentIndex, false)
-        pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
-            override fun onPageSelected(position: Int) {
-                currentIndex = position
-                stripIndex.value = position
-                updateChrome()
-            }
-        })
         updateChrome()
+
+        // pager 先建好,Compose 只负责把它挂进树(页面仍是自绘缩放 ImageView + GIF Movie)。
+        val pager = ViewPager2(this).apply {
+            adapter = ImagePagerAdapter(urls, names)
+            offscreenPageLimit = 1
+            setCurrentItem(currentIndex, false)
+            registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                override fun onPageSelected(position: Int) {
+                    currentIndex = position
+                    stripIndex.value = position
+                    updateChrome()
+                }
+            })
+        }
+        pager0 = pager
+
+        // 「减少动画」时 chrome 直接切终态,不做淡入淡出。
+        val fadeMs = if (UiMotion.enabled(this)) 200 else 0
+        rootView.addView(
+            ComposeView(this).apply {
+                setContent {
+                    LinNasTheme {
+                        Box(Modifier.fillMaxSize()) {
+                            ImagePageHost(pager, Modifier.fillMaxSize())
+                            AnimatedVisibility(
+                                visible = chromeVisible.value,
+                                enter = fadeIn(tween(fadeMs)),
+                                exit = fadeOut(tween(fadeMs)),
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            ) {
+                                ImageTopBar(
+                                    name = titleText.value,
+                                    indexText = indexText.value,
+                                    canSave = canSaveImage.value,
+                                    favorite = imageState.favorite,
+                                    onBack = { finish() },
+                                    onSave = { saveCurrent() },
+                                    onInfo = { showInfo() },
+                                    onFav = { toggleFavorite() },
+                                )
+                            }
+                            AnimatedVisibility(
+                                visible = chromeVisible.value,
+                                enter = fadeIn(tween(fadeMs)),
+                                exit = fadeOut(tween(fadeMs)),
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                            ) {
+                                ImageBottomPanel(
+                                    stripData = stripData,
+                                    selected = stripIndex.value,
+                                    onPick = { pos -> pager.setCurrentItem(pos, true) },
+                                    state = imageState,
+                                    onFav = { toggleFavorite() },
+                                    onShare = { shareCurrent() },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -349,40 +364,17 @@ class ImageActivity : AppCompatActivity() {
     }
 
     private fun updateChrome() {
-        tvName.text = names.getOrElse(currentIndex) { "" }.ifBlank { getString(R.string.image_default_name) }
-        tvIndex.text = "${currentIndex + 1} / ${urls.size}"
-        // 保存只对 http(s) 网络图片开放,其余置灰但不隐藏。
-        val canSave = isHttp(urls.getOrElse(currentIndex) { "" })
-        btnSave.isEnabled = canSave
-        btnSave.alpha = if (canSave) 1f else 0.4f
+        titleText.value = names.getOrElse(currentIndex) { "" }.ifBlank { getString(R.string.image_default_name) }
+        indexText.value = "${currentIndex + 1} / ${urls.size}"
+        // 保存只对 http(s) 网络图片开放,其余置灰但仍显示。
+        canSaveImage.value = isHttp(urls.getOrElse(currentIndex) { "" })
         loadImageMeta()
         touchCurrentOffline()
     }
 
-    /** 点击画面切换顶栏 / 底栏显隐(200ms alpha 动画)。 */
+    /** 点击画面切换顶栏 / 底栏显隐(Compose 侧按 200ms 淡入淡出)。 */
     private fun toggleChrome() {
-        chromeVisible = !chromeVisible
-        animateBar(topBar, chromeVisible)
-        animateBar(topScrim, chromeVisible)
-        animateBar(bottomBar, chromeVisible)
-    }
-
-    private fun animateBar(view: View, show: Boolean) {
-        view.animate().cancel()
-        // AND-UX-02:关闭动画时直接切终态(含隐藏后的 visibility)
-        if (!UiMotion.enabled(this)) {
-            view.alpha = if (show) 1f else 0f
-            view.visibility = if (show) View.VISIBLE else View.GONE
-            return
-        }
-        if (show) {
-            view.visibility = View.VISIBLE
-            view.animate().alpha(1f).setDuration(200).start()
-        } else {
-            view.animate().alpha(0f).setDuration(200).withEndAction {
-                if (!chromeVisible) view.visibility = View.GONE
-            }.start()
-        }
+        chromeVisible.value = !chromeVisible.value
     }
 
     // ---------- 保存 ----------
@@ -504,7 +496,6 @@ class ImageActivity : AppCompatActivity() {
         lifecycleScope.launch {
             // 收藏状态是 Room 查询,统一进协程(此前主线程 runBlocking,ANR 风险)。
             imageState.favorite = FavoritesStore.isFavorite(this@ImageActivity, vp)
-            btnFav.alpha = if (imageState.favorite) 1f else 0.75f
             val info = if (vp.startsWith("/")) {
                 withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
             } else null
@@ -538,7 +529,6 @@ class ImageActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val now = ServerFavorites.toggle(this@ImageActivity, client, ref)
             imageState.favorite = now
-            btnFav.alpha = if (now) 1f else 0.75f
             toast(getString(if (now) R.string.image_fav_added else R.string.image_fav_removed))
         }
     }
