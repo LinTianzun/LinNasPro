@@ -4,7 +4,7 @@ import java.io.IOException
 
 // ---------- API 客户端 ----------
 
-open class ApiException(message: String) : IOException(message)
+open class ApiException(message: String, val code: Int = 0) : IOException(message)
 
 /** 403 password_change_required:当前账号仍使用默认密码,必须先改密。 */
 class PasswordChangeRequiredException(message: String) : ApiException(message)

@@ -116,7 +116,7 @@ class LinNasProClient {
             val body = resp.body?.string() ?: ""
             if (resp.code == 429) throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
             if (resp.code == 401) throw ApiException(
-                if (ServerConfig.multiUser) ERR_SESSION_EXPIRED else parseErr(body, 401)
+                if (ServerConfig.multiUser) ERR_SESSION_EXPIRED else parseErr(body, 401), 401
             )
             if (!resp.isSuccessful) throw apiFailure(resp.code, body)
             return body
@@ -129,7 +129,7 @@ class LinNasProClient {
         http.newCall(req).execute().use { resp ->
             val text = resp.body?.string() ?: ""
             if (resp.code == 429) throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
-            if (resp.code == 401) throw ApiException(parseErr(text, 401))
+            if (resp.code == 401) throw ApiException(parseErr(text, 401), 401)
             if (!resp.isSuccessful) throw apiFailure(resp.code, text)
             return text
         }
@@ -164,7 +164,7 @@ class LinNasProClient {
             val text = resp.body?.string() ?: ""
             when {
                 resp.code == 429 -> throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
-                resp.code == 401 -> throw ApiException(parseErr(text, 401))
+                resp.code == 401 -> throw ApiException(parseErr(text, 401), 401)
                 !resp.isSuccessful -> throw apiFailure(resp.code, text)
             }
             return PairClaimResult.parse(text)
@@ -178,25 +178,13 @@ class LinNasProClient {
             val text = resp.body?.string() ?: ""
             if (resp.code == 429) throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
             if (resp.code == 401) throw ApiException(
-                if (ServerConfig.multiUser) ERR_SESSION_EXPIRED else parseErr(text, 401)
+                if (ServerConfig.multiUser) ERR_SESSION_EXPIRED else parseErr(text, 401), 401
             )
             if (!resp.isSuccessful) throw apiFailure(resp.code, text)
             return text
         }
     }
 
-    /**
-     * 非 2xx 响应统一转异常;403 + password_change_required 额外置全局标记,
-     * 让主界面在下一次 onResume / 加载时弹出强制改密。
-     */
-    /**
-     * 非 2xx 响应统一转异常;403 + password_change_required 额外置全局标记,
-     * 让主界面在下一次 onResume / 加载时弹出强制改密。
-     */
-    /**
-     * 非 2xx 响应统一转异常;403 + password_change_required 额外置全局标记,
-     * 让主界面在下一次 onResume / 加载时弹出强制改密。
-     */
     /**
      * 非 2xx 响应统一转异常;403 + password_change_required 额外置全局标记,
      * 让主界面在下一次 onResume / 加载时弹出强制改密。
@@ -209,7 +197,7 @@ class LinNasProClient {
                 return PasswordChangeRequiredException("请先修改默认密码")
             }
         }
-        return ApiException(parseErr(body, code))
+        return ApiException(parseErr(body, code), code)
     }
 
     internal fun parseErr(body: String, code: Int): String = try {

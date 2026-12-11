@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| **M130** · 2026-12-11 · A 组小修：配对错误文案 / 重复 KDoc / 字号棘轮（Android 2.4.53 / vc264） | `ApiException` 带 `code`，claim 失败按 5xx/403/其余分流（新增 `ui_server_error`/`ui_no_permission` 中英）；删 `LinNasClient` 4 段重复 KDoc；`TypographyGuardTest` 扫描范围 `ui/`→整个 `app/`（排除 token 文件），基线 425→86；新增 `PairErrorMessageGuardTest` 3 例；791 例 0 失败 |
 | **M129** · 2026-12-11 · VaultActivity 拆分为五文件（Android 2.4.52 / vc263） | `VaultActivity.kt` 1593→438 行；拆出 `VaultLockPrompt`（9）/`VaultListCore`（12）/`VaultOpeners`（10）/`VaultTransferOps`（22）四个扩展文件；新增 `VaultSplitGuardTest`，4 个旧护栏改合并读取；788 例 0 失败、lint 通过 |
 | **M128** · 2026-12-11 · SpaceActivity 拆分为五文件（Android 2.4.51 / vc262） | `SpaceActivity.kt` 1606→494 行；拆出 `SpaceMessageList`（19）/`SpaceComposeSend`（12）/`SpaceSelectSearch`（21）/`SpaceAttachmentOps`（11）四个扩展文件；嵌套 `PendingSend`/`Prepared` 保持嵌套、外部限定引用；新增 `SpaceSplitGuardTest`，3 个旧护栏改合并读取 + i18n 基线重分配；785 例 0 失败、lint 通过 |
 | **M127** · 2026-12-11 · FileTabController 拆分为五文件（Android 2.4.50 / vc261） | `ui/tabs/FileTabController.kt` 1737→985 行；拆出 `FileTabBatchOps`（24）/`FileTabSortView`（14）/`FileTabDirPicker`（6）/`FileTabVaultTransfer`（7）四个扩展文件；新增 `FileTabSplitGuardTest`，7 个旧护栏改合并读取五文件并归一化可见性；782 例 0 失败、lint 0 error |

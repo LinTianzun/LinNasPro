@@ -149,13 +149,18 @@ class MainActivity : AppCompatActivity(), TabHost {
                 toast(e.message?.takeIf { it.isNotBlank() }
                     ?: getString(R.string.pair_tls_fingerprint_mismatch, "", ""))
             } catch (e: ApiException) {
-                // 401/400:码无效、已用过或格式错误。
-                toast(getString(R.string.ui_pair_code_expired))
+                // 只有 400/401 才是「码无效/已用过/格式错」;5xx 与 403 是服务端问题,不能骗用户去刷新二维码。
+                val msg = when {
+                    e.code >= 500 -> R.string.ui_server_error
+                    e.code == 403 -> R.string.ui_no_permission
+                    else -> R.string.ui_pair_code_expired
+                }
+                toast(getString(msg))
             } catch (e: java.io.IOException) {
                 // 纯网络异常(超时 / 连不上)与「码过期」是完全不同的处理动作。
                 toast(getString(R.string.ui_can_t_reach_the_server))
             } catch (e: Exception) {
-                toast(getString(R.string.ui_pair_code_expired))
+                toast(e.message?.takeIf { it.isNotBlank() } ?: getString(R.string.ui_server_error))
             }
         }
     }

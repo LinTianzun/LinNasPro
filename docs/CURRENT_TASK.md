@@ -4,6 +4,8 @@
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
+- **2026-12-11 2.4.53 / vc264（质量 backlog A 组小修）**：配对失败按 5xx/403/其余分流（`ApiException` 带 code、新增 `ui_server_error`/`ui_no_permission`）、删 `LinNasClient` 重复 KDoc、`TypographyGuardTest` 扫描范围改为整个 `app/` 且基线 425→86；`PairErrorMessageGuardTest` 3 例；791 例 0 失败。
+  **紧接着**：B1 截图回归基线入库 + CI `verifyRoborazziDebug`；A4 文档同步；B3 测试共通前置；C1 的 `ImageActivity`/`CollectionsActivity` Compose 化。
 - **2026-12-08 2.4.28 / vc239（扫码配对接入 `/api/pair/claim`）**：服务端早已提供一次性配对码，但 Android 扫码只认 `token` 并直接存成长期凭据；现改为 `parsePair` 只取码（`code` 优先 / `token` 兜底）、`applyScannedServer` 先 claim 换会话再保存，失败提示刷新二维码。`PairClaimTest`（8 例）；全套 111+ suite / 706 例 0 失败。
 - **2026-12-08 2.4.27 / vc238（保险箱解锁会话放宽）**：按用户反馈撤掉退后台自锁与 `suppressAutoLock`；解锁态只在进程内存，重新验证仅在手动锁定/修改密码/退出登录/升级/进程被杀。`P2RegressionTest` 改双向护栏（不自锁 + 登出/升级仍锁）。
 - **2026-12-08 2.4.26 / vc237（P2 清单清零）**：分享 URI 持久化授权、`clearAll` 真删文件、非 206 先归零再算总长、

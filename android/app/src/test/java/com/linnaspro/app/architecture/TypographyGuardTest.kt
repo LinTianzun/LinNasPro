@@ -17,13 +17,22 @@ import org.junit.Test
  */
 class TypographyGuardTest {
 
-    private fun uiSources(): List<File> =
-        File("src/main/java/com/linnaspro/app/ui").walkTopDown()
+    /**
+     * Scan the WHOLE app source, not just `ui/` (2026-12-11 fix): the old
+     * `ui/`-only walk left 57 raw sp literals in root-package screens
+     * (StorageActivity 16, LibraryAdminActivity 10, SessionsActivity 8, ...)
+     * completely unguarded while the 425 baseline described a number that no
+     * longer existed. `compose/LinNasDesign.kt` is excluded because it is the
+     * token definition itself.
+     */
+    private fun appSources(): List<File> =
+        File("src/main/java/com/linnaspro/app").walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
+            .filter { it.name != "LinNasDesign.kt" }
             .toList()
 
     private fun rawSpOccurrences(): Int =
-        uiSources().sumOf { f ->
+        appSources().sumOf { f ->
             val text = f.readText()
             // strip comments so design-rationale notes (e.g. "15.5sp") don't count
             val code = text.lines().filter { it.isNotBlank() && !it.trimStart().startsWith("//") }.joinToString("\n")
@@ -35,12 +44,12 @@ class TypographyGuardTest {
     @Test
     fun rawSpCountOnlyDecreases() {
         val raw = rawSpOccurrences()
-        // baseline captured 2026-12-07 (425 raw sp literals across ui/;
-        // LinNasType refs are digit-less and excluded by the regex itself)
+        // Re-baselined 2026-12-11 against the widened scan (whole app minus the
+        // token file): 86. The old "425 over ui/" number was stale - ui/ held 8.
         assertTrue(
-            "raw font-size sp literals must only decrease (now=$raw, baseline=425); " +
-                "new Compose text must use LinNasType tokens",
-            raw <= 425,
+            "raw font-size sp literals must only decrease (now=$raw, baseline=86); " +
+                "new text must use LinNasType tokens",
+            raw <= 86,
         )
     }
 

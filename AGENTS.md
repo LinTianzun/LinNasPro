@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.68 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.52（versionCode 263） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.53（versionCode 264） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.36 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -130,7 +130,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
     来回切 scope 命中缓存不重复请求、回收站保留天数读设置（0 = 长期保留）、网格卡片的 `content-visibility` 兜底、
     三态失败重试与内联错误、状态标 `data-status` 与栅格密度自适应。
   - `ThumbLoaderGuardTest`（Android）：热点列表页缩略图必须走 `ui/Thumbs.kt` 的 `loadThumb`（按控件尺寸 + `INEXACT` 解码），`ImageLoader` 必须显式设内存缓存上限；
-  - `TypographyGuardTest`（Android）：Compose `ui/` 里裸 `fontSize = N.sp` 字面量只减不增，新代码走 `LinNasType` 令牌；
+  - `TypographyGuardTest`（Android）：**整个 `app/`**（除 `compose/LinNasDesign.kt`）裸 `N.sp` 字面量只减不增（基线 86，2026-12-11 重设；旧版只扫 `ui/` 形同虚设）；
+  - `PairErrorMessageGuardTest`（Android）：`ApiException` 必须携带 HTTP `code`，扫码 claim 失败必须按 5xx / 403 / 其余分流，不得一律报「配对码过期」；
   - `SecurityHardeningTest`（Android）：跨主机重定向必须剥凭据头、设备标识必须是随机值而非 FROM ANDROID_ID 派生、
     `ShareReceiver` 不得再声明 `text/plain` 且纯文字来源必须有页面提示、广播发现的服务器必须标「未验证」并二次确认；
   - `DialogsAndInputGuardTest`（Android）：业务代码不得再用 AppCompat `AlertDialog`、View 版 `Sheet` 类不得复活、

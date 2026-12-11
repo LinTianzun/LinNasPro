@@ -1998,4 +1998,6 @@
     <string name="profile_avatar_local">Choose from gallery</string>
     <string name="profile_avatar_source">Avatar source</string>
     <string name="profile_local_read_failed">Could not read the gallery image</string>
+    <string name="ui_server_error">Server error, please try again later</string>
+    <string name="ui_no_permission">This account is not allowed to do that</string>
 </resources>

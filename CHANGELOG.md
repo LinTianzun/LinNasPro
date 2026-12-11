@@ -1,3 +1,13 @@
+## Android 2.4.53（2026-12-11）
+
+质量 backlog 的 A 组小修（用户确认按此顺序推进）。
+
+- **扫码配对失败不再一律说「配对码已过期」**：`ApiException` 现在带 `code`（`ApiTypes.kt`，默认 0 保持兼容），`LinNasClient` 的 401/`apiFailure` 都传真实状态码；`MainActivity` 的 claim 分支按 5xx → 「服务器出错了」、403 → 「没有权限」、其余才说码失效；兜底 `catch (Exception)` 也不再谎报过期。新增中英文案 `ui_server_error` / `ui_no_permission`。
+- **`LinNasClient.kt` 重复 KDoc 清理**：同一段「非 2xx 响应统一转异常」注释连写 4 遍（坏合并残留），删至 1 遍。
+- **字号棘轮修好（TypographyGuardTest）**：原基线写「ui/ 下 425 处」，实际 ui/ 只有 8 处、`ui/` 外 57 处从未被扫描。改为扫描整个 `app/`（排除 token 定义文件 `compose/LinNasDesign.kt`），基线按实测重设为 **86**，并保留「只减不增」方向。
+- **新增护栏** `PairErrorMessageGuardTest`（3 例）：`ApiException` 必须带 code、claim 分支必须区分 5xx/403、两条新文案必须中英双份。
+- 回归：Android 全量单测 **791 例 0 失败**、`lintDebug` 通过。产物 `release/linNasPro-2.4.53-release.apk`（vc264）。
+
 ## Android 2.4.52（2026-12-11）
 
 保险箱页控制器拆分（纯重构，零行为变化）+ 拆分护栏。至此 Android 侧不再有 1000 行以上的巨型页面类。

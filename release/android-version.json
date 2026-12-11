@@ -1,10 +1,19 @@
 {
-    "versionName":  "2.4.52",
-    "versionCode":  263,
-    "file":  "linNasPro-2.4.52-release.apk",
-    "sha256":  "ad2bba0a7e99bc5f017d150cb8acc0b73a4c1d11b12e6a092984a4e6a8fa14ac",
-    "notes":  "LinNasPro Android 2.4.52",
+    "versionName":  "2.4.53",
+    "versionCode":  264,
+    "file":  "linNasPro-2.4.53-release.apk",
+    "sha256":  "7adcef5c5bbc58646559f64a71523ebaa443e8765e671308682b7822353e1a9e",
+    "notes":  "LinNasPro Android 2.4.53",
     "history":  [
+                    {
+                        "version":  "2.4.52",
+                        "notes":  [
+                                      "**`VaultActivity.kt` 1593 → 438 行**，拆出四个同包扩展文件（`internal fun VaultActivity.xxx()` 挂回，调用点零改动）：",
+                                      "细节：`watchVaultTask` 保持 `suspend`；`tag` 常量改 `VaultActivity.TAG`；`vaultPwKey`/`showLocked`/`showUnlocked`/`toast`/`dp` 放宽为 `internal`。",
+                                      "**护栏**：新增 `VaultSplitGuardTest`（主文件 ≤520 行 + 关键函数在位 + 不得复制回主文件）；`BiometricKeyHardeningTest` / `P1RegressionTest` / `P2RegressionTest` / `SheetMigrationTest` 改为合并读取五文件并归一化可见性。",
+                                      "回归：Android 全量单测 **788 例 0 失败**、`lintDebug` 通过。产物 `release/linNasPro-2.4.52-release.apk`（vc263）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.51",
                         "notes":  [
@@ -114,18 +123,6 @@
                                       "**双端本地相册上传**：Web 头像选择器加「本地图片」按钮 + file input，Android 加系统照片选择器（`PickVisualMedia`，13+ 免权限），选完都走原有的 1:1 居中裁剪 → 256×256 JPG → 上传链路，Web 限制 5MB、非图片拒绝；裁剪预览/确认/破缓存逻辑复用。",
                                       "**回归**：Web 新增 e2e 2 例（本地图片上传走裁剪链路、头像菜单项左对齐）；`go test ./...`、Android 全量单测、`vue-tsc -b`、Vitest 484 例、全量 e2e 242 例全绿。",
                                       "**产物**：`release/linNasPro-server-1.18.62-windows-amd64.exe`（subsystem=2，sha256 `84bcedef…d762916`，内嵌 `index-CfQm4rdz.js` / `BrowseView-LWMCYASN.js`）；`release/linNasPro-2.4.43-release.apk`（R8 签名包，sha256 `04321c97…f50d58f6`，`android-version.json` 已更新到 vc254）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.42",
-                        "notes":  [
-                                      "**服务端新增个人资料与头像接口**：`GET/POST /api/auth/profile` 读写 `displayName`，`POST/DELETE /api/auth/avatar` 上传/恢复头像，`GET /api/auth/avatar?id=\u0026v=` 出图（带版本破缓存、5 分钟私有缓存）。头像是端上从存储库选图后裁成 256×256 的 JPG，服务端只校验类型/5MB 上限并重编码落 `DataDir/avatars/{userId}.jpg`——不存库内 vpath，避免文件被移动/删除后头像挂掉。新字段全部 `omitempty`，旧 `users.json` 无需迁移。",
-                                      "**用户管理的真 bug 与护栏**：`handleUsersUpdate` 此前**根本不接 `disabled`**，全仓也没有 `SetDisabled`——Web 的「停用/启用」按钮是空操作。现在补上字段与 `SetDisabled`（停用立即吊销该用户全部会话）；补「最后一个管理员不得降权」（`DeleteUser` 早有此保护，`SetRole` 没有）、禁止自停用/自删、管理员重置密码后置 `mustChangePassword`；`/api/users` 列表补 `displayName`/头像/`mustChangePassword`。",
-                                      "**Web 个人中心**：新路由 `/#/profile`，顶栏头像可点开菜单进入；页面含头像大卡、显示名编辑、账号信息、改密/会话/锁定/退出与管理员入口。头像选择器走 `/api/files/by-kind?kind=image`（按库筛选 + 翻页 + 缩略图），选中后 1:1 居中裁剪（缩放滑块）再上传。用户管理列表同步显示显示名、头像与「待改密」状态。",
-                                      "**Android 个人中心**：`ProfileActivity`（我的 → 个人资料与头像）复用 `DirBrowserSheet` 浏览存储库图片，选中后居中裁剪上传；`ClientProfile.kt` 封装 profile/头像接口；用户管理补显示名、头像、状态列与停用/启用动作。中英文案齐全。",
-                                      "**审计**：`修改个人资料` / `更换头像` 写入现有操作日志。",
-                                      "**回归**：服务端新增 `profile_test.go`（头像往返、非法输入、停用吊销会话、角色护栏、auth/me 字段）；Web 新增 `e2e/profile.spec.ts` 3 例（资料与显示名、选图裁剪上传恢复、停用提交）。`go test ./...`、Android **767 例**、`vue-tsc -b`、Vitest **68 文件 484 例**、全量 e2e **240 例全绿**。",
-                                      "**产物**：`release/linNasPro-server-1.18.61-windows-amd64.exe`（subsystem=2，sha256 `645d8b17…7d09b`，内嵌 `index-DY0WQRl7.js`）；`release/linNasPro-2.4.42-release.apk`（R8 签名包，sha256 `0998b681…30880d0c821`，`android-version.json` 已更新到 vc253）。"
                                   ]
                     }
                 ]
