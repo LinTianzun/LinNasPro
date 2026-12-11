@@ -120,7 +120,7 @@ class SheetMigrationTest {
 
     @Test
     fun 对话空间页没有View弹层了() {
-        val text = src("SpaceActivity.kt")
+        val text = (src("SpaceActivity.kt") + src("SpaceMessageList.kt") + src("SpaceComposeSend.kt") + src("SpaceSelectSearch.kt") + src("SpaceAttachmentOps.kt"))
         val count = Regex("Sheet\\(this").findAll(text).count()
         assertTrue("SpaceActivity 不应再有 View 版 Sheet,实际 $count 处", count == 0)
         assertFalse("SpaceActivity 不应再用 sheet.row(", text.contains("sheet.row("))
@@ -134,7 +134,7 @@ class SheetMigrationTest {
 
     @Test
     fun 空间管理弹层用Compose开关行() {
-        val space = src("SpaceActivity.kt")
+        val space = (src("SpaceActivity.kt") + src("SpaceMessageList.kt") + src("SpaceComposeSend.kt") + src("SpaceSelectSearch.kt") + src("SpaceAttachmentOps.kt"))
         assertTrue("空间管理应改用 Compose 开关行", space.contains("SwitchRow("))
         assertFalse("通知开关不应再手工 addView(MaterialSwitch)", space.contains("notifySwitch"))
         val row = src("ui/space/SpaceNotifySwitchRow.kt")

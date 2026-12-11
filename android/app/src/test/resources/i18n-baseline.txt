@@ -27,7 +27,11 @@
 8	com/linnaspro/app/ScreenScaffold.kt
 32	com/linnaspro/app/SessionsActivity.kt
 14	com/linnaspro/app/SharesActivity.kt
-43	com/linnaspro/app/SpaceActivity.kt
+19	com/linnaspro/app/SpaceActivity.kt
+11	com/linnaspro/app/SpaceAttachmentOps.kt
+3	com/linnaspro/app/SpaceComposeSend.kt
+2	com/linnaspro/app/SpaceMessageList.kt
+8	com/linnaspro/app/SpaceSelectSearch.kt
 10	com/linnaspro/app/ThemeStore.kt
 16	com/linnaspro/app/TrashActivity.kt
 25	com/linnaspro/app/WolActivity.kt

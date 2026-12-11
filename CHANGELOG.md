@@ -1,3 +1,16 @@
+## Android 2.4.51（2026-12-11）
+
+空间页控制器拆分（纯重构，零行为变化）+ 拆分护栏。
+
+- **`SpaceActivity.kt` 1606 → 494 行**，按职责拆出四个同包扩展文件（`internal fun SpaceActivity.xxx()` 挂回，调用点零改动）：
+  `SpaceMessageList.kt`（19 个：消息渲染、气泡背景、附件行、日期分隔、搜索高亮与结果行）、
+  `SpaceComposeSend.kt`（12 个：发送、上传与重试、SSE 实时连接、拉取合并）、
+  `SpaceSelectSearch.kt`（21 个：多选、搜索、消息动作与定位）、
+  `SpaceAttachmentOps.kt`（11 个：播放、外部打开、保存到空间/目录、清理与进度）。
+- 跨文件访问的字段/嵌套类型放宽为 `internal`（`PendingSend`/`Prepared` 保持嵌套、外部以 `SpaceActivity.Xxx` 引用）；`lateinit` 视图是否装配改走 `selBarReady()` / `boxReady()` 辅助（外部不能 `::prop.isInitialized`）；`this@SpaceActivity` 改为 `this@<函数名>` 标签。
+- **护栏**：新增 `SpaceSplitGuardTest`（主文件 ≤700 行 + 关键函数在位 + 不得复制回主文件）；`SheetMigrationTest` / `TokenUrlTest` / `SheetUnificationGuardTest` 改为合并读取五文件；`i18n-baseline` 的 SpaceActivity 43 条按新文件重新分配（19/11/3/2/8）。
+- 回归：Android 全量单测 **785 例 0 失败**、`lintDebug` 通过。产物 `release/linNasPro-2.4.51-release.apk`（vc262）。
+
 ## Android 2.4.50（2026-12-11）
 
 文件页控制器拆分（纯重构，零行为变化）+ 新增拆分护栏。
@@ -19,7 +32,7 @@
 - **我的系列对齐我的合集**：系列列表改网格封面卡片（封面 + 名称 + 项数，勾选框在封面左上）；点进系列后新增「系列内所有文件 N 项」平铺区，系列根与下钻目录都显示，「文件夹」分类下隐藏。
 - **下钻工具条控件顺序**：第二行改为「类型胶囊 → 搜索 → 视图 → 全选 → 最近 → ⋯」，与「我的收藏 / 我的合集」一致；「添加内容 / 重命名 / 删除 / 刷新」收进 `⋯` 菜单，仍保留原 data-testid。
 - **修偶发空列表**：`useSeriesEntries.ts` 的 `watch(seriesDrill)` 监听对象引用，重复进入同一文件夹时不触发加载；会话未就绪时还会直接写空数组且不重试。改为监听路径字符串 + 请求序号防竞态 + `vt` 就绪等待重试 + 加载/错误态可见，并补「进→退→再进」与快速连点复现用例。
-- **产物**：`release/linNasPro-server-1.18.68-windows-amd64.exe`（subsystem=2）。
+- **产物**：`release/linNasPro-server-1.18.68-windows-amd64.exe`（17,541,120 字节，subsystem=2，sha256 `4615fb73…89d3d8f`）。
 
 ## Android 2.4.49（2026-12-11）
 

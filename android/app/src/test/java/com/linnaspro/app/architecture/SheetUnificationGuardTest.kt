@@ -49,7 +49,7 @@ class SheetUnificationGuardTest {
 
     @Test
     fun spaceSaveDirUsesDirBrowserSheet() {
-        val text = src("SpaceActivity.kt")
+        val text = (src("SpaceActivity.kt") + src("SpaceMessageList.kt") + src("SpaceComposeSend.kt") + src("SpaceSelectSearch.kt") + src("SpaceAttachmentOps.kt"))
         assertTrue("空间附件保存目录必须走 DirBrowserSheet", text.contains("DirBrowserSheet("))
         assertTrue("必须使用 DirBrowserState 描述选择器", text.contains("DirBrowserState("))
         assertTrue("必须提供面包屑文案", text.contains("crumbText ="))

@@ -1,10 +1,19 @@
 {
-    "versionName":  "2.4.50",
-    "versionCode":  261,
-    "file":  "linNasPro-2.4.50-release.apk",
-    "sha256":  "4e85aa95299836bb4f9dc28a4422b310510e59ed9cae2e8df7632806309948b8",
-    "notes":  "LinNasPro Android 2.4.50",
+    "versionName":  "2.4.51",
+    "versionCode":  262,
+    "file":  "linNasPro-2.4.51-release.apk",
+    "sha256":  "53d323796defdbaf4920454e9a3a58fcf4fc3b454834d907728e5b3799f4592b",
+    "notes":  "LinNasPro Android 2.4.51",
     "history":  [
+                    {
+                        "version":  "2.4.50",
+                        "notes":  [
+                                      "**`ui/tabs/FileTabController.kt` 1737 → 985 行**，按职责拆出四个同包文件，全部以 `internal fun FileTabController.xxx()` 扩展函数挂回，调用点零改动：",
+                                      "主文件只留 `UiState`、`bind`、数据加载、多选与详情栏装配；被扩展访问的成员放宽为 `internal`，`MainActivity` 增 `import com.linnaspro.app.ui.tabs.*`。",
+                                      "**护栏**：新增 `FileTabSplitGuardTest`（主文件 ≤1050 行、四文件关键函数仍在、主文件不得重复定义已拆出函数）；既有 7 个扫描 `FileTabController.kt` 的测试（`ActionSheetTest`/`SheetDialogsTest`/`P1RegressionTest`/`InteractionTest`/`PerfBudgetTest`/`SheetMigrationTest`/`VisibilityTest`/`LargeFontGuardTest`/`DbThreadingTest`）改为**合并读取五个文件**并把 `internal fun FileTabController.` / `internal fun` / `internal var|val` 归一化回 `private …`，断言文本不变。",
+                                      "回归：Android 全量单测 **782 例 0 失败**、`lintDebug` 通过（0 error）。产物 `release/linNasPro-2.4.50-release.apk`（vc261）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.49",
                         "notes":  [
@@ -123,21 +132,6 @@
                                       "**保险箱**：新增 `/api/vault/series/cover`、`/api/vault/series/reorder` 与重复文件扫描 `/api/vault/dupes`、`/api/vault/dupes/scan`（存储空间分析读不到加密容器，需解锁态逐容器解密算哈希），页面提供对应入口。",
                                       "**Android 扫码配对收尾**：新增 `ScannedPairing`（会话三元组 + 强制改密 + 多用户标记 + 加密会话元数据整体写入；二维码指纹在切换 baseUrl 前校验并固定；顺序：claim 成功 → 校验指纹 → 切地址 → 写会话，避免旧 token 流向新服务器），`TlsTrust` 增一次性信任管理器（只认二维码声明指纹，不读写全局 TOFU）。",
                                       "回归：`go vet` / `go test ./...` 全绿（新增 `webdav_test.go` 101 行、`disabled_session_test.go`、`public_rate_limit_test.go`、`vault_dupes_test.go`、`devices_persist_test.go`）；Vitest 61 文件 429 例全绿；Android 全量单测通过。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.31",
-                        "notes":  [
-                                      "**系列里加入文件夹后不再是空的**：此前把文件夹加进系列，系列里记的是一个目录，点开没有任何内容。现在系列里记录文件夹（路径以 `/` 结尾），显示时自动展开成里面的文件（按加入顺序，清单没加载完时也先按路径显示，不再白屏）。从系列里移出一条展开出来的文件只删这一条，不会把整个文件夹移出。",
-                                      "**系列里可以主动添加保险箱文件**：系列面板新增「添加文件」按钮，逐级浏览保险箱、勾选文件或整个文件夹，一次加入多项。",
-                                      "**系列封面可从保险箱或电脑里选**：设置封面弹窗分「从系列里选 / 从保险箱里选 / 从电脑选」三种来源；从保险箱里选会只列图片并可进子目录，从电脑选会先上传成保险箱文件再设为封面。",
-                                      "**加入系列时文件夹自动展开**：文件行与文件夹行的右键菜单都能「加入系列」，文件夹按「展开其中文件」处理；悬停按钮同样生效。",
-                                      "**Android 不再让用户手输电脑路径**：添加存储库去掉了「手动输入路径」，只能在目录浏览器里逐级点选；停在磁盘根目录时提示「请点进一个子目录再添加」，避免误把整个磁盘加成存储库。",
-                                      "**播放界面关闭后回到原来的滚动位置**：从媒体库列表中段点开视频 / 图片 / 音乐，退出时不再弹回顶部。页面实际滚动的是布局容器 `.shell__main`（不是 `window`），现在进入前记录容器位置，关闭后连补两帧还原；打开时容器与文档一起归位，避免舞台停在半空。",
-                                      "**音乐播放界面接真实封面**：当前曲目自动查找同目录的 `cover` / `folder` / `front` / `album` / `poster` / `artwork` 图片（按目录缓存，找不到就回退黑胶标签），封面贴在唱片上并随播放旋转。",
-                                      "**字幕时间偏移可调**：视频字幕菜单新增 −0.5s / 复位 / +0.5s 与 `[` `]` 快捷键，范围 ±10 秒；偏移始终基于字幕原始时间重算，反复调整不会累积漂移，切换片源沿用同一偏移。",
-                                      "**图片胶片条跟随当前图片**：切到大序号图片时，底部小图条自动把激活项滚到可视区中央，不再停在最左侧；平滑滚动，原有小图点击切换保持不变。",
-                                      "**播放界面整套键盘操作**：视频与图片都支持 `N` 下一项 / `P` 上一项 / `Home` 跳首 / `End` 跳尾（视频另加 `[` `]` 调字幕偏移），按钮提示同步标出快捷键；不必先点按钮再按方向键。"
                                   ]
                     }
                 ]

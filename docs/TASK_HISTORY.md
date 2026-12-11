@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| **M128** · 2026-12-11 · SpaceActivity 拆分为五文件（Android 2.4.51 / vc262） | `SpaceActivity.kt` 1606→494 行；拆出 `SpaceMessageList`（19）/`SpaceComposeSend`（12）/`SpaceSelectSearch`（21）/`SpaceAttachmentOps`（11）四个扩展文件；嵌套 `PendingSend`/`Prepared` 保持嵌套、外部限定引用；新增 `SpaceSplitGuardTest`，3 个旧护栏改合并读取 + i18n 基线重分配；785 例 0 失败、lint 通过 |
 | **M127** · 2026-12-11 · FileTabController 拆分为五文件（Android 2.4.50 / vc261） | `ui/tabs/FileTabController.kt` 1737→985 行；拆出 `FileTabBatchOps`（24）/`FileTabSortView`（14）/`FileTabDirPicker`（6）/`FileTabVaultTransfer`（7）四个扩展文件；新增 `FileTabSplitGuardTest`，7 个旧护栏改合并读取五文件并归一化可见性；782 例 0 失败、lint 0 error |
 | **M126** · 2026-12-11 · FavColActivity 拆分为五文件（Android 2.4.49 / vc260） | `FavColActivity.kt` 2066→842 行；拆出 `FavColCards`（16 组件）/`FavColDialogs`（18 动作）/`FavColAddPanel`（5）/`FavColActions`（14），全以扩展函数挂回；6 个成员 + `UiState` 放宽为 internal；补 `@file:OptIn(UnstableApi)` 把 lint 从 60 errors 清零；`SheetMigrationTest`/`FeedbackAndTicketGuardTest` 改合并读取 + 新增 `FavColSplitGuardTest`；779 例 0 失败 |
 | **M125** · 2026-12-11 · 上传自动重试/续传 + 播放器拆分批四（服务端 1.18.66 / Android 2.4.48 / vc259） | 服务端 init 增 `uploadId` 续传 + `reserve` 同名同大小复用活跃会话；客户端分片退避重试 + `/api/upload/status` 核对 + `seekInput` 续传 + 429 Retry-After；`UploadService` 持久化 uploadId、整任务重试 2 次；播放页拆出 `PlayerPlaylistFlow.kt`/`PlayerMediaInfo.kt`，主文件 1272→1105；`UploadRetryPolicyTest` 4 + `UploadResumeGuardTest` 2 + Go 3 例；Android 全量单测 0 失败、go test/vet 通过 |

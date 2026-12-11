@@ -83,49 +83,49 @@ class SpaceActivity : AppCompatActivity() {
         }
     }
 
-    private val client = LinNasProClient()
-    private val messages = mutableListOf<SpaceMessage>()
-    private val pending = mutableListOf<PendingSend>()
-    private val rowViews = mutableMapOf<Long, View>()
-    private var cursor = 0L
-    private var loaded = false
-    private var syncJob: Job? = null
-    private var sse: SpaceEventStream? = null
-    @Volatile private var sseActive = false
-    @Volatile private var sseGeneration = 0
-    private var pulling = false
-    private var sending = false
-    private var reportedSeq = 0L
+    internal val client = LinNasProClient()
+    internal val messages = mutableListOf<SpaceMessage>()
+    internal val pending = mutableListOf<PendingSend>()
+    internal val rowViews = mutableMapOf<Long, View>()
+    internal var cursor = 0L
+    internal var loaded = false
+    internal var syncJob: Job? = null
+    internal var sse: SpaceEventStream? = null
+    @Volatile internal var sseActive = false
+    @Volatile internal var sseGeneration = 0
+    internal var pulling = false
+    internal var sending = false
+    internal var reportedSeq = 0L
 
     // ---- 搜索 ----
-    private var searchJob: Job? = null
-    private var searchMode = false
-    private var searchQuery = ""
-    private val searchResults = mutableListOf<SpaceMessage>()
-    private lateinit var searchBar: LinearLayout
-    private lateinit var searchInput: EditText
+    internal var searchJob: Job? = null
+    internal var searchMode = false
+    internal var searchQuery = ""
+    internal val searchResults = mutableListOf<SpaceMessage>()
+    internal lateinit var searchBar: LinearLayout
+    internal lateinit var searchInput: EditText
 
     // ---- 引用回复 ----
-    private var replyTarget: SpaceMessage? = null
-    private lateinit var replyBar: LinearLayout
-    private lateinit var replyLabel: TextView
+    internal var replyTarget: SpaceMessage? = null
+    internal lateinit var replyBar: LinearLayout
+    internal lateinit var replyLabel: TextView
 
     // ---- 多选复制 ----
-    private var selecting = false
-    private val selectedSeqs = linkedSetOf<Long>()
-    private lateinit var selectBar: LinearLayout
-    private lateinit var selectLabel: TextView
+    internal var selecting = false
+    internal val selectedSeqs = linkedSetOf<Long>()
+    internal lateinit var selectBar: LinearLayout
+    internal lateinit var selectLabel: TextView
 
-    private lateinit var scroll: ScrollView
-    private lateinit var box: LinearLayout
-    private lateinit var input: EditText
-    private lateinit var sendBtn: Button
-    private lateinit var progressRow: LinearLayout
-    private lateinit var progressBar: ProgressBar
-    private lateinit var progressText: TextView
+    internal lateinit var scroll: ScrollView
+    internal lateinit var box: LinearLayout
+    internal lateinit var input: EditText
+    internal lateinit var sendBtn: Button
+    internal lateinit var progressRow: LinearLayout
+    internal lateinit var progressBar: ProgressBar
+    internal lateinit var progressText: TextView
 
     /** 发送失败待重试:复用同一 clientId,服务端按 clientId 幂等。 */
-    private class PendingSend(
+    internal class PendingSend(
         val text: String,
         val clientId: String,
         val replyTo: Long,
@@ -136,13 +136,17 @@ class SpaceActivity : AppCompatActivity() {
         val name: String = "",
     )
 
-    private val pickFiles =
+    internal val pickFiles =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isEmpty()) return@registerForActivityResult
             lifecycleScope.launch {
                 for (uri in uris) uploadOne(uri)
             }
         }
+
+    /** 供扩展文件探测 lateinit 视图是否已装配（外部不能直接 ::prop.isInitialized）。 */
+    internal fun selBarReady() = this::selectBar.isInitialized
+    internal fun boxReady() = this::box.isInitialized
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
@@ -393,248 +397,18 @@ class SpaceActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    /** 关闭 SSE 订阅;递增代号让旧连接的回调失效。 */
-    private fun closeRealtime() {
-        sseGeneration++
-        sse?.close()
-        sse = null
-        sseActive = false
-    }
 
-    /** 首屏加载完成后建立 SSE;失败或断开时由前台轮询兜底。 */
-    private fun startSse() {
-        if (sse != null || isFinishing || isDestroyed) return
-        val gen = ++sseGeneration
-        sseActive = true
-        sse = client.spaceSubscribe(
-            after = cursor,
-            onEvent = { type, seq ->
-                runOnUiThread {
-                    if (gen != sseGeneration || isFinishing || isDestroyed) return@runOnUiThread
-                    when (type) {
-                        "delete" -> {
-                            if (messages.removeAll { it.seq == seq }) {
-                                if (replyTarget?.seq == seq) clearReply()
-                                render()
-                            }
-                        }
-                        "message", "catchup" -> lifecycleScope.launch { pull() }
-                    }
-                }
-            },
-            onClosed = {
-                runOnUiThread {
-                    if (gen == sseGeneration) {
-                        sse = null
-                        sseActive = false
-                    }
-                }
-            },
-        )
-    }
 
     // ---- 数据 ----
 
-    private suspend fun reportRead() {
-        val seq = cursor
-        if (seq <= 0 || seq <= reportedSeq) return
-        try {
-            withContext(Dispatchers.IO) { client.spaceMarkRead(seq) }
-            reportedSeq = maxOf(reportedSeq, seq)
-        } catch (_: Exception) {
-            // 已读上报失败不影响收发,下一轮前台同步继续尝试。
-        }
-    }
 
-    private suspend fun loadLatest() {
-        try {
-            val r = withContext(Dispatchers.IO) { client.spaceMessages(limit = 50) }
-            messages.clear()
-            messages.addAll(r.messages)
-            cursor = maxOf(r.latest, messages.maxOfOrNull { it.seq } ?: 0L)
-            loaded = true
-            render()
-            reportRead()
-        } catch (e: Exception) {
-            if (!loaded) render()
-            toast("读取消息失败：${e.message}")
-        }
-    }
 
-    private suspend fun pull() {
-        if (!loaded || sending || pulling) return
-        pulling = true
-        try {
-            val r = withContext(Dispatchers.IO) { client.spaceMessages(after = cursor, limit = 50) }
-            if (r.messages.isNotEmpty()) {
-                merge(r.messages)
-                cursor = maxOf(cursor, r.latest, r.messages.maxOf { it.seq })
-                render()
-            } else if (r.latest > cursor) {
-                cursor = r.latest
-            }
-            reportRead()
-        } catch (_: Exception) {
-            // 网络暂时不可用:保留当前列表,下一轮轮询/推送继续补。
-        } finally {
-            pulling = false
-        }
-    }
 
-    private fun merge(incoming: List<SpaceMessage>) {
-        if (incoming.isEmpty()) return
-        val map = messages.associateBy { it.seq }.toMutableMap()
-        incoming.forEach { map[it.seq] = it }
-        messages.clear()
-        messages.addAll(map.values.sortedBy { it.seq })
-    }
 
-    private fun sendText() {
-        if (selecting) exitSelect()
-        val text = input.text?.toString()?.trim().orEmpty()
-        if (text.isEmpty() || sending) return
-        val replyTo = replyTarget?.seq ?: 0L
-        val replyPreview = currentReplyPreview()
-        val clientId = UUID.randomUUID().toString()
-        sending = true
-        sendBtn.isEnabled = false
-        lifecycleScope.launch {
-            try {
-                val m = withContext(Dispatchers.IO) {
-                    client.spaceSend(text, clientId = clientId, replyTo = replyTo)
-                }
-                sentSeqs.add(m.seq)
-                input.setText("")
-                clearReply()
-                merge(listOf(m))
-                cursor = maxOf(cursor, m.seq)
-                render()
-                reportRead()
-            } catch (e: Exception) {
-                // 保留失败条目,点击可用同一 clientId 重试(服务端幂等)。
-                pending.add(PendingSend(text, clientId, replyTo, replyPreview))
-                input.setText("")
-                clearReply()
-                render()
-                toast(getString(R.string.ui_send_failed_kept_in_the))
-            } finally {
-                sending = false
-                sendBtn.isEnabled = true
-            }
-        }
-    }
 
-    private suspend fun uploadOne(uri: Uri) {
-        val prepared = try {
-            prepare(uri)
-        } catch (e: Exception) {
-            toast("读取文件失败：${e.message}")
-            return
-        }
-        val text = input.text?.toString()?.trim().orEmpty()
-        val replyTo = replyTarget?.seq ?: 0L
-        val replyPreview = currentReplyPreview()
-        val clientId = UUID.randomUUID().toString()
-        showProgress(prepared.name, 0f)
-        var att: SpaceAttachment? = null
-        try {
-            val uploaded = withContext(Dispatchers.IO) {
-                client.spaceUpload(
-                    streamFactory = prepared.open,
-                    size = prepared.size,
-                    name = prepared.name,
-                    mime = prepared.mime,
-                    onProgress = { sent ->
-                        val ratio = if (prepared.size > 0) sent.toFloat() / prepared.size else 1f
-                        runOnUiThread { showProgress(prepared.name, ratio) }
-                    },
-                )
-            }
-            att = uploaded
-            val m = withContext(Dispatchers.IO) {
-                client.spaceSend(text, listOf(uploaded.id), clientId, replyTo)
-            }
-            sentSeqs.add(m.seq)
-            input.setText("")
-            clearReply()
-            merge(listOf(m))
-            cursor = maxOf(cursor, m.seq)
-            render()
-            reportRead()
-        } catch (e: Exception) {
-            pending.add(
-                PendingSend(
-                    text = text,
-                    clientId = clientId,
-                    replyTo = replyTo,
-                    replyPreview = replyPreview,
-                    attachment = att,
-                    sourceUri = if (att == null) uri else null,
-                    mime = prepared.mime,
-                    name = prepared.name,
-                ),
-            )
-            input.setText("")
-            clearReply()
-            render()
-            toast(getString(R.string.ui_send_failed_kept_in_the))
-        } finally {
-            prepared.cleanup()
-            hideProgress()
-        }
-    }
 
-    /** 重试发送失败条目:附件已上传时直接重发,否则按原 URI 重新上传。 */
-    private fun retryPending(p: PendingSend) {
-        if (sending) return
-        sending = true
-        sendBtn.isEnabled = false
-        lifecycleScope.launch {
-            try {
-                var att = p.attachment
-                if (att == null && p.sourceUri != null) {
-                    val prepared = prepare(p.sourceUri)
-                    showProgress(prepared.name, 0f)
-                    try {
-                        att = withContext(Dispatchers.IO) {
-                            client.spaceUpload(
-                                streamFactory = prepared.open,
-                                size = prepared.size,
-                                name = prepared.name,
-                                mime = p.mime.ifBlank { prepared.mime },
-                                onProgress = { sent ->
-                                    val ratio = if (prepared.size > 0) sent.toFloat() / prepared.size else 1f
-                                    runOnUiThread { showProgress(prepared.name, ratio) }
-                                },
-                            )
-                        }
-                        p.attachment = att
-                    } finally {
-                        prepared.cleanup()
-                    }
-                }
-                val ids = listOfNotNull(att?.id?.takeIf { it.isNotBlank() })
-                val m = withContext(Dispatchers.IO) {
-                    client.spaceSend(p.text, ids, p.clientId, p.replyTo)
-                }
-                sentSeqs.add(m.seq)
-                pending.remove(p)
-                merge(listOf(m))
-                cursor = maxOf(cursor, m.seq)
-                render()
-                reportRead()
-            } catch (e: Exception) {
-                render()
-                toast("重试失败：${e.message}")
-            } finally {
-                hideProgress()
-                sending = false
-                sendBtn.isEnabled = true
-            }
-        }
-    }
 
-    private class Prepared(
+    internal class Prepared(
         val name: String,
         val size: Long,
         val mime: String,
@@ -642,265 +416,23 @@ class SpaceActivity : AppCompatActivity() {
         val cleanup: () -> Unit,
     )
 
-    /** SAF 的 SIZE 可能拿不到:此时先落到缓存文件,保证分块上传有明确总长度。 */
-    private fun prepare(uri: Uri): Prepared {
-        val name = queryName(uri)
-        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
-        val known = querySize(uri)
-        if (known != null) {
-            return Prepared(name, known, mime, {
-                contentResolver.openInputStream(uri) ?: throw IOException(getString(R.string.ui_couldn_t_read_the_file))
-            }, {})
-        }
-        val tmp = java.io.File(cacheDir, "space-${System.currentTimeMillis()}-${name.replace('/', '_')}")
-        contentResolver.openInputStream(uri)?.use { input ->
-            tmp.outputStream().use { out -> input.copyTo(out) }
-        } ?: throw IOException(getString(R.string.ui_couldn_t_read_the_file))
-        return Prepared(name, tmp.length(), mime, { tmp.inputStream() }, { tmp.delete() })
-    }
 
-    private fun queryName(uri: Uri): String {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (i >= 0 && !c.isNull(i)) {
-                    val n = c.getString(i).trim()
-                    if (n.isNotEmpty()) return n
-                }
-            }
-        }
-        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: getString(R.string.ui_attachment_2)
-    }
 
-    private fun querySize(uri: Uri): Long? {
-        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                val i = c.getColumnIndex(OpenableColumns.SIZE)
-                if (i >= 0 && !c.isNull(i)) return c.getLong(i).coerceAtLeast(0)
-            }
-        }
-        contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
-            if (afd.length >= 0) return afd.length
-        }
-        return null
-    }
 
     // ---- 渲染 ----
 
-    private fun render() {
-        // 消息被删除 / 重载后,清掉已不存在的选中项。
-        if (selecting) {
-            val alive = messages.mapTo(HashSet()) { it.seq }
-            selectedSeqs.retainAll(alive)
-            if (selectedSeqs.isEmpty()) {
-                selecting = false
-                selectBar.visibility = View.GONE
-            } else {
-                updateSelectBar()
-            }
-        }
-        box.removeAllViews()
-        rowViews.clear()
-        if (searchMode) {
-            renderSearchResults()
-            return
-        }
-        if (messages.isEmpty() && pending.isEmpty()) {
-            box.addView(
-                ScreenUi.emptyState(
-                    this,
-                    getString(R.string.ui_no_messages_yet),
-                    getString(R.string.ui_type_below_or_tap_the),
-                ),
-            )
-            return
-        }
-        var lastDay = -1L
-        messages.forEach { m ->
-            val day = m.created / 86_400L
-            if (day != lastDay) {
-                lastDay = day
-                box.addView(dayDivider(m.created))
-            }
-            val row = messageRow(m)
-            rowViews[m.seq] = row
-            box.addView(row)
-        }
-        pending.forEach { box.addView(pendingRow(it)) }
-        // 只在用户本来就在底部附近时才自动滚底,避免读历史时被打断。
-        val anchor = scroll.getChildAt(0)?.height ?: 0
-        if (anchor > 0 && scroll.height > 0) {
-            val nearBottom = scroll.scrollY + scroll.height >= anchor - dp(220)
-            if (nearBottom) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-        } else {
-            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-        }
-    }
 
-    /** 日期分隔条:居中胶囊,浅色字。 */
-    private fun dayDivider(sec: Long): View {
-        val label = java.text.SimpleDateFormat(getString(R.string.space_day_format), Locale.getDefault()).format(Date(sec * 1000))
-        val pill = android.widget.TextView(this).apply {
-            text = label
-            textSize = 10.5f
-            setTextColor(ThemeColors.color(this@SpaceActivity, R.attr.lTextDim))
-            gravity = android.view.Gravity.CENTER
-            setPadding(dp(12), dp(3), dp(12), dp(3))
-            background = GradientDrawable().apply {
-                setColor(ThemeColors.color(this@SpaceActivity, R.attr.lSurfaceHigh))
-                cornerRadius = dp(10).toFloat()
-            }
-        }
-        return LinearLayout(this).apply {
-            gravity = android.view.Gravity.CENTER
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(6), 0, dp(6))
-            addView(pill)
-        }
-    }
 
-    private fun renderSearchResults() {
-        if (searchResults.isEmpty()) {
-            box.addView(
-                ScreenUi.emptyState(this, getString(R.string.ui_no_matching_messages), getString(R.string.ui_try_another_keyword_message_text)),
-            )
-            return
-        }
-        box.addView(
-            ScreenUi.text(this, "找到 ${searchResults.size} 条消息", R.dimen.text_caption, R.attr.lTextDim)
-                .apply { setPadding(dp(4), 0, dp(4), dp(8)) },
-        )
-        searchResults.forEach { box.addView(searchResultRow(it)) }
-    }
 
-    /** 搜索结果行:发送者 + 时间 + 命中摘要(命中词主色高亮)。 */
-    private fun searchResultRow(m: SpaceMessage): View {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_sheet_row)
-            foreground = androidx.appcompat.content.res.AppCompatResources.getDrawable(getContext(), R.drawable.bg_ripple)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(8) }
-            setOnClickListener { locateMessage(m) }
-        }
-        val head = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        head.addView(
-            ScreenUi.text(this, senderName(m), R.dimen.text_caption, R.attr.lPrimary, maxLines = 1, ellipsize = true),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
-        head.addView(
-            ScreenUi.text(this, sourceText(m), R.dimen.text_caption, R.attr.lTextDim, maxLines = 1, ellipsize = true)
-                .apply { setPadding(dp(8), 0, 0, 0) },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        head.addView(
-            ScreenUi.text(this, fmtTime(m.created), R.dimen.text_caption, R.attr.lTextDim),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
-        card.addView(head)
 
-        val summary = spaceSearchSnippet(summaryOf(m), searchQuery)
-        val sp = SpannableString(summary)
-        highlight(sp, searchQuery)
-        card.addView(
-            ScreenUi.text(this, summary, R.dimen.text_sm, R.attr.lText, maxLines = 2, ellipsize = true)
-                .apply {
-                    text = sp
-                    setPadding(0, dp(4), 0, 0)
-                },
-        )
-        return card
-    }
 
-    private fun highlight(sp: SpannableString, keyword: String) {
-        if (keyword.isBlank()) return
-        val lower = sp.toString().lowercase(Locale.getDefault())
-        val needle = keyword.lowercase(Locale.getDefault())
-        val color = ThemeColors.color(this, R.attr.lPrimary)
-        var i = lower.indexOf(needle)
-        while (i >= 0) {
-            sp.setSpan(ForegroundColorSpan(color), i, i + needle.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            i = lower.indexOf(needle, i + needle.length)
-        }
-    }
 
-    /** 消息展示摘要:正文优先,纯附件消息列出附件名。 */
-    private fun summaryOf(m: SpaceMessage): String =
-        m.text.ifBlank { m.attachments.joinToString("、") { it.name } }
 
-    /** 引用条与气泡里的发送者展示名。 */
-    private fun senderName(m: SpaceMessage): String =
-        m.sender.ifBlank { if (isMine(m)) getString(R.string.ui_me) else m.deviceName.ifBlank { getString(R.string.ui_other_party) } }
 
-    /** 用当前输入区引用目标生成「回复 某某：摘要」快照。 */
-    private fun currentReplyPreview(): String {
-        val m = replyTarget ?: return ""
-        return "回复 ${senderName(m)}：${spaceReplySnippet(summaryOf(m), 40)}"
-    }
 
-    private fun startReply(m: SpaceMessage) {
-        replyTarget = m
-        replyLabel.text = currentReplyPreview()
-        replyBar.visibility = View.VISIBLE
-        input.requestFocus()
-    }
 
-    private fun clearReply() {
-        replyTarget = null
-        replyBar.visibility = View.GONE
-        replyLabel.text = ""
-    }
 
-    /** 点击搜索结果:退出搜索并把目标消息滚到可见处(不在当前页时按 before 补一页)。 */
-    private fun locateMessage(m: SpaceMessage) {
-        exitSearch()
-        lifecycleScope.launch {
-            if (messages.none { it.seq == m.seq }) {
-                try {
-                    val r = withContext(Dispatchers.IO) {
-                        client.spaceMessages(before = m.seq + 1, limit = 50)
-                    }
-                    merge(r.messages)
-                    cursor = maxOf(cursor, r.latest, r.messages.maxOfOrNull { it.seq } ?: 0L)
-                } catch (_: Exception) {
-                    // 定位失败就停在当前列表,不打扰用户。
-                }
-            }
-            render()
-            revealMessage(m.seq)
-        }
-    }
 
-    /** 点击引用块:滚动到原消息,原消息不在当前页时补一页。 */
-    private fun scrollToSeq(seq: Long) {
-        if (seq <= 0) return
-        if (rowViews[seq] != null) {
-            revealMessage(seq)
-            return
-        }
-        lifecycleScope.launch {
-            try {
-                val r = withContext(Dispatchers.IO) { client.spaceMessages(before = seq + 1, limit = 50) }
-                merge(r.messages)
-                cursor = maxOf(cursor, r.latest, r.messages.maxOfOrNull { it.seq } ?: 0L)
-                render()
-                revealMessage(seq)
-            } catch (_: Exception) {
-                toast(getString(R.string.ui_original_message_not_found))
-            }
-        }
-    }
-
-    private fun revealMessage(seq: Long) {
-        val v = rowViews[seq] ?: return
-        scroll.post { scroll.smoothScrollTo(0, (v.top - dp(12)).coerceAtLeast(0)) }
-    }
 
     /**
      * 是否本机发出的消息:两端同为同一账号,只能按发送端设备 ID 区分。
@@ -912,695 +444,51 @@ class SpaceActivity : AppCompatActivity() {
      *   自己刚打的字也一定靠右,不会跑到左边。
      */
     /** 本会话内本机成功发出的消息 seq,用于在设备 ID 对不上时仍把气泡放在右侧。 */
-    private val sentSeqs = mutableSetOf<Long>()
+    internal val sentSeqs = mutableSetOf<Long>()
 
-    private fun isMine(m: SpaceMessage): Boolean {
-        if (sentSeqs.contains(m.seq)) return true
-        if (m.deviceId.isBlank()) return false
-        val local = Prefs.deviceId()
-        if (m.deviceId == local) return true
-        return m.deviceId == BackupConfig.expectedServerDeviceId(local)
-    }
 
-    private fun sourceText(m: SpaceMessage): String {
-        val platform = m.platform.ifBlank { "其他" }
-        return if (m.deviceName.isBlank()) platform else "$platform · ${m.deviceName}"
-    }
 
-    private fun messageRow(m: SpaceMessage): View {
-        val mine = isMine(m)
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = if (mine) Gravity.END else Gravity.START
-            setPadding(if (mine) dp(56) else 0, 0, if (mine) 0 else dp(56), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(12) }
-        }
-        val fgAttr = if (mine) R.attr.lOnPrimary else R.attr.lText
-        val bubble = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = bubbleBackground(mine)
-            setPadding(dp(13), dp(9), dp(13), dp(9))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
-        if (m.replyTo > 0) bubble.addView(replyQuoteView(m))
-        if (m.text.isNotBlank()) {
-            bubble.addView(
-                ScreenUi.text(this, m.text, R.dimen.text_md, fgAttr).apply {
-                    setLineSpacing(0f, 1.15f)
-                },
-            )
-        }
-        m.attachments.forEach { a ->
-            bubble.addView(attachmentView(a, fgAttr))
-        }
-        wrap.addView(bubble)
-        if (selecting) {
-            wrap.setOnClickListener { toggleSelect(m.seq) }
-            wrap.setOnLongClickListener { toggleSelect(m.seq); true }
-            if (selectedSeqs.contains(m.seq)) wrap.background = selectionBackground()
-        } else {
-            wrap.setOnLongClickListener { showMessageActions(m); true }
-        }
 
-        val meta = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, 0)
-        }
-        meta.addView(sourceChip(m, mine))
-        meta.addView(
-            ScreenUi.text(this, fmtTime(m.created), R.dimen.text_caption, R.attr.lTextDim).apply {
-                setPadding(dp(6), 0, 0, 0)
-            },
-        )
-        if (!selecting) {
-            meta.addView(
-                ImageView(this).apply {
-                    setImageResource(R.drawable.ic_trash_bin)
-                    imageTintList = ThemeColors.csl(this@SpaceActivity, R.attr.lTextDim)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    contentDescription = getString(R.string.ui_delete_message)
-                    setPadding(dp(4), dp(4), dp(4), dp(4))
-                    setOnClickListener { confirmDelete(m) }
-                },
-                LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(4) },
-            )
-        }
-        wrap.addView(meta)
-        return wrap
-    }
 
-    /** 气泡内引用块:展示回复目标快照,点击尽量滚到原消息。 */
-    private fun replyQuoteView(m: SpaceMessage): View {
-        val mine = isMine(m)
-        val originalMine = messages.firstOrNull { it.seq == m.replyTo }?.let { isMine(it) }
-        val label = spaceReplySenderLabel(m.replySender, originalMine)
-        val snippet = m.replyText.ifBlank { getString(R.string.ui_attachment) }
-        val tint = ThemeColors.color(this, if (mine) R.attr.lOnPrimary else R.attr.lPrimary)
-        return ScreenUi.text(
-            this,
-            "回复 $label：$snippet",
-            R.dimen.text_caption,
-            if (mine) R.attr.lOnPrimary else R.attr.lText,
-            maxLines = 2,
-            ellipsize = true,
-        ).apply {
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tint, if (mine) 40 else 28))
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(4) }
-            setOnClickListener { scrollToSeq(m.replyTo) }
-        }
-    }
-
-    /** 发送失败的本地条目:右侧中性气泡 + 「点击重试」。 */
-    private fun pendingRow(p: PendingSend): View {
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END
-            setPadding(dp(56), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(12) }
-            setOnClickListener { retryPending(p) }
-        }
-        val bubble = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = bubbleBackground(false)
-            setPadding(dp(13), dp(9), dp(13), dp(9))
-        }
-        if (p.replyPreview.isNotBlank()) {
-            bubble.addView(
-                ScreenUi.text(this, p.replyPreview, R.dimen.text_caption, R.attr.lTextDim, maxLines = 2, ellipsize = true),
-            )
-        }
-        if (p.text.isNotBlank()) {
-            bubble.addView(
-                ScreenUi.text(this, p.text, R.dimen.text_md, R.attr.lText).apply {
-                    setLineSpacing(0f, 1.15f)
-                },
-            )
-        }
-        val attachmentName = p.attachment?.name ?: p.name
-        if (attachmentName.isNotBlank()) {
-            bubble.addView(
-                ScreenUi.text(this, attachmentName, R.dimen.text_sm, R.attr.lText, maxLines = 1, ellipsize = true),
-            )
-        }
-        wrap.addView(bubble)
-        wrap.addView(
-            ScreenUi.text(this, getString(R.string.ui_send_failed_tap_to_retry), R.dimen.text_caption, R.attr.lDanger).apply {
-                setPadding(0, dp(4), 0, 0)
-            },
-        )
-        return wrap
-    }
 
     /** Compose 弹层宿主(A-20 第七批:本页 7 处 View 弹层已全部迁移)。 */
-    private val sheets = SheetHost(this)
+    internal val sheets = SheetHost(this)
 
-    /** 长按消息:回复 / 复制 / 删除。 */
-    private fun showMessageActions(m: SpaceMessage) {
-        val items = mutableListOf<ActionItem>()
-        items += ActionItem(
-            label = getString(R.string.ui_reply),
-            subtitle = spaceReplySnippet(summaryOf(m), 40),
-            onClick = { startReply(m) },
-        )
-        if (summaryOf(m).isNotBlank()) {
-            items += ActionItem(label = getString(R.string.ui_copy_text), onClick = { copyText(m) })
-        }
-        items += ActionItem(label = getString(R.string.ui_multi_select_copy), onClick = { enterSelect(m.seq) })
-        items += ActionItem(
-            label = getString(R.string.action_delete),
-            destructive = true,
-            iconRes = R.drawable.ic_trash_bin,
-            onClick = { confirmDelete(m) },
-        )
-        sheets.show {
-            ActionSheet(
-                state = ActionSheetState(title = getString(R.string.ui_message_actions), items = items),
-                onDismiss = { sheets.dismiss() },
-            )
-        }
-    }
-    private fun copyText(m: SpaceMessage) {
-        val text = summaryOf(m)
-        if (text.isBlank()) return
-        copyToClipboard(text)
-        toast("已复制")
-    }
 
-    private fun copyToClipboard(text: String) {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        cm.setPrimaryClip(ClipData.newPlainText(getString(R.string.ui_messages), text))
-    }
 
     // ---- 多选复制 ----
 
-    private fun enterSelect(seq: Long) {
-        selecting = true
-        selectedSeqs.clear()
-        if (seq > 0) selectedSeqs.add(seq)
-        updateSelectBar()
-        render()
-    }
 
-    private fun toggleSelect(seq: Long) {
-        if (!selectedSeqs.add(seq)) selectedSeqs.remove(seq)
-        if (selectedSeqs.isEmpty()) {
-            exitSelect()
-            return
-        }
-        updateSelectBar()
-        render()
-    }
 
-    private fun exitSelect() {
-        selecting = false
-        selectedSeqs.clear()
-        if (::selectBar.isInitialized) selectBar.visibility = View.GONE
-        if (::box.isInitialized) render()
-    }
 
-    private fun updateSelectBar() {
-        if (!::selectBar.isInitialized) return
-        selectBar.visibility = if (selecting) View.VISIBLE else View.GONE
-        if (selecting) selectLabel.text = "已选 ${selectedSeqs.size} 条"
-    }
 
-    private fun copySelected() {
-        val picked = messages.filter { it.seq in selectedSeqs }
-        val text = spaceJoinCopiedText(picked.map { summaryOf(it) })
-        if (text.isBlank()) {
-            toast(getString(R.string.ui_no_text_to_copy))
-            return
-        }
-        copyToClipboard(text)
-        val n = picked.size
-        exitSelect()
-        toast(if (n > 1) "已复制 $n 条消息" else "已复制")
-    }
 
-    private fun selectionBackground(): GradientDrawable = GradientDrawable().apply {
-        cornerRadius = dp(14).toFloat()
-        setColor(
-            androidx.core.graphics.ColorUtils.setAlphaComponent(
-                ThemeColors.color(this@SpaceActivity, R.attr.lPrimary),
-                30,
-            ),
-        )
-    }
 
     // ---- 搜索 ----
 
-    private fun openSearch() {
-        if (selecting) exitSelect()
-        searchBar.visibility = View.VISIBLE
-        searchInput.requestFocus()
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-        imm?.showSoftInput(searchInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-    }
 
-    /** 退出搜索视图(不触发重绘),供点击结果后定位消息使用。 */
-    private fun exitSearch() {
-        searchJob?.cancel()
-        searchJob = null
-        searchBar.visibility = View.GONE
-        searchInput.setText("")
-        searchMode = false
-        searchQuery = ""
-        searchResults.clear()
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-        imm?.hideSoftInputFromWindow(searchInput.windowToken, 0)
-    }
 
-    private fun closeSearch() {
-        exitSearch()
-        render()
-    }
 
-    /** 输入停顿 300ms 后再查,避免每次按键都打服务端。 */
-    private fun scheduleSearch() {
-        val keyword = searchInput.text?.toString()?.trim().orEmpty()
-        searchJob?.cancel()
-        if (keyword.isEmpty()) {
-            searchMode = false
-            searchQuery = ""
-            searchResults.clear()
-            render()
-            return
-        }
-        searchJob = lifecycleScope.launch {
-            delay(300)
-            try {
-                val r = withContext(Dispatchers.IO) { client.spaceMessages(limit = 100, q = keyword) }
-                if (keyword != searchInput.text?.toString()?.trim()) return@launch
-                searchQuery = keyword
-                searchResults.clear()
-                searchResults.addAll(r.messages)
-                searchMode = true
-                render()
-            } catch (e: Exception) {
-                toast("搜索失败：${e.message}")
-            }
-        }
-    }
 
-    /** 来源端标签:PC / Android / iOS + 设备名,一眼看出消息来自哪一端。 */
-    private fun sourceChip(m: SpaceMessage, mine: Boolean): TextView {
-        val chip = ScreenUi.text(this, sourceText(m), R.dimen.text_caption, R.attr.lTextDim).apply {
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(8), dp(2), dp(8), dp(2))
-        }
-        val bg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(9).toFloat()
-            val c = ThemeColors.color(this@SpaceActivity, if (mine) R.attr.lPrimary else R.attr.lSurfaceHigh)
-            setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(c, if (mine) 44 else 255))
-        }
-        chip.background = bg
-        return chip
-    }
 
-    private fun attachmentView(a: SpaceAttachment, fgAttr: Int): View {
-        return if (a.mime.startsWith("image/")) {
-            ImageView(this).apply {
-                load(client.spaceAttachmentUrl(a.id))
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = a.name
-                layoutParams = LinearLayout.LayoutParams(dp(210), dp(150)).apply {
-                    topMargin = dp(6)
-                }
-                setOnClickListener { openExternally(a) }
-                setOnLongClickListener { showAttachmentActions(a); true }
-            }
-        } else {
-            LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(6), 0, dp(2))
-                setOnClickListener {
-                    if (isPlayable(a)) playAttachment(a) else showAttachmentActions(a)
-                }
-                setOnLongClickListener { showAttachmentActions(a); true }
-                addView(
-                    ImageView(this@SpaceActivity).apply {
-                        setImageResource(R.drawable.ic_file)
-                        imageTintList = ThemeColors.csl(this@SpaceActivity, fgAttr)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        contentDescription = ""
-                    },
-                    LinearLayout.LayoutParams(dp(24), dp(24)),
-                )
-                addView(
-                    ScreenUi.text(
-                        this@SpaceActivity,
-                        "${a.name}\n${fmtSize(a.size)}",
-                        R.dimen.text_sm,
-                        fgAttr,
-                        maxLines = 2,
-                        ellipsize = true,
-                    ).apply {
-                        setPadding(dp(8), 0, dp(8), 0)
-                    },
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                )
-                addView(
-                    ImageView(this@SpaceActivity).apply {
-                        setImageResource(R.drawable.ic_more)
-                        imageTintList = ThemeColors.csl(this@SpaceActivity, fgAttr)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        contentDescription = getString(R.string.ui_attachment_actions)
-                        setOnClickListener { showAttachmentActions(a) }
-                    },
-                    LinearLayout.LayoutParams(dp(24), dp(24)),
-                )
-            }
-        }
-    }
 
-    /** 本机消息用主题色气泡靠右,对端消息用中性气泡靠左,并保留一个尖角。 */
-    private fun bubbleBackground(mine: Boolean): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        val r = dp(16).toFloat()
-        val small = dp(5).toFloat()
-        cornerRadii = if (mine) {
-            floatArrayOf(r, r, r, r, small, small, r, r)
-        } else {
-            floatArrayOf(r, r, small, small, r, r, r, r)
-        }
-        if (mine) {
-            val base = ThemeColors.color(this@SpaceActivity, R.attr.lPrimary)
-            colors = intArrayOf(
-                lighten(base, 0.14f),
-                base,
-                darken(base, 0.08f),
-            )
-            orientation = GradientDrawable.Orientation.TL_BR
-        } else {
-            setColor(ThemeColors.color(this@SpaceActivity, R.attr.lSurface))
-            setStroke(dp(1), ThemeColors.color(this@SpaceActivity, R.attr.lOutline).let { c ->
-                androidx.core.graphics.ColorUtils.blendARGB(c, ThemeColors.color(this@SpaceActivity, R.attr.lInk), 0.35f)
-            })
-        }
-    }
 
-    /** 颜色提亮 / 压暗(气泡渐变用)。 */
-    private fun lighten(c: Int, t: Float): Int =
-        androidx.core.graphics.ColorUtils.blendARGB(c, android.graphics.Color.WHITE, t)
 
-    private fun darken(c: Int, t: Float): Int =
-        androidx.core.graphics.ColorUtils.blendARGB(c, android.graphics.Color.BLACK, t)
 
     // ---- 附件操作 ----
 
-    /** 视频/音频附件交给站内播放器,避免跳系统浏览器。 */
-    private fun isPlayable(a: SpaceAttachment): Boolean =
-        a.mime.startsWith("video/") || a.mime.startsWith("audio/")
 
-    private fun playAttachment(a: SpaceAttachment) {
-        val url = client.spaceAttachmentUrl(a.id)
-        startActivity(Intent(this, PlayerActivity::class.java).apply {
-            putExtra(PlayerActivity.EXTRA_URL, url)
-            putExtra(PlayerActivity.EXTRA_TITLE, a.name)
-            // PlayerActivity 直接把 http(s) 地址当作播放源;同时作为续播键。
-            putExtra(PlayerActivity.EXTRA_VPATH, url)
-        })
-    }
 
-    private fun openExternally(a: SpaceAttachment) {
-        try {
-            // 外部应用无法自定义请求头,只能把令牌拼进这一次性 URL(不外传、不复制)。
-            startActivity(
-                Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse(client.spaceAttachmentUrl(a.id, withToken = true)),
-                ),
-            )
-        } catch (_: ActivityNotFoundException) {
-            toast(getString(R.string.ui_no_app_can_open_this))
-        }
-    }
 
-    private fun showAttachmentActions(a: SpaceAttachment) {
-        sheets.show {
-            ActionSheet(
-                state = ActionSheetState(
-                    title = a.name,
-                    subtitle = fmtSize(a.size),
-                    items = listOf(
-                        ActionItem(getString(R.string.ui_download_to_phone), iconRes = R.drawable.ic_download) {
-                            Downloads.enqueue(
-                                this@SpaceActivity,
-                                client.spaceAttachmentUrl(a.id, true),
-                                a.name,
-                                "LinNasPro/对话空间",
-                            )
-                            toast(getString(R.string.ui_added_to_the_download_list))
-                        },
-                        ActionItem(getString(R.string.ui_save_to_library), iconRes = R.drawable.ic_library) {
-                            pickLibrary(a)
-                        },
-                    ),
-                ),
-                onDismiss = { sheets.dismiss() },
-            )
-        }
-    }
-    private fun pickLibrary(a: SpaceAttachment) {
-        lifecycleScope.launch {
-            val libs = withContext(Dispatchers.IO) { client.libs() }.filter { !it.readOnly }
-            if (libs.isEmpty()) {
-                toast(getString(R.string.ui_no_writable_library))
-                return@launch
-            }
-            sheets.show {
-                ActionSheet(
-                    state = ActionSheetState(
-                        title = getString(R.string.ui_save_to_library),
-                        subtitle = a.name,
-                        items = libs.map { lib ->
-                            ActionItem(lib.name, iconRes = R.drawable.ic_library, subtitle = lib.path) {
-                                browseDir("/" + lib.id, a)
-                            }
-                        },
-                    ),
-                    onDismiss = { sheets.dismiss() },
-                )
-            }
-        }
-    }
-    /**
-     * 选择保存目录(B5):改走统一的 Compose [DirBrowserSheet]。
-     *
-     * 原实现每进一层就重开一张 ActionSheet,层级深了会连开七八个弹层,没有面包屑、不能回根、
-     * 也不能直接在当前目录保存。现在与保险箱 / 存储库选择器共用同一套目录浏览体验。
-     */
-    private fun browseDir(vpath: String, a: SpaceAttachment) {
-        sheets.show {
-            DirBrowserSheet(
-                state = DirBrowserState(
-                    title = getString(R.string.ui_choose_the_save_folder),
-                    subtitle = a.name,
-                    primaryLabel = getString(R.string.ui_save_to_current_folder),
-                    cancelLabel = getString(R.string.action_cancel),
-                    crumbText = { dir -> dir.ifBlank { "/" } },
-                    rootEntry = DirEntry(label = getString(R.string.ft_root_dir), path = "/"),
-                    upEntry = { dir ->
-                        val trimmed = dir.trimEnd('/')
-                        if (trimmed.count { it == '/' } <= 1) null
-                        else DirEntry(
-                            label = getString(R.string.ui_up_one_level),
-                            path = trimmed.substringBeforeLast('/').ifBlank { "/" },
-                        )
-                    },
-                    loader = { dir ->
-                        try {
-                            withContext(Dispatchers.IO) { client.ls(dir) }
-                                .entries
-                                .filter { it.isDir }
-                                .map { entry ->
-                                    val child = if (dir.endsWith("/")) dir + entry.name else "$dir/${entry.name}"
-                                    DirEntry(label = entry.name, path = child)
-                                }
-                        } catch (_: Exception) {
-                            emptyList()
-                        }
-                    },
-                    onPrimary = { path, _ ->
-                        sheets.dismiss()
-                        doSave(a, path)
-                        null
-                    },
-                ),
-                onDismiss = { sheets.dismiss() },
-            )
-        }
-    }
 
-    private fun doSave(a: SpaceAttachment, vpath: String) {
-        lifecycleScope.launch {
-            try {
-                val name = withContext(Dispatchers.IO) { client.spaceSaveAttachment(a.id, vpath) }
-                toast("已保存为 $name")
-            } catch (e: Exception) {
-                toast("保存失败：${e.message}")
-            }
-        }
-    }
 
-    private fun showManage() {
-        lifecycleScope.launch {
-            try {
-                val status = withContext(Dispatchers.IO) { client.spaceStatus() }
-                val retention = if (status.retentionDays > 0) "${status.retentionDays} 天" else getString(R.string.ui_don_t_delete_automatically)
-                val summary = "${status.messageCount} 条消息\n" +
-                    "附件 ${fmtSize(status.attachmentBytes)} / ${fmtSize(status.quotaBytes)}\n" +
-                    "单文件上限 ${fmtSize(status.maxFileBytes)} · 保留期 $retention"
-                val actions = mutableListOf<FormAction>()
-                if (ServerConfig.sessionRole != "viewer") {
-                    actions += FormAction(
-                        label = getString(R.string.ui_clear_this_account_s_space),
-                        style = FormActionStyle.Danger,
-                    ) { _, _ -> confirmCleanup() }
-                }
-                actions += FormAction(label = getString(R.string.action_close), style = FormActionStyle.Tonal) { _, _ ->
-                    sheets.dismiss()
-                }
-                sheets.show {
-                    FormSheet(
-                        state = FormSheetState(
-                            title = getString(R.string.ui_space_management),
-                            subtitle = summary,
-                            extra = {
-                                // 通知开关从设置页移到这里:只影响本机后台提醒,与空间数据无关。
-                                SwitchRow(
-                                    title = getString(R.string.ui_background_new_message_notification),
-                                    subtitle = getString(R.string.ui_check_for_new_messages_every),
-                                    checked = SpaceNotifyConfig.enabled(this@SpaceActivity),
-                                    onCheckedChange = { checked ->
-                                        SpaceNotifyConfig.setEnabled(this@SpaceActivity, checked)
-                                        if (checked) {
-                                            SpaceNotifyPermission.requestIfNeeded(this@SpaceActivity)
-                                            SpaceNotifyScheduler.schedule(this@SpaceActivity)
-                                        } else {
-                                            SpaceNotifyScheduler.cancel(this@SpaceActivity)
-                                        }
-                                        toast(
-                                            if (checked) getString(R.string.ui_space_notifications_turned_on)
-                                            else getString(R.string.ui_space_notifications_turned_off),
-                                        )
-                                    },
-                                )
-                            },
-                            actions = actions,
-                        ),
-                        onDismiss = { sheets.dismiss() },
-                    )
-                }
-            } catch (e: Exception) {
-                toast("读取空间占用失败：${e.message}")
-            }
-        }
-    }
 
-    private fun confirmCleanup() {
-        sheets.show {
-            ConfirmSheet(
-                state = ConfirmSheetState(
-                    title = getString(R.string.ui_permanently_clear_the_space),
-                    subtitle = getString(R.string.ui_all_messages_and_attachments_of),
-                    confirmLabel = getString(R.string.ui_delete_permanently_2),
-                    cancelLabel = getString(R.string.action_cancel),
-                    destructive = true,
-                    onConfirm = {
-                        lifecycleScope.launch {
-                            sending = true
-                            try {
-                                val result = withContext(Dispatchers.IO) { client.spaceCleanup(true) }
-                                messages.clear()
-                                pending.clear()
-                                clearReply()
-                                cursor = 0L
-                                reportedSeq = 0L
-                                loaded = true
-                                render()
-                                toast("已删除 ${result.deletedMessages} 条消息，释放 ${fmtSize(result.freedBytes)}")
-                            } catch (e: Exception) {
-                                toast("清理失败：${e.message}")
-                            } finally {
-                                sending = false
-                            }
-                        }
-                    },
-                ),
-                onDismiss = { sheets.dismiss() },
-            )
-        }
-    }
-    private fun confirmDelete(m: SpaceMessage) {
-        sheets.show {
-            ConfirmSheet(
-                state = ConfirmSheetState(
-                    title = getString(R.string.ui_delete_this_message),
-                    subtitle = getString(R.string.ui_attachments_are_deleted_too_and),
-                    confirmLabel = getString(R.string.action_delete),
-                    cancelLabel = getString(R.string.action_cancel),
-                    destructive = true,
-                    onConfirm = {
-                        lifecycleScope.launch {
-                            try {
-                                withContext(Dispatchers.IO) { client.spaceDelete(m.seq) }
-                                messages.removeAll { it.seq == m.seq }
-                                if (replyTarget?.seq == m.seq) clearReply()
-                                render()
-                            } catch (e: Exception) {
-                                toast("删除失败：${e.message}")
-                            }
-                        }
-                    },
-                ),
-                onDismiss = { sheets.dismiss() },
-            )
-        }
-    }
     // ---- 小工具 ----
 
-    private fun showProgress(name: String, ratio: Float) {
-        progressRow.visibility = View.VISIBLE
-        progressText.text = "正在上传 $name"
-        progressBar.progress = (ratio.coerceIn(0f, 1f) * 1000).toInt()
-    }
 
-    private fun hideProgress() {
-        progressRow.visibility = View.GONE
-        progressBar.progress = 0
-        progressText.text = ""
-    }
 
-    /** A-17:体积文案只有一份实现 —— 见 [FileFormat.size]。 */
-    private fun fmtSize(n: Long): String = FileFormat.size(n)
 
-    private fun fmtTime(sec: Long): String =
-        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(sec * 1000))
-
-    private fun dp(v: Int): Int = ScreenUi.dp(this, v)
-
-    private fun toast(msg: String) {
+    internal fun toast(msg: String) {
         Snack.show(msg)
     }
 }

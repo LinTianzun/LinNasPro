@@ -46,7 +46,7 @@ class TokenUrlTest {
     /** 唯一允许的例外:把 URL 交给外部应用(无法自定义请求头)的那一次。 */
     @Test
     fun 空间附件直链只在外部打开时附带口令() {
-        val src = read("SpaceActivity.kt")
+        val src = (read("SpaceActivity.kt") + read("SpaceMessageList.kt") + read("SpaceComposeSend.kt") + read("SpaceSelectSearch.kt") + read("SpaceAttachmentOps.kt"))
         assertEquals(
             "SpaceActivity 里 spaceAttachmentUrl(..., withToken = true) 应只有 1 处(ACTION_VIEW 外部应用)",
             1,
