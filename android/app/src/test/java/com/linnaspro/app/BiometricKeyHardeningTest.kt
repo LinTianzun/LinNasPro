@@ -81,7 +81,7 @@ class BiometricKeyHardeningTest {
         assertTrue(gate.contains("fun hasSecret(ctx: Context, key: String): Boolean"))
         val prefs = source("src/main/java/com/linnaspro/app/Prefs.kt")
         assertTrue(prefs.contains("BiometricGate.hasSecret(ctx, bioKey(KEY_BIO_USER))"))
-        val vault = source("src/main/java/com/linnaspro/app/VaultActivity.kt")
+        val vault = (source("src/main/java/com/linnaspro/app/VaultActivity.kt") + source("src/main/java/com/linnaspro/app/VaultLockPrompt.kt") + source("src/main/java/com/linnaspro/app/VaultListCore.kt") + source("src/main/java/com/linnaspro/app/VaultOpeners.kt") + source("src/main/java/com/linnaspro/app/VaultTransferOps.kt")).replace("internal fun VaultActivity.","private fun ").replace("internal suspend fun VaultActivity.","private suspend fun ").replace("internal fun ","private fun ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal const val ","private const val ").replace("VaultActivity.","")
         assertTrue(vault.contains("BiometricGate.hasSecret(this, vaultPwKey())"))
     }
 }

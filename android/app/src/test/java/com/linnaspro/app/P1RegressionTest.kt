@@ -108,7 +108,7 @@ class P1RegressionTest {
 
     @Test
     fun 锁定保险箱即取消任务并清临时明文() {
-        val s = readMain("VaultActivity.kt")
+        val s = (readMain("VaultActivity.kt") + readMain("VaultLockPrompt.kt") + readMain("VaultListCore.kt") + readMain("VaultOpeners.kt") + readMain("VaultTransferOps.kt")).replace("internal fun VaultActivity.","private fun ").replace("internal suspend fun VaultActivity.","private suspend fun ").replace("internal fun ","private fun ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal const val ","private const val ").replace("VaultActivity.","")
         val body = s.substringAfter("private fun lockNow()").substringBefore("private fun loadList()")
         assertTrue("必须先取消在飞任务", body.contains("lifecycleScope.coroutineContext.cancelChildren()"))
         assertTrue("必须清 vault_dl 临时明文", body.contains("vault_dl\").deleteRecursively()"))

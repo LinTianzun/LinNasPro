@@ -1,3 +1,16 @@
+## Android 2.4.52（2026-12-11）
+
+保险箱页控制器拆分（纯重构，零行为变化）+ 拆分护栏。至此 Android 侧不再有 1000 行以上的巨型页面类。
+
+- **`VaultActivity.kt` 1593 → 438 行**，拆出四个同包扩展文件（`internal fun VaultActivity.xxx()` 挂回，调用点零改动）：
+  `VaultLockPrompt.kt`（275 行 / 9 个：首次设置、令牌包装、解锁/密码/生物识别、锁定）、
+  `VaultListCore.kt`（298 / 12 个：列表加载、选中与批量条、进度、新建文件夹、改密码）、
+  `VaultOpeners.kt`（320 / 10 个：打开/播放/系列播放、收藏夹、条目菜单、详情）、
+  `VaultTransferOps.kt`（571 / 22 个：打包/重命名/批量导出下载/删除确认/目录选择/本地下载/导入与任务轮询/库选择）。
+- 细节：`watchVaultTask` 保持 `suspend`；`tag` 常量改 `VaultActivity.TAG`；`vaultPwKey`/`showLocked`/`showUnlocked`/`toast`/`dp` 放宽为 `internal`。
+- **护栏**：新增 `VaultSplitGuardTest`（主文件 ≤520 行 + 关键函数在位 + 不得复制回主文件）；`BiometricKeyHardeningTest` / `P1RegressionTest` / `P2RegressionTest` / `SheetMigrationTest` 改为合并读取五文件并归一化可见性。
+- 回归：Android 全量单测 **788 例 0 失败**、`lintDebug` 通过。产物 `release/linNasPro-2.4.52-release.apk`（vc263）。
+
 ## Android 2.4.51（2026-12-11）
 
 空间页控制器拆分（纯重构，零行为变化）+ 拆分护栏。

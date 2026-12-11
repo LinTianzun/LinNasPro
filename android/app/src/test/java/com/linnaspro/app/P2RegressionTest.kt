@@ -124,7 +124,7 @@ class P2RegressionTest {
 
     @Test
     fun 保险箱与图片页禁止截屏() {
-        val vault = readMain("VaultActivity.kt")
+        val vault = (readMain("VaultActivity.kt") + readMain("VaultLockPrompt.kt") + readMain("VaultListCore.kt") + readMain("VaultOpeners.kt") + readMain("VaultTransferOps.kt")).replace("internal fun VaultActivity.","private fun ").replace("internal suspend fun VaultActivity.","private suspend fun ").replace("internal fun ","private fun ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal const val ","private const val ").replace("VaultActivity.","")
         assertTrue("保险箱要 FLAG_SECURE", vault.contains("LayoutParams.FLAG_SECURE"))
         assertTrue("图片页要 FLAG_SECURE", readMain("ImageActivity.kt").contains("LayoutParams.FLAG_SECURE"))
         assertTrue("分享页要 FLAG_SECURE", readMain("SharesActivity.kt").contains("LayoutParams.FLAG_SECURE"))
@@ -132,7 +132,7 @@ class P2RegressionTest {
 
     @Test
     fun 保险箱解锁一次进程内保持不退后台自锁() {
-        val vault = readMain("VaultActivity.kt")
+        val vault = (readMain("VaultActivity.kt") + readMain("VaultLockPrompt.kt") + readMain("VaultListCore.kt") + readMain("VaultOpeners.kt") + readMain("VaultTransferOps.kt")).replace("internal fun VaultActivity.","private fun ").replace("internal suspend fun VaultActivity.","private suspend fun ").replace("internal fun ","private fun ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal const val ","private const val ").replace("VaultActivity.","")
         // 用户 2026-12-08 反馈:解锁不要频繁,退出 App/登出/升级前不再重复验证。
         assertTrue("退后台不得再自锁(不得覆写 onStop 调 lockNow)", "override fun onStop()" !in vault)
         assertTrue("不得再有 suppressAutoLock 自动锁逻辑", "suppressAutoLock" !in vault)

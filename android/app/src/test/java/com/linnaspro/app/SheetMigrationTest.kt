@@ -72,7 +72,7 @@ class SheetMigrationTest {
 
     @Test
     fun 保险箱页没有View弹层了() {
-        val text = src("VaultActivity.kt")
+        val text = (src("VaultActivity.kt") + src("VaultLockPrompt.kt") + src("VaultListCore.kt") + src("VaultOpeners.kt") + src("VaultTransferOps.kt")).replace("internal fun VaultActivity.","private fun ").replace("internal suspend fun VaultActivity.","private suspend fun ").replace("internal fun ","private fun ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal const val ","private const val ").replace("VaultActivity.","")
         val count = Regex("Sheet\\(this").findAll(text).count()
         assertTrue("VaultActivity 不应再有 View 版 Sheet,实际 $count 处", count == 0)
         assertFalse("VaultActivity 不应再用 sheet.row(", text.contains("sheet.row("))
@@ -94,7 +94,7 @@ class SheetMigrationTest {
 
     @Test
     fun 保险箱页六种Compose弹层都在用() {
-        val text = src("VaultActivity.kt")
+        val text = (src("VaultActivity.kt") + src("VaultLockPrompt.kt") + src("VaultListCore.kt") + src("VaultOpeners.kt") + src("VaultTransferOps.kt")).replace("internal fun VaultActivity.","private fun ").replace("internal suspend fun VaultActivity.","private suspend fun ").replace("internal fun ","private fun ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal const val ","private const val ").replace("VaultActivity.","")
         assertTrue("VaultActivity 缺少 SheetHost 字段", Regex("(?:private|internal) val sheets = SheetHost\\(this\\)").containsMatchIn(text))
         for (fn in listOf("ActionSheet(", "FormSheet(", "InputSheet(", "ListSheet(", "InfoSheet(", "ConfirmSheet(")) {
             assertTrue("VaultActivity 未使用 $fn", text.contains(fn))
