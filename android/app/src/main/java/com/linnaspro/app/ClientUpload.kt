@@ -35,6 +35,55 @@ internal const val UPLOAD_CHUNK_FALLBACK = 16L * 1024 * 1024
  */
 private const val SLICE_BYTES = 256 * 1024
 
+/** 单片最多重试次数:按 1s/2s/4s/8s/16s/30s 退避,≈1 分钟内自愈。 */
+internal const val UPLOAD_CHUNK_RETRY_MAX = 6
+
+/** 可重试的 HTTP 失败(5xx / 408):与 4xx 的业务错误分开,后者重试也没用。 */
+internal class RetryableUploadException(val code: Int, message: String) : IOException(message)
+
+/** 第 attempt 次重试前的等待毫秒数;429 按服务端 Retry-After(夹在 1~60s)。 */
+internal fun uploadRetryDelayMs(attempt: Int, e: Throwable): Long {
+    if (e is LockoutException) return e.retryAfterSec.coerceIn(1, 60) * 1000L
+    val shift = (attempt - 1).coerceIn(0, 5)
+    return (1000L shl shift).coerceAtMost(30_000L)
+}
+
+/**
+ * 这次失败值不值得重试:断网 / 超时 / 5xx / 429 值得;暂停取消、4xx 业务错误、
+ * 需要改密码都不值得(重试只会再失败一次,或把「已暂停」变成「失败」)。
+ */
+internal fun isRetryableUploadFailure(e: Throwable): Boolean = when {
+    e is LinNasProClient.UploadInterrupted -> false
+    e is PasswordChangeRequiredException -> false
+    e is LockoutException -> true
+    e is RetryableUploadException -> true
+    e is ApiException -> false
+    e is IOException -> true
+    else -> false
+}
+
+/** 把输入流跳到 [target] 字节处;不支持 skip 的 provider 退化为「读出来丢掉」。 */
+private fun seekInput(input: InputStream, target: Long, buffer: ByteArray) {
+    var skipped = 0L
+    while (skipped < target) {
+        val n = input.skip(target - skipped)
+        if (n > 0) {
+            skipped += n
+            continue
+        }
+        val need = minOf(target - skipped, buffer.size.toLong()).toInt().coerceAtLeast(1)
+        val m = input.read(buffer, 0, need)
+        if (m <= 0) throw IOException("resume offset failed: local file shorter than the $target bytes the server already has")
+        skipped += m
+    }
+}
+
+/** 重试前向服务端核对已收字节:上一片可能已经落盘,只是响应丢了。 */
+private fun LinNasProClient.resyncReceived(uploadId: String, fallback: Long): Long =
+    runCatching {
+        JSONObject(get("/api/upload/status", mapOf("id" to uploadId))).getLong("received")
+    }.getOrDefault(fallback)
+
 internal class SliceRequestBody(
     private val buffer: ByteArray,
     offset: Int,
@@ -94,7 +143,8 @@ internal suspend fun LinNasProClient.upload(
     control: LinNasProClient.UploadControl? = null,
     /** 每次分片前重新读取的限速(字节/秒);返回 0 表示不限速。 */
     rateLimit: (() -> Long)? = null,
-): String = upload(size, vpathDir, name, streamFactory, onProgress, control, rateLimit)
+    resumeUploadId: String? = null,
+): String = upload(size, vpathDir, name, streamFactory, onProgress, control, rateLimit, resumeUploadId)
 
 internal suspend fun LinNasProClient.upload(
     size: Long,
@@ -104,34 +154,26 @@ internal suspend fun LinNasProClient.upload(
     onProgress: (Long) -> Unit,
     control: LinNasProClient.UploadControl? = null,
     rateLimit: (() -> Long)? = null,
+    /** 续传凭据:上一次会话的 uploadId。带上它服务端会复用原会话与 .part,从已收字节继续。 */
+    resumeUploadId: String? = null,
 ): String {
-    val init = JSONObject(
-        post("/api/upload/init",
-            JSONObject().put("vpath", vpathDir).put("name", name).put("size", size).toString())
-    )
+    val initBody = JSONObject()
+        .put("vpath", vpathDir)
+        .put("name", name)
+        .put("size", size)
+    if (!resumeUploadId.isNullOrBlank()) initBody.put("uploadId", resumeUploadId)
+    val init = JSONObject(post("/api/upload/init", initBody.toString()))
     val uploadId = init.getString("uploadId")
     control?.uploadId = uploadId
     var sent = init.getLong("received")
     val chunkSize = init.getLong("chunkSize").takeIf { it > 0 } ?: UPLOAD_CHUNK_FALLBACK
     // 整个上传复用一块缓冲,避免每个分片都分配 ByteArray(大文件会频繁触发 GC)。
-    val buffer = ByteArray(minOf(chunkSize, size).toInt().coerceAtLeast(1))
+    val buffer = ByteArray(minOf(chunkSize, maxOf(size, 1L)).toInt().coerceAtLeast(1))
 
-    openStream().use { input ->
-        // 续传:跳过已上传字节
-        var skipped = 0L
-        while (skipped < sent) {
-            val n = input.skip(sent - skipped)
-            if (n > 0) {
-                skipped += n
-                continue
-            }
-            // 评审 P1:有些 provider 的流不支持 skip(返回 0/-1),以前直接 break 就按 sent 计数继续发,
-            // 结果流位置还在 0 而服务端按 sent 拼接 → 文件静默写坏。这里退化为「读出来丢掉」。
-            val need = minOf(sent - skipped, buffer.size.toLong()).toInt().coerceAtLeast(1)
-            val m = input.read(buffer, 0, need)
-            if (m <= 0) throw IOException("resume offset failed: local file shorter than the $sent bytes the server already has")
-            skipped += m
-        }
+    var input: InputStream = openStream()
+    try {
+        seekInput(input, sent, buffer) // 续传:跳过服务端已确认的字节
+        var failures = 0
         while (sent < size) {
             if (control != null && (control.paused || control.cancelled)) {
                 throw LinNasProClient.UploadInterrupted(control.cancelled)
@@ -162,24 +204,41 @@ internal suspend fun LinNasProClient.upload(
             val req = Request.Builder()
                 .url(url("/api/upload/chunk", mapOf("id" to uploadId, "offset" to sent.toString())))
                 .post(body).build()
-            http.newCall(req).execute().use { resp ->
-                val text = resp.body?.string() ?: ""
-                if (!resp.isSuccessful) {
-                    // 429 限流:与 get/post 一致转 LockoutException,让上层按 Retry-After 退避。
-                    if (resp.code == 429) {
-                        throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
+            try {
+                http.newCall(req).execute().use { resp ->
+                    val text = resp.body?.string() ?: ""
+                    if (!resp.isSuccessful) {
+                        // 429 限流:与 get/post 一致转 LockoutException,让上层按 Retry-After 退避。
+                        if (resp.code == 429) {
+                            throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
+                        }
+                        // 401 会话失效:多用户模式给出可读提示,而非泛化 HTTP 401。
+                        if (resp.code == 401) {
+                            throw ApiException(
+                                if (ServerConfig.multiUser) ERR_SESSION_EXPIRED else parseErr(text, 401)
+                            )
+                        }
+                        // 任务中心远程暂停:优雅停止(非失败),等 resume 续传。
+                        uploadPauseSignal(text, resp.code)?.let { throw it }
+                        // 5xx / 408 视为暂时性故障,重试;其余 4xx 直接失败。
+                        if (resp.code >= 500 || resp.code == 408) {
+                            throw RetryableUploadException(resp.code, parseErr(text, resp.code))
+                        }
+                        throw ApiException(parseErr(text, resp.code))
                     }
-                    // 401 会话失效:多用户模式给出可读提示,而非泛化 HTTP 401。
-                    if (resp.code == 401) {
-                        throw ApiException(
-                            if (ServerConfig.multiUser) ERR_SESSION_EXPIRED else parseErr(text, 401)
-                        )
-                    }
-                    // 任务中心远程暂停:优雅停止(非失败),等 resume 续传。
-                    throw uploadPauseSignal(text, resp.code) ?: ApiException(parseErr(text, resp.code))
+                    sent = JSONObject(text).getLong("received")
+                    onProgress(sent)
                 }
-                sent = JSONObject(text).getLong("received")
-                onProgress(sent)
+                failures = 0
+            } catch (e: Throwable) {
+                // 断网 / 超时 / 5xx:退避后从服务端已收字节续传,而不是整份重来。
+                if (!isRetryableUploadFailure(e) || ++failures > UPLOAD_CHUNK_RETRY_MAX) throw e
+                delay(uploadRetryDelayMs(failures, e))
+                sent = resyncReceived(uploadId, sent)
+                runCatching { input.close() }
+                input = openStream()
+                seekInput(input, sent, buffer)
+                continue
             }
             if (rate > 0) {
                 val expectMs = (sent - pacedFrom) * 1000 / rate
@@ -187,6 +246,8 @@ internal suspend fun LinNasProClient.upload(
                 if (expectMs > elapsed) delay(expectMs - elapsed) // 非阻塞让出:限速不再占死协程线程
             }
         }
+    } finally {
+        runCatching { input.close() }
     }
     if (control != null && control.cancelled) throw LinNasProClient.UploadInterrupted(true)
     val done = JSONObject(

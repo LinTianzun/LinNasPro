@@ -19,7 +19,9 @@ import com.linnaspro.app.Prefs
 import com.linnaspro.app.R
 import kotlinx.coroutines.*
 import com.linnaspro.app.abortUpload
+import com.linnaspro.app.isRetryableUploadFailure
 import com.linnaspro.app.upload
+import com.linnaspro.app.uploadRetryDelayMs
 
 /**
  * 前台服务:上传队列,支持单任务暂停 / 继续 / 取消 / 重试。
@@ -88,6 +90,8 @@ class UploadService : Service() {
             @Volatile var sent: Long = 0
             @Volatile var state: String = ST_QUEUED
             @Volatile var ctrl: LinNasProClient.UploadControl? = null
+            /** 服务端上传会话 ID:失败重试 / 重启续传时要复用,避免另起会话从头传。 */
+            @Volatile var uploadId: String = ""
         }
 
         /** 把当前任务快照写入本地(默认 1 秒节流,状态变化时强制写)。 */
@@ -108,6 +112,7 @@ class UploadService : Service() {
                         .put("dir", t.dir)
                         .put("sent", t.sent)
                         .put("state", t.state)
+                        .put("uploadId", t.uploadId)
                         .put("updatedAt", now)
                 )
             }
@@ -137,6 +142,7 @@ class UploadService : Service() {
                         id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
                     )
                     t.sent = o.optLong("sent")
+                    t.uploadId = o.optString("uploadId")
                     t.state = if (state == ST_RUNNING || state == ST_QUEUED) ST_PAUSED else state
                     progress[t.id] = t
                 }
@@ -410,15 +416,30 @@ class UploadService : Service() {
                 task.size = f.length()
                 factory = { java.io.FileInputStream(f) }
             }
-            client.upload(factory, task.size, task.name, task.dir, { sent ->
-                task.sent = sent
-                persist() // 1 秒节流,避免频繁写盘
-                updateNotification(task)
-            }, ctrl, rateLimit = {
-                // 多个文件并行时共享同一个总速率,避免「多路 × 设定值」实际超速。
-                val total = limitBytesPerSec()
-                if (total <= 0) 0L else maxOf(1L, total / maxOf(1, activeUploads()))
-            })
+            // 整任务级别再兜一层:分片内已有「退避 + 续传」,这里覆盖 init/complete 阶段的
+            // 瞬时失败(如服务端刚重启)。每次重试都带上 task.uploadId,服务端复用原 .part。
+            var attempt = 0
+            while (true) {
+                try {
+                    client.upload(factory, task.size, task.name, task.dir, { sent ->
+                        task.sent = sent
+                        persist() // 1 秒节流,避免频繁写盘
+                        updateNotification(task)
+                    }, ctrl, rateLimit = {
+                        // 多个文件并行时共享同一个总速率,避免「多路 × 设定值」实际超速。
+                        val total = limitBytesPerSec()
+                        if (total <= 0) 0L else maxOf(1L, total / maxOf(1, activeUploads()))
+                    }, resumeUploadId = task.uploadId.ifBlank { null })
+                    break
+                } catch (e: Exception) {
+                    // 记下本次会话 ID:重试与「App 重启后继续」都靠它接回同一个 .part。
+                    ctrl.uploadId?.let { task.uploadId = it }
+                    if (task.state == ST_CANCELLED || !isRetryableUploadFailure(e) || ++attempt > 2) throw e
+                    task.sent = task.sent.coerceAtLeast(0)
+                    persist(force = true)
+                    delay(uploadRetryDelayMs(attempt, e))
+                }
+            }
             task.sent = task.size
             task.state = ST_DONE
         } catch (e: LinNasProClient.UploadInterrupted) {

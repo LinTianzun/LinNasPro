@@ -69,14 +69,28 @@ test.describe('保险箱:全量清单与批量操作', () => {
     await expect(page.locator('.vrow')).toHaveCount(1)
     await expect(page.locator('.vrow')).toContainText('a.mp4')
 
-    // 回到全量:勾选框直接点选两行(与「我的文件」一致,不必按 Ctrl)→ 底部悬浮多选条出现
+    // 回到全量:勾选框直接点选两行(与「我的文件」一致,不必按 Ctrl)→ 底部批量条出现
     await page.getByTestId('vault-scope-all').click()
     await expect(page.locator('.vrow')).toHaveCount(3)
+
+    // 用户反馈:普通单击只该定位(右侧详情 + 行高亮),不该顺手把该行塞进多选集、弹出批量条。
+    await page.locator('.vrow', { hasText: 'b.txt' }).click()
+    await expect(page.locator('.vrow--on')).toHaveCount(1)
+    await expect(page.getByTestId('selbar')).toHaveCount(0)
+
     const checks = page.getByTestId('vault-toggle-select')
     await checks.nth(0).click()
     await checks.nth(1).click()
     await expect(page.getByTestId('selbar')).toContainText('已选 2/3')
     await expect(page.locator('.vrow--sel')).toHaveCount(2)
+
+    // 批量条已从「视口底部悬浮」改为「内容区底部区块内的内联条」:
+    // 必须在 .vault__foot 里、在统计行上方,且 position 不再是 fixed(否则还是会盖住列表)。
+    await expect(page.locator('.vault__foot [data-testid="selbar"]')).toHaveCount(1)
+    expect(await page.getByTestId('selbar').evaluate((el) => getComputedStyle(el).position)).toBe('static')
+    const barBox = (await page.getByTestId('selbar').boundingBox())!
+    const statsBox = (await page.locator('.vault__stats').boundingBox())!
+    expect(barBox.y + barBox.height).toBeLessThanOrEqual(statsBox.y + 1)
 
     await page.getByTestId('vault-selbar-copy').click()
     await expect(page.getByText('复制到…')).toBeVisible()

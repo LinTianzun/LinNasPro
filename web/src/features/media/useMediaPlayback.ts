@@ -84,8 +84,11 @@ export function useMediaPlayback(deps: {
     deps.image.stopImgSlide()
     // 关闭前强制保存视频进度:此时 vpath() 仍指向当前片源,清零 vidCur 之后就读不到了。
     if (deps.player.vidOpen.value) deps.player.videoExtras.dispose(deps.player.vidCur.value, deps.player.vidDur.value)
+    // 三类界面必须一起关:音乐内联态(playInline)同样替换浏览区,
+    // 漏掉它会导致切类型/返回媒体库时音乐界面残留在新界面下方(界面叠加)。
     deps.player.vidOpen.value = false
     deps.image.imgOpen.value = false
+    deps.playInline.value = false
     deps.player.vidMenu.value = null
     deps.player.vidCur.value = 0
     deps.player.vidDur.value = 0

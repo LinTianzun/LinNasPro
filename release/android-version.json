@@ -1,9 +1,9 @@
 {
-    "versionName":  "2.4.47",
-    "versionCode":  258,
-    "file":  "linNasPro-2.4.47-release.apk",
-    "sha256":  "d9d84be73a6b963983f3bb2834697481c5b7493b38c76f8ea3c1f8efe37570c0",
-    "notes":  "LinNasPro Android 2.4.47",
+    "versionName":  "2.4.48",
+    "versionCode":  259,
+    "file":  "linNasPro-2.4.48-release.apk",
+    "sha256":  "f878f1954e769ea93080d7814f1b5122fac37c74c7bc79b2024a0576c4d8fc1c",
+    "notes":  "LinNasPro Android 2.4.48",
     "history":  [
                     {
                         "version":  "2.4.41",

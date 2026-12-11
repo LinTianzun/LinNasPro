@@ -1,3 +1,30 @@
+## 服务端 1.18.66 / Android 2.4.48（2026-12-11）
+
+上传「断了自动重试、重试真续传」；播放页拆分批四。
+
+### 上传：失败自动重试 + 断点续传（不再整份重传）
+- **问题**：分片一断就整任务失败（要人点重试）；而点重试时服务端会给同名文件新开一个会话（`名字 (1).part`，`received=0`），于是**从头重传**，还留下重复文件。
+- **服务端**（`server/upload.go`）：`POST /api/upload/init` 新增可选 `uploadId`——带上它直接复用原会话与 `.part`，从已收字节继续；`reserve()` 另加兜底：同一账号 + 同目录同名 + 同大小、且 `.part` 仍在的活跃会话直接复用，不再分配带序号的新名字。续传时沿用原任务（`findByUploadID`），不重复建任务。
+- **客户端**（`ClientUpload.kt`）：分片失败按 1/2/4/8/16/30 秒退避重试（最多 6 次），每次重试先向 `/api/upload/status` 核对已收字节（上一片可能已落盘），再重开输入流并 `seekInput` 到该位置续传；429 按 `Retry-After` 退避；暂停/取消、4xx 业务错误、需改密码不重试。顺带修掉旧 `input.skip()` 返回 ≤0 仍继续发导致分片错位写坏文件的隐患。
+- **上传服务**（`UploadService.kt`）：任务持久化 `uploadId`，重试与「App 重启后继续」都带上它接回同一个 `.part`；整任务级再加 2 次退避重试，覆盖 init/complete 阶段的瞬时失败。
+- **护栏**：`UploadRetryPolicyTest`（4 例：退避序列、429 夹取、可重试/不可重试分类）、`UploadResumeGuardTest`（2 例：分片重试与续传链路、服务端会话 ID 持久化）、服务端 `TestUploadInitReusesSessionOnRetryWithoutID` / `TestUploadInitResumesWithExplicitUploadID` / `TestUploadInitDifferentSizeGetsNewSession`。
+
+### Android 播放器拆分第四批（纯重构，行为不变）
+- 播放列表 / 选集推进（`loadListIndex`、`findSubFor`、`subtitleKey`、`updateTitleWithIndex`、`refreshEpisodes`、`setupPlaylistButtons`）→ `PlayerPlaylistFlow.kt`；简介 / 清晰度 / 大小 / 倍速（`loadIntro`、`buildIntroText`、`updateQualityLabel`、`introSizeFallback`、`serverLabel`、`fmtSize`、`updateSpeedButton`、`persistSpeed`、`restoreSpeed`、`cycleSpeed`）→ `PlayerMediaInfo.kt`，仍以 `PlayerController` 扩展函数挂回。主文件 1272 → **1105 行**（本轮起点 2204 行，累计降约 50%）。
+- 护栏随重构：`PlayerControllerSplitGuardTest` 行数阈值 1500 → 1150，新增两文件的关键函数留存断言与「不得复制回主文件」；`P2RegressionTest`（字幕跨集记住）改三文件合并读取；`i18n-baseline.txt` 的 `PlayerController.kt` 13 → 5、新增 `PlayerMediaInfo.kt: 8`。
+- 回归：Android 全量单测 0 失败；服务端 `go test ./...`、`go vet ./...` 通过。
+
+- **产物**：`release/linNasPro-server-1.18.66-windows-amd64.exe`（17,526,272 字节，subsystem=2，sha256 `e6dde15e…c297f183`）；`release/linNasPro-2.4.48-release.apk`（7,451,363 字节，sha256 `f878f195…c4d8fc1c`）。
+
+## Web 2.5.34 / 服务端 1.18.65（2026-12-11）
+
+聚合范围顶部改两行、保险箱统计行贴底。
+
+- **聚合范围顶部两行**：「我的收藏 / 我的合集 / 文件分享 / 回收站」与「我的文件」统一为两行结构——第 1 行范围路径（`全部存储库 › 我的收藏`，图标随范围切换），第 2 行工具条（类型胶囊 + 搜索 + 名称排序 + 升降序 + 列表/网格 + 全选 + 最近）。此前聚合范围只有一行、且缺少「最近」按钮。
+- **保险箱统计行贴底**：`.vault__body` 由块级流改为 flex 列，`.vault__stats` 的 `margin-top: auto` 才真正生效。此前统计行紧跟最后一张文件卡片，上边框压到卡片上；现在文件少时被推到内容区底部，文件多时整块内容区滚动、统计行 sticky 贴底，与「我的文件」`.browse__main` 同形态。
+- **回归**：`vue-tsc -b` 通过；`aggregate` / `vault-series-layout` / `vault-batch` 共 27 例 E2E 全绿，新增「路径行 y 严格小于工具条行 y」「统计行距最后一张卡片 > 120px」等断言。
+- **产物**：`release/linNasPro-server-1.18.65-windows-amd64.exe`（17,522,176 字节，subsystem=2，sha256 `9c58ad92…79469f`）。
+
 ## 2.4.47 (versionCode 258) — 2026-12-11
 
 ### Android（纯重构，行为不变）

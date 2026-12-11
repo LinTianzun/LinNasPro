@@ -1,6 +1,6 @@
 # 当前任务（CURRENT TASK）
 
-> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-12-05。
+> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-12-11（「下一步」段已按 [TODO_2026-12-11.md](TODO_2026-12-11.md) 重排；12-09 / 12-10 流水待补）。
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
@@ -54,18 +54,19 @@
 
 ## 下一步（待办）
 
-1. **Android 四维评审六批整改（已收官）**：按 [ANDROID_QUALITY_BACKLOG.md](ANDROID_QUALITY_BACKLOG.md) 的顺序推进；B5 删 `allowMainThreadQueries()` 前必须先把主线程阻塞点（评审 #2/#3/#5–#9）包装到 IO，B7 已把缩略图 / 播放 / 下载 / 打包 / 字幕的令牌从 URL 移到 `X-Token` 头（唯一例外是外部应用打开附件），B8 已把媒体 / 搜索 / 回收站的动作入口与空态收敛到同一套语义。TLS 已完成（服务端 1.18.35 / Android 2.4.0，见 [TLS.md](TLS.md)）；评审 #4（首帧懒装配）与 #21（去 crossfade）已在 B16 落地；多选模式与排序栏未做。
-2. **Web 复核 A / B / C 的实测效果**：重点看窄屏工具条、聚合范围工具条、保险箱系列跨浏览器、>2000 项目录的分页提示；`docs/WEB_REVIEW_2026-12-03.md` 的 P2 剩余项（设备/分享等长列表分页、审计日志页签）按需排期。
-2. **Web 出包**：确认要发布时执行 `cd web && npm run build:embed` → `cd server && go build …` → `scripts/release.ps1 -ServerOnly`（当前 Web 2.3.7 / 服务端 1.18.23 / Android 1.9.72-vc174）；`server/ui/dist` 已随本批提交同步。
-3. **对话空间 P1 剩余**：文件浏览「分享到对话空间」、Android 锁屏 / 后台通知、多人会话与安全审计。详见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
-4. **Android C1 Compose 化阶段 2–5**：`PlayerActivity` 顶栏已 Compose，继续逐块替换播放页其余区域，每阶段出 APK 真机回归；A3 拆分已收官（`MainActivity` 641 行），不再列为待办。
-5. **服务端 Wave 1（待确认）**：统一 JSON 状态持久化层 → 声明式路由/权限 → 服务端按域拆文件，详见 [REFACTOR_OPPORTUNITIES.md](REFACTOR_OPPORTUNITIES.md)。
-6. **统一行动清单 → 批次 F（需确认范围）**：[ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md) 的 A1–A3、B1–B9、C1–C4、D1–D8、E1–E4 全部落地，G4 / G5 已完成；D2 / D6 / E5 / E6 四项按原方案复核后未采纳，理由逐条写在清单 §10。批次 F 是服务端 Wave 1 结构底座（统一持久化层 / 声明式路由权限 / 按域拆文件），改动面大且与并行会话的 `features/settings/` 改动无交集，建议先确认范围再动手。注意并行会话正在改 `features/settings/`，`SettingsView.vue` 因 `SettingsNavItem` 去掉 `tab`/`anchor` 而类型报错、`OverviewView.vue` 有 13 处 color-mix 缺回退，两者均待其归属方修复，期间 `npm run build` 无法跑通整包。
-7. （可选）在 Android 7 / 14 双版本补测关键路径，含 WolActivity Compose 试点页。
-8. 发布产物按 [RELEASING.md](../RELEASING.md) 执行；递增版本号时同步 `server/config.go` / `android/app/build.gradle.kts` / `web/package.json` 与 README、PLAN、CHANGELOG、AGENTS 版本表。
+> **详细清单见 [TODO_2026-12-11.md](TODO_2026-12-11.md)**：47 项待办逐条对照当前代码（已闭环 19 / 部分修复 6 / 仍成立 22），每条带文件行号证据。以下只列排期顺序。
+
+1. **先止血（N-01~N-04）**：收敛工作区未提交的 Android 播放页拆分（`PlayerController.kt` -606 行 + 未跟踪 `PlayerSheetsController.kt`），然后回写 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) 的版本表与测试段（现写 1.18.55 / 2.5.25 / 375 例，实际 1.18.63 / 2.5.32 / 488 例）、本文件「下一步」段、补 12-09 / 12-10 流水。
+2. **安全收口（N-07~N-11）**：`userDisabled()` 对查不到用户放行 → 多用户模式下视为无效；`deviceGateExempt` 改正向白名单（与 `publicAPI` 注册表合并）；`AdoptSession` 改为签发随机 token；全局口令会话加绝对寿命；上传 `diskUsage` 失败不再静默放行。
+3. **一致性批量（N-14~N-18）**：Web 字号字面量 77 处回潮、断点 9 档、写死深色阴影 29 处、10px×4 与设置页 9px、compact 档 38px 触摸目标，一次提交做完并跑 `vue-tsc` + Vitest + 相关 e2e。
+4. **功能补齐（N-05 / N-19 / N-12 / N-13 / N-20）**：图片查看器「打开归顶 + 关闭还原」（视频侧已修，图片侧仍缺）、`LnErrorState` 推广到其余请求视图、`/api/vault/flat` 进契约测试、e2e「6 例历史红」整理成基线清单、combo 32px 记入设计决策。
+5. **长期（N-23~N-30）**：服务端 God 文件拆分（`security.go` 2253 / `index.go` 1718 / `space.go` 1551）、Web 与 Android i18n、Android 双轨迁移（`FavColActivity` 2066 / `SpaceActivity` 1606 / `VaultActivity` 1593）、共存真机实测、`bgIO` 并发基准、审计文档回写与 e2e 盲区（space / TLS / 断点 / 对比度）。
+6. 发布产物按 [RELEASING.md](../RELEASING.md) 执行；递增版本号时同步 `server/config.go` / `android/app/build.gradle.kts` / `web/package.json` 与 README、PLAN、CHANGELOG、AGENTS 版本表。
 
 ## 阻塞 / 风险
 
+- **工作区处于半成品态**：Android 播放页拆分（`PlayerController.kt` 已删 606 行、`PlayerSheetsController.kt` 未跟踪）未提交，任何 `git checkout` / 并行提交都可能带入中间态。
+- 文档滞后已成为事实风险：`DEVELOPMENT_STATUS.md` 版本差 8 个、测试规模差 30%，按它判断会错判「哪些已验证」。
 - 单机基本回归已通过；完整多机型 / 系统版本矩阵未覆盖。
 
 ## 最近完成

@@ -84,6 +84,27 @@ test.describe('保险箱:系列内下钻', () => {
     await expect(page.locator('.vrow', { hasText: '影片' })).toHaveCount(1)
   })
 
+  test('系列内单击文件不弹批量条,勾选框才弹', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await mockVaultTree(page)
+    await mockSeries(page)
+
+    await enterVault(page)
+    await page.getByTestId('vault-scope-series').click()
+    await page.getByTestId('series-item').click()
+    await page.locator('.vrow', { hasText: '影片' }).first().dblclick()
+    await expect(page.locator('.vrow', { hasText: '第一集.mp4' })).toBeVisible()
+
+    // 单击只定位(右侧详情 + 行高亮),不再顺手选中 —— 否则「点一下」就弹批量条。
+    await page.locator('.vrow', { hasText: '第一集.mp4' }).click()
+    await expect(page.locator('.vrow--on')).toHaveCount(1)
+    await expect(page.getByTestId('selbar')).toHaveCount(0)
+
+    // 勾选框才弹批量条
+    await page.locator('.vrow', { hasText: '第一集.mp4' }).getByTestId('vault-toggle-select').click()
+    await expect(page.getByTestId('selbar')).toContainText('已选 1/2')
+  })
+
   test('系列内容分类按钮在工具栏里', async ({ page, setupMock }) => {
     await setupMock(page, { scenario: 'normal-user' })
     await mockVaultTree(page)

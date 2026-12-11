@@ -179,7 +179,7 @@ class PlayerController(internal val host: PlayerHost) {
         internal val SLEEP_PRESETS = listOf(0, 15, 30, 60, -2)
 
         /** linnas_ui 开关键(1.9.59 统一命名,规格见 C5):倍速 / 自动连播 / 后台播放。 */
-        private const val PREF_SPEED = "player_speed"
+        internal const val PREF_SPEED = "player_speed"
 
         /** 字幕选择(评审 P2):空=跟随默认中文轨,off=关闭,其余为轨标识,跨集/跨视频记住。 */
         internal const val PREF_SUBTITLE = "player_subtitle"
@@ -293,7 +293,7 @@ class PlayerController(internal val host: PlayerHost) {
     internal var locked = false
     private var shouldRestorePlay = true
     private var userSeeking = false
-    private var introLoading = false
+    internal var introLoading = false
 
     // ---------- 睡眠定时(C③:计时与状态机在 PlayerSleepTimer) ----------
     internal val sleep: PlayerSleepTimer by lazy {
@@ -789,174 +789,7 @@ class PlayerController(internal val host: PlayerHost) {
         return builder.build()
     }
 
-    // ---------- 播放列表 ----------
-
-    private fun setupPlaylistButtons() {
-        // 上一集/下一集只在多集时出现(横屏中央控制行)
-        uiState.showPrevNext = playlist.size > 1
-        updateEpisodeButtonVisibility()
-    }
-
-    /** 切到播放列表第 i 集:本地缓存/转码/原流 + 服务端字幕 + 每集独立续播。 */
-    internal fun loadListIndex(i: Int) {
-        if (i < 0 || i >= playlist.size) return
-        val (vp, name) = playlist[i]
-        playIdx = i
-        playbackKey = vp
-        playbackFallbacks = 0
-        forceTranscode = false
-        // 切集后"播完本集"睡眠作废
-        sleep.onEpisodeChanged()
-        updateTitleWithIndex(name)
-        refreshEpisodes()
-        loadIntro()
-        // B5:续播位置从内存缓存取,避免切集时主线程查库。
-        val resume = PlaybackStore.positionCached(vp)
-        host.scope.launch {
-            val sub = withContext(Dispatchers.IO) { findSubFor(vp) }
-            subTracks.clear()
-            prepareMedia(vp, resume, sub)
-            host.scope.launch {
-                val remote = withContext(Dispatchers.IO) {
-                    runCatching { client.getPlayback(vp) }.getOrNull()
-                }
-                if (remote != null && remote.positionMs > resume) seekToLogical(remote.positionMs)
-            }
-            showControls()
-        }
-    }
-
-    private fun findSubFor(vp: String): String? {
-        if (vp.startsWith(VAULT_PREFIX)) return null
-        val tracks = try { client.subtitles(vp) } catch (_: Exception) { return null }
-        if (tracks.isEmpty()) return null
-        // 评审 P2:字幕开关 / 语言选择以前每集都回到默认,用户每集都要重选一次。
-        val pref = uiPrefs.getString(PREF_SUBTITLE, "") ?: ""
-        if (pref == "off") return null
-        val pick = (if (pref.isNotBlank()) tracks.firstOrNull { subtitleKey(it) == pref } else null)
-            ?: tracks.firstOrNull { it.lang.startsWith("zh") } ?: tracks.first()
-        return try { client.absoluteUrl(pick.url) } catch (_: Exception) { null }
-    }
-
-    /** 字幕轨的稳定标识(语言 + 名称 + 标签),用于跨集记住用户的选择。 */
-    internal fun subtitleKey(t: SubtitleTrack): String = "${t.lang}|${t.name}|${t.label}"
-
-    private fun updateTitleWithIndex(name: String) {
-        // playIdx < 0(单文件、未定位到列表项)时不显示 n/N 前缀,避免出现「0/72」
-        uiState.title = if (playIdx >= 0) playerTitle(name, playIdx, playlist.size) else name
-        detailState.title = name
-    }
-
-    // ---------- 选集列表 ----------
-
-    private fun refreshEpisodes() {
-        // 列表与标题都由 Compose 渲染:只更新状态,滚动定位交给列表自己
-        uiState.episodes = playlist
-        uiState.episodeIndex = playIdx
-    }
-
-
-
-
-    // ---------- 简介 ----------
-
-    private fun loadIntro() {
-        if (introLoading) return
-        if (playbackKey.startsWith(VAULT_PREFIX)) {
-            detailState.intro = ""
-            updateQualityLabel(null)
-            return
-        }
-        introLoading = true
-        host.scope.launch {
-            val info = withContext(Dispatchers.IO) {
-                try { client.info(playbackKey) } catch (_: Exception) { null }
-            }
-            introLoading = false
-            detailState.intro = buildIntroText(info)
-            // 横屏左下角清晰度标签(用 /api/info 的分辨率估算)
-            updateQualityLabel(info)
-        }
-    }
-
-    /** 用视频分辨率估算清晰度标签(4K/1080P/720P…),拿不到就显示"自动"。 */
-    private fun updateQualityLabel(info: FileInfo?) {
-        val h = info?.height ?: 0
-        uiState.quality = when {
-            h >= 2000 -> "4K"
-            h >= 1000 -> "1080P"
-            h >= 700 -> "720P"
-            h > 0 -> "${h}P"
-            else -> "自动"
-        }
-    }
-
-    private fun buildIntroText(info: FileInfo?): String {
-        val lines = mutableListOf<String>()
-        lines.add("路径：${(info?.path ?: "").ifBlank { playbackKey }}")
-        val size = if (info != null && info.size > 0) info.size else introSizeFallback()
-        lines.add("大小：${if (size > 0) fmtSize(size) else "未知"}")
-        if (info != null && info.width > 0 && info.height > 0) {
-            lines.add("分辨率：${info.width}×${info.height}")
-        }
-        if (info != null && info.duration > 0) {
-            lines.add("时长：${formatClock((info.duration * 1000).toLong())}")
-        }
-        if (!info?.videoCodec.isNullOrBlank()) {
-            val audio = info.audioCodec
-            lines.add("编码：${info.videoCodec}${if (audio.isNotBlank()) " / $audio" else ""}")
-        }
-        lines.add("服务器：${serverLabel()}")
-        return lines.joinToString("\n")
-    }
-
-    /** /api/info 失败时用离线登记表里的大小兜底。 */
-    private fun introSizeFallback(): Long = OfflineStore.cachedSize(playbackKey)
-
-    private fun serverLabel(): String {
-        val base = ServerConfig.baseUrl.trim()
-        return base.ifBlank { "未连接" }
-    }
-
-    /** A-17:体积文案只有一份实现 —— 见 [FileFormat.size]。 */
-    private fun fmtSize(bytes: Long): String = FileFormat.size(bytes)
-
     // ---------- 面板 ----------
-
-    internal fun updateSpeedButton() {
-        uiState.speed = speedLabel(speeds[speedIdx])
-    }
-
-    /** 倍速持久化:面板选中与顶栏循环都写入 player_speed,下次进播放页恢复。 */
-    internal fun persistSpeed(speed: Float) {
-        uiPrefs.edit().putFloat(PREF_SPEED, speed).apply()
-    }
-
-    /** 恢复倍速(默认 1.0x;面板可选 0.5~2.0,非法值回退 1.0x)并立即应用到播放器。 */
-    internal fun restoreSpeed() {
-        val saved = uiPrefs.getFloat(PREF_SPEED, 1f)
-        val idx = speeds.indexOfFirst { kotlin.math.abs(it - saved) < 0.001f }
-        speedIdx = if (idx >= 0) idx else speeds.indexOf(1f).coerceAtLeast(0)
-        player?.setPlaybackSpeed(speeds[speedIdx])
-        updateSpeedButton()
-    }
-
-    /** 顶栏「当前倍速」chip:1.0 → 1.25 → 1.5 → 2.0 → 1.0(循环外的倍速回到 1.0)。 */
-    private fun cycleSpeed() {
-        val p = player ?: return
-        val next = nextCycleSpeed(p.playbackParameters.speed)
-        val idx = speeds.indexOfFirst { kotlin.math.abs(it - next) < 0.001f }
-        if (idx >= 0) speedIdx = idx
-        p.setPlaybackSpeed(next)
-        persistSpeed(next)
-        updateSpeedButton()
-        toast(activity.getString(R.string.player_speed_toast, speedLabel(next)))
-    }
-
-
-
-
-
 
     internal fun applySubtitle(sub: String?) {
         val p = player ?: return

@@ -12,7 +12,7 @@ import java.io.File
  * `PlayerProgressTranscode.kt`，全屏 / 旋转 / 画面比例 / 画中画拆到 `PlayerWindowController.kt`。
  *
  * 这里只锁两件事：
- * 1. 主文件不许再长回去（超过 1500 行说明又有整块逻辑塞回来了）；
+ * 1. 主文件不许再长回去（第四批后已降到 1100 行出头，超过 1150 行说明又有整块逻辑塞回来了）；
  * 2. 拆出去的那两块必须还在，且仍挂在 `PlayerController` 上（防止有人「顺手」复制一份新实现）。
  */
 class PlayerControllerSplitGuardTest {
@@ -34,7 +34,7 @@ class PlayerControllerSplitGuardTest {
         val root = root() ?: return
         val main = File(root, "PlayerController.kt")
         val lines = main.readLines().size
-        assertTrue("PlayerController.kt 已 ${lines} 行，超过 1500 行请把整块逻辑拆到 PlayerProgressTranscode / PlayerWindowController", lines <= 1500)
+        assertTrue("PlayerController.kt 已 ${lines} 行，超过 1150 行请把整块逻辑拆到 PlayerProgressTranscode / PlayerWindowController / PlayerPlaylistFlow / PlayerMediaInfo", lines <= 1150)
 
         val progress = File(root, "PlayerProgressTranscode.kt").readText()
         for (fn in listOf("prepareMedia", "reloadTranscode", "seekToLogical", "saveProgressToServer")) {
@@ -52,5 +52,17 @@ class PlayerControllerSplitGuardTest {
             assertTrue("PlayerGestureAndError.kt 必须保留 PlayerController.$fn", gesture.contains("fun PlayerController.$fn("))
         }
         assertFalse("手势块不得被复制回主文件", main.readText().contains("fun buildGestureController("))
+
+        // 第四批：播放列表推进 / 媒体信息
+        val playlistFlow = File(root, "PlayerPlaylistFlow.kt").readText()
+        for (fn in listOf("loadListIndex", "findSubFor", "refreshEpisodes", "updateTitleWithIndex", "setupPlaylistButtons")) {
+            assertTrue("PlayerPlaylistFlow.kt 必须保留 PlayerController.$fn", playlistFlow.contains("fun PlayerController.$fn("))
+        }
+        val mediaInfo = File(root, "PlayerMediaInfo.kt").readText()
+        for (fn in listOf("loadIntro", "buildIntroText", "updateQualityLabel", "restoreSpeed", "cycleSpeed")) {
+            assertTrue("PlayerMediaInfo.kt 必须保留 PlayerController.$fn", mediaInfo.contains("fun PlayerController.$fn("))
+        }
+        assertFalse("播放列表块不得被复制回主文件", main.readText().contains("fun PlayerController.loadListIndex("))
+        assertFalse("媒体信息块不得被复制回主文件", main.readText().contains("fun PlayerController.loadIntro("))
     }
 }

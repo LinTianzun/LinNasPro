@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 底部多选操作栏:文件浏览用固定六件套;聚合范围(收藏/合集/分享/回收站)
 // 通过 actions 注入各自的动作,共用同一条浮动条与同一套定位逻辑。
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import type { SelBarAction } from './selBar'
 
@@ -14,8 +14,13 @@ const props = withDefaults(
     offsetBottom?: number
     /** 自定义动作列表;传了就用它替代默认六件套(聚合范围使用)。 */
     actions?: SelBarAction[]
+    /**
+     * 内联模式:跟随文档流排布(保险箱把批量条钉在统计行正上方)。
+     * 不悬浮、不投影、不可拖动,也不读上次记住的悬浮坐标 —— 调用方负责把它放进流式容器。
+     */
+    inline?: boolean
   }>(),
-  { offsetBottom: 16, actions: undefined },
+  { offsetBottom: 16, actions: undefined, inline: false },
 )
 const emit = defineEmits<{
   move: []
@@ -30,6 +35,7 @@ const emit = defineEmits<{
 }>()
 
 // ---- 拖拽定位(记住位置):默认底部居中,拖过之后按 saved 坐标贴边 ----
+// 内联模式完全不参与:它由父容器排版,拖动/记忆位置对它是干扰。
 const LS_KEY = 'linnas_selbar_pos'
 const bar = ref<HTMLElement | null>(null)
 const pos = ref<{ x: number; y: number } | null>(null)
@@ -68,6 +74,8 @@ function onUp(e: PointerEvent) {
 }
 
 onMounted(() => {
+  // 内联模式由父容器排版,不该被上次记住的悬浮坐标顶到视口某处。
+  if (props.inline) return
   try {
     const raw = localStorage.getItem(LS_KEY)
     if (raw) pos.value = clampTo(JSON.parse(raw) as { x: number; y: number })
@@ -80,6 +88,15 @@ onBeforeUnmount(() => window.removeEventListener('resize', onResize))
 function onResize() {
   if (pos.value) pos.value = clampTo(pos.value)
 }
+
+/** 悬浮模式的定位样式;内联模式交给 CSS,不写内联样式。 */
+const barStyle = computed(() => {
+  if (props.inline) return undefined
+  if (pos.value) {
+    return { left: `${pos.value.x}px`, top: `${pos.value.y}px`, bottom: 'auto', transform: 'none' }
+  }
+  return { bottom: `${props.offsetBottom}px`, '--selbar-gap': `${props.offsetBottom}px` }
+})
 </script>
 
 <template>
@@ -87,14 +104,11 @@ function onResize() {
     ref="bar"
     class="selbar"
     data-testid="selbar"
-    :class="{ 'selbar--pinned': pos }"
-    :style="
-      pos
-        ? { left: `${pos.x}px`, top: `${pos.y}px`, bottom: 'auto', transform: 'none' }
-        : { bottom: `${props.offsetBottom}px`, '--selbar-gap': `${props.offsetBottom}px` }
-    "
+    :class="{ 'selbar--pinned': pos, 'selbar--inline': props.inline }"
+    :style="barStyle"
   >
     <span
+      v-if="!props.inline"
       class="selbar__grip"
       title="拖动可移动位置"
       data-testid="selbar-grip"
@@ -193,5 +207,22 @@ function onResize() {
   .selbar__actions { gap: 4px; }
   .selbar__actions :deep(.ln-btn) { padding-inline: 8px; }
   .selbar__actions :deep(.ln-btn__text) { display: none; }
+}
+
+/* 内联模式(放在最后:与上面的窄屏规则同优先级,靠顺序取胜):
+   跟随文档流排布,占满父容器宽度,不悬浮、不投影、不参与拖动。
+   父容器负责「钉在内容区底部」,这里只做一条普通横条。 */
+.selbar--inline {
+  position: static;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  width: 100%;
+  max-width: none;
+  box-shadow: none;
+  border-radius: var(--radius-md);
+  padding: 4px var(--sp-3);
+  gap: var(--sp-2);
+  touch-action: auto;
 }
 </style>

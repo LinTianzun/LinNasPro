@@ -266,13 +266,17 @@ function setScope(v: VScope) {
   scope.value = v
   sel.value = ''
   selection.clear()
+  clearSeriesSel()
   if (v === 'all' || String(v).startsWith('k:')) void loadFlat(true)
   else if (v !== 'dir' && !flat.value.length) void loadFlat(true)
 }
 
+/**
+ * 行点击:Ctrl/⌘/Shift 走多选,普通单击只定位(右侧详情 + 行高亮)。
+ * 单击不再自动把该行塞进多选集 —— 否则「点一下」就会弹出批量条,用户明确反馈这是缺陷。
+ */
 function pickRow(e: VaultEntry, ev?: MouseEvent) {
   if (ev?.ctrlKey || ev?.metaKey || ev?.shiftKey) selection.pick(e, ev)
-  else selection.selectOnly(e)
   sel.value = e.path
 }
 /** 勾选框点击与「我的文件」一致:直接切换该项,不需要按住 Ctrl。 */
@@ -461,6 +465,71 @@ const {
 const currentSeries = computed(() => series.value.find((s) => s.id === seriesId.value))
 const inSeries = computed(() => String(scope.value).startsWith('s:'))
 const seriesFilter = ref('')
+
+// ---------------- 系列列表的多选 ----------------
+// 独立于文件多选集 selection(那个存的是 VaultEntry 的 path,这里存系列 id),
+// 两者在 UI 上互斥:系列 scope 下列表里没有文件条目,文件 scope 下没有系列卡片。
+const seriesSel = ref<Set<string>>(new Set())
+
+function toggleSeriesPick(id: string) {
+  const next = new Set(seriesSel.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  seriesSel.value = next
+}
+
+function clearSeriesSel() {
+  seriesSel.value = new Set()
+}
+
+/** 系列卡片上的勾选框点击:只切换选择,不进入系列(卡片本体的 click 仍负责进入)。 */
+const seriesSelActions = computed<SelBarAction[]>(() => [
+  { key: 'delete', label: '删除系列', icon: 'trash', variant: 'danger', testid: 'series-selbar-delete' },
+])
+
+/**
+ * 批量删除系列:一次确认,再逐个调接口(逐个确认会弹 N 次对话框)。
+ * 失败的系列保留在列表里,最后统一汇报。
+ */
+async function deletePickedSeries() {
+  if (!vault.vt) return
+  const items = [...seriesSel.value]
+    .map((id) => series.value.find((it) => it.id === id))
+    .filter((it): it is VaultSeriesItem => !!it)
+  if (!items.length) {
+    clearSeriesSel()
+    return
+  }
+  const ok = await askConfirm({
+    title: items.length === 1 ? `删除系列「${items[0].name}」?` : `删除选中的 ${items.length} 个系列?`,
+    text: '只删除系列本身,保险箱里的文件不会受影响。',
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!ok) return
+  let done = 0
+  let failed = 0
+  for (const it of items) {
+    try {
+      await vaultSeriesDelete(vault.vt, it.id)
+      series.value = series.value.filter((x) => x.id !== it.id)
+      if (seriesId.value === it.id) backToSeries()
+      done += 1
+    } catch {
+      failed += 1
+    }
+  }
+  clearSeriesSel()
+  if (failed) toast(`已删除 ${done} 个系列,${failed} 个失败`, 'err')
+  else toast(done === 1 ? '已删除系列' : `已删除 ${done} 个系列`, 'ok')
+}
+
+function onSeriesSelAction(key: string) {
+  if (key === 'delete') void deletePickedSeries()
+}
+
+/** 换范围就丢掉系列选择,避免「看不见的选中项」跟着下一次删除走。 */
+watch(scope, () => clearSeriesSel())
 /** 系列内分类(与「我的合集」一致:全部 / 文件夹 / 视频 / 图片 / 音乐)。 */
 const seriesKind = ref<'all' | 'dir' | 'video' | 'image' | 'audio'>('all')
 const SERIES_KINDS = [
@@ -723,6 +792,12 @@ async function removeSeries(it: VaultSeriesItem) {
   try {
     await vaultSeriesDelete(vault.vt, it.id)
     series.value = series.value.filter((x) => x.id !== it.id)
+    // 单个删除也要把它从批量选择里摘掉,否则计数还挂着一条已经不存在的系列。
+    if (seriesSel.value.has(it.id)) {
+      const next = new Set(seriesSel.value)
+      next.delete(it.id)
+      seriesSel.value = next
+    }
     if (seriesId.value === it.id) backToSeries()
     toast('已删除系列', 'ok')
   } catch (e) {
@@ -949,6 +1024,15 @@ async function onDropFolder(target: VaultEntry, ev: DragEvent) {
 function goSeg(seg: string) {
   // 面包屑给的是 /v/... 虚拟路径;保险箱接口要的是相对根路径。
   path.value = vaultRelFromCrumb(seg)
+  // 面包屑是「回到目录浏览」的动作:必须同时退出系列 / 聚合 scope。
+  // 只换 path 不换 scope 时,列表渲染的仍是 displayEntries(系列条目或扁平清单),点了看着毫无反应。
+  seriesId.value = ''
+  seriesFilter.value = ''
+  seriesDrillStack.value = []
+  scope.value = 'dir'
+  sel.value = ''
+  cursor.value = -1
+  selection.clear()
   void load()
 }
 
@@ -1612,6 +1696,7 @@ useHotkeys(
             v-for="it in series"
             :key="it.id"
             class="vser"
+            :class="{ 'vser--sel': seriesSel.has(it.id) }"
             data-testid="series-item"
             tabindex="0"
             role="button"
@@ -1620,6 +1705,21 @@ useHotkeys(
             @keydown.enter.prevent="openSeries(it.id)"
           >
             <SeriesCover :input="seriesCoverInput(it)" size="lg" class="vser__cover">
+              <!-- 勾选框只切换选择,不进入系列;卡片本体的 click 仍然负责打开。 -->
+              <span
+                class="vser__check"
+                :class="{ 'vser__check--on': seriesSel.has(it.id) }"
+                role="checkbox"
+                tabindex="0"
+                title="选择此系列"
+                data-testid="series-toggle-select"
+                :aria-checked="seriesSel.has(it.id)"
+                @click.stop="toggleSeriesPick(it.id)"
+                @keydown.enter.prevent="toggleSeriesPick(it.id)"
+                @keydown.space.prevent="toggleSeriesPick(it.id)"
+              >
+                <LnIcon v-if="seriesSel.has(it.id)" name="check" :size="12" />
+              </span>
               <span class="vser__badge">{{ it.paths.length }}</span>
             </SeriesCover>
             <div class="vser__main">
@@ -1755,7 +1855,30 @@ useHotkeys(
             </div>
           </div>
         </div>
-        <div class="vault__stats">
+        <!-- 底部区块:批量条 + 统计行一起钉在内容区底部(用户反馈:悬浮条会盖住列表)。
+             批量条改成内联,不再 fixed;两者互斥,同一时刻只有一条 .selbar。 -->
+        <div class="vault__foot">
+          <SelectionBar
+            v-if="scope === 'series' && seriesSel.size > 0"
+            inline
+            :count="seriesSel.size"
+            :total="series.length"
+            :can-write="true"
+            :actions="seriesSelActions"
+            @action="onSeriesSelAction"
+            @clear="clearSeriesSel()"
+          />
+          <SelectionBar
+            v-else-if="selectionCount > 0"
+            inline
+            :count="selectionCount"
+            :total="displayEntries.length"
+            :can-write="true"
+            :actions="vaultSelActions"
+            @action="onVaultSelAction"
+            @clear="clearVaultSelection()"
+          />
+          <div class="vault__stats">
           <span class="vault__stats-text">{{ contentStats }}</span>
           <div v-if="vault.importTask" class="vault__task" data-testid="vault-import-progress" role="status">
             <span class="vault__task-label">{{ vault.importTask.label }}</span>
@@ -1785,6 +1908,7 @@ useHotkeys(
               icon="play"
               @click="vault.resumeImport()"
             >继续</LnBtn>
+          </div>
           </div>
         </div>
         </div>
@@ -1819,17 +1943,6 @@ useHotkeys(
           </div>
         </div>
       </div>
-
-      <!-- 多选条:与「我的文件」共用同一条底部悬浮组件,不再挤占顶部工具栏。 -->
-      <SelectionBar
-        v-if="selectionCount > 0"
-        :count="selectionCount"
-        :total="displayEntries.length"
-        :can-write="true"
-        :actions="vaultSelActions"
-        @action="onVaultSelAction"
-        @clear="clearVaultSelection()"
-      />
 
       <!-- 行菜单 -->
       <Teleport to="body">
@@ -2283,13 +2396,24 @@ useHotkeys(
 .vault__importdest-reset { padding: 0; border: 0; background: none; color: var(--l-primary); font-size: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .vault__loading-inline { padding: var(--sp-4) 0; }
 
-/* 内容区底部统计行:与「我的文件」browse__stats 同一形态,常驻列表下方 */
-.vault__stats {
+/* 内容区底部区块:批量条 + 统计行。两者一起钉在内容区底部,
+   批量条不再 fixed 悬浮(会盖住列表),改为跟随文档流排在这里。 */
+.vault__foot {
+  flex: 0 0 auto;
   position: sticky;
   bottom: calc(var(--sp-3) * -1);
   z-index: 2;
-  display: flex; align-items: center; gap: var(--sp-2);
   margin: auto calc(var(--sp-3) * -1) 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--l-surface);
+}
+/* 内容区底部统计行:与「我的文件」browse__stats 同一形态,常驻内容区底部。
+   贴底(sticky/负底边距/自动上边距)的职责已移交 .vault__foot,这里只保留视觉。 */
+.vault__stats {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: var(--sp-2);
   min-height: 26px;
   padding: 2px var(--sp-3);
   border-top: var(--stroke) solid var(--l-outline);
@@ -2310,9 +2434,21 @@ useHotkeys(
 }
 .vault__task-fill.is-done { background: var(--l-success, #22c55e); }
 .vault__task-fill.is-paused { background: var(--l-text-dim); }
+/* 内容区必须是 flex 列:底部区块的 margin-top:auto 才有「贴底」的效果。
+   块级流里 auto 外边距不生效,底部区块会紧跟最后一个卡片,线条压在卡片上。 */
 .vault__body {
   grid-column: 2;
-  grid-row: 2; padding: var(--sp-2) var(--sp-3) var(--sp-3); min-height: 0; overflow: auto; }
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+/* 内容块按自身高度排布,由 .vault__body 统一滚动;不允许内部再压缩高度,
+   否则文件多时列表自己滚、底部区块反而浮在中间。 */
+.vault__body > :not(.vault__foot) { flex: 0 0 auto; }
 .vault__scopechip {
   display: inline-flex;
   align-items: center;
@@ -2358,7 +2494,9 @@ useHotkeys(
   outline: none;
 }
 .vser:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
-.vser__cover { align-self: flex-start; }
+/* 勾选中的系列卡片:与 .vcard--sel 同一描边语言。 */
+.vser--sel { outline: 2px solid var(--l-primary); outline-offset: -2px; }
+.vser__cover { align-self: flex-start; position: relative; }
 .vser__badge {
   position: absolute;
   right: 6px;
@@ -2656,17 +2794,17 @@ useHotkeys(
 .vault__bar-context::-webkit-scrollbar { display: none; }
 .vault__bar-context :deep(.crumbs) { flex: 1 1 auto; min-width: 80px; overflow: hidden; flex-wrap: nowrap; white-space: nowrap; }
 .vault__ops { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: nowrap; flex: none; }
-.vrow__check, .vcard__check {
+.vrow__check, .vcard__check, .vser__check {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: 15px; height: 15px; border: var(--stroke) solid var(--l-outline);
   border-radius: 4px; background: var(--l-surface); color: var(--l-on-primary);
   cursor: pointer;
 }
-.vrow__check:focus-visible, .vcard__check:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
-.vrow__check--on, .vcard__check--on { background: var(--l-primary); border-color: var(--l-primary); }
+.vrow__check:focus-visible, .vcard__check:focus-visible, .vser__check:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
+.vrow__check--on, .vcard__check--on, .vser__check--on { background: var(--l-primary); border-color: var(--l-primary); }
 .vrow--sel { background: var(--l-surface-high); outline: 1px solid var(--l-primary); outline-offset: -1px; }
 .vcard--sel { outline: 2px solid var(--l-primary); outline-offset: -2px; }
-.vcard__check { position: absolute; left: 6px; top: 6px; z-index: 1; }
+.vcard__check, .vser__check { position: absolute; left: 6px; top: 6px; z-index: 1; }
 .vault__seg { display: inline-flex; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; }
 .vault__seg-btn { width: 34px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--l-text-dim); }
 .vault__seg-btn--on { background: var(--l-primary); color: var(--l-on-primary); }

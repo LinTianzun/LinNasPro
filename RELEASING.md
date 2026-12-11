@@ -6,9 +6,9 @@
 
 | 组件 | 当前版本 | 版本号维护位置 |
 |---|---:|---|
-| Windows 服务端 | 1.18.64 | `server/config.go`（`Version`） |
+| Windows 服务端 | 1.18.65 | `server/config.go`（`Version`） |
 | Android 客户端 | 2.4.44，`versionCode` 为 255 | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.33（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
+| Web 管理端 | 2.5.34（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
 
 发布前先更新对应组件的版本号。每次发布新的 Android APK 时，`versionCode` 必须递增。请同步更新对应组件的 README 和 `PLAN.md`；各组件版本号互不关联，不要根据其中一个推算另一个。
 

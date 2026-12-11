@@ -125,6 +125,8 @@ const dirError = ref('')
 const dirExists = ref(true)
 const inDir = computed(() => props.embedded && dirStack.value.length > 0)
 const currentDir = computed(() => dirStack.value[dirStack.value.length - 1] ?? '')
+/** 面包屑末段用的目录名:只取当前目录路径的最后一段,完整路径仍由 .combo__dirpath 展示。 */
+const dirLeaf = computed(() => currentDir.value.split('/').filter(Boolean).pop() ?? '')
 
 /**
  * 把合集/收藏夹里保存的路径归一成 /libN/... 虚拟路径。
@@ -154,6 +156,9 @@ const isGrid = computed(() => browse.mode === 'grid')
 const existingPaths = computed(() => entries.value.map((e) => e.vpath))
 const scopeKey = computed(() => (kind.value === 'favfolder' ? 'favorites' : 'collections'))
 const kindLabel = computed(() => (kind.value === 'favfolder' ? '收藏夹' : '合集'))
+/** 面包屑第 1 段:图标与文案和侧栏/页头的范围一致(我的收藏=star,我的合集=film)。 */
+const scopeIcon = computed(() => (scopeKey.value === 'favorites' ? 'star' : 'film'))
+const scopeLabel = computed(() => (scopeKey.value === 'favorites' ? '我的收藏' : '我的合集'))
 
 /** 条目归到哪个分类:目录优先(即使名字带 .mp4 也算文件夹)。 */
 function categoryOf(item: { name: string; isDir?: boolean; kind?: string }): EntryCategory {
@@ -726,11 +731,13 @@ async function deleteCombo() {
 
 <template>
   <div class="combo" :class="{ 'combo--embedded': props.embedded }" data-testid="combo-root">
-    <!-- embedded:返回、标题、筛选、批量、操作全部 Teleport 到 BrowseView 顶部工具条;
+    <!-- embedded:返回、面包屑、筛选、批量、操作全部 Teleport 到 BrowseView 顶部工具条;
+         工具条分两行:第 1 行「我的收藏 › 容器名」路径,第 2 行才是操作控件。
          内容区只留内容,不再出现「标题一行 + 操作一行」的额外堆叠。 -->
     <Teleport to="#browse-combo-slot" :disabled="!props.embedded" defer>
       <div class="combo__toolbar" :class="{ 'combo__toolbar--embedded': props.embedded }">
-        <div class="combo__lead">
+        <!-- 第 1 行:返回 + 面包屑(我的收藏 › 容器名 › 当前目录名)。 -->
+        <div class="combo__bar-l1" data-testid="combo-path">
           <button
             class="combo__back"
             type="button"
@@ -740,17 +747,28 @@ async function deleteCombo() {
           >
             <LnIcon name="chevron-left" :size="16" />
           </button>
+          <!-- 面包屑首段只在 embedded 出现:独立 /combo 页的标题就是容器名,不需要「上级 ›」。 -->
+          <span v-if="props.embedded" class="combo__crumb" data-testid="combo-crumb-scope">
+            <LnIcon :name="scopeIcon" :size="15" /><span>{{ scopeLabel }}</span>
+          </span>
+          <span v-if="props.embedded" class="combo__crumb-sep" aria-hidden="true">›</span>
           <div class="combo__txt">
             <!-- embedded 时页头已经是「我的收藏 / 我的合集」的 h1,这里降成 h2,
                  既不抢标题层级,也不让容器名冒充页面标题。 -->
             <component :is="props.embedded ? 'h2' : 'h1'" class="combo__title" data-testid="combo-title">{{ name || kindLabel }}</component>
+            <!-- 下钻目录时面包屑末段补一级目录名;完整路径仍由第 2 行的 .combo__dirpath 展示。 -->
+            <template v-if="inDir">
+              <span class="combo__crumb-sep" aria-hidden="true">›</span>
+              <span class="combo__title combo__title--leaf" data-testid="combo-title-dir">{{ dirLeaf }}</span>
+            </template>
             <p class="combo__sub">
               {{ kindLabel }} · {{ entries.length }} 项<span v-if="missingCount"> · {{ missingCount }} 项已失效</span>
             </p>
           </div>
         </div>
 
-        <!-- 统一工具条:所有控件同一高度/圆角/描边,危险操作只用文字降权,不用裸 X。 -->
+        <!-- 第 2 行:统一工具条。所有控件同一高度/圆角/描边,危险操作只用文字降权,不用裸 X。 -->
+        <div class="combo__bar-l2">
         <div class="combo__tools">
         <div v-if="!inDir" class="combo__ops">
           <label class="combo__all combo__tbtn" data-testid="combo-select-all-label">
@@ -822,6 +840,7 @@ async function deleteCombo() {
             :aria-pressed="isGrid"
             @click="browse.setPrefs({ mode: 'grid' })"
           ><LnIcon name="grid" :size="16" /></button>
+        </div>
         </div>
         </div>
         </div>
@@ -1027,28 +1046,61 @@ async function deleteCombo() {
   gap: var(--sp-2);
   min-width: 0;
 }
-/* embedded:独占一行工具条(页头上面已经有「我的收藏 / 我的合集」的标题)。
-   容器名在这一行里是次级标题,和返回键、操作、分类同排;窄了自然换行,不做横向滚动。 */
-.combo__toolbar--embedded {
-  flex-direction: row;
-  flex-wrap: wrap;
+/* 工具条两行:第 1 行路径(返回 + 我的收藏 › 容器名),第 2 行操作控件。
+   竖排靠 .browse__comboslot 的 flex-direction:column 自然生效,两行各自内部 nowrap。 */
+.combo__bar-l1 {
+  display: flex;
   align-items: center;
-  gap: var(--sp-2) var(--sp-3);
+  gap: var(--sp-2);
+  min-width: 0;
+  min-height: 38px;
+  overflow: hidden;
 }
-.combo__toolbar--embedded .combo__lead { flex: 0 1 auto; }
+.combo__bar-l2 {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+/* embedded:页头上面已经有「我的收藏 / 我的合集」的标题,工具条缩成两行紧凑条。
+   横向内边距交给 .browse__comboslot(它已经给了 var(--sp-3)),这里再加会和上方标题错位。 */
+.combo__toolbar--embedded { gap: 2px; }
+.combo__toolbar--embedded .combo__bar-l1 { padding: 2px 0 0; }
+.combo__toolbar--embedded .combo__bar-l2 { padding: 2px 0 4px; }
 .combo__toolbar--embedded .combo__back { width: 32px; height: 32px; }
-.combo__toolbar--embedded .combo__dirhead { flex: 1 1 320px; padding: 0; }
+/* 面包屑首段(我的收藏 / 我的合集):弱化颜色,只做范围上下文,不和容器名抢视觉。 */
+.combo__crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--l-text-dim);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+.combo__crumb-sep { flex: none; color: var(--l-text-dim); font-size: var(--fs-sm); }
+/* embedded 第 1 行:容器名与副标题排在同一行,不再各占一行。 */
+.combo__toolbar--embedded .combo__txt {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
 /* 工具行:操作在左,分类与视图切换靠右;窄了自然换行,不做横向滚动。 */
 .combo__tools { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .combo__toolbar--embedded .combo__tools {
   /* 占满剩余宽度:右组才能真的贴到页面右侧,而不是只贴到工具组右边缘。 */
   flex: 1 1 auto;
   flex-direction: row;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--sp-2);
 }
-.combo__toolbar--embedded .combo__ops { flex: 0 1 auto; justify-content: flex-start; }
+.combo__toolbar--embedded .combo__ops { flex: 0 1 auto; justify-content: flex-start; flex-wrap: nowrap; }
+.combo__toolbar--embedded .combo__dirhead { flex: 0 1 auto; padding: 0; }
 /* 分类 + 视图切换作为一个整体靠右,换行时也一起走。 */
 .combo__right { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .combo__toolbar--embedded .combo__right {
@@ -1058,9 +1110,9 @@ async function deleteCombo() {
   margin-left: auto;
 }
 /* 容器名降为次级标题:页面标题是上面的「我的收藏」,这里不该同字号抢戏。 */
-.combo__toolbar--embedded .combo__title { font-size: var(--fs-md); font-weight: 600; }
-.combo__toolbar--embedded .combo__sub { margin-top: 1px; }
-.combo__lead { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.combo__toolbar--embedded .combo__title { font-size: var(--fs-sm); font-weight: 600; margin: 0; }
+.combo__toolbar--embedded .combo__title--leaf { font-weight: 500; color: var(--l-text-dim); }
+.combo__toolbar--embedded .combo__sub { margin-top: 0; white-space: nowrap; }
 .combo__back {
   width: 30px;
   height: 30px;
@@ -1100,6 +1152,8 @@ async function deleteCombo() {
 .combo__seg button.on { color: var(--l-primary); background: var(--l-surface); }
 /* 系列分类 chip:与媒体库 chip 同高同色,选中态用主色低透明填充。 */
 .combo__cats { display: flex; flex-wrap: wrap; gap: var(--sp-2); min-width: 0; }
+/* 第 2 行是 nowrap 的横向条:分类胶囊自己也不许折行,否则整条会变两行高。 */
+.combo__toolbar--embedded .combo__cats { flex-wrap: nowrap; flex: none; }
 .combo__cat {
   display: inline-flex;
   flex: none;

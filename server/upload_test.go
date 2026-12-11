@@ -665,3 +665,110 @@ func TestUploadEmptyFileLifecycle(t *testing.T) {
 		t.Fatalf("final file size = %d, want 0", info.Size())
 	}
 }
+
+// 重试必须接回原来的 .part:不带 uploadId 也要按「同账号 + 同目录同名 + 同大小」复用会话,
+// 不能再分配「名字 (1)」从头传。
+func TestUploadInitReusesSessionOnRetryWithoutID(t *testing.T) {
+	s := newUploadTestServer(t)
+	first, _, err := startTestUpload(s, "retry.bin", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunkReq := httptest.NewRequest(http.MethodPost,
+		fmt.Sprintf("/api/upload/chunk?id=%s&offset=0", first.ID), bytes.NewReader([]byte("abcd")))
+	chunkRec := httptest.NewRecorder()
+	s.handleUploadChunk(chunkRec, chunkReq)
+	if chunkRec.Code != http.StatusOK {
+		t.Fatalf("chunk status = %d, body %s", chunkRec.Code, chunkRec.Body.String())
+	}
+
+	again, code, err := startTestUpload(s, "retry.bin", 10)
+	if err != nil {
+		t.Fatalf("re-init failed: %v", err)
+	}
+	if code != http.StatusOK {
+		t.Fatalf("re-init code = %d", code)
+	}
+	if again.ID != first.ID {
+		t.Fatalf("re-init created a new session %s (want %s) — retry 会从头重传", again.ID, first.ID)
+	}
+	if again.Received != 4 {
+		t.Fatalf("received = %d, want 4 (应续传)", again.Received)
+	}
+	if filepath.Base(again.DestAbs) != "retry.bin" {
+		t.Fatalf("dest = %s, 不应出现「(1)」副本", again.DestAbs)
+	}
+}
+
+// 客户端带上 uploadId 时,init 直接复用该会话(即使当时没传大小也一样)。
+func TestUploadInitResumesWithExplicitUploadID(t *testing.T) {
+	s := newUploadTestServer(t)
+	sess, _, err := startTestUpload(s, "explicit.bin", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunkReq := httptest.NewRequest(http.MethodPost,
+		fmt.Sprintf("/api/upload/chunk?id=%s&offset=0", sess.ID), bytes.NewReader([]byte("ab")))
+	chunkRec := httptest.NewRecorder()
+	s.handleUploadChunk(chunkRec, chunkReq)
+
+	body, _ := json.Marshal(map[string]any{
+		"vpath": "/lib1", "name": "explicit.bin", "size": 5, "uploadId": sess.ID,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/upload/init", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	s.handleUploadInit(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("init status = %d body %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		UploadID string `json:"uploadId"`
+		Received int64  `json:"received"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.UploadID != sess.ID || resp.Received != 2 {
+		t.Fatalf("resume = id %s received %d, want id %s received 2", resp.UploadID, resp.Received, sess.ID)
+	}
+
+	rest := httptest.NewRequest(http.MethodPost,
+		fmt.Sprintf("/api/upload/chunk?id=%s&offset=2", sess.ID), bytes.NewReader([]byte("cde")))
+	restRec := httptest.NewRecorder()
+	s.handleUploadChunk(restRec, rest)
+	if restRec.Code != http.StatusOK {
+		t.Fatalf("resume chunk status = %d body %s", restRec.Code, restRec.Body.String())
+	}
+	completeBody, _ := json.Marshal(map[string]string{"uploadId": sess.ID})
+	completeRec := httptest.NewRecorder()
+	s.handleUploadComplete(completeRec, httptest.NewRequest(http.MethodPost, "/api/upload/complete", bytes.NewReader(completeBody)))
+	if completeRec.Code != http.StatusOK {
+		t.Fatalf("complete status = %d body %s", completeRec.Code, completeRec.Body.String())
+	}
+	data, err := os.ReadFile(filepath.Join(s.cfg.Libraries[0].Path, "explicit.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "abcde" {
+		t.Fatalf("data = %q want abcde (续传后不应拼接错位)", data)
+	}
+}
+
+// 同名但大小不同 = 另一个文件,必须新开会话(不能被「同名复用」误伤)。
+func TestUploadInitDifferentSizeGetsNewSession(t *testing.T) {
+	s := newUploadTestServer(t)
+	first, _, err := startTestUpload(s, "dup.bin", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, err := startTestUpload(s, "dup.bin", 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.ID == first.ID {
+		t.Fatal("不同大小复用了同一会话")
+	}
+	if filepath.Base(second.DestAbs) != "dup (1).bin" {
+		t.Fatalf("dest = %s, want dup (1).bin", second.DestAbs)
+	}
+}

@@ -28,9 +28,32 @@ test.describe('聚合范围', () => {
     await expect(page.locator('.ftb__filters')).toBeVisible()
     await expect(page.getByTestId('agg-search')).toBeVisible()
     await expect(page.getByTestId('select-all')).toHaveCount(1)
-    // 顶部工具条保持单行:窄屏只横向滚动,不再折成两行。
+    // 第二行(工具条)内部保持单行:窄屏只横向滚动,不再折成两行。
     const wrap = await page.locator('.browse__head-l2--agg').evaluate((el) => getComputedStyle(el).flexWrap)
     expect(wrap).toBe('nowrap')
+
+    // 与「我的文件」同布局:第一行是范围路径(全部存储库 › 我的收藏),第二行才是工具条。
+    const pathRow = page.locator('.browse__head-l1--agg')
+    await expect(pathRow).toBeVisible()
+    await expect(pathRow).toContainText('全部存储库')
+    await expect(pathRow).toContainText('我的收藏')
+
+    // 第二行右侧同样有「最近」,且与左侧类型胶囊同一行。
+    const recentAgg = page.getByTestId('recent-btn')
+    await expect(recentAgg).toBeVisible()
+    const filtersBox = await page.locator('.ftb__filters').boundingBox()
+    const recentBox = await recentAgg.boundingBox()
+    expect(filtersBox).not.toBeNull()
+    expect(recentBox).not.toBeNull()
+    expect(Math.abs(recentBox!.y - filtersBox!.y)).toBeLessThan(8)
+
+    // 两行结构:路径行的 y 必须明显小于工具条行的 y(否则又并回一行了)。
+    const pathBox = await pathRow.boundingBox()
+    const l2Box = await page.locator('.browse__head-l2--agg').boundingBox()
+    expect(pathBox).not.toBeNull()
+    expect(l2Box).not.toBeNull()
+    expect(pathBox!.y).toBeLessThan(l2Box!.y - 20)
+    expect(pathBox!.y + pathBox!.height).toBeLessThanOrEqual(l2Box!.y + 1)
 
     // 排序下拉:浮层要真正可见(此前被工具条的 overflow 裁掉),选项可点
     await page.locator('.ftb__sort .ln-select__btn').click()

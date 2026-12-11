@@ -101,6 +101,23 @@ func (us *uploadSessionStore) reserve(ownerKey, libID, dir, name string, size in
 	us.mu.Lock()
 	defer us.mu.Unlock()
 
+	// 先看有没有「同一账号、同目录同名、同大小」的未完成会话:断网重试 / App 重启后
+	// 客户端没带上 uploadId 时也要接回原来的 .part,而不是分配「名字 (1)」从头再来。
+	for _, active := range us.sessions {
+		if active.Space || active.OwnerKey != ownerKey || active.Paused {
+			continue
+		}
+		if !strings.EqualFold(filepath.Clean(active.DestAbs), filepath.Clean(filepath.Join(dir, name))) {
+			continue
+		}
+		if size > 0 && active.Size > 0 && active.Size != size {
+			continue
+		}
+		if st, err := os.Stat(active.DestAbs + ".part"); err == nil && (size <= 0 || st.Size() <= size) {
+			return active, nil
+		}
+	}
+
 	for suffix := 0; ; suffix++ {
 		candidateName := name
 		if suffix > 0 {
@@ -285,6 +302,9 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 		VPath string `json:"vpath"`
 		Name  string `json:"name"`
 		Size  int64  `json:"size"`
+		// UploadID 是上次会话的续传凭据。断网 / 失败后重试时带上它,
+		// 服务端直接复用原会话与 .part,从已收字节继续;不传则按名字+大小匹配。
+		UploadID string `json:"uploadId"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -339,20 +359,38 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, fmt.Sprintf("单文件超过上限 %d MB", s.cfg.MaxFileMB))
 		return
 	}
-	sess, err := s.uploads.reserve(playbackUserKey(r), lib.ID, dirAbs, req.Name, req.Size)
-	if err != nil {
-		writeErr(w, 500, "准备上传失败: "+err.Error())
-		return
+	owner := playbackUserKey(r)
+	var sess *uploadSession
+	if req.UploadID != "" {
+		if old, ok := s.uploads.get(req.UploadID); ok && s.uploadOwned(r, old) && !old.Space &&
+			filepath.Dir(old.DestAbs) == filepath.Clean(dirAbs) && old.Size == req.Size &&
+			s.uploads.isCurrent(old) {
+			// 续传:同一个 .part 继续写,不再分配新名字(避免出现「名字 (1)」并从头重传)。
+			sess = old
+		}
+	}
+	if sess == nil {
+		var err error
+		sess, err = s.uploads.reserve(owner, lib.ID, dirAbs, req.Name, req.Size)
+		if err != nil {
+			writeErr(w, 500, "准备上传失败: "+err.Error())
+			return
+		}
 	}
 	// 纳入统一任务中心:库上传建任务并回填 TaskID,使进度 / 状态跨端可见。
 	// Space 附件上传不建任务(属对话空间,生命周期短且不经任务中心管理)。
-	owner := playbackUserKey(r)
+	// 续传复用旧会话时沿用原 TaskID,不重复建任务。
 	meta, _ := json.Marshal(map[string]string{
 		"uploadId": sess.ID,
 		"vpath":    req.VPath,
 		"name":     req.Name,
 	})
-	if tk := s.tasks.add(owner, &Task{
+	if tk := s.tasks.findByUploadID(owner, sess.ID); tk != nil {
+		// 续传:沿用原任务,只把已收字节与状态对齐。
+		sess.TaskID = tk.ID
+		s.tasks.updateProgress(owner, tk.ID, sess.Received)
+		s.tasks.setState(owner, tk.ID, TaskRunning, "")
+	} else if tk := s.tasks.add(owner, &Task{
 		Kind:       TaskKindUpload,
 		State:      TaskRunning,
 		Title:      req.Name,

@@ -69,6 +69,17 @@ test.describe('保险箱:我的系列', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await boot(page, setupMock)
 
+    // 底部统计行要贴在内容区底部,不能紧贴最后一个卡片(用户反馈线条压着卡片)。
+    // 内容少时留白由 flex 列 + margin-top:auto 撑开,所以与卡片底部应有明显距离。
+    await page.locator('[data-testid="vault-view-grid"]').click()
+    await expect(page.locator('.vcard').first()).toBeVisible()
+    const lastCard = await page.locator('.vcard').last().boundingBox()
+    const statsBox = await page.locator('.vault__stats').boundingBox()
+    expect(lastCard).not.toBeNull()
+    expect(statsBox).not.toBeNull()
+    expect(statsBox!.y - (lastCard!.y + lastCard!.height)).toBeGreaterThan(120)
+    await page.locator('[data-testid="vault-view-list"]').click()
+
     // 侧栏「我的系列」与「我的合集」同层级:只留一个入口,不把系列名摊在侧栏里。
     await expect(page.locator('.vsr')).not.toContainText('春节全家福')
     await expect(page.locator('[data-testid="vault-scope-series"]')).toHaveCount(1)
@@ -127,6 +138,40 @@ test.describe('保险箱:我的系列', () => {
     // 不刷新页面:行应当消失(以前会留在原地,只有整页重载才变化)
     await expect(page.locator('.vrow')).toHaveCount(0)
     await expect(page.getByText('这个系列还是空的')).toBeVisible()
+  })
+
+  test('系列卡片有勾选框:勾选才出现系列批量条,点卡片本体仍进入系列;面包屑能退回目录浏览', async ({ page, setupMock }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await boot(page, setupMock)
+    await page.locator('[data-testid="vault-scope-series"]').click()
+    await expect(page.locator('[data-testid="series-item"]')).toHaveCount(1)
+
+    // 勾选框存在;点它只切换选择,不进入系列
+    const toggle = page.getByTestId('series-toggle-select')
+    await expect(toggle).toHaveCount(1)
+    await toggle.click()
+    await expect(page.getByTestId('selbar')).toContainText('已选 1/1')
+    await expect(page.getByTestId('series-head')).toHaveCount(0)
+
+    // 系列批量条同样内联在 .vault__foot 内、统计行上方(同一时刻只有一条 .selbar)
+    await expect(page.locator('.vault__foot [data-testid="selbar"]')).toHaveCount(1)
+    const barBox = (await page.getByTestId('selbar').boundingBox())!
+    const statsBox = (await page.locator('.vault__stats').boundingBox())!
+    expect(barBox.y + barBox.height).toBeLessThanOrEqual(statsBox.y + 1)
+
+    // 取消后批量条消失
+    await page.getByTestId('selbar-clear').click()
+    await expect(page.getByTestId('selbar')).toHaveCount(0)
+
+    // 点卡片本体仍然进入系列(勾选框不能把进入系列的行为吃掉)
+    await page.locator('[data-testid="series-item"]').first().click()
+    await expect(page.getByTestId('series-head')).toBeVisible()
+
+    // 系列内点面包屑「保险箱」= 回到目录浏览。以前只改 path 不退出 scope,视图毫无变化。
+    await page.getByTestId('breadcrumb').getByRole('button', { name: '保险箱' }).click()
+    await expect(page.getByTestId('dir-back')).toBeVisible()
+    await expect(page.getByTestId('series-head')).toHaveCount(0)
+    await expect(page.locator('.vrow', { hasText: 'big1.bin' })).toBeVisible()
   })
 
   test('侧栏折叠后仍可见存储占用,悬浮有完整提示', async ({ page, setupMock }) => {

@@ -673,10 +673,12 @@ function pickType(t: MediaType) {
   type.value = t
 }
 function pickView(v: ViewMode) {
-  if (playingNow.value) restorePlayerScroll()
-  playInline.value = false
-  vidOpen.value = false
-  imgOpen.value = false
+  // 切视图等于离开当前播放界面:统一走 closePlayers(false)(保留列表),
+  // 而不是手写三个 ref 复位——否则滚动还原、视频进度保存、图片幻灯片停止
+  // 与播放态历史记录(playerHistoryPushed)都会漏清理,下次「后退」多退一页。
+  // 语义与原来的 `if (playingNow) restorePlayerScroll()` 等价:closePlayers 只在
+  // 确实有关闭动作(wasOpen)时才还原滚动。
+  if (playingNow.value) closePlayers(false)
   view.value = v
 }
 
@@ -761,8 +763,15 @@ async function createPlayerList() {
 /**
  * 「播放」不是与类型互斥的第四个选项,而是**当前类型的播放动作**:
  * 视频 → 播放器页面;图片 → 图片查看器;音乐 → 当前页的音乐播放界面。
+ * 已是播放态时再点一次 = 退出播放界面,回到浏览列表(与「再点当前类型」同语义)。
  */
 function playCurrent() {
+  // 已在播放态(或正在等待加载后自动进入播放态):再点一次退出。
+  if (playingNow.value || autoPlayType.value !== null) {
+    closePlayers(true)
+    autoPlayType.value = null
+    return
+  }
   // 数据还在加载时先记下意图,等 load() 完成后用新类型的 hits 启动,
   // 避免切类型后点到「播放」时误用上一类型的残留数据。
   if (loading.value && !hits.value.length) {
@@ -778,6 +787,12 @@ function playCurrent() {
   }
   startTypePlayer(type.value, list)
 }
+
+/** 「播放」按钮的提示文案:播放态下变成「退出播放」,与按钮的开关语义保持一致。 */
+const playBtnTitle = computed(() => {
+  if (playingNow.value) return '退出播放,回到媒体库'
+  return type.value === 'audio' ? '在当前页打开音乐播放界面' : type.value === 'image' ? '打开图片查看器' : '打开播放器'
+})
 
 /** 在当前页展开播放界面;path 指定时从这首开始播。 */
 function openMusicInline(path?: string) {
@@ -797,8 +812,9 @@ function openMusicInline(path?: string) {
 
 // 播放态生命周期(滚动记忆/历史记录/closePlayers/startTypePlayer)已抽到
 // useMediaPlayback;player 与 image 是上面两个组合式的解构结果。
+// 滚动还原(restorePlayerScroll)统一由 closePlayers 内部触发,这里不再单独解构。
 const {
-  backToLibrary, rememberPlayerScroll, restorePlayerScroll, resetPlayerScroll,
+  backToLibrary, rememberPlayerScroll, resetPlayerScroll,
   pushPlayerHistory, onPlayerPopState, closePlayers, startTypePlayer,
 } = useMediaPlayback({ player, image, playingNow, listChip, playerFilter, playStart, playInline, openMusicInline })
 function openItem(h: IndexHit) {
@@ -975,7 +991,8 @@ const sizeOptions = [
           type="button"
           :class="{ on: playingNow }"
           data-testid="media-play-page"
-          :title="type === 'audio' ? '在当前页打开音乐播放界面' : type === 'image' ? '打开图片查看器' : '打开播放器'"
+          :title="playBtnTitle"
+          :aria-pressed="playingNow"
           @click="playCurrent"
         >
           <LnIcon name="play" :size="12" />

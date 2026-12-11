@@ -1959,32 +1959,55 @@ const showLoadMore = computed(
          占的是工具条那一格(不是页头),所以上方标题永远是「我的收藏 / 我的合集」。 -->
     <div v-if="comboDrill" id="browse-combo-slot" class="browse__comboslot" />
 
-    <!-- 顶部工具条:聚合范围一条搞定(类型/搜索/全选/排序/视图/批量)。
+    <!-- 顶部工具条:聚合范围与「我的文件」一样分两行。
+         第 1 行 = 范围路径(全部存储库 › 我的收藏),第 2 行 = 类型/搜索/排序/视图/全选/最近。
          下钻收藏夹/合集时整行让位给上面的容器工具条,不再多叠一条空条。 -->
     <div v-if="!comboDrill" class="browse__head">
-      <div v-if="aggScope" class="browse__head-l2 browse__head-l2--agg">
-        <FileToolbar
-          :type-filter="aggKind"
-          :sort-key="store.sortKey"
-          :sort-dir="store.sortDir"
-          :mode="store.mode"
-          :all-selected="trashAllSelected"
-          :some-selected="trashSomeSelected"
-          :entry-count="aggSelectableRows.length"
-          :show-filters="true"
-          :show-sort="true"
-          :show-select-all="true"
-          :show-search="true"
-          :search="aggKeyword"
-          :compact="narrowSm"
-          @update:type-filter="onAggKind"
-          @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
-          @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
-          @update:mode="(v) => store.setPrefs({ mode: v })"
-          @update:search="onAggFilter"
-          @toggle-all="aggSel.toggleAll"
-        />
-      </div>
+      <template v-if="aggScope">
+        <!-- 聚合范围没有 /libId 路径语义,所以不用 Breadcrumb 组件,只做「上级 › 当前」的静态路径。 -->
+        <div class="browse__head-l1 browse__head-l1--agg" data-testid="agg-path">
+          <span class="browse__scope">
+            <LnIcon name="drive" :size="15" /><span>全部存储库</span>
+          </span>
+          <span class="browse__crumb-sep" aria-hidden="true">›</span>
+          <span class="browse__scope" data-testid="agg-path-current">
+            <LnIcon :name="aggInfo.ic" :size="15" /><span>{{ aggInfo.title }}</span>
+          </span>
+        </div>
+        <div class="browse__head-l2 browse__head-l2--agg">
+          <FileToolbar
+            :type-filter="aggKind"
+            :sort-key="store.sortKey"
+            :sort-dir="store.sortDir"
+            :mode="store.mode"
+            :all-selected="trashAllSelected"
+            :some-selected="trashSomeSelected"
+            :entry-count="aggSelectableRows.length"
+            :show-filters="true"
+            :show-sort="true"
+            :show-select-all="true"
+            :show-search="true"
+            :search="aggKeyword"
+            :compact="narrowSm"
+            @update:type-filter="onAggKind"
+            @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
+            @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
+            @update:mode="(v) => store.setPrefs({ mode: v })"
+            @update:search="onAggFilter"
+            @toggle-all="aggSel.toggleAll"
+          />
+          <!-- 右侧与「我的文件」一致:最近放在工具条同一行最右端。 -->
+          <button
+            class="browse__recent browse__recent--tool"
+            type="button"
+            data-testid="recent-btn"
+            aria-label="最近访问"
+            @click="toggleRecent"
+          >
+            <LnIcon name="refresh" :size="15" /><span>最近</span>
+          </button>
+        </div>
+      </template>
 
       <!-- 普通文件浏览:面包屑 + 工具栏(保持原样) -->
       <template v-else>
@@ -3081,6 +3104,9 @@ const showLoadMore = computed(
   background: var(--l-surface);
 }
 .browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: 38px; padding: 4px var(--sp-3) 0; }
+/* 聚合范围的路径行:与普通目录的面包屑行同高同内边距,只是内容是静态「上级 › 当前」。 */
+.browse__head-l1--agg { gap: var(--sp-2); }
+.browse__crumb-sep { color: var(--l-text-dim); font-size: var(--fs-sm); flex: none; }
 /* 第二行:类型筛选 + 排序 + 视图 + 全选;单列一行后 1440 下不再互相挤压 */
 .browse__head-l2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 2px var(--sp-3) 6px; flex-wrap: nowrap; }
 /* 按类型页:标题进工具栏,不占内容区一行。 */
