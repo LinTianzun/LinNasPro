@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.68 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.53（versionCode 264） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.54（versionCode 265） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.36 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -101,6 +101,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
 - **不要提交构建产物与本地文件**：`release/`、`server/*.exe`、`*.apk`、`linnaspro-data/`（及旧 `linnas-data/`）、`ui-preview/`、`*.bak`、`*.part` 等，见 `.gitignore`。
 - **安全**：日志 / 文档 / 提交里不要出现密码、token、会话串等敏感值；`.md` 文件保持 UTF-8。
 - **含中文的 `.ps1` 必须存为 UTF-8 with BOM**：Windows PowerShell 5.1 对无 BOM 的 `.ps1` 按系统 ANSI（GBK）解码，UTF-8 中文字节会被错位，**可能把下一行的换行符一并吞掉**。`scripts/linnas-state.ps1` 就曾因此让 `$script:LinnasDataDirName = "linnaspro-data"` 被并进上一行中文注释，导致默认数据目录解析成 `server/`（而不是 `server/linnaspro-data`），备份出来是空目录。改写 `.ps1` 后用 `[System.IO.File]::WriteAllText($p, $text, [System.Text.UTF8Encoding]::new($true))` 落盘，并跑一次对应脚本验证。
+- **截图基线与 OS 绑定**：Roborazzi 的像素比对受字体栅格化影响，Windows 与 ubuntu 结果必然不同。
+  `app/build.gradle.kts` 按 `os.name` 选 `src/test/snapshots`（Windows）或 `snapshots-linux`（CI）。
+  改界面后 `:app:recordRoborazziDebug` 重录对应 OS 的基线；比对失败先看
+  `app/build/outputs/roborazzi/*_compare.png`，确认是有意改动再重录。详见 [ANDROID_TESTING.md](ANDROID_TESTING.md)。
 - **测试随改动提供**：Go 单测与实现同目录（`*_test.go`）；Android 单测在 `android/app/src/test/`；Web 端单测在 `web/src/**/*.test.ts`（Vitest）。动到下载协议、索引、鉴权、回收站、Zip、WoL 等请在对应 `*_test.go` 增补断言；动到 Web 端纯逻辑（格式化、上传协议、图表）请补 `*.test.ts`。
 - **e2e 里滚动用滚轮，别直接改 `scrollTop`**：`BrowseView` 换目录 / 换视图后会进入 1.5 秒的「恢复上次位置」窗口，`onMainScroll` 会把程序化改动的 `scrollTop` 拉回目标值（通常是 0），表现为「滚了没反应」。真实滚轮 / 触摸 / 按键会触发 `cancelScrollRestore`，所以测试用 `page.mouse.wheel()` 滚，既贴近真实操作也不会和恢复逻辑打架。
 - **聚合卡片的 `content-visibility` 只给网格**：列表行是 44px 的密集交互行（勾选 / 恢复 / 永久删除都在行尾），跳过渲染会让滚动后的命中点落在渲染前坐标上，e2e 与快速点击都会点偏（`trash-purge` 曾被详情栏拦截）。改这块前先跑 `aggregate.spec.ts`。
@@ -131,6 +135,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
     三态失败重试与内联错误、状态标 `data-status` 与栅格密度自适应。
   - `ThumbLoaderGuardTest`（Android）：热点列表页缩略图必须走 `ui/Thumbs.kt` 的 `loadThumb`（按控件尺寸 + `INEXACT` 解码），`ImageLoader` 必须显式设内存缓存上限；
   - `TypographyGuardTest`（Android）：**整个 `app/`**（除 `compose/LinNasDesign.kt`）裸 `N.sp` 字面量只减不增（基线 86，2026-12-11 重设；旧版只扫 `ui/` 形同虚设）；
+  - `ScreenshotBaselineGuardTest`（Android）：Roborazzi 基线 ≥40 张且关键页在、基线必须按 OS 分目录
+    （`snapshots/` vs `snapshots-linux/`）、CI 必须真跑 `:app:verifyRoborazziDebug` 且失败时给出可操作提示；
   - `PairErrorMessageGuardTest`（Android）：`ApiException` 必须携带 HTTP `code`，扫码 claim 失败必须按 5xx / 403 / 其余分流，不得一律报「配对码过期」；
   - `SecurityHardeningTest`（Android）：跨主机重定向必须剥凭据头、设备标识必须是随机值而非 FROM ANDROID_ID 派生、
     `ShareReceiver` 不得再声明 `text/plain` 且纯文字来源必须有页面提示、广播发现的服务器必须标「未验证」并二次确认；

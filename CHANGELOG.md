@@ -1,3 +1,14 @@
+## Android 2.4.54（2026-12-11）
+
+质量 backlog B1：截图回归基线修复 + 跨平台分目录 + CI 可操作性。
+
+- **修掉一处真实漂移**：`me.png` 基线已过期（「账号与安全」从 3 行变 4 行、库容量文案变化），`verifyRoborazziDebug` 一直是红的。重录后本地连跑两次 verify 均通过（确定性 OK）。
+- **基线按 OS 分目录**：像素比对受字体栅格化影响，Windows 与 ubuntu 不可能逐像素一致。`app/build.gradle.kts` 现在按 `os.name` 选 `src/test/snapshots`（Windows）或 `src/test/snapshots-linux`（CI）。
+- **CI 从「静默红」变「可操作」**：`android-ci.yml` 的 verify 步骤改为 `continue-on-error`，失败时自动 `recordRoborazziDebug` 并把 `snapshots-linux/` 作为 artifact 上传，最后以明确的 `::error::` 说明是缺 Linux 基线还是真回归。
+- 新增护栏 `ScreenshotBaselineGuardTest`（3 例）：基线 ≥40 张且关键页面在、必须按 OS 分目录、CI 必须真的跑 verify 且带可操作提示。
+- 文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「截图回归」一节（录制/比对/看 diff/首次 Linux 基线流程）。
+- 回归：Android 全量单测 **794 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.54-release.apk`（vc265）。
+
 ## Android 2.4.53（2026-12-11）
 
 质量 backlog 的 A 组小修（用户确认按此顺序推进）。

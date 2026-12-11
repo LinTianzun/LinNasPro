@@ -75,7 +75,31 @@ jobs:
       # 等守卫用例）、lint（首次跑会报出历史告警）、打包 debug APK。
       # Android SDK 在 ubuntu-latest 镜像中已预装（build-tools 34.0.0 / platform 34）。
       - name: 单元测试 + Lint + Debug 打包
+        id: verify
+        continue-on-error: true
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:verifyRoborazziDebug :app:lintDebug :app:assembleDebug
+
+      # 截图基线是按操作系统分别录制的(见 app/build.gradle.kts 的 snapshotsDir)。
+      # Linux runner 上若 src/test/snapshots-linux 缺失或与代码不一致,verify 必然失败:
+      # 这里改为「录制一份并上传」,让人把产物提交进仓库,而不是在几百张 diff 图里猜。
+      - name: 录制 Linux 截图基线（仅在比对失败时）
+        if: steps.verify.outcome == 'failure'
+        run: ./gradlew --no-daemon :app:recordRoborazziDebug || true
+
+      - name: 上传 Linux 截图基线
+        if: steps.verify.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: roborazzi-linux-baselines
+          path: android/app/src/test/snapshots-linux/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: 汇总并失败（比对失败时）
+        if: steps.verify.outcome == 'failure'
+        run: |
+          echo "::error::截图比对失败。若是首次在 Linux 上跑,请下载 artifact roborazzi-linux-baselines 并提交到 android/app/src/test/snapshots-linux/;否则请看上面的 diff 报告。"
+          exit 1
 
       - name: 上传单元测试报告
         if: always()

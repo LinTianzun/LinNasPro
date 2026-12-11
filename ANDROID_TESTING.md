@@ -51,3 +51,21 @@ GitHub Actions 会运行单元测试和 Android debug 构建，并在 API 34 模
 ## 验收记录
 
 - 2026-11-26：用户在真机 **realme GT7 Pro（Android 16）** 完成基本回归，未发现阻断问题（单设备）；配对真实服务端版本 1.7.0。完整 Android 7 / 14 多机型矩阵列为可选补测。
+
+## 截图回归（Roborazzi）
+
+界面快照存在 `android/app/src/test/snapshots/`（Windows）/ `snapshots-linux/`（CI）。
+
+```powershell
+cd android
+.\gradlew.bat --no-daemon :app:recordRoborazziDebug   # 改完界面后重录基线
+.\gradlew.bat --no-daemon :app:verifyRoborazziDebug   # 比对（CI 同款）
+```
+
+- **基线按操作系统分目录**：像素比对受字体栅格化影响，Windows 与 ubuntu 的结果必然不同，
+  所以 `app/build.gradle.kts` 里按 `os.name` 选目录，CI 用 `snapshots-linux/`。
+- 第一次在 Linux 上跑 CI 时 `snapshots-linux/` 还不存在，工作流会把录制结果作为
+  artifact `roborazzi-linux-baselines` 上传，下载后提交到该目录即可。
+- 比对失败时先看 `android/app/build/outputs/roborazzi/*_compare.png`（左=基线/中=差异/右=当前），
+  确认改动是有意的再重录，不要盲目 `record` 掩盖回归。
+- `ScreenshotBaselineGuardTest` 会盯住「基线数量 ≥ 40、关键页面在、CI 真的跑 verify」。

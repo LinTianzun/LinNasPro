@@ -44,8 +44,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 264
-        versionName = "2.4.53"
+        versionCode = 265
+        versionName = "2.4.54"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只打包手机需要的 ABI,去掉 x86/x86_64 的 native 库,减小安装包体积。
         ndk {
@@ -196,7 +196,16 @@ dependencies {
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 }
 
-// 截图回归基线:录图/比对都落到 src/test/snapshots,便于入库与 CI 比对。
+// 截图回归基线:录图/比对落到 src/test/snapshots(Windows)或 snapshots-linux(CI)。
+// 像素级比对与操作系统强相关——字体栅格化、抗锯齿、默认字体族都不同,同一张基线在
+// Windows 和 ubuntu 上必然出现几十万像素的差异。所以按 OS 分目录各存一套,互不干扰:
+//   Windows 开发机 -> src/test/snapshots/*.png        (已入库)
+//   Linux CI      -> src/test/snapshots-linux/*.png   (首次由 CI 录制后入库)
+val snapshotsDir = if (System.getProperty("os.name").lowercase().contains("linux")) {
+    "src/test/snapshots-linux"
+} else {
+    "src/test/snapshots"
+}
 roborazzi {
-    outputDir.set(file("src/test/snapshots"))
+    outputDir.set(file(snapshotsDir))
 }

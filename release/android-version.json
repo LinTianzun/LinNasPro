@@ -1,10 +1,31 @@
 {
-    "versionName":  "2.4.53",
-    "versionCode":  264,
-    "file":  "linNasPro-2.4.53-release.apk",
-    "sha256":  "7adcef5c5bbc58646559f64a71523ebaa443e8765e671308682b7822353e1a9e",
-    "notes":  "LinNasPro Android 2.4.53",
+    "versionName":  "2.4.54",
+    "versionCode":  265,
+    "file":  "linNasPro-2.4.54-release.apk",
+    "sha256":  "0f7fd68ffe9a28832c9383ce1a9ac80845b661fe05bd3cbc5b700660ce457a20",
+    "notes":  "**修掉一处真实漂移**：`me.png` 基线已过期（「账号与安全」从 3 行变 4 行、库容量文案变化），`verifyRoborazziDebug` 一直是红的。重录后本地连跑两次 verify 均通过（确定性 OK）。\n**基线按 OS 分目录**：像素比对受字体栅格化影响，Windows 与 ubuntu 不可能逐像素一致。`app/build.gradle.kts` 现在按 `os.name` 选 `src/test/snapshots`（Windows）或 `src/test/snapshots-linux`（CI）。\n**CI 从「静默红」变「可操作」**：`android-ci.yml` 的 verify 步骤改为 `continue-on-error`，失败时自动 `recordRoborazziDebug` 并把 `snapshots-linux/` 作为 artifact 上传，最后以明确的 `::error::` 说明是缺 Linux 基线还是真回归。\n新增护栏 `ScreenshotBaselineGuardTest`（3 例）：基线 ≥40 张且关键页面在、必须按 OS 分目录、CI 必须真的跑 verify 且带可操作提示。\n文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「截图回归」一节（录制/比对/看 diff/首次 Linux 基线流程）。\n回归：Android 全量单测 **794 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.54-release.apk`（vc265）。",
     "history":  [
+                    {
+                        "version":  "2.4.54",
+                        "notes":  [
+                                      "**修掉一处真实漂移**：`me.png` 基线已过期（「账号与安全」从 3 行变 4 行、库容量文案变化），`verifyRoborazziDebug` 一直是红的。重录后本地连跑两次 verify 均通过（确定性 OK）。",
+                                      "**基线按 OS 分目录**：像素比对受字体栅格化影响，Windows 与 ubuntu 不可能逐像素一致。`app/build.gradle.kts` 现在按 `os.name` 选 `src/test/snapshots`（Windows）或 `src/test/snapshots-linux`（CI）。",
+                                      "**CI 从「静默红」变「可操作」**：`android-ci.yml` 的 verify 步骤改为 `continue-on-error`，失败时自动 `recordRoborazziDebug` 并把 `snapshots-linux/` 作为 artifact 上传，最后以明确的 `::error::` 说明是缺 Linux 基线还是真回归。",
+                                      "新增护栏 `ScreenshotBaselineGuardTest`（3 例）：基线 ≥40 张且关键页面在、必须按 OS 分目录、CI 必须真的跑 verify 且带可操作提示。",
+                                      "文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「截图回归」一节（录制/比对/看 diff/首次 Linux 基线流程）。",
+                                      "回归：Android 全量单测 **794 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.54-release.apk`（vc265）。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.53",
+                        "notes":  [
+                                      "**扫码配对失败不再一律说「配对码已过期」**：`ApiException` 现在带 `code`（`ApiTypes.kt`，默认 0 保持兼容），`LinNasClient` 的 401/`apiFailure` 都传真实状态码；`MainActivity` 的 claim 分支按 5xx → 「服务器出错了」、403 → 「没有权限」、其余才说码失效；兜底 `catch (Exception)` 也不再谎报过期。新增中英文案 `ui_server_error` / `ui_no_permission`。",
+                                      "**`LinNasClient.kt` 重复 KDoc 清理**：同一段「非 2xx 响应统一转异常」注释连写 4 遍（坏合并残留），删至 1 遍。",
+                                      "**字号棘轮修好（TypographyGuardTest）**：原基线写「ui/ 下 425 处」，实际 ui/ 只有 8 处、`ui/` 外 57 处从未被扫描。改为扫描整个 `app/`（排除 token 定义文件 `compose/LinNasDesign.kt`），基线按实测重设为 **86**，并保留「只减不增」方向。",
+                                      "**新增护栏** `PairErrorMessageGuardTest`（3 例）：`ApiException` 必须带 code、claim 分支必须区分 5xx/403、两条新文案必须中英双份。",
+                                      "回归：Android 全量单测 **791 例 0 失败**、`lintDebug` 通过。产物 `release/linNasPro-2.4.53-release.apk`（vc264）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.52",
                         "notes":  [
@@ -102,27 +123,6 @@
                                       "**上传不用再交出整个相册**：点上传按钮先选来源——「照片和视频」走系统自带的照片选择器（Android 13+ 原生界面，只把选中的那几张交给 App），「其他文件」仍走系统文档选择器。此前 `READ_MEDIA_IMAGES/VIDEO` 在安装时就声明为全库读取，等于把整个相册的读取权交给 App。",
                                       "**`READ_MEDIA_*` 只留给相册备份**：备份需要遍历全库，绕不开这个权限，但只在「开启备份 / 立即备份」时才弹框申请；Android 14 额外申请「仅选择部分照片」（`READ_MEDIA_VISUAL_USER_SELECTED`），选部分照片也能备份。",
                                       "**护栏**：新增 `PhotoPickerGuardTest` 4 例——上传入口必须用 `PickMultipleVisualMedia`、`MainActivity` 不得出现任何 `READ_MEDIA_*`、只有 `BackupActivity.kt` 可以申请全库权限、清单必须带 `READ_MEDIA_VISUAL_USER_SELECTED` 且旧权限带 `maxSdkVersion=32`。全套单测 743 例通过。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.36",
-                        "notes":  [
-                                      "**缩略图统一走 `loadThumb`**：新增 `ui/Thumbs.kt`（`thumbRequestSize` + `ImageView.loadThumb`），按控件实测尺寸解码、`INEXACT` 精度允许缓存复用，尺寸夹在 64–1024；媒体/文件列表与详情栏/保险箱/合集共 8 处加载点全部改道，`ImageLoader` 显式把内存缓存设为可用内存 25%。此前直接 `load(url)` 按原图尺寸解码，几十张同屏时内存峰值与 GC 抖动明显。",
-                                      "**保险箱系列连播**：`seriesQueueOf()` 按系列内顺序取音视频条目组播放队列，点任一集即从该集起播、播完自动下一条，上一集/下一集就是系列内前后项（此前只按同目录兄弟文件组队列，跨目录的系列播完就停）；系列里点图片则整组交给看图页左右滑。",
-                                      "**进程被杀后回到原处**：文件页保存当前 vpath（`MainActivity.onSaveInstanceState` + `FileTabController.restorePath`，libs 到位后重建库与逐级面包屑再 `loadDir()`），保险箱保存所在子目录（`VaultActivity.STATE_VAULT_PATH`）。只记路径不记密码，解锁口径不变。",
-                                      "**护栏**：新增 `ThumbLoaderGuardTest`（热点 5 文件必须走 `loadThumb`、`ImageLoader` 必须有内存缓存上限）、`ThumbRequestSizeTest` 4 例、`VaultSeriesLogicTest` 新增系列队列 2 例；全套单测通过。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.43",
-                        "notes":  [
-                                      "**Web 顶栏头像菜单对齐**：「个人中心」此前用 LnBtn 渲染，内部 `justify-content:center` + 文字不撑开，导致图标+文字居中，和其余左对齐菜单项对不上。用 `:deep()` 压过其 scoped 样式，改为左对齐并撑开文字。",
-                                      "**Web 用户与权限背景**：用户管理是设置页里唯一没套 `SettingsSection` 的视图，列表行直接浮在页面白底上。给 `.set__users` 补上和其他分节一致的卡片底色、描边与圆角。",
-                                      "**Android「我的」页显示头像**：顶部 profile 卡的通用图标改为按头像直链加载真实头像（无头像时回退显示名/登录名首字母）。`auth/me` 补 `displayName`/`avatarUrl`/`avatarVersion` 字段，相对路径在端上拼成带 token 的绝对直链；单用户模式另走 `/api/auth/profile` 补取，回到前台即刷新。",
-                                      "**Android 个人中心「无效选项」修复**：根因是 `SubRow` 无条件渲染右箭头 chevron——三行只读信息（登录名/角色/头像）看着像可点菜单项，点了却没反应。改成箭头只在 `onClick`/`onLongClick` 存在时显示。顺带修「修改显示名」打开时草稿为空的问题（现在带入当前显示名）。",
-                                      "**双端本地相册上传**：Web 头像选择器加「本地图片」按钮 + file input，Android 加系统照片选择器（`PickVisualMedia`，13+ 免权限），选完都走原有的 1:1 居中裁剪 → 256×256 JPG → 上传链路，Web 限制 5MB、非图片拒绝；裁剪预览/确认/破缓存逻辑复用。",
-                                      "**回归**：Web 新增 e2e 2 例（本地图片上传走裁剪链路、头像菜单项左对齐）；`go test ./...`、Android 全量单测、`vue-tsc -b`、Vitest 484 例、全量 e2e 242 例全绿。",
-                                      "**产物**：`release/linNasPro-server-1.18.62-windows-amd64.exe`（subsystem=2，sha256 `84bcedef…d762916`，内嵌 `index-CfQm4rdz.js` / `BrowseView-LWMCYASN.js`）；`release/linNasPro-2.4.43-release.apk`（R8 签名包，sha256 `04321c97…f50d58f6`，`android-version.json` 已更新到 vc254）。"
                                   ]
                     }
                 ]
