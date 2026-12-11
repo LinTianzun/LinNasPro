@@ -2,6 +2,11 @@
 
 「我的收藏 / 我的合集」下钻工具条按参考截图对齐左右分组：`.combo__bar-l2` 拆成左组 `.combo__filters`（分类胶囊 + 目录工具，`flex:1 1 auto` 占满剩余、内部横向滚动）与右组 `.combo__ops-right`（搜索 / 批量态 / 视图 / 全选 / 最近 / ⋯，`flex:0 0 auto` 贴齐右边缘），复用上级页 `FileToolbar.vue` 的 `.ftb__filters` + `.ftb__ops` 范式；只在 embedded 下横排生效，独立 `/combo` 页保留竖排兜底。`ComboView.vue` 的面包屑行、更多菜单 Teleport 定位与业务逻辑均未改动。`combo-drill-rows.spec.ts` 补左右锚定几何断言（分类贴左 ≤8px、⋯ 贴右 ≤8px、两组间隙 >8px）。vue-tsc 通过；定向 E2E 32 例全绿（combo-drill-rows / combo / qa-flat-compact-independent）。产物 `release/linNasPro-server-1.18.69-windows-amd64.exe`（17,541,120 字节，subsystem=2，sha256 `23fda464…8de7`）。
 
+## Android 2.4.61（2026-12-11）
+- 修复：大图进入查看器时按 1:1 原尺寸绘制、看起来「铺满整个屏幕」（`ZoomableImageView` 在 drawable 先于布局设好时矩阵留成单位阵）。适屏计算改在 `onLayout` 兜底，不再依赖 `post` 的执行时机。
+- 修复：图片查看器**不再无条件禁止截屏**。`FLAG_SECURE` 改为只对保险箱来源生效（`ImageActivity.start(..., secure = true)`），普通相册 / 文件图片恢复可截图；保险箱图片仍禁止截屏 / 录屏。
+- 测试：新增 `ZoomableImageFitTest` 2 例（4000×3000 大图适屏、小图等比放大居中）；`P2RegressionTest` 补断言「FLAG_SECURE 必须按 EXTRA_SECURE 条件生效、保险箱调用必须 secure = true」。全量 **835 例 0 失败**。
+
 ## Android 2.4.60（2026-12-11）
 - 测试：补齐三屏屏级渲染契约 —— `MediaScreenRenderTest` 2 例（空态占位、条目名渲染）、`TransferScreenRenderTest` 2 例（页头、暂停横幅+备份副标题）、`HomeScreenRenderTest` 2 例（问候语、传输中心分区）。首页/媒体/传输此前只有逻辑层测试，现在有 `setContentThemed` 真实主题渲染断言。
 - 基础设施：新增 `docs/BASELINE_PROFILE.md`（生成/测量/验收口径 + 未完成项登记）与 `tools/baselineprofile-template/`（`com.android.test` + macrobenchmark 生成器模板，**不接入 settings.gradle**，避免无真机环境破坏构建）。

@@ -82,6 +82,7 @@ import java.io.File
                 arrayListOf(e.name),
                 arrayListOf(url),
                 0,
+                secure = true,
             )
             ext in FileKinds.VIDEO -> startVaultPlayer(e, rel)
             ext in FileKinds.AUDIO ->
@@ -128,6 +129,7 @@ import java.io.File
             ArrayList(imgs.map { it.name }),
             ArrayList(rels.map { client.vaultRawUrl(token, it) }),
             idx,
+            secure = true,
         )
     }
 

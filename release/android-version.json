@@ -1,10 +1,26 @@
 {
-    "versionName":  "2.4.60",
-    "versionCode":  271,
-    "file":  "linNasPro-2.4.60-release.apk",
-    "sha256":  "24ed2eff7d4eb57c97e0939bbd5ec20e6d6d27fa053a3978f527b18e8e15172d",
-    "notes":  "LinNasPro Android 2.4.60",
+    "versionName":  "2.4.61",
+    "versionCode":  272,
+    "file":  "linNasPro-2.4.61-release.apk",
+    "sha256":  "4c736a479bd74d275f64844a6348d5a977b6c12679e0b78ad9bc7cfb79674241",
+    "notes":  "修复：大图进入查看器时按 1:1 原尺寸绘制、看起来「铺满整个屏幕」（`ZoomableImageView` 在 drawable 先于布局设好时矩阵留成单位阵）。适屏计算改在 `onLayout` 兜底，不再依赖 `post` 的执行时机。\n修复：图片查看器**不再无条件禁止截屏**。`FLAG_SECURE` 改为只对保险箱来源生效（`ImageActivity.start(..., secure = true)`），普通相册 / 文件图片恢复可截图；保险箱图片仍禁止截屏 / 录屏。\n测试：新增 `ZoomableImageFitTest` 2 例（4000×3000 大图适屏、小图等比放大居中）；`P2RegressionTest` 补断言「FLAG_SECURE 必须按 EXTRA_SECURE 条件生效、保险箱调用必须 secure = true」。全量 **835 例 0 失败**。",
     "history":  [
+                    {
+                        "version":  "2.4.61",
+                        "notes":  [
+                                      "修复：大图进入查看器时按 1:1 原尺寸绘制、看起来「铺满整个屏幕」（`ZoomableImageView` 在 drawable 先于布局设好时矩阵留成单位阵）。适屏计算改在 `onLayout` 兜底，不再依赖 `post` 的执行时机。",
+                                      "修复：图片查看器**不再无条件禁止截屏**。`FLAG_SECURE` 改为只对保险箱来源生效（`ImageActivity.start(..., secure = true)`），普通相册 / 文件图片恢复可截图；保险箱图片仍禁止截屏 / 录屏。",
+                                      "测试：新增 `ZoomableImageFitTest` 2 例（4000×3000 大图适屏、小图等比放大居中）；`P2RegressionTest` 补断言「FLAG_SECURE 必须按 EXTRA_SECURE 条件生效、保险箱调用必须 secure = true」。全量 **835 例 0 失败**。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.60",
+                        "notes":  [
+                                      "测试：补齐三屏屏级渲染契约 —— `MediaScreenRenderTest` 2 例（空态占位、条目名渲染）、`TransferScreenRenderTest` 2 例（页头、暂停横幅+备份副标题）、`HomeScreenRenderTest` 2 例（问候语、传输中心分区）。首页/媒体/传输此前只有逻辑层测试，现在有 `setContentThemed` 真实主题渲染断言。",
+                                      "基础设施：新增 `docs/BASELINE_PROFILE.md`（生成/测量/验收口径 + 未完成项登记）与 `tools/baselineprofile-template/`（`com.android.test` + macrobenchmark 生成器模板，**不接入 settings.gradle**，避免无真机环境破坏构建）。",
+                                      "回归：全量单测 **833 例 0 失败**；产物 `release/linNasPro-2.4.60-release.apk`（vc271）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.59",
                         "notes":  [
@@ -98,30 +114,6 @@
                                       "主文件只留 `UiState`、`bind`、数据加载、多选与详情栏装配；被扩展访问的成员放宽为 `internal`，`MainActivity` 增 `import com.linnaspro.app.ui.tabs.*`。",
                                       "**护栏**：新增 `FileTabSplitGuardTest`（主文件 ≤1050 行、四文件关键函数仍在、主文件不得重复定义已拆出函数）；既有 7 个扫描 `FileTabController.kt` 的测试（`ActionSheetTest`/`SheetDialogsTest`/`P1RegressionTest`/`InteractionTest`/`PerfBudgetTest`/`SheetMigrationTest`/`VisibilityTest`/`LargeFontGuardTest`/`DbThreadingTest`）改为**合并读取五个文件**并把 `internal fun FileTabController.` / `internal fun` / `internal var|val` 归一化回 `private …`，断言文本不变。",
                                       "回归：Android 全量单测 **782 例 0 失败**、`lintDebug` 通过（0 error）。产物 `release/linNasPro-2.4.50-release.apk`（vc261）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.49",
-                        "notes":  [
-                                      "**`FavColActivity.kt` 2066 → 842 行**，其余按职责落到四个新文件（都在根包，仍以扩展函数挂回 Activity，不改任何调用点）：",
-                                      "**只放宽 6 个成员可见性**（`ui`/`sheets`/`client`/`load`/`loadFolder`/`openFolder` 改 `internal`），`UiState` 同步 `internal`。",
-                                      "**修掉此前拆分遗留的 lint 错误**：`FavColActions.kt` / `PlayerMediaInfo.kt` / `PlayerPlaylistFlow.kt` 补 `@file:OptIn(UnstableApi::class)`，`lintDebug` 从 60 errors 归零。",
-                                      "**护栏同步**：`SheetMigrationTest` 的收藏页断言改读「主文件 + FavColDialogs」并对 `private|internal val sheets` 宽容；`FeedbackAndTicketGuardTest` 的复制直链断言合并 `FavColActions.kt`；新增 `FavColSplitGuardTest`（主文件 ≤950 行、四个新文件关键函数仍在）。",
-                                      "**回归**：Android 全量 **779 例 0 失败**，`lintDebug` 通过。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.48",
-                        "notes":  [
-                                      "**问题**：分片一断就整任务失败（要人点重试）；而点重试时服务端会给同名文件新开一个会话（`名字 (1).part`，`received=0`），于是**从头重传**，还留下重复文件。",
-                                      "**服务端**（`server/upload.go`）：`POST /api/upload/init` 新增可选 `uploadId`——带上它直接复用原会话与 `.part`，从已收字节继续；`reserve()` 另加兜底：同一账号 + 同目录同名 + 同大小、且 `.part` 仍在的活跃会话直接复用，不再分配带序号的新名字。续传时沿用原任务（`findByUploadID`），不重复建任务。",
-                                      "**客户端**（`ClientUpload.kt`）：分片失败按 1/2/4/8/16/30 秒退避重试（最多 6 次），每次重试先向 `/api/upload/status` 核对已收字节（上一片可能已落盘），再重开输入流并 `seekInput` 到该位置续传；429 按 `Retry-After` 退避；暂停/取消、4xx 业务错误、需改密码不重试。顺带修掉旧 `input.skip()` 返回 ≤0 仍继续发导致分片错位写坏文件的隐患。",
-                                      "**上传服务**（`UploadService.kt`）：任务持久化 `uploadId`，重试与「App 重启后继续」都带上它接回同一个 `.part`；整任务级再加 2 次退避重试，覆盖 init/complete 阶段的瞬时失败。",
-                                      "**护栏**：`UploadRetryPolicyTest`（4 例：退避序列、429 夹取、可重试/不可重试分类）、`UploadResumeGuardTest`（2 例：分片重试与续传链路、服务端会话 ID 持久化）、服务端 `TestUploadInitReusesSessionOnRetryWithoutID` / `TestUploadInitResumesWithExplicitUploadID` / `TestUploadInitDifferentSizeGetsNewSession`。",
-                                      "播放列表 / 选集推进（`loadListIndex`、`findSubFor`、`subtitleKey`、`updateTitleWithIndex`、`refreshEpisodes`、`setupPlaylistButtons`）→ `PlayerPlaylistFlow.kt`；简介 / 清晰度 / 大小 / 倍速（`loadIntro`、`buildIntroText`、`updateQualityLabel`、`introSizeFallback`、`serverLabel`、`fmtSize`、`updateSpeedButton`、`persistSpeed`、`restoreSpeed`、`cycleSpeed`）→ `PlayerMediaInfo.kt`，仍以 `PlayerController` 扩展函数挂回。主文件 1272 → **1105 行**（本轮起点 2204 行，累计降约 50%）。",
-                                      "护栏随重构：`PlayerControllerSplitGuardTest` 行数阈值 1500 → 1150，新增两文件的关键函数留存断言与「不得复制回主文件」；`P2RegressionTest`（字幕跨集记住）改三文件合并读取；`i18n-baseline.txt` 的 `PlayerController.kt` 13 → 5、新增 `PlayerMediaInfo.kt: 8`。",
-                                      "回归：Android 全量单测 0 失败；服务端 `go test ./...`、`go vet ./...` 通过。",
-                                      "**产物**：`release/linNasPro-server-1.18.66-windows-amd64.exe`（17,526,272 字节，subsystem=2，sha256 `e6dde15e…c297f183`）；`release/linNasPro-2.4.48-release.apk`（7,451,363 字节，sha256 `f878f195…c4d8fc1c`）。"
                                   ]
                     }
                 ]

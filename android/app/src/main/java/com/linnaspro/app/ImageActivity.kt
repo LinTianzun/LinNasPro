@@ -97,6 +97,9 @@ class ImageActivity : AppCompatActivity() {
         private const val EXTRA_URLS = "urls"
         private const val EXTRA_INDEX = "start_index"
 
+        /** 只有保险箱来源的图片才禁止截屏/录屏(见 oncreate 的 FLAG_SECURE 分支)。 */
+        private const val EXTRA_SECURE = "secure"
+
         /**
          * urls 与 vpaths/names 一一对应;url 可以是 http(s) 绝对地址(已含 token 查询参数),
          * 也可以是 file:// 或本地绝对路径。
@@ -107,6 +110,7 @@ class ImageActivity : AppCompatActivity() {
             names: ArrayList<String>,
             urls: ArrayList<String>,
             startIndex: Int,
+            secure: Boolean = false,
         ) {
             val n = maxOf(vpaths.size, names.size, urls.size)
             // 容错:长度不一致时不足补空串,保证三项一一对应,避免越界。
@@ -123,6 +127,7 @@ class ImageActivity : AppCompatActivity() {
                 putStringArrayListExtra(EXTRA_NAMES, nm)
                 putStringArrayListExtra(EXTRA_URLS, us)
                 putExtra(EXTRA_INDEX, startIndex.coerceIn(0, maxOf(0, n - 1)))
+                putExtra(EXTRA_SECURE, secure)
                 if (ctx !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             ctx.startActivity(intent)
@@ -153,11 +158,14 @@ class ImageActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
-        // 评审 P1/P2:图片浏览(含保险箱图片)禁止截屏 / 录屏。
-        window.setFlags(
-            android.view.WindowManager.LayoutParams.FLAG_SECURE,
-            android.view.WindowManager.LayoutParams.FLAG_SECURE,
-        )
+        // 评审 P1/P2:保险箱图片禁止截屏 / 录屏。普通相册 / 文件图片不设,否则用户连自己的
+        // 照片都截不了(2026-12-11 用户反馈「为什么图片查看器不让截图」)。
+        if (intent.getBooleanExtra(EXTRA_SECURE, false)) {
+            window.setFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SECURE,
+                android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            )
+        }
         // 内容延伸到系统栏下方,图片全屏铺满。
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -746,8 +754,17 @@ class ImageActivity : AppCompatActivity() {
 
         override fun setImageDrawable(drawable: Drawable?) {
             super.setImageDrawable(drawable)
-            // 图片尺寸要等 View 完成布局才知道,post 一下再算初始矩阵。
-            post { resetToFit() }
+            // 图片尺寸要等 View 完成布局才知道:先算一次(未布局时是空操作),
+            // 真正的适屏交给 onLayout(见下),不依赖 post 的执行时机。
+            resetToFit()
+            post { if (zoom <= 1.02f) resetToFit() }
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            super.onLayout(changed, left, top, right, bottom)
+            // 关键兜底:大图首次进入时 drawable 可能在布局前就设好,post 里 width 还是 0,
+            // 矩阵留成 1:1(4000px 原图直接铺满屏)。这里在真正拿到尺寸后再适屏一次。
+            if (zoom <= 1.02f) resetToFit()
         }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

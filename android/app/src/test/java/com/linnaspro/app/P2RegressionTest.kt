@@ -127,6 +127,12 @@ class P2RegressionTest {
         val vault = (readMain("VaultActivity.kt") + readMain("VaultLockPrompt.kt") + readMain("VaultListCore.kt") + readMain("VaultOpeners.kt") + readMain("VaultTransferOps.kt")).replace("internal fun VaultActivity.","private fun ").replace("internal suspend fun VaultActivity.","private suspend fun ").replace("internal fun ","private fun ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal const val ","private const val ").replace("VaultActivity.","")
         assertTrue("保险箱要 FLAG_SECURE", vault.contains("LayoutParams.FLAG_SECURE"))
         assertTrue("图片页要 FLAG_SECURE", readMain("ImageActivity.kt").contains("LayoutParams.FLAG_SECURE"))
+        // 2026-12-11:仅保险箱来源禁止截屏;普通图片必须可截图,否则用户连自己照片都截不了。
+        assertTrue(
+            "图片页 FLAG_SECURE 必须按 EXTRA_SECURE 条件生效",
+            readMain("ImageActivity.kt").contains("getBooleanExtra(EXTRA_SECURE, false)"),
+        )
+        assertTrue("保险箱打开图片必须带 secure = true", readMain("VaultOpeners.kt").contains("secure = true"))
         assertTrue("分享页要 FLAG_SECURE", readMain("SharesActivity.kt").contains("LayoutParams.FLAG_SECURE"))
     }
 
