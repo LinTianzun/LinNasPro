@@ -2000,4 +2000,10 @@
     <string name="profile_local_read_failed">读取相册图片失败</string>
     <string name="ui_server_error">服务器出错了,请稍后重试</string>
     <string name="ui_no_permission">当前账号没有这个操作的权限</string>
+    <string name="ui_collections_title">合集</string>
+    <string name="ui_manage">管理</string>
+    <string name="ui_collection_count_fmt">共 %1$d 个%2$s</string>
+    <string name="ui_collection_meta_fmt">%1$d 项 · 更新于 %2$s</string>
+    <string name="ui_no_media_kind_fmt">暂无%1$s</string>
+    <string name="ui_add_media_kind_hint_fmt">在文件里把%1$s加入这个合集,或切换其它类型看看</string>
 </resources>

@@ -5,6 +5,23 @@
 
 package com.linnaspro.app
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
+import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.collections.CollectionDetailScreen
+import com.linnaspro.app.ui.collections.CollectionsHeader
+import com.linnaspro.app.ui.collections.CollectionsListScreen
+
 import android.content.Context
 import com.linnaspro.app.ui.loadThumb
 import android.content.Intent
@@ -21,9 +38,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import com.linnaspro.app.ui.common.SquareImageView
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState
@@ -61,62 +75,17 @@ class CollectionsActivity : AppCompatActivity() {
     private var currentCollection: Collection? = null
     private val sheets = SheetHost(this)
 
-    private lateinit var titleView: TextView
-    private lateinit var actionView: TextView
-    private lateinit var contentFrame: FrameLayout
+    /** 页面状态：Compose 只读这里，Activity 负责改。 */
+    private data class UiState(
+        val title: String = "",
+        val action: String = "",
+        val loading: Boolean = false,
+        val collections: List<Collection> = emptyList(),
+        val media: List<Entry> = emptyList(),
+        val type: String = "video",
+    )
 
-    /**
-     * 合集详情媒体网格:媒体页整体迁 Compose 后不再共用旧媒体网格适配器,
-     * 这里保留一个仅本页使用的轻量 2 列网格(方图 + 名称), 与旧视觉一致。
-     */
-    private inner class CollectionMediaAdapter(
-        private val items: List<Entry>,
-        private val onClick: (Entry) -> Unit,
-    ) : RecyclerView.Adapter<CollectionMediaAdapter.Holder>() {
-
-        inner class Holder(
-            cell: LinearLayout,
-            val thumb: SquareImageView,
-            val name: TextView,
-        ) : RecyclerView.ViewHolder(cell)
-
-        override fun getItemCount(): Int = items.size
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-            val ctx = parent.context
-            val cell = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(2), 0, dp(2), dp(10))
-            }
-            val thumb = SquareImageView(ctx).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setBackgroundColor(ThemeColors.color(ctx, R.attr.lSurfaceHigh))
-            }
-            val name = TextView(ctx).apply {
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                setTextColor(ThemeColors.color(ctx, R.attr.lTextDim))
-                setPadding(dp(3), dp(4), dp(3), 0)
-            }
-            cell.addView(thumb, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            cell.addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            return Holder(cell, thumb, name)
-        }
-
-        override fun onBindViewHolder(holder: Holder, position: Int) {
-            val entry = items[position]
-            holder.name.text = entry.name
-            val ext = FileKinds.extOf(entry.name)
-            val ph = if (ext in FileKinds.VIDEO) R.drawable.ic_video else R.drawable.ic_image
-            holder.thumb.loadThumb(client.thumbUrl(entry.vpath ?: "")) {
-                // B16 #21:列表缩略图不淡入。
-                placeholder(ph)
-                error(ph)
-            }
-            holder.itemView.setOnClickListener { onClick(entry) }
-        }
-    }
+    private val ui = mutableStateOf(UiState())
 
     companion object {
         const val EXTRA_ID = "collection_id"
@@ -140,37 +109,51 @@ class CollectionsActivity : AppCompatActivity() {
     private fun toast(msg: String) = Snack.show(msg)
 
     private fun buildRoot() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(ThemeColors.color(this@CollectionsActivity, R.attr.lInk))
+        val view = ComposeView(this).apply {
+            setContent {
+                LinNasTheme {
+                    val st = ui.value
+                    val c = LocalLinNasColors.current
+                    Column(Modifier.fillMaxSize().background(c.ink)) {
+                        CollectionsHeader(
+                            title = st.title,
+                            actionLabel = st.action,
+                            onBack = { onBackPressedDispatcher.onBackPressed() },
+                            onAction = { onHeaderAction() },
+                        )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .height(1.dp)
+                                .background(c.outline.copy(alpha = 0.5f)),
+                        )
+                        if (currentId == null) {
+                            CollectionsListScreen(
+                                collections = st.collections,
+                                loading = st.loading,
+                                updatedLabel = { fmtTs(it) },
+                                thumbUrl = { client.thumbUrl(it) },
+                                onOpen = { openDetail(it.id) },
+                                onLongPress = { showCollectionActions(it) },
+                            )
+                        } else {
+                            CollectionDetailScreen(
+                                media = st.media,
+                                currentType = st.type,
+                                loading = st.loading,
+                                typeLabel = { typeLabel(it) },
+                                thumbUrl = { client.thumbUrl(it) },
+                                onTypeChange = { k -> currentType = k; loadDetail() },
+                                onPlayAll = { playAll() },
+                                onOpen = { openEntry(it) },
+                            )
+                        }
+                    }
+                }
+            }
         }
-        // 顶栏
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(56)
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-        }
-        bar.addView(
-            ScreenUi.headerTextButton(this, "返回") { onBackPressedDispatcher.onBackPressed() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
-        titleView = ScreenUi.text(this, "合集", R.dimen.text_lg, R.attr.lText, bold = true,
-            maxLines = 1, ellipsize = true).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, dp(4), 0)
-        }
-        bar.addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        actionView = ScreenUi.headerTextButton(this, "") { onHeaderAction() }
-        bar.addView(actionView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        root.addView(
-            View(this).apply { setBackgroundResource(R.drawable.bg_divider) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply { setMargins(dp(16), 0, dp(16), 0) },
-        )
-        contentFrame = FrameLayout(this)
-        root.addView(contentFrame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
+        setContentView(view)
 
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -191,99 +174,16 @@ class CollectionsActivity : AppCompatActivity() {
     // ---------- 列表 ----------
 
     private fun loadList() {
-        titleView.text = "合集"
-        actionView.text = "新建"
-        contentFrame.removeAllViews()
-        contentFrame.addView(loadingView())
+        ui.value = ui.value.copy(title = getString(R.string.ui_collections_title), action = getString(R.string.action_new), loading = true)
         lifecycleScope.launch {
             val cols = withContext(Dispatchers.IO) {
                 runCatching { client.collectionsList() }.getOrDefault(emptyList())
             }
             withContext(Dispatchers.Main) {
                 collections = cols
-                contentFrame.removeAllViews()
-                if (cols.isEmpty()) {
-                    contentFrame.addView(ScreenUi.emptyState(this@CollectionsActivity, getString(R.string.ui_no_collections_yet),
-                        getString(R.string.ui_in_files_pick_videos_images)))
-                } else {
-                    contentFrame.addView(buildListGrid(cols))
-                }
+                ui.value = ui.value.copy(loading = false, collections = cols)
             }
         }
-    }
-
-    private fun buildListGrid(cols: List<Collection>): View {
-        val rv = RecyclerView(this).apply {
-            layoutManager = GridLayoutManager(this@CollectionsActivity, 2)
-            clipToPadding = false
-            setPadding(dp(12), dp(8), dp(12), dp(24))
-        }
-        rv.adapter = CollectionCardAdapter(cols)
-        return rv
-    }
-
-    private inner class CollectionCardAdapter(private val cols: List<Collection>) :
-        RecyclerView.Adapter<CollectionCardAdapter.VH>() {
-
-        inner class VH(val card: LinearLayout, val cover: ImageView, val name: TextView, val meta: TextView) :
-            RecyclerView.ViewHolder(card)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val card = LinearLayout(parent.context).apply {
-                orientation = LinearLayout.VERTICAL
-                setBackgroundResource(R.drawable.bg_card)
-                setPadding(dp(8), dp(8), dp(8), dp(10))
-                layoutParams = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(dp(6), dp(6), dp(6), dp(6))
-                }
-            }
-            val cover = ImageView(parent.context).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                setBackgroundResource(R.drawable.bg_card)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110))
-            }
-            val name = TextView(parent.context).apply {
-                setTextColor(ThemeColors.color(parent.context, R.attr.lText))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setTypeface(null, Typeface.BOLD)
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                setPadding(0, dp(6), 0, 0)
-            }
-            val meta = TextView(parent.context).apply {
-                setTextColor(ThemeColors.color(parent.context, R.attr.lTextDim))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }
-            card.addView(cover)
-            card.addView(name)
-            card.addView(meta)
-            return VH(card, cover, name, meta)
-        }
-
-        override fun onBindViewHolder(h: VH, position: Int) {
-            val c = cols[position]
-            h.name.text = c.name
-            h.meta.text = "${c.entries.size} 项 · 更新于 ${fmtTs(c.updatedAt)}"
-            val first = c.entries.firstOrNull { !it.isDir }?.vpath
-            if (first != null) {
-                h.cover.scaleType = ImageView.ScaleType.CENTER_CROP
-                h.cover.loadThumb(client.thumbUrl(first)) {
-                    error(R.drawable.ic_folder)
-                    placeholder(R.drawable.ic_folder)
-                }
-                h.cover.imageTintList = null
-            } else {
-                h.cover.scaleType = ImageView.ScaleType.CENTER
-                h.cover.setImageResource(R.drawable.ic_folder)
-                h.cover.imageTintList = ThemeColors.csl(this@CollectionsActivity, R.attr.lPrimary)
-            }
-            h.card.setOnClickListener { openDetail(c.id) }
-            h.card.setOnLongClickListener { v -> Haptics.longPress(v); showCollectionActions(c); true }
-        }
-
-        override fun getItemCount() = cols.size
     }
 
     private fun openDetail(id: String) {
@@ -397,9 +297,7 @@ class CollectionsActivity : AppCompatActivity() {
 
     private fun loadDetail() {
         val id = currentId ?: return
-        actionView.text = "管理"
-        contentFrame.removeAllViews()
-        contentFrame.addView(loadingView())
+        ui.value = ui.value.copy(action = getString(R.string.ui_manage), loading = true, type = currentType)
         lifecycleScope.launch {
             val cols = withContext(Dispatchers.IO) { runCatching { client.collectionsList() }.getOrDefault(emptyList()) }
             val col = cols.firstOrNull { it.id == id }
@@ -410,91 +308,16 @@ class CollectionsActivity : AppCompatActivity() {
                 if (col == null) { toast(getString(R.string.ui_collection_not_found)); currentId = null; loadList(); return@withContext }
                 currentCollection = col
                 mediaList = media
-                titleView.text = col.name
-                contentFrame.removeAllViews()
-                contentFrame.addView(buildDetail(col, media))
+                ui.value = UiState(
+                    title = col.name,
+                    action = getString(R.string.ui_manage),
+                    loading = false,
+                    collections = collections,
+                    media = media,
+                    type = currentType,
+                )
             }
         }
-    }
-
-    private fun buildDetail(col: Collection, media: List<Entry>): View {
-        val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        // 类型切换 + 播放全部
-        val head = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(6))
-        }
-        head.addView(buildTypeBar(), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val playAll = ScreenUi.headerTextButton(this, getString(R.string.ui_play_all)) { playAll() }
-        head.addView(playAll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        wrap.addView(head)
-
-        val count = TextView(this).apply {
-            text = "共 ${media.size} 个${typeLabel(currentType)}"
-            setTextColor(ThemeColors.color(this@CollectionsActivity, R.attr.lTextDim))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setPadding(dp(14), 0, dp(14), dp(4))
-        }
-        wrap.addView(count)
-
-        if (media.isEmpty()) {
-            wrap.addView(ScreenUi.emptyState(this, "暂无${typeLabel(currentType)}",
-                "在文件里把${typeLabel(currentType)}加入这个合集,或切换其它类型看看"))
-        } else {
-            val rv = RecyclerView(this).apply {
-                layoutManager = GridLayoutManager(this@CollectionsActivity, 2)
-                clipToPadding = false
-                setPadding(dp(8), dp(4), dp(8), dp(24))
-            }
-            rv.adapter = CollectionMediaAdapter(media) { entry -> openEntry(entry) }
-            wrap.addView(rv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        }
-        return wrap
-    }
-
-    private fun buildTypeBar(): View {
-        val track = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12).toFloat()
-                setColor(ThemeColors.color(this@CollectionsActivity, R.attr.lSurfaceHigh))
-            }
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-        }
-        val options = listOf("视频" to "video", "图片" to "image", "音乐" to "audio")
-        val cells = mutableListOf<TextView>()
-        fun paint() {
-            cells.forEachIndexed { i, tv ->
-                val on = options[i].second == currentType
-                tv.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    cornerRadius = dp(10).toFloat()
-                    if (on) setColor(ThemeColors.color(this@CollectionsActivity, R.attr.lPrimary))
-                }
-                tv.setTextColor(ThemeColors.color(this@CollectionsActivity, if (on) R.attr.lOnPrimary else R.attr.lTextDim))
-                tv.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
-            }
-        }
-        options.forEachIndexed { i, (label, key) ->
-            val tv = TextView(this).apply {
-                text = label
-                gravity = Gravity.CENTER
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(dp(4), 0, dp(4), 0)
-                layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply {
-                    if (i > 0) marginStart = dp(4)
-                }
-                setOnClickListener {
-                    if (currentType != key) { currentType = key; loadDetail() }
-                }
-            }
-            cells.add(tv)
-            track.addView(tv)
-        }
-        paint()
-        return track
     }
 
     private fun showManageEntries() {
@@ -629,20 +452,13 @@ class CollectionsActivity : AppCompatActivity() {
 
     // ---------- 杂项 ----------
 
-    private fun loadingView(): View = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(0, dp(40), 0, 0)
-        addView(ScreenUi.text(this@CollectionsActivity, "加载中…", R.dimen.text_sm, R.attr.lTextDim).apply {
-            gravity = Gravity.CENTER
-        })
-    }
-
-    private fun typeLabel(t: String) = when (t) {
-        "image" -> "图片"
-        "audio" -> "音乐"
-        else -> "视频"
-    }
+    private fun typeLabel(t: String): String = getString(
+        when (t) {
+            "image" -> R.string.kind_image
+            "audio" -> R.string.kind_audio
+            else -> R.string.kind_video
+        },
+    )
 
     private fun fmtTs(ms: Long): String {
         if (ms <= 0) return "-"

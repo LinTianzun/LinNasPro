@@ -2000,4 +2000,10 @@
     <string name="profile_local_read_failed">Could not read the gallery image</string>
     <string name="ui_server_error">Server error, please try again later</string>
     <string name="ui_no_permission">This account is not allowed to do that</string>
+    <string name="ui_collections_title">Collections</string>
+    <string name="ui_manage">Manage</string>
+    <string name="ui_collection_count_fmt">%1$d %2$s in total</string>
+    <string name="ui_collection_meta_fmt">%1$d items · updated %2$s</string>
+    <string name="ui_no_media_kind_fmt">No %1$s yet</string>
+    <string name="ui_add_media_kind_hint_fmt">Add %1$s to this collection from Files, or switch to another type</string>
 </resources>

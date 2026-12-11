@@ -1,10 +1,21 @@
 {
-    "versionName":  "2.4.55",
-    "versionCode":  266,
-    "file":  "linNasPro-2.4.55-release.apk",
-    "sha256":  "5f938fdba055509345b3c6da5ee4a14ebc0b9ff1ab35bc59f6c650d4f93c927d",
-    "notes":  "新增 `android/app/src/test/java/com/linnaspro/app/ui/testkit/ComposeTestKit.kt`：\n`ComposeTestKitTest`（5 例，含单独的 `MainDispatcherRuleTest`）自检底座：主题必须解析出非 `Unspecified` 的配色、按 key 切换后底色确实变化、主调度器确实排队、固定数据稳定。（第一版自检就抓到自己两个坑：`createComposeRule()` 也会接管 Main、`Dispatchers.Main` 是 `TestMainDispatcher` 而非 `TestDispatcher` 实例。）\n首个采用者：`TrashScreenTest` 改用 `setContentThemed { }`（从现在起新页面测试请用底座）。\n文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「Compose 页面级测试底座」一节。\n回归：Android 全量单测 **800 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.55-release.apk`（vc266）。",
+    "versionName":  "2.4.56",
+    "versionCode":  267,
+    "file":  "linNasPro-2.4.56-release.apk",
+    "sha256":  "d2f2a7b682c9cd1576abcabaa3260f426e88a5e51f3ca378a6c00841f5f9b1de",
+    "notes":  "新增 `CollectionsScreen.kt`：`CollectionsHeader`（标题单行省略、动作限宽）、`CollectionsListScreen`（2 列卡片：封面/名称/「N 项 · 更新于 …」+ 空态）、`CollectionDetailScreen`（类型分段条 + 播放全部 + 计数 + 2 列媒体网格 + 按类型空态）、`CoilThumb`（AndroidView 包 `loadThumb`，不新增 coil-compose 依赖）。\n`CollectionsActivity` 只留状态（`UiState` + `mutableStateOf`）与动作：数据加载、长按操作单、新建/重命名/删除、管理条目、播放列表拼接、打开图片查看器全部原样保留。\n全部文案进 `strings.xml` / `values-en/strings.xml`（6 条新增），不再硬编码中文。\n新护栏 `CollectionsComposeGuardTest`（3 例）：Activity 不得出现 `RecyclerView`/`buildListGrid`、必须引用两个 Screen、行数 ≤ 520；Screen 必须走主题色、复用 `EmptyStateView`、缩略图走 `loadThumb`、不得写死 ARGB。\n新单测 `CollectionsScreenTest`（5 例）：空态文案、卡片名称与 meta、点卡片回传 id、详情空态按类型、详情渲染条目 + 类型切换回调。\n回归：Android 全量单测 **807 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.56-release.apk`（vc267）。",
     "history":  [
+                    {
+                        "version":  "2.4.56",
+                        "notes":  [
+                                      "新增 `CollectionsScreen.kt`：`CollectionsHeader`（标题单行省略、动作限宽）、`CollectionsListScreen`（2 列卡片：封面/名称/「N 项 · 更新于 …」+ 空态）、`CollectionDetailScreen`（类型分段条 + 播放全部 + 计数 + 2 列媒体网格 + 按类型空态）、`CoilThumb`（AndroidView 包 `loadThumb`，不新增 coil-compose 依赖）。",
+                                      "`CollectionsActivity` 只留状态（`UiState` + `mutableStateOf`）与动作：数据加载、长按操作单、新建/重命名/删除、管理条目、播放列表拼接、打开图片查看器全部原样保留。",
+                                      "全部文案进 `strings.xml` / `values-en/strings.xml`（6 条新增），不再硬编码中文。",
+                                      "新护栏 `CollectionsComposeGuardTest`（3 例）：Activity 不得出现 `RecyclerView`/`buildListGrid`、必须引用两个 Screen、行数 ≤ 520；Screen 必须走主题色、复用 `EmptyStateView`、缩略图走 `loadThumb`、不得写死 ARGB。",
+                                      "新单测 `CollectionsScreenTest`（5 例）：空态文案、卡片名称与 meta、点卡片回传 id、详情空态按类型、详情渲染条目 + 类型切换回调。",
+                                      "回归：Android 全量单测 **807 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.56-release.apk`（vc267）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.55",
                         "notes":  [
@@ -116,15 +127,6 @@
                                       "**配对一次性票据（复核结论）**：`server/paircode.go` 自 2.4.28 起已是 120 秒短时效、绑定签发者身份、`Take` 单次消费的配对码，二维码/广播/公开接口都不含凭据，`POST /api/pair/claim` 用它换全新会话；已有 10 例 Go 单测（单次使用、过期、池上限、公开接口不泄露、claim 换会话）与 `PairClaimTest` 8 例。本批未新增服务端代码。",
                                       "**已知残余**：≤2.4.27 的老客户端仍走「配对码直接升级成长期会话」的兼容路径（令牌即码值），建议下个大版本移除该兼容。",
                                       "**护栏**：新增 `GestureTuningGuardTest` 4 例（长按倍速必须读设置不得写死 `2f`、亮度必须用独立灵敏度、两个新档位必须有持久化键、中英文案齐全）；`PlayerSettingsStoreTest` 增 2 例。Android 全套 753 例 0 失败。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.38",
-                        "notes":  [
-                                      "**一次性下载票据（评审安全 #16）**：新增 `POST /api/downloads/ticket`（登录后签发 60 秒短票据）与 `GET /api/dl/{ticket}`（免 token、兑换即焚、支持 Range）。「复制直链」改为先签票据再复制，浏览器/第三方点开就能下——此前 `/api/raw` 必须带 `X-Token` 头，浏览器打开只会 401。票据只记录虚拟路径，兑换时重新校验保险箱/排除/回收站，文件在 60 秒内被移走也会被拒。服务端代码已提交，随下次服务端发版出包。",
-                                      "**字幕背景可调并记忆**：播放设置新增「字幕背景」三档（无底 / 半透明 / 实底），与已有的字号档一起落 `linnas_ui`；`applySubtitleStyle()` 现在同时设置字号（`setFractionalTextSize`）与 `CaptionStyleCompat`（白字 + 描边 + 底色），亮画面上也能看清。",
-                                      "**提示与空态确认收口**：全仓业务代码已无 `Toast.makeText`（只剩 `Snack.kt` 在拿不到 Activity 时的兜底），空态插画只有 `ui/common/EmptyState.kt` 一处实现——两条都用护栏钉死，防止回潮。",
-                                      "**护栏**：新增 `FeedbackAndTicketGuardTest` 4 例（直链必须走票据、字幕背景必须持久化并应用、轻提示不得用 Toast、空态插画只能一处）；服务端新增 `dlticket_test.go` 6 例（一次性、过期、签发清理、兑换端到端含 Range/二次兑换 404、目录与不存在路径拒绝）。Android 全套 747 例、`go test ./...` 全绿。"
                                   ]
                     }
                 ]

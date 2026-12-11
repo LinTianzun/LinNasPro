@@ -1,3 +1,14 @@
+## Android 2.4.56（2026-12-11）
+
+C1 第一页：**合集页整页 Compose 化**（`CollectionsActivity` 654 行 → 456 行，视图全部交给 `ui/collections/CollectionsScreen.kt`）。
+
+- 新增 `CollectionsScreen.kt`：`CollectionsHeader`（标题单行省略、动作限宽）、`CollectionsListScreen`（2 列卡片：封面/名称/「N 项 · 更新于 …」+ 空态）、`CollectionDetailScreen`（类型分段条 + 播放全部 + 计数 + 2 列媒体网格 + 按类型空态）、`CoilThumb`（AndroidView 包 `loadThumb`，不新增 coil-compose 依赖）。
+- `CollectionsActivity` 只留状态（`UiState` + `mutableStateOf`）与动作：数据加载、长按操作单、新建/重命名/删除、管理条目、播放列表拼接、打开图片查看器全部原样保留。
+- 全部文案进 `strings.xml` / `values-en/strings.xml`（6 条新增），不再硬编码中文。
+- 新护栏 `CollectionsComposeGuardTest`（3 例）：Activity 不得出现 `RecyclerView`/`buildListGrid`、必须引用两个 Screen、行数 ≤ 520；Screen 必须走主题色、复用 `EmptyStateView`、缩略图走 `loadThumb`、不得写死 ARGB。
+- 新单测 `CollectionsScreenTest`（5 例）：空态文案、卡片名称与 meta、点卡片回传 id、详情空态按类型、详情渲染条目 + 类型切换回调。
+- 回归：Android 全量单测 **807 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.56-release.apk`（vc267）。
+
 ## Android 2.4.55（2026-12-11）
 
 质量 backlog B3 的「共通前置」：Compose 页面级测试底座。
