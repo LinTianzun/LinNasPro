@@ -28,9 +28,9 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 1.18.67 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.49（versionCode 260） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.35 | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.18.68 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.50（versionCode 261） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.36 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -147,6 +147,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
     `TextOverflow.Ellipsis` 且限宽（160dp）；多选计数必须省略；文件页排序不得再用 View `PopupMenu`（走 `ChoiceSheet`）。
   - `PlayerControllerSplitGuardTest`（Android）：`PlayerController.kt` 不得超过 1150 行，`PlayerProgressTranscode.kt` / `PlayerWindowController.kt` / `PlayerPlaylistFlow.kt` / `PlayerMediaInfo.kt` 的关键扩展函数必须仍在（防止拆出去的逻辑被复制回主文件或另起一份实现）；
   - `UploadRetryPolicyTest` / `UploadResumeGuardTest`（Android，服务端侧为 `server/upload_test.go` 的 `TestUploadInit*`）：分片失败必须退避重试并从已收字节续传（`resyncReceived` + `seekInput`），暂停/取消/4xx 不得重试；`/api/upload/init` 必须支持 `uploadId` 续传、并对同账号同目录同名同大小的活跃会话复用 `.part`（不得再产生「名字 (1)」从头重传）；
+  - `FileTabSplitGuardTest`（Android）：`ui/tabs/FileTabController.kt` 不得超过 1050 行，`FileTabBatchOps.kt` / `FileTabSortView.kt` / `FileTabDirPicker.kt` / `FileTabVaultTransfer.kt` 的关键扩展函数必须仍在（防止复制回主文件）；
   - `FavColSplitGuardTest`（Android）：`FavColActivity.kt` 不得超过 950 行，`FavColCards.kt` / `FavColDialogs.kt` / `FavColAddPanel.kt` / `FavColActions.kt` 的关键扩展函数必须仍在（新拆出的页面同理：主文件只留状态与页面骨架）；
   - `LintGateTest` / `RememberSaveableGuardTest` / `ThemeFallbackGuardTest`（Android）：lint 必须保持
     `abortOnError = true` 且 CI 真调 `:app:lintDebug`、`lint-baseline.xml` 问题数只减不增；`ui/` 下

@@ -109,6 +109,10 @@ class DbThreadingTest {
     fun 文件与媒体Tab不再同步扫离线目录() {
         for (f in listOf(
             "ui/tabs/FileTabController.kt",
+            "ui/tabs/FileTabBatchOps.kt",
+            "ui/tabs/FileTabSortView.kt",
+            "ui/tabs/FileTabDirPicker.kt",
+            "ui/tabs/FileTabVaultTransfer.kt",
             "ui/tabs/MediaTabController.kt",
             "CollectionsActivity.kt",
             "ImageActivity.kt",

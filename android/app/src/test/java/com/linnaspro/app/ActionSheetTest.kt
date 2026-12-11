@@ -66,7 +66,7 @@ class ActionSheetTest {
 
     @Test
     fun `文件页动作单走Compose实现`() {
-        val src = mainFile("java/com/linnaspro/app/ui/tabs/FileTabController.kt").readText()
+        val src = (mainFile("java/com/linnaspro/app/ui/tabs/FileTabController.kt").readText() + mainFile("java/com/linnaspro/app/ui/tabs/FileTabBatchOps.kt").readText() + mainFile("java/com/linnaspro/app/ui/tabs/FileTabSortView.kt").readText() + mainFile("java/com/linnaspro/app/ui/tabs/FileTabDirPicker.kt").readText() + mainFile("java/com/linnaspro/app/ui/tabs/FileTabVaultTransfer.kt").readText()).replace("internal lateinit var ","private lateinit var ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal fun FileTabController.","private fun ").replace("internal fun ","private fun ").replace("FileTabController.","")
         val start = src.indexOf("private fun showActionSheet(")
         assertTrue("showActionSheet 必须存在", start >= 0)
         val body = src.substring(start, src.indexOf("\n    }", start))

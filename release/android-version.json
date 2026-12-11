@@ -1,9 +1,9 @@
 {
-    "versionName":  "2.4.49",
-    "versionCode":  260,
-    "file":  "linNasPro-2.4.49-release.apk",
-    "sha256":  "6cc00f2dde860d075e6f95ec00aca66cf475147bcfab0f766a31226665f16d74",
-    "notes":  "**`FavColActivity.kt` 2066 → 842 行**，其余按职责落到四个新文件（都在根包，仍以扩展函数挂回 Activity，不改任何调用点）：\n**只放宽 6 个成员可见性**（`ui`/`sheets`/`client`/`load`/`loadFolder`/`openFolder` 改 `internal`），`UiState` 同步 `internal`。\n**修掉此前拆分遗留的 lint 错误**：`FavColActions.kt` / `PlayerMediaInfo.kt` / `PlayerPlaylistFlow.kt` 补 `@file:OptIn(UnstableApi::class)`，`lintDebug` 从 60 errors 归零。\n**护栏同步**：`SheetMigrationTest` 的收藏页断言改读「主文件 + FavColDialogs」并对 `private|internal val sheets` 宽容；`FeedbackAndTicketGuardTest` 的复制直链断言合并 `FavColActions.kt`；新增 `FavColSplitGuardTest`（主文件 ≤950 行、四个新文件关键函数仍在）。\n**回归**：Android 全量 **779 例 0 失败**，`lintDebug` 通过。",
+    "versionName":  "2.4.50",
+    "versionCode":  261,
+    "file":  "linNasPro-2.4.50-release.apk",
+    "sha256":  "4e85aa95299836bb4f9dc28a4422b310510e59ed9cae2e8df7632806309948b8",
+    "notes":  "LinNasPro Android 2.4.50",
     "history":  [
                     {
                         "version":  "2.4.49",

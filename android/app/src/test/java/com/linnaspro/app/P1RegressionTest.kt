@@ -51,7 +51,7 @@ class P1RegressionTest {
 
     @Test
     fun 全选只选当前列表可见行() {
-        val s = readMain("ui/tabs/FileTabController.kt")
+        val s = (readMain("ui/tabs/FileTabController.kt") + readMain("ui/tabs/FileTabBatchOps.kt") + readMain("ui/tabs/FileTabSortView.kt") + readMain("ui/tabs/FileTabDirPicker.kt") + readMain("ui/tabs/FileTabVaultTransfer.kt")).replace("internal lateinit var ","private lateinit var ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal fun FileTabController.","private fun ").replace("internal fun ","private fun ").replace("FileTabController.","")
         val body = s.substringAfter("private fun selectAllFiles()").substringBefore("private fun toggleSelection")
         assertTrue("全选必须基于 listState.rows(筛选后)", body.contains("listState.rows.filterIsInstance<ListRow.FileRow>()"))
         assertFalse("全选不得再基于未过滤全集", body.contains("allRowsPrivate.filterIsInstance"))
@@ -59,7 +59,7 @@ class P1RegressionTest {
 
     @Test
     fun 目录请求带代号避免旧响应覆盖() {
-        val s = readMain("ui/tabs/FileTabController.kt")
+        val s = (readMain("ui/tabs/FileTabController.kt") + readMain("ui/tabs/FileTabBatchOps.kt") + readMain("ui/tabs/FileTabSortView.kt") + readMain("ui/tabs/FileTabDirPicker.kt") + readMain("ui/tabs/FileTabVaultTransfer.kt")).replace("internal lateinit var ","private lateinit var ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal fun FileTabController.","private fun ").replace("internal fun ","private fun ").replace("FileTabController.","")
         assertTrue(s.contains("private var dirGen = 0"))
         assertTrue(s.contains("val gen = ++dirGen"))
         assertTrue("响应应用前必须校验代号", s.contains("if (gen != dirGen) return@withContext"))

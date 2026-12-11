@@ -21,7 +21,7 @@ class VisibilityTest {
             "FilesHeaderState must not carry a hidden query (no input, no clear entry)",
             header.contains("var query"),
         )
-        val controller = readMainFile("java/com/linnaspro/app/ui/tabs/FileTabController.kt")
+        val controller = (readMainFile("java/com/linnaspro/app/ui/tabs/FileTabController.kt") + readMainFile("java/com/linnaspro/app/ui/tabs/FileTabBatchOps.kt") + readMainFile("java/com/linnaspro/app/ui/tabs/FileTabSortView.kt") + readMainFile("java/com/linnaspro/app/ui/tabs/FileTabDirPicker.kt") + readMainFile("java/com/linnaspro/app/ui/tabs/FileTabVaultTransfer.kt")).replace("internal lateinit var ","private lateinit var ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal fun FileTabController.","private fun ").replace("internal fun ","private fun ").replace("FileTabController.","")
         assertFalse(
             "filterFiles must not read headerState.query",
             controller.contains("headerState.query"),
@@ -35,7 +35,7 @@ class VisibilityTest {
     /** A-01:搜索历史点击后进搜索页,而不是写回隐形状态。 */
     @Test
     fun searchHistoryOpensSearchPage() {
-        val controller = readMainFile("java/com/linnaspro/app/ui/tabs/FileTabController.kt")
+        val controller = (readMainFile("java/com/linnaspro/app/ui/tabs/FileTabController.kt") + readMainFile("java/com/linnaspro/app/ui/tabs/FileTabBatchOps.kt") + readMainFile("java/com/linnaspro/app/ui/tabs/FileTabSortView.kt") + readMainFile("java/com/linnaspro/app/ui/tabs/FileTabDirPicker.kt") + readMainFile("java/com/linnaspro/app/ui/tabs/FileTabVaultTransfer.kt")).replace("internal lateinit var ","private lateinit var ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal fun FileTabController.","private fun ").replace("internal fun ","private fun ").replace("FileTabController.","")
         assertTrue(
             "search history should prefill SearchActivity via start(ctx, q)",
             controller.contains("SearchActivity.start(ctx, q)"),

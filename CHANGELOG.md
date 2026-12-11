@@ -1,3 +1,26 @@
+## Android 2.4.50（2026-12-11）
+
+文件页控制器拆分（纯重构，零行为变化）+ 新增拆分护栏。
+
+- **`ui/tabs/FileTabController.kt` 1737 → 985 行**，按职责拆出四个同包文件，全部以 `internal fun FileTabController.xxx()` 扩展函数挂回，调用点零改动：
+  `FileTabBatchOps.kt`（24 个：批量动作/新建/重命名/删除确认/上传入队/查询与转移/压缩/分享到空间/媒体隐藏）、
+  `FileTabSortView.kt`（14 个：排序/视图切换/磁盘信息/上传来源/筛选）、
+  `FileTabDirPicker.kt`（6 个：目录选择浮层与路径导航）、
+  `FileTabVaultTransfer.kt`（7 个：移入保险箱的选目标/解锁/导入）。
+- 主文件只留 `UiState`、`bind`、数据加载、多选与详情栏装配；被扩展访问的成员放宽为 `internal`，`MainActivity` 增 `import com.linnaspro.app.ui.tabs.*`。
+- **护栏**：新增 `FileTabSplitGuardTest`（主文件 ≤1050 行、四文件关键函数仍在、主文件不得重复定义已拆出函数）；既有 7 个扫描 `FileTabController.kt` 的测试（`ActionSheetTest`/`SheetDialogsTest`/`P1RegressionTest`/`InteractionTest`/`PerfBudgetTest`/`SheetMigrationTest`/`VisibilityTest`/`LargeFontGuardTest`/`DbThreadingTest`）改为**合并读取五个文件**并把 `internal fun FileTabController.` / `internal fun` / `internal var|val` 归一化回 `private …`，断言文本不变。
+- 回归：Android 全量单测 **782 例 0 失败**、`lintDebug` 通过（0 error）。产物 `release/linNasPro-2.4.50-release.apk`（vc261）。
+
+## Web 2.5.36 / 服务端 1.18.68（2026-12-11）
+
+按实际界面截图再对齐三处布局，并修一个偶发空列表。
+
+- **保险箱批量条**：从上一版的全宽平条改回「我的文件」同款 **fixed 居中悬浮胶囊**（圆角、阴影、可拖动），仍浮在统计行正上方，实测 `selbar.bottom=805` / `stats.top=813`，间距 8px。系列批量条同样改回胶囊。
+- **我的系列对齐我的合集**：系列列表改网格封面卡片（封面 + 名称 + 项数，勾选框在封面左上）；点进系列后新增「系列内所有文件 N 项」平铺区，系列根与下钻目录都显示，「文件夹」分类下隐藏。
+- **下钻工具条控件顺序**：第二行改为「类型胶囊 → 搜索 → 视图 → 全选 → 最近 → ⋯」，与「我的收藏 / 我的合集」一致；「添加内容 / 重命名 / 删除 / 刷新」收进 `⋯` 菜单，仍保留原 data-testid。
+- **修偶发空列表**：`useSeriesEntries.ts` 的 `watch(seriesDrill)` 监听对象引用，重复进入同一文件夹时不触发加载；会话未就绪时还会直接写空数组且不重试。改为监听路径字符串 + 请求序号防竞态 + `vt` 就绪等待重试 + 加载/错误态可见，并补「进→退→再进」与快速连点复现用例。
+- **产物**：`release/linNasPro-server-1.18.68-windows-amd64.exe`（subsystem=2）。
+
 ## Android 2.4.49（2026-12-11）
 
 收藏/合集页拆分（纯重构，零行为变化）+ 清掉拆分积累的 lint 债务。

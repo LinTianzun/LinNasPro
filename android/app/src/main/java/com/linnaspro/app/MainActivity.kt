@@ -42,6 +42,7 @@ import com.linnaspro.app.ui.MainViewModel
 import com.linnaspro.app.ui.tabs.FileTabController
 import com.linnaspro.app.ui.tabs.MediaTabController
 import com.linnaspro.app.ui.tabs.TransferTabController
+import com.linnaspro.app.ui.tabs.*
 import com.linnaspro.app.ui.tabs.TabHost
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet

@@ -99,10 +99,13 @@ class LargeFontGuardTest {
 
     @Test
     fun sortMenuIsComposeNotViewPopup() {
-        val f = File("src/main/java/com/linnaspro/app/ui/tabs/FileTabController.kt")
-        assertTrue("找不到 FileTabController.kt", f.isFile)
+        val parts = listOf(
+            "FileTabController.kt", "FileTabBatchOps.kt", "FileTabSortView.kt",
+            "FileTabDirPicker.kt", "FileTabVaultTransfer.kt",
+        ).map { File("src/main/java/com/linnaspro/app/ui/tabs/$it") }
+        assertTrue("找不到 FileTabController.kt", parts.all { it.isFile })
         // 只看代码行：注释里提到历史实现是允许的
-        val code = f.readLines()
+        val code = parts.flatMap { it.readLines() }.map { it.replace("internal fun FileTabController.", "private fun ").replace("internal fun ", "private fun ").replace("FileTabController.", "") }
             .filterNot { it.trimStart().startsWith("//") || it.trimStart().startsWith("*") }
             .joinToString("\n")
         assertTrue(

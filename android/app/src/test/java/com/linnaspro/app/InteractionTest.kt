@@ -85,7 +85,7 @@ class InteractionTest {
     fun entry_action_channel_exists() {
         assertTrue(read("ui/tabs/TabHost.kt").contains("fun showEntryActions("))
         assertTrue(read("MainActivity.kt").contains("fileTab.showRowActionsFor("))
-        assertTrue(read("ui/tabs/FileTabController.kt").contains("fun showRowActionsFor(e: Entry)"))
+        assertTrue((read("ui/tabs/FileTabController.kt") + read("ui/tabs/FileTabBatchOps.kt") + read("ui/tabs/FileTabSortView.kt") + read("ui/tabs/FileTabDirPicker.kt") + read("ui/tabs/FileTabVaultTransfer.kt")).replace("internal lateinit var ","private lateinit var ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal fun FileTabController.","private fun ").replace("internal fun ","private fun ").replace("FileTabController.","").contains("fun showRowActionsFor(e: Entry)"))
     }
 
     @Test
@@ -106,7 +106,7 @@ class InteractionTest {
 
     @Test
     fun files_empty_state_distinguishes_filtered() {
-        assertTrue(read("ui/tabs/FileTabController.kt").contains("headerState.filtered"))
+        assertTrue((read("ui/tabs/FileTabController.kt") + read("ui/tabs/FileTabBatchOps.kt") + read("ui/tabs/FileTabSortView.kt") + read("ui/tabs/FileTabDirPicker.kt") + read("ui/tabs/FileTabVaultTransfer.kt")).replace("internal lateinit var ","private lateinit var ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal fun FileTabController.","private fun ").replace("internal fun ","private fun ").replace("FileTabController.","").contains("headerState.filtered"))
         val header = read("ui/files/FilesHeader.kt")
         assertTrue(header.contains("files_empty_filtered_title"))
         assertTrue(header.contains("ui_clear_filters"))

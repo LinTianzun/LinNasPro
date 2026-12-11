@@ -50,6 +50,10 @@ class LazyComposeTest {
     @Test
     fun 文件页详情栏只在双栏时才装配() {
         val fileTab = readMain("java/com/linnaspro/app/ui/tabs/FileTabController.kt")
+            .replace("internal lateinit var ", "private lateinit var ")
+            .replace("internal var ", "private var ")
+            .replace("internal val ", "private val ")
+            .replace("internal fun ", "private fun ")
         val bind = fileTab.substringAfter("fun bind(root: View) {").substringBefore("\n    }")
         assertTrue(
             "bind() 里不应再直接 installDetailPane()(那是首帧浪费)",

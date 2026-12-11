@@ -116,7 +116,7 @@ class PerfBudgetTest {
 
     @Test
     fun failedUploadsArePushedNotPolled() {
-        val src = readMain("java/com/linnaspro/app/ui/tabs/FileTabController.kt")
+        val src = (readMain("java/com/linnaspro/app/ui/tabs/FileTabController.kt") + readMain("java/com/linnaspro/app/ui/tabs/FileTabBatchOps.kt") + readMain("java/com/linnaspro/app/ui/tabs/FileTabSortView.kt") + readMain("java/com/linnaspro/app/ui/tabs/FileTabDirPicker.kt") + readMain("java/com/linnaspro/app/ui/tabs/FileTabVaultTransfer.kt")).replace("internal lateinit var ","private lateinit var ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal fun FileTabController.","private fun ").replace("internal fun ","private fun ").replace("FileTabController.","")
         assertTrue(src.contains("observeFailedCount"))
         assertFalse(
             "the 1Hz failed-count polling must not come back",

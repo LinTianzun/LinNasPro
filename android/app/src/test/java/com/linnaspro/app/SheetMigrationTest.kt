@@ -249,7 +249,7 @@ class SheetMigrationTest {
         }
         // CollectionPicker 是 object,宿主由调用方(文件页)传入,不自己持有字段
         assertFalse("CollectionPicker 仍在 new View 版弹层", noViewSheet.containsMatchIn(src("CollectionPicker.kt")))
-        val fileTab = src("ui/tabs/FileTabController.kt")
+        val fileTab = (src("ui/tabs/FileTabController.kt") + src("ui/tabs/FileTabBatchOps.kt") + src("ui/tabs/FileTabSortView.kt") + src("ui/tabs/FileTabDirPicker.kt") + src("ui/tabs/FileTabVaultTransfer.kt")).replace("internal lateinit var ","private lateinit var ").replace("internal var ","private var ").replace("internal val ","private val ").replace("internal fun FileTabController.","private fun ").replace("internal fun ","private fun ").replace("FileTabController.","")
         assertFalse("文件页仍在 new View 版弹层", noViewSheet.containsMatchIn(fileTab))
         assertTrue("保险箱移动应走确认弹层", fileTab.contains("ConfirmSheetState("))
     }
