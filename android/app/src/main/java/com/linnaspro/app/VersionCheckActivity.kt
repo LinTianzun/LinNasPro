@@ -1,4 +1,5 @@
 package com.linnaspro.app
+import com.linnaspro.app.ui.version.VersionPhase
 import com.linnaspro.app.ui.sheet.SheetHost
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
@@ -114,17 +115,6 @@ class VersionCheckActivity : ScreenScaffold() {
         }
     }
 
-    private data class ServerVer(
-        val code: Long,
-        val name: String,
-        val url: String,
-        val notes: String,
-        /** APK 的 SHA-256(服务端清单给出时才有);用于下载后逐字节校验。 */
-        val sha256: String = "",
-        /** 历史版本日志:[{version,notes:[...]}];旧服务端没有该字段时为空。 */
-        val history: List<Pair<String, List<String>>> = emptyList(),
-    )
-
     /** 从 APK 包内读到的真实标识与版本(用于安装前核对,防止装到旧版本包)。 */
     private data class ApkInfo(
         val packageName: String,
@@ -134,40 +124,41 @@ class VersionCheckActivity : ScreenScaffold() {
 
     override fun title() = getString(R.string.vc_title)
 
-    private enum class Phase { IDLE, CHECKING, AVAILABLE, DOWNLOADING, UP_TO_DATE, ERROR }
-
-    private val phase = mutableStateOf(Phase.IDLE)
-    private val localLine = mutableStateOf("")
-    private val localCode = mutableStateOf(0L)
-    private val serverLine = mutableStateOf("")
-    private val statusLine = mutableStateOf("")
-    private val progressValue = mutableStateOf<Float?>(null)
-    private val remote = mutableStateOf<ServerVer?>(null)
-    private val errorLine = mutableStateOf("")
+    internal val ui = com.linnaspro.app.ui.version.VersionUiState()
 
     override fun onCreateScreen() {
-        composeScreen { VersionBody() }
+        composeScreen {
+            com.linnaspro.app.ui.version.VersionScreen(
+                ui = ui,
+                apkDirectUrl = apkDirectUrl(),
+                onCheck = { checkUpdate() },
+                onShare = { shareApk() },
+                onDownload = { downloadUpdate(it) },
+                onOpenWeb = { openWebUpdate() },
+                onCopyLink = { copyDirectLink() },
+            )
+        }
         load()
     }
 
     private fun load() {
         lifecycleScope.launch {
             val local = readLocalVersion()
-            localLine.value = local.first
-            localCode.value = local.second
+            ui.localLine = local.first
+            ui.localCode = local.second
             val serverVersion = try {
                 withContext(Dispatchers.IO) { client.version() }
             } catch (_: Exception) {
                 ""
             }
-            serverLine.value = serverVersion
+            ui.serverLine = serverVersion
             // 「检查更新」只做辅助判断:更新日志默认就要完整显示,
             // 所以进页面时静默拉一次清单(失败不打扰用户)。
             val manifest = withContext(Dispatchers.IO) { runCatching { fetchVersion() }.getOrNull() }
             if (manifest != null) {
-                remote.value = manifest
-                if (manifest.code > localCode.value && phase.value == Phase.IDLE) {
-                    phase.value = Phase.AVAILABLE
+                ui.remote = manifest
+                if (manifest.code > ui.localCode && ui.phase == VersionPhase.IDLE) {
+                    ui.phase = VersionPhase.AVAILABLE
                 }
             }
         }
@@ -217,201 +208,6 @@ class VersionCheckActivity : ScreenScaffold() {
         if (direct.isNotBlank()) copyToClipboard(direct)
     }
 
-    @Composable
-    private fun VersionBody() {
-        SubColumn {
-            val ph = phase.value
-            SubSection(stringResource(R.string.vc_title))
-            SubCard {
-                SubKV(stringResource(R.string.vc_local_version), localLine.value)
-                SubKV(
-                    stringResource(R.string.vc_server_version),
-                    serverLine.value.ifBlank { stringResource(R.string.vc_read_failed) },
-                )
-                SubKV(stringResource(R.string.vc_update_channel), stringResource(R.string.vc_channel_lan))
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(Modifier.weight(1f)) {
-                    SubAction(
-                        text = stringResource(R.string.vc_check_update),
-                        primary = true,
-                    ) { checkUpdate() }
-                }
-                Box(Modifier.weight(1f)) {
-                    SubAction(stringResource(R.string.vc_share_apk_short)) { shareApk() }
-                }
-            }
-            when (ph) {
-                Phase.CHECKING -> SubNote(stringResource(R.string.vc_checking))
-
-                Phase.AVAILABLE -> {
-                    val v = remote.value
-                    if (v != null) {
-                        SubSection(stringResource(R.string.vc_new_version))
-                        SubCard {
-                            SubKV(
-                                stringResource(R.string.vc_new_version),
-                                stringResource(R.string.vc_version_line, v.name, v.code),
-                            )
-                            if (v.url.isNotBlank()) {
-                                SubAction(
-                                    text = stringResource(R.string.vc_download_install),
-                                    primary = true,
-                                ) { downloadUpdate(v) }
-                            } else {
-                                SubNote(stringResource(R.string.vc_no_download_url))
-                            }
-                            SubAction(stringResource(R.string.vc_open_web_update)) { openWebUpdate() }
-                            val direct = apkDirectUrl()
-                            if (direct.isNotBlank()) {
-                                SubNote(stringResource(R.string.vc_direct_link, direct))
-                                SubAction(stringResource(R.string.vc_copy_link)) { copyDirectLink() }
-                            }
-                        }
-                    }
-                }
-
-                Phase.DOWNLOADING -> {
-                    val p = progressValue.value
-                    val colors = LocalLinNasColors.current
-                    if (p != null) {
-                        LinearProgressIndicator(
-                            progress = { p },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                            color = colors.primary,
-                            trackColor = colors.surfaceHigh,
-                        )
-                    }
-                    SubNote(statusLine.value)
-                }
-
-                Phase.UP_TO_DATE -> SubNote(statusLine.value)
-
-                Phase.ERROR -> {
-                    SubNote(errorLine.value)
-                }
-                Phase.IDLE -> Unit
-            }
-            SubSection(stringResource(R.string.vc_changelog))
-            val ver = remote.value
-            val pending = ver != null && ver.code > localCode.value
-            // 待装版本的内容已经在上面的「临时条目」里显示过了,正式日志里就不再重复同一节。
-            val hist = ver?.history.orEmpty()
-                .filter { !(pending && ver != null && it.first == ver.name) }
-            // 有待装的新版本时,先在日志区顶部放一条**醒目的临时日志**(只提醒本版更新内容);
-            // 装完以后这条自然变成下方正式更新日志里的一节——服务端清单里它就排在 history 首位。
-            if (pending && ver != null) {
-                PendingLogCard(ver)
-                Spacer(Modifier.height(10.dp))
-            }
-            if (hist.isEmpty() && !pending) {
-                SubCard {
-                    SubNote(stringResource(R.string.vc_log_149))
-                    SubNote(stringResource(R.string.vc_log_148))
-                    SubNote(stringResource(R.string.vc_log_147))
-                }
-            } else {
-                SubCard {
-                    // 正式更新日志:每版一节,完整铺开(页面本身可滚,不再做卡片内小滚动区)。
-                    val rowColors = LocalLinNasColors.current
-                    Column(Modifier.fillMaxWidth()) {
-                        hist.forEachIndexed { idx, (hver, points) ->
-                            if (idx > 0) {
-                                Spacer(Modifier.height(12.dp))
-                                Box(
-                                    Modifier.fillMaxWidth().height(1.dp)
-                                        .background(rowColors.outline.copy(alpha = 0.45f)),
-                                )
-                                Spacer(Modifier.height(10.dp))
-                            }
-                            Text(
-                                text = "v$hver",
-                                fontSize = LinNasType.BODY_SMALL.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = rowColors.primary,
-                            )
-                            points.forEach { pt ->
-                                Text(
-                                    text = "· $pt",
-                                    fontSize = LinNasType.CAPTION.sp,
-                                    color = rowColors.textDim,
-                                    modifier = Modifier.padding(top = 3.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /** 待装版本的要点:优先 notes(发布脚本写入的多行),否则回退到 history 里同名那一节。 */
-    private fun pointsOf(v: ServerVer): List<String> {
-        val fromNotes = v.notes.split('\n')
-            .map { it.trim().trimStart('-', '·').trim() }
-            .filter { it.isNotBlank() && !it.matches(Regex("LinNasPro Android [\\d.]+")) }
-        if (fromNotes.isNotEmpty()) return fromNotes
-        return v.history.firstOrNull { it.first == v.name }?.second.orEmpty()
-    }
-
-    /** 待更新版本的醒目「临时日志」:更新前只在这里提醒,装完即并入下方正式日志。 */
-    @Composable
-    private fun PendingLogCard(v: ServerVer) {
-        val lin = LocalLinNasColors.current
-        SubCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(7.dp).clip(RoundedCornerShape(999.dp)).background(lin.primary),
-                )
-                Text(
-                    text = stringResource(R.string.vc_pending_title, v.name, v.code),
-                    fontSize = LinNasType.BODY_SMALL.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = lin.primary,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(lin.primary.copy(alpha = 0.14f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.vc_pending_badge),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = lin.primary,
-                    )
-                }
-            }
-            Text(
-                text = stringResource(R.string.vc_pending_hint),
-                fontSize = 11.sp,
-                color = lin.textDim,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            pointsOf(v).forEach { pt ->
-                Text(
-                    text = "· $pt",
-                    fontSize = 12.sp,
-                    color = lin.text,
-                    modifier = Modifier.padding(top = 5.dp),
-                )
-            }
-            if (v.url.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                SubAction(
-                    text = stringResource(R.string.vc_download_install),
-                    primary = true,
-                ) { downloadUpdate(v) }
-            }
-        }
-    }
-
     /**
      * 把 `/data/app/.../base.apk` copy 到 cacheDir 并返回副本路径,供 FileProvider 授权分享。
      * 不直接暴露 sourceDir:FileProvider 不允许分享 root-path 以外的系统目录。
@@ -448,25 +244,25 @@ class VersionCheckActivity : ScreenScaffold() {
     }
 
     private fun checkUpdate() {
-        phase.value = Phase.CHECKING
+        ui.phase = VersionPhase.CHECKING
         lifecycleScope.launch {
             try {
                 val v = withContext(Dispatchers.IO) { fetchVersion() }
-                remote.value = v
+                ui.remote = v
                 when {
                     v.code < 0 -> {
-                        errorLine.value = getString(R.string.vc_parse_failed)
-                        phase.value = Phase.ERROR
+                        ui.errorLine = getString(R.string.vc_parse_failed)
+                        ui.phase = VersionPhase.ERROR
                     }
-                    v.code > localCode.value -> phase.value = Phase.AVAILABLE
+                    v.code > ui.localCode -> ui.phase = VersionPhase.AVAILABLE
                     else -> {
-                        statusLine.value = getString(R.string.vc_up_to_date, v.name, v.code)
-                        phase.value = Phase.UP_TO_DATE
+                        ui.statusLine = getString(R.string.vc_up_to_date, v.name, v.code)
+                        ui.phase = VersionPhase.UP_TO_DATE
                     }
                 }
             } catch (e: Exception) {
-                errorLine.value = e.message ?: getString(R.string.vc_check_failed)
-                phase.value = Phase.ERROR
+                ui.errorLine = e.message ?: getString(R.string.vc_check_failed)
+                ui.phase = VersionPhase.ERROR
             }
         }
     }
@@ -475,29 +271,29 @@ class VersionCheckActivity : ScreenScaffold() {
      * v1.8.1:应用内下载更新包 —— 不跳浏览器。
      * 进度与速度实时显示,下载完直接调起系统安装器。
      */
-    private fun downloadUpdate(ver: ServerVer) {
-        phase.value = Phase.DOWNLOADING
-        progressValue.value = null
-        statusLine.value = getString(R.string.vc_prepare_download)
+    private fun downloadUpdate(ver: com.linnaspro.app.ui.version.ServerVer) {
+        ui.phase = VersionPhase.DOWNLOADING
+        ui.progress = null
+        ui.statusLine = getString(R.string.vc_prepare_download)
         lifecycleScope.launch {
             val speed = SpeedMeter()
             try {
                 val file = withContext(Dispatchers.IO) {
                     downloadApk(ver, speed) { p, _ ->
-                        progressValue.value = if (p > 0) p / 100f else null
-                        statusLine.value = if (p > 0) {
+                        ui.progress = if (p > 0) p / 100f else null
+                        ui.statusLine = if (p > 0) {
                             getString(R.string.vc_downloaded_pct, p, SpeedMeter.format(speed.latest()))
                         } else {
                             getString(R.string.vc_downloaded, SpeedMeter.format(speed.latest()))
                         }
                     }
                 }
-                statusLine.value = getString(R.string.vc_download_done, file.name, file.length() / 1024 / 1024)
+                ui.statusLine = getString(R.string.vc_download_done, file.name, file.length() / 1024 / 1024)
                 installApk(file, ver, null)
             } catch (e: Exception) {
-                statusLine.value = getString(R.string.vc_download_failed, e.message ?: getString(R.string.vc_unknown))
-                errorLine.value = statusLine.value
-                phase.value = Phase.ERROR
+                ui.statusLine = getString(R.string.vc_download_failed, e.message ?: getString(R.string.vc_unknown))
+                ui.errorLine = ui.statusLine
+                ui.phase = VersionPhase.ERROR
             }
         }
     }
@@ -550,7 +346,7 @@ class VersionCheckActivity : ScreenScaffold() {
         null
     }
 
-    private fun downloadApk(ver: ServerVer, speed: SpeedMeter, onProgress: (Int, Long) -> Unit): File {
+    private fun downloadApk(ver: com.linnaspro.app.ui.version.ServerVer, speed: SpeedMeter, onProgress: (Int, Long) -> Unit): File {
         // B7 起令牌不再拼进 URL,下载同样要走 X-Token 头;漏掉这里会在 /api/app/apk 上拿到 401
         // (2.0.0 的内测反馈即此问题:能查到新版本,下载却报 "HTTP 401")。
         val token = ServerConfig.sessionToken.ifBlank { ServerConfig.token }
@@ -604,14 +400,14 @@ class VersionCheckActivity : ScreenScaffold() {
      * 用户会以为「点了没反应」。这里检查三件事 —— 存在、体积合理(>1MB)、文件头是 "PK"(APK 本质是 ZIP);
      * 任一不满足就删掉坏包并提示重新下载。
      */
-    private fun installApk(file: File, expected: ServerVer, status: TextView? = null) {
+    private fun installApk(file: File, expected: com.linnaspro.app.ui.version.ServerVer, status: TextView? = null) {
         if (!file.exists() || file.length() <= 1024L * 1024L || !hasZipHeader(file)) {
             file.delete()
             toast(getString(R.string.vc_apk_corrupt))
             return
         }
         // B16 #13:拒绝降级 —— 清单若指向比本机更旧的包(被替换 / 回滚),直接拦下。
-        if (expected.code > 0 && localCode.value > 0 && expected.code <= localCode.value) {
+        if (expected.code > 0 && ui.localCode > 0 && expected.code <= ui.localCode) {
             file.delete()
             toast(getString(R.string.vc_apk_downgrade_blocked))
             return
@@ -744,7 +540,7 @@ class VersionCheckActivity : ScreenScaffold() {
     }
 
     /** GET {baseUrl}/api/app/version,自行拼 URL(不改 LinNasProClient);B7 起令牌走 X-Token 头。 */
-    private fun fetchVersion(): ServerVer {
+    private fun fetchVersion(): com.linnaspro.app.ui.version.ServerVer {
         var base = ServerConfig.baseUrl.trimEnd('/')
         if (base.isBlank()) throw ApiException(getString(R.string.vc_no_server_config))
         if (!base.startsWith("http")) base = "http://$base"
@@ -774,7 +570,7 @@ class VersionCheckActivity : ScreenScaffold() {
                     if (ver.isNotBlank() && pts.isNotEmpty()) history.add(ver to pts)
                 }
             }
-            return ServerVer(
+            return com.linnaspro.app.ui.version.ServerVer(
                 code = o.optLong("versionCode", -1L),
                 name = o.optString("versionName", ""),
                 url = o.optString("url", ""),

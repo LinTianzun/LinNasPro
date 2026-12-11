@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| **M135** · 2026-12-11 · 检查更新页拆分（Android 2.4.58 / vc269） | composable 拆到 `ui/version/VersionScreen.kt`、状态抽成 `VersionUiState`；Activity 787→583 行；`VersionScreenTest` 5 例 + `VersionScreenSplitGuardTest` 3 例；831 例 0 失败 |
 | **M133** · 2026-12-11 · 合集页 Compose 化（Android 2.4.56 / vc267） | `CollectionsActivity` 654→456 行；新增 `ui/collections/CollectionsScreen.kt`（Header/列表/详情/CoilThumb）；文案入资源；`CollectionsComposeGuardTest` 3 例 + `CollectionsScreenTest` 5 例；807 例 0 失败 |
 | **M134** · 2026-12-11 · 图片查看器 Compose 化（Android 2.4.57 / vc268） | 删 `activity_image.xml` 与 findViewById 顶栏/底栏；新增 `ui/image/ImageScreen.kt`（`ImageTopBar`/`ImageBottomPanel`/`ImagePageHost`），保存/详情/收藏进顶栏、非网络图置灰；保存/返回等回调原样；`ImageScreenTest` 4 例 + `ImageComposeGuardTest` 4 例；815 例 0 失败 |
 | **M132** · 2026-12-11 · Compose 测试底座（Android 2.4.55 / vc266） | 新增 `ui/testkit/ComposeTestKit.kt`（`LinNasTestTheme`/`setContentThemed`/`MainDispatcherRule`/`Fixtures`）；`ComposeTestKitTest` 5 例自检（主题非 fallback、按 key 切换、Main 排队、数据稳定）；`TrashScreenTest` 首个改用；800 例 0 失败 |

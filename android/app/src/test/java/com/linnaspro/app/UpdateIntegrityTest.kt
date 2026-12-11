@@ -74,7 +74,7 @@ class UpdateIntegrityTest {
         val act = readProjectFile("android/app/src/main/java/com/linnaspro/app/VersionCheckActivity.kt")
         assertTrue("download should verify sha256", act.contains("UpdateIntegrity.sha256Hex(out)"))
         assertTrue("mismatch should delete the file", act.contains("R.string.vc_apk_hash_mismatch"))
-        assertTrue("install should block downgrade", act.contains("expected.code <= localCode.value"))
+        assertTrue("install should block downgrade", act.contains("expected.code <= ui.localCode"))
         assertTrue("downgrade should toast", act.contains("R.string.vc_apk_downgrade_blocked"))
 
         val zh = readProjectFile("android/app/src/main/res/values/strings.xml")

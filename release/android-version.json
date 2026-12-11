@@ -1,9 +1,9 @@
 {
-    "versionName":  "2.4.57",
-    "versionCode":  268,
-    "file":  "linNasPro-2.4.57-release.apk",
-    "sha256":  "9d39d148d901239cec356ab4334c55c233e097096bbba414522e9be6acbfe49c",
-    "notes":  "图片查看器（C1-b）整页 Compose 化：删除 `activity_image.xml` 与 `findViewById` 顶栏/底栏，改由 `ui/image/ImageScreen.kt`\n「减少动画」开启时 chrome 直接切终态，不再淡入淡出；顶栏/底栏内边距改用 Compose `WindowInsets` 处理系统栏。\n新增 `ImageScreenTest` 4 例（名称/计数、保存可用性、四个动作回调）、`ImageComposeGuardTest` 4 例（禁回退 View、布局文件不得复活、行数上限、主题与字号）。\n回归：Android 全量单测 **815 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.57-release.apk`（vc268）。",
+    "versionName":  "2.4.58",
+    "versionCode":  269,
+    "file":  "linNasPro-2.4.58-release.apk",
+    "sha256":  "14d7046e6a08e629c4deb47be1670e183c036088a6209f172074c5d87f449675",
+    "notes":  "LinNasPro Android 2.4.58",
     "history":  [
                     {
                         "version":  "2.4.57",

@@ -2,6 +2,12 @@
 
 「我的收藏 / 我的合集」下钻工具条按参考截图对齐左右分组：`.combo__bar-l2` 拆成左组 `.combo__filters`（分类胶囊 + 目录工具，`flex:1 1 auto` 占满剩余、内部横向滚动）与右组 `.combo__ops-right`（搜索 / 批量态 / 视图 / 全选 / 最近 / ⋯，`flex:0 0 auto` 贴齐右边缘），复用上级页 `FileToolbar.vue` 的 `.ftb__filters` + `.ftb__ops` 范式；只在 embedded 下横排生效，独立 `/combo` 页保留竖排兜底。`ComboView.vue` 的面包屑行、更多菜单 Teleport 定位与业务逻辑均未改动。`combo-drill-rows.spec.ts` 补左右锚定几何断言（分类贴左 ≤8px、⋯ 贴右 ≤8px、两组间隙 >8px）。vue-tsc 通过；定向 E2E 32 例全绿（combo-drill-rows / combo / qa-flat-compact-independent）。产物 `release/linNasPro-server-1.18.69-windows-amd64.exe`（17,541,120 字节，subsystem=2，sha256 `23fda464…8de7`）。
 
+## Android 2.4.58（2026-12-11）
+- 重构：检查更新页的 composable（正文 / 待装日志卡片 / 版本要点解析）从 `VersionCheckActivity.kt` 拆到 `ui/version/VersionScreen.kt`，页面状态独立成 `VersionUiState`，Activity 只留 583 行（原 787）与网络/安装逻辑。
+- 测试：新增 `VersionScreenTest` 5 例（本地/服务端版本、待装卡片与下载回调、已最新、错误态、要点解析回退历史）+ `VersionScreenSplitGuardTest` 3 例（Activity ≤620 行且不得抄回 composable、Screen 文件必须承载入口与状态、状态类不得引用生命周期）。
+- 顺带修正 `UpdateIntegrityTest` 的降级断言到新字段名（`expected.code <= ui.localCode`）。
+- 回归：全量单测 **831 例 0 失败**；产物 `release/linNasPro-2.4.58-release.apk`（vc269）。
+
 ## Android 2.4.57（2026-12-11）
 
 - 图片查看器（C1-b）整页 Compose 化：删除 `activity_image.xml` 与 `findViewById` 顶栏/底栏，改由 `ui/image/ImageScreen.kt`
