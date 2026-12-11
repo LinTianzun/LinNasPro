@@ -2,6 +2,11 @@
 
 「我的收藏 / 我的合集」下钻工具条按参考截图对齐左右分组：`.combo__bar-l2` 拆成左组 `.combo__filters`（分类胶囊 + 目录工具，`flex:1 1 auto` 占满剩余、内部横向滚动）与右组 `.combo__ops-right`（搜索 / 批量态 / 视图 / 全选 / 最近 / ⋯，`flex:0 0 auto` 贴齐右边缘），复用上级页 `FileToolbar.vue` 的 `.ftb__filters` + `.ftb__ops` 范式；只在 embedded 下横排生效，独立 `/combo` 页保留竖排兜底。`ComboView.vue` 的面包屑行、更多菜单 Teleport 定位与业务逻辑均未改动。`combo-drill-rows.spec.ts` 补左右锚定几何断言（分类贴左 ≤8px、⋯ 贴右 ≤8px、两组间隙 >8px）。vue-tsc 通过；定向 E2E 32 例全绿（combo-drill-rows / combo / qa-flat-compact-independent）。产物 `release/linNasPro-server-1.18.69-windows-amd64.exe`（17,541,120 字节，subsystem=2，sha256 `23fda464…8de7`）。
 
+## Android 2.4.59（2026-12-11）
+- 重构：存储分析页的 15 个卡片 composable 与快照类 `StoragePage` 从 `StorageActivity.kt` 拆到 `ui/storage/StorageScreen.kt`；Activity 773 → 206 行，只留数据拉取、重复扫描、文件详情与文件列表弹层。
+- 测试：新增 `StorageScreenTest` 2 例（完整快照渲染三个分区、非管理员看不到自动整理分区）+ `StorageScreenSplitGuardTest` 2 例（Activity ≤300 行且卡片不得抄回、Screen 文件承载入口/快照/八张卡片）。
+- 回归：全量单测 **827 例 0 失败**；产物 `release/linNasPro-2.4.59-release.apk`（vc270）。
+
 ## Android 2.4.58（2026-12-11）
 - 重构：检查更新页的 composable（正文 / 待装日志卡片 / 版本要点解析）从 `VersionCheckActivity.kt` 拆到 `ui/version/VersionScreen.kt`，页面状态独立成 `VersionUiState`，Activity 只留 583 行（原 787）与网络/安装逻辑。
 - 测试：新增 `VersionScreenTest` 5 例（本地/服务端版本、待装卡片与下载回调、已最新、错误态、要点解析回退历史）+ `VersionScreenSplitGuardTest` 3 例（Activity ≤620 行且不得抄回 composable、Screen 文件必须承载入口与状态、状态类不得引用生命周期）。

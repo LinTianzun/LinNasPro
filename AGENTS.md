@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.69 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.58（versionCode 269） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.59（versionCode 270） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.37 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -167,6 +167,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   - `VersionScreenSplitGuardTest`（Android）：`VersionCheckActivity.kt` 不得超过 620 行，正文/待装日志/要点解析
     必须留在 `ui/version/VersionScreen.kt`（`VersionScreen(` / `VersionUiState` / `PendingLogCard` / `pointsOf`），
     状态类不得引用 Activity 生命周期（防止 composable 再堆回 Activity）；
+  - `StorageScreenSplitGuardTest`（Android）：`StorageActivity.kt` 不得超过 300 行，15 张卡片 composable 与
+    `StoragePage` 必须留在 `ui/storage/StorageScreen.kt`（不得抄回 Activity）；
   - `LintGateTest` / `RememberSaveableGuardTest` / `ThemeFallbackGuardTest`（Android）：lint 必须保持
     `abortOnError = true` 且 CI 真调 `:app:lintDebug`、`lint-baseline.xml` 问题数只减不增；`ui/` 下
     `rememberSaveable` 调用数只增不减（搜索框/目录路径等旋转不丢）；`ThemeColors` 兜底色不得写死 ARGB，

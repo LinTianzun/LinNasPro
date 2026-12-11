@@ -1,10 +1,19 @@
 {
-    "versionName":  "2.4.58",
-    "versionCode":  269,
-    "file":  "linNasPro-2.4.58-release.apk",
-    "sha256":  "14d7046e6a08e629c4deb47be1670e183c036088a6209f172074c5d87f449675",
-    "notes":  "LinNasPro Android 2.4.58",
+    "versionName":  "2.4.59",
+    "versionCode":  270,
+    "file":  "linNasPro-2.4.59-release.apk",
+    "sha256":  "b960ecd7f96c581c000eed6eb8197673bf83857e93d953af0452b74f3d70b02e",
+    "notes":  "LinNasPro Android 2.4.59",
     "history":  [
+                    {
+                        "version":  "2.4.58",
+                        "notes":  [
+                                      "重构：检查更新页的 composable（正文 / 待装日志卡片 / 版本要点解析）从 `VersionCheckActivity.kt` 拆到 `ui/version/VersionScreen.kt`，页面状态独立成 `VersionUiState`，Activity 只留 583 行（原 787）与网络/安装逻辑。",
+                                      "测试：新增 `VersionScreenTest` 5 例（本地/服务端版本、待装卡片与下载回调、已最新、错误态、要点解析回退历史）+ `VersionScreenSplitGuardTest` 3 例（Activity ≤620 行且不得抄回 composable、Screen 文件必须承载入口与状态、状态类不得引用生命周期）。",
+                                      "顺带修正 `UpdateIntegrityTest` 的降级断言到新字段名（`expected.code \u003c= ui.localCode`）。",
+                                      "回归：全量单测 **831 例 0 失败**；产物 `release/linNasPro-2.4.58-release.apk`（vc269）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.57",
                         "notes":  [
@@ -116,16 +125,6 @@
                                       "**B6 大字体不再硬裁**：仓库内 5 处 `LinNasType.TITLE` 标题补齐 `maxLines = 1` + `TextOverflow.Ellipsis`（`HomeScreen` / `SecurityCenterScreen` / `TransferScreen` / `SeriesCover` / `VaultScreen`），`HeaderTextButton` 加省略号并限制最大宽度（160dp），避免 1.3× 字号下把右侧图标挤出屏幕。",
                                       "**护栏**：新增 `SheetUnificationGuardTest` 3 例（5 个弹层必须关 Material 拖拽且挂共享 drag、`PlayerSheetCard` 必须用共享拖柄、保存目录必须走 `DirBrowserSheet`）与 `LargeFontGuardTest` 4 例（所有 TITLE 标题必须有 `maxLines`、页头文字按钮与多选计数必须省略、排序不得再用 `PopupMenu`）。",
                                       "**产物**：`release/linNasPro-2.4.41-release.apk` 与 `release/android-version.json`（App 内可检查到更新）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.40",
-                        "notes":  [
-                                      "**A3 lint 变成真门禁**：`app/build.gradle.kts` 的 `lint { abortOnError = true; baseline = lint-baseline.xml }` 本就是硬失败，缺的是\"没人守着它不被改回去\"。新增 `LintGateTest` 3 例：lint 块必须保留 `abortOnError = true` 与基线引用、CI 必须真的调用 `:app:lintDebug`、`lint-baseline.xml` 的问题数不得超过 487（基线只能减不能加，禁止 `--update-baseline` 把新问题合法化）。",
-                                      "**B3 进程重建不再丢界面状态**：`rememberSaveable` 从 3 处铺到 7 处——播放器轨道/字幕搜索框（`PlayerSheets.kt` 两处 query）、保险箱顶部菜单（`VaultScreen.kt`）、目录选择与文件系统目录选择面板的当前路径/新建名称（`DirBrowserSheet.kt`、`FsDirPickerSheet.kt` 共三处）。旋转屏幕或进程被杀后，用户已经输入的内容与所在目录不再清空。新增 `RememberSaveableGuardTest` 2 例（调用数棘轮 ≥7、PlayerSheets 不得退回 `remember`）。",
-                                      "**B4 主题兜底色不再写死**：`ThemeColors` 原先用 `0xFF88919F` 常量兜底，十套主题明暗差异下浅色主题会变成\"深灰字压浅底\"。改为取平台 `?android:attr/textColorSecondary`（随当前主题明暗），取不到才退回 `Color.GRAY`。新增 `ThemeFallbackGuardTest` 2 例（不得出现 ARGB 字面量、必须引用平台属性）。",
-                                      "**C3 分享链接改为一次性票据（服务端）**：`GET /s/{id}` 分享页上的下载按钮不再输出 `?dl=1` 直链（该链接含明文密码且长期可用、可被转发/日志记录），改为 `GET /api/share/{id}/ticket?pw=\u0026p=` 换 60 秒、16 字节随机、**兑换即焚**的票据，`GET /api/sl/{ticket}` 兑换时才扣下载次数并 `http.ServeContent` 支持 Range。`/api/share/{id}/raw?dl=1` 现在直接 403 提示\"请使用分享页上的下载按钮\"。新增 `share_ticket_test.go` 11 例 + 改写 2 例既有分享下载测试。**服务端 1.18.55 已发版**：`release/linNasPro-server-1.18.55-windows-amd64.exe`（从提交 `e34ca786` 干净工作树构建，不含工作区里并行会话未提交的改动；已过 `check-exe-subsystem.ps1` GUI 子系统校验，冒烟验证 `/api/health` 报 1.18.55、`/api/share/{id}/ticket` 与 `/api/sl/{ticket}` 均按预期 404 且文案正确）。",
-                                      "**护栏总数**：新增 7 例（LintGate 3 + RememberSaveable 2 + ThemeFallback 2）。Android 全套 124 suite / **760 例 0 失败**。"
                                   ]
                     }
                 ]
