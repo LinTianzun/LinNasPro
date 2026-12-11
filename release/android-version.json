@@ -1,10 +1,20 @@
 {
-    "versionName":  "2.4.54",
-    "versionCode":  265,
-    "file":  "linNasPro-2.4.54-release.apk",
-    "sha256":  "0f7fd68ffe9a28832c9383ce1a9ac80845b661fe05bd3cbc5b700660ce457a20",
-    "notes":  "**修掉一处真实漂移**：`me.png` 基线已过期（「账号与安全」从 3 行变 4 行、库容量文案变化），`verifyRoborazziDebug` 一直是红的。重录后本地连跑两次 verify 均通过（确定性 OK）。\n**基线按 OS 分目录**：像素比对受字体栅格化影响，Windows 与 ubuntu 不可能逐像素一致。`app/build.gradle.kts` 现在按 `os.name` 选 `src/test/snapshots`（Windows）或 `src/test/snapshots-linux`（CI）。\n**CI 从「静默红」变「可操作」**：`android-ci.yml` 的 verify 步骤改为 `continue-on-error`，失败时自动 `recordRoborazziDebug` 并把 `snapshots-linux/` 作为 artifact 上传，最后以明确的 `::error::` 说明是缺 Linux 基线还是真回归。\n新增护栏 `ScreenshotBaselineGuardTest`（3 例）：基线 ≥40 张且关键页面在、必须按 OS 分目录、CI 必须真的跑 verify 且带可操作提示。\n文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「截图回归」一节（录制/比对/看 diff/首次 Linux 基线流程）。\n回归：Android 全量单测 **794 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.54-release.apk`（vc265）。",
+    "versionName":  "2.4.55",
+    "versionCode":  266,
+    "file":  "linNasPro-2.4.55-release.apk",
+    "sha256":  "5f938fdba055509345b3c6da5ee4a14ebc0b9ff1ab35bc59f6c650d4f93c927d",
+    "notes":  "新增 `android/app/src/test/java/com/linnaspro/app/ui/testkit/ComposeTestKit.kt`：\n`ComposeTestKitTest`（5 例，含单独的 `MainDispatcherRuleTest`）自检底座：主题必须解析出非 `Unspecified` 的配色、按 key 切换后底色确实变化、主调度器确实排队、固定数据稳定。（第一版自检就抓到自己两个坑：`createComposeRule()` 也会接管 Main、`Dispatchers.Main` 是 `TestMainDispatcher` 而非 `TestDispatcher` 实例。）\n首个采用者：`TrashScreenTest` 改用 `setContentThemed { }`（从现在起新页面测试请用底座）。\n文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「Compose 页面级测试底座」一节。\n回归：Android 全量单测 **800 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.55-release.apk`（vc266）。",
     "history":  [
+                    {
+                        "version":  "2.4.55",
+                        "notes":  [
+                                      "新增 `android/app/src/test/java/com/linnaspro/app/ui/testkit/ComposeTestKit.kt`：",
+                                      "`ComposeTestKitTest`（5 例，含单独的 `MainDispatcherRuleTest`）自检底座：主题必须解析出非 `Unspecified` 的配色、按 key 切换后底色确实变化、主调度器确实排队、固定数据稳定。（第一版自检就抓到自己两个坑：`createComposeRule()` 也会接管 Main、`Dispatchers.Main` 是 `TestMainDispatcher` 而非 `TestDispatcher` 实例。）",
+                                      "首个采用者：`TrashScreenTest` 改用 `setContentThemed { }`（从现在起新页面测试请用底座）。",
+                                      "文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「Compose 页面级测试底座」一节。",
+                                      "回归：Android 全量单测 **800 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.55-release.apk`（vc266）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.54",
                         "notes":  [
@@ -115,14 +125,6 @@
                                       "**字幕背景可调并记忆**：播放设置新增「字幕背景」三档（无底 / 半透明 / 实底），与已有的字号档一起落 `linnas_ui`；`applySubtitleStyle()` 现在同时设置字号（`setFractionalTextSize`）与 `CaptionStyleCompat`（白字 + 描边 + 底色），亮画面上也能看清。",
                                       "**提示与空态确认收口**：全仓业务代码已无 `Toast.makeText`（只剩 `Snack.kt` 在拿不到 Activity 时的兜底），空态插画只有 `ui/common/EmptyState.kt` 一处实现——两条都用护栏钉死，防止回潮。",
                                       "**护栏**：新增 `FeedbackAndTicketGuardTest` 4 例（直链必须走票据、字幕背景必须持久化并应用、轻提示不得用 Toast、空态插画只能一处）；服务端新增 `dlticket_test.go` 6 例（一次性、过期、签发清理、兑换端到端含 Range/二次兑换 404、目录与不存在路径拒绝）。Android 全套 747 例、`go test ./...` 全绿。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.37",
-                        "notes":  [
-                                      "**上传不用再交出整个相册**：点上传按钮先选来源——「照片和视频」走系统自带的照片选择器（Android 13+ 原生界面，只把选中的那几张交给 App），「其他文件」仍走系统文档选择器。此前 `READ_MEDIA_IMAGES/VIDEO` 在安装时就声明为全库读取，等于把整个相册的读取权交给 App。",
-                                      "**`READ_MEDIA_*` 只留给相册备份**：备份需要遍历全库，绕不开这个权限，但只在「开启备份 / 立即备份」时才弹框申请；Android 14 额外申请「仅选择部分照片」（`READ_MEDIA_VISUAL_USER_SELECTED`），选部分照片也能备份。",
-                                      "**护栏**：新增 `PhotoPickerGuardTest` 4 例——上传入口必须用 `PickMultipleVisualMedia`、`MainActivity` 不得出现任何 `READ_MEDIA_*`、只有 `BackupActivity.kt` 可以申请全库权限、清单必须带 `READ_MEDIA_VISUAL_USER_SELECTED` 且旧权限带 `maxSdkVersion=32`。全套单测 743 例通过。"
                                   ]
                     }
                 ]

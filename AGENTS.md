@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.68 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.54（versionCode 265） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.55（versionCode 266） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.36 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
@@ -105,6 +105,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   `app/build.gradle.kts` 按 `os.name` 选 `src/test/snapshots`（Windows）或 `snapshots-linux`（CI）。
   改界面后 `:app:recordRoborazziDebug` 重录对应 OS 的基线；比对失败先看
   `app/build/outputs/roborazzi/*_compare.png`，确认是有意改动再重录。详见 [ANDROID_TESTING.md](ANDROID_TESTING.md)。
+- **Compose 页面测试用底座**：新写页面级测试请用 `ui/testkit/ComposeTestKit.kt` 的
+  `setContentThemed { }`（真实主题，避免 fallback 颜色）、`MainDispatcherRule`（Main 换测试调度器）、
+  `Fixtures`（固定数据）。`ComposeTestKitTest` 会自检底座本身仍可用。详见 [ANDROID_TESTING.md](ANDROID_TESTING.md)。
 - **测试随改动提供**：Go 单测与实现同目录（`*_test.go`）；Android 单测在 `android/app/src/test/`；Web 端单测在 `web/src/**/*.test.ts`（Vitest）。动到下载协议、索引、鉴权、回收站、Zip、WoL 等请在对应 `*_test.go` 增补断言；动到 Web 端纯逻辑（格式化、上传协议、图表）请补 `*.test.ts`。
 - **e2e 里滚动用滚轮，别直接改 `scrollTop`**：`BrowseView` 换目录 / 换视图后会进入 1.5 秒的「恢复上次位置」窗口，`onMainScroll` 会把程序化改动的 `scrollTop` 拉回目标值（通常是 0），表现为「滚了没反应」。真实滚轮 / 触摸 / 按键会触发 `cancelScrollRestore`，所以测试用 `page.mouse.wheel()` 滚，既贴近真实操作也不会和恢复逻辑打架。
 - **聚合卡片的 `content-visibility` 只给网格**：列表行是 44px 的密集交互行（勾选 / 恢复 / 永久删除都在行尾），跳过渲染会让滚动后的命中点落在渲染前坐标上，e2e 与快速点击都会点偏（`trash-purge` 曾被详情栏拦截）。改这块前先跑 `aggregate.spec.ts`。

@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.linnaspro.app.Library
 import com.linnaspro.app.R
 import com.linnaspro.app.TrashItem
+import com.linnaspro.app.ui.testkit.setContentThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -101,7 +102,7 @@ class TrashScreenTest {
     // ---- E2:回收站的「清空」是整库写操作,只读账号(role=viewer)不应看到它 ----
 
     private fun renderTrash(state: TrashUiState) {
-        compose.setContent {
+        compose.setContentThemed {
             TrashScreen(
                 state = state,
                 onBack = {},

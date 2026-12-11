@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| **M132** · 2026-12-11 · Compose 测试底座（Android 2.4.55 / vc266） | 新增 `ui/testkit/ComposeTestKit.kt`（`LinNasTestTheme`/`setContentThemed`/`MainDispatcherRule`/`Fixtures`）；`ComposeTestKitTest` 5 例自检（主题非 fallback、按 key 切换、Main 排队、数据稳定）；`TrashScreenTest` 首个改用；800 例 0 失败 |
 | **M131** · 2026-12-11 · 截图回归基线修复 + OS 分目录 + CI 可操作（Android 2.4.54 / vc265） | `me.png` 漂移重录（账号与安全 3→4 行）；`build.gradle.kts` 按 `os.name` 选 `snapshots`/`snapshots-linux`；CI verify 改 `continue-on-error` + 失败自动录制并上传 Linux 基线 + `::error::` 提示；新增 `ScreenshotBaselineGuardTest` 3 例；794 例 0 失败 |
 | **M130** · 2026-12-11 · A 组小修：配对错误文案 / 重复 KDoc / 字号棘轮（Android 2.4.53 / vc264） | `ApiException` 带 `code`，claim 失败按 5xx/403/其余分流（新增 `ui_server_error`/`ui_no_permission` 中英）；删 `LinNasClient` 4 段重复 KDoc；`TypographyGuardTest` 扫描范围 `ui/`→整个 `app/`（排除 token 文件），基线 425→86；新增 `PairErrorMessageGuardTest` 3 例；791 例 0 失败 |
 | **M129** · 2026-12-11 · VaultActivity 拆分为五文件（Android 2.4.52 / vc263） | `VaultActivity.kt` 1593→438 行；拆出 `VaultLockPrompt`（9）/`VaultListCore`（12）/`VaultOpeners`（10）/`VaultTransferOps`（22）四个扩展文件；新增 `VaultSplitGuardTest`，4 个旧护栏改合并读取；788 例 0 失败、lint 通过 |

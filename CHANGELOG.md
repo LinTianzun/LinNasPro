@@ -1,3 +1,16 @@
+## Android 2.4.55（2026-12-11）
+
+质量 backlog B3 的「共通前置」：Compose 页面级测试底座。
+
+- 新增 `android/app/src/test/java/com/linnaspro/app/ui/testkit/ComposeTestKit.kt`：
+  - `LinNasTestTheme(themeKey) { }` / `ComposeContentTestRule.setContentThemed { }`——套**真实**主题（读 `ThemeStore` 的 style 属性）并垫主题底色，避免测试取到 fallback 颜色；
+  - `MainDispatcherRule`——`Dispatchers.Main` 换测试调度器并在用例后复位，杜绝跨用例污染；
+  - `Fixtures`——固定 mtime/尺寸的 `file()` / `dir()` / `rows()`，让快照与断言稳定。
+- `ComposeTestKitTest`（5 例，含单独的 `MainDispatcherRuleTest`）自检底座：主题必须解析出非 `Unspecified` 的配色、按 key 切换后底色确实变化、主调度器确实排队、固定数据稳定。（第一版自检就抓到自己两个坑：`createComposeRule()` 也会接管 Main、`Dispatchers.Main` 是 `TestMainDispatcher` 而非 `TestDispatcher` 实例。）
+- 首个采用者：`TrashScreenTest` 改用 `setContentThemed { }`（从现在起新页面测试请用底座）。
+- 文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「Compose 页面级测试底座」一节。
+- 回归：Android 全量单测 **800 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.55-release.apk`（vc266）。
+
 ## Android 2.4.54（2026-12-11）
 
 质量 backlog B1：截图回归基线修复 + 跨平台分目录 + CI 可操作性。

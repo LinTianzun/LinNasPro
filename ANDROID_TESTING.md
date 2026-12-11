@@ -69,3 +69,21 @@ cd android
 - 比对失败时先看 `android/app/build/outputs/roborazzi/*_compare.png`（左=基线/中=差异/右=当前），
   确认改动是有意的再重录，不要盲目 `record` 掩盖回归。
 - `ScreenshotBaselineGuardTest` 会盯住「基线数量 ≥ 40、关键页面在、CI 真的跑 verify」。
+
+## Compose 页面级测试底座
+
+`android/app/src/test/java/com/linnaspro/app/ui/testkit/ComposeTestKit.kt`：
+
+```kotlin
+@get:Rule val compose = createComposeRule()
+@get:Rule val main = MainDispatcherRule()          // Dispatchers.Main -> 测试调度器,用例后复位
+
+compose.setContentThemed {                          // 真实主题 + 主题底色(默认第一个主题)
+    TrashScreen(state = state, ...)
+}
+val rows = Fixtures.rows()                          // 固定 mtime/尺寸,断言稳定
+```
+
+- 不要再用裸 `setContent { }`：没套主题时 `LocalLinNasColors` 取 fallback，颜色断言与真机不一致。
+- 主题要切换就传 key：`setContentThemed("dark-blue") { … }`（key 见 `ThemeStore.all`）。
+- 涉及协程的页面务必挂 `MainDispatcherRule`，比每个用例手写 `setMain/resetMain` 可靠。
