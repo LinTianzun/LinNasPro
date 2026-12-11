@@ -2,6 +2,11 @@
 
 「我的收藏 / 我的合集」下钻工具条按参考截图对齐左右分组：`.combo__bar-l2` 拆成左组 `.combo__filters`（分类胶囊 + 目录工具，`flex:1 1 auto` 占满剩余、内部横向滚动）与右组 `.combo__ops-right`（搜索 / 批量态 / 视图 / 全选 / 最近 / ⋯，`flex:0 0 auto` 贴齐右边缘），复用上级页 `FileToolbar.vue` 的 `.ftb__filters` + `.ftb__ops` 范式；只在 embedded 下横排生效，独立 `/combo` 页保留竖排兜底。`ComboView.vue` 的面包屑行、更多菜单 Teleport 定位与业务逻辑均未改动。`combo-drill-rows.spec.ts` 补左右锚定几何断言（分类贴左 ≤8px、⋯ 贴右 ≤8px、两组间隙 >8px）。vue-tsc 通过；定向 E2E 32 例全绿（combo-drill-rows / combo / qa-flat-compact-independent）。产物 `release/linNasPro-server-1.18.69-windows-amd64.exe`（17,541,120 字节，subsystem=2，sha256 `23fda464…8de7`）。
 
+## Android 2.4.60（2026-12-11）
+- 测试：补齐三屏屏级渲染契约 —— `MediaScreenRenderTest` 2 例（空态占位、条目名渲染）、`TransferScreenRenderTest` 2 例（页头、暂停横幅+备份副标题）、`HomeScreenRenderTest` 2 例（问候语、传输中心分区）。首页/媒体/传输此前只有逻辑层测试，现在有 `setContentThemed` 真实主题渲染断言。
+- 基础设施：新增 `docs/BASELINE_PROFILE.md`（生成/测量/验收口径 + 未完成项登记）与 `tools/baselineprofile-template/`（`com.android.test` + macrobenchmark 生成器模板，**不接入 settings.gradle**，避免无真机环境破坏构建）。
+- 回归：全量单测 **833 例 0 失败**；产物 `release/linNasPro-2.4.60-release.apk`（vc271）。
+
 ## Android 2.4.59（2026-12-11）
 - 重构：存储分析页的 15 个卡片 composable 与快照类 `StoragePage` 从 `StorageActivity.kt` 拆到 `ui/storage/StorageScreen.kt`；Activity 773 → 206 行，只留数据拉取、重复扫描、文件详情与文件列表弹层。
 - 测试：新增 `StorageScreenTest` 2 例（完整快照渲染三个分区、非管理员看不到自动整理分区）+ `StorageScreenSplitGuardTest` 2 例（Activity ≤300 行且卡片不得抄回、Screen 文件承载入口/快照/八张卡片）。

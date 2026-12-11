@@ -1,10 +1,18 @@
 {
-    "versionName":  "2.4.59",
-    "versionCode":  270,
-    "file":  "linNasPro-2.4.59-release.apk",
-    "sha256":  "b960ecd7f96c581c000eed6eb8197673bf83857e93d953af0452b74f3d70b02e",
-    "notes":  "LinNasPro Android 2.4.59",
+    "versionName":  "2.4.60",
+    "versionCode":  271,
+    "file":  "linNasPro-2.4.60-release.apk",
+    "sha256":  "24ed2eff7d4eb57c97e0939bbd5ec20e6d6d27fa053a3978f527b18e8e15172d",
+    "notes":  "LinNasPro Android 2.4.60",
     "history":  [
+                    {
+                        "version":  "2.4.59",
+                        "notes":  [
+                                      "重构：存储分析页的 15 个卡片 composable 与快照类 `StoragePage` 从 `StorageActivity.kt` 拆到 `ui/storage/StorageScreen.kt`；Activity 773 → 206 行，只留数据拉取、重复扫描、文件详情与文件列表弹层。",
+                                      "测试：新增 `StorageScreenTest` 2 例（完整快照渲染三个分区、非管理员看不到自动整理分区）+ `StorageScreenSplitGuardTest` 2 例（Activity ≤300 行且卡片不得抄回、Screen 文件承载入口/快照/八张卡片）。",
+                                      "回归：全量单测 **827 例 0 失败**；产物 `release/linNasPro-2.4.59-release.apk`（vc270）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.58",
                         "notes":  [
@@ -114,17 +122,6 @@
                                       "护栏随重构：`PlayerControllerSplitGuardTest` 行数阈值 1500 → 1150，新增两文件的关键函数留存断言与「不得复制回主文件」；`P2RegressionTest`（字幕跨集记住）改三文件合并读取；`i18n-baseline.txt` 的 `PlayerController.kt` 13 → 5、新增 `PlayerMediaInfo.kt: 8`。",
                                       "回归：Android 全量单测 0 失败；服务端 `go test ./...`、`go vet ./...` 通过。",
                                       "**产物**：`release/linNasPro-server-1.18.66-windows-amd64.exe`（17,526,272 字节，subsystem=2，sha256 `e6dde15e…c297f183`）；`release/linNasPro-2.4.48-release.apk`（7,451,363 字节，sha256 `f878f195…c4d8fc1c`）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.41",
-                        "notes":  [
-                                      "**B1 播放器弹层手势统一**：竖屏 5 个底部弹层（选集 / 更多 / 设置 / 选项 / 消息）此前是 `BottomSheetDialog` + Material 自带拖拽，阻尼与阈值和应用内其他弹层不一致。现在 Material 拖拽关闭（`behavior.isDraggable = false`），下拉统一走共享的 `rememberSheetDragState` / `SheetDragHandle`（与 `ActionSheet`、`DirBrowserSheet` 同一套：拖动跟随、96dp 阈值、松手回弹）。",
-                                      "**B2 排序菜单改 Compose**：文件页排序从 `PopupMenu(ctx, headerCompose)`（View 层系统菜单，圆角/字号/深浅主题都不跟令牌）改为 `ChoiceSheet`，带当前项勾选；新增 `files_sort_by` 中英文案。多选条与多选浮条本已是 Compose，补齐大字体省略。",
-                                      "**B5 空间附件保存目录统一**：`SpaceActivity.pickLibrary` 的目录浏览原先「每进一层重开一张 ActionSheet」，没有面包屑、不能回根、不能在当前目录直接保存。现改为与保险箱/存储库共用的 `DirBrowserSheet`（面包屑 + 回上级 + 根目录 + 当前目录保存）。",
-                                      "**B6 大字体不再硬裁**：仓库内 5 处 `LinNasType.TITLE` 标题补齐 `maxLines = 1` + `TextOverflow.Ellipsis`（`HomeScreen` / `SecurityCenterScreen` / `TransferScreen` / `SeriesCover` / `VaultScreen`），`HeaderTextButton` 加省略号并限制最大宽度（160dp），避免 1.3× 字号下把右侧图标挤出屏幕。",
-                                      "**护栏**：新增 `SheetUnificationGuardTest` 3 例（5 个弹层必须关 Material 拖拽且挂共享 drag、`PlayerSheetCard` 必须用共享拖柄、保存目录必须走 `DirBrowserSheet`）与 `LargeFontGuardTest` 4 例（所有 TITLE 标题必须有 `maxLines`、页头文字按钮与多选计数必须省略、排序不得再用 `PopupMenu`）。",
-                                      "**产物**：`release/linNasPro-2.4.41-release.apk` 与 `release/android-version.json`（App 内可检查到更新）。"
                                   ]
                     }
                 ]

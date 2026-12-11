@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| **M137** · 2026-12-11 · 三屏渲染测试 + Baseline Profile 骨架（Android 2.4.60 / vc271） | `MediaScreenRenderTest`/`TransferScreenRenderTest`/`HomeScreenRenderTest` 各 2 例；`docs/BASELINE_PROFILE.md` 与 `tools/baselineprofile-template/`（不接入构建）；833 例 0 失败 |
 | **M136** · 2026-12-11 · 存储分析页拆分（Android 2.4.59 / vc270） | 15 张卡片 + `StoragePage` 移入 `ui/storage/StorageScreen.kt`，回调参数化；Activity 773→206 行；`StorageScreenTest` 2 例 + `StorageScreenSplitGuardTest` 2 例；827 例 0 失败 |
 | **M135** · 2026-12-11 · 检查更新页拆分（Android 2.4.58 / vc269） | composable 拆到 `ui/version/VersionScreen.kt`、状态抽成 `VersionUiState`；Activity 787→583 行；`VersionScreenTest` 5 例 + `VersionScreenSplitGuardTest` 3 例；831 例 0 失败 |
 | **M133** · 2026-12-11 · 合集页 Compose 化（Android 2.4.56 / vc267） | `CollectionsActivity` 654→456 行；新增 `ui/collections/CollectionsScreen.kt`（Header/列表/详情/CoilThumb）；文案入资源；`CollectionsComposeGuardTest` 3 例 + `CollectionsScreenTest` 5 例；807 例 0 失败 |
