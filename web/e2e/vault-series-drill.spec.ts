@@ -84,6 +84,78 @@ test.describe('保险箱:系列内下钻', () => {
     await expect(page.locator('.vrow', { hasText: '影片' })).toHaveCount(1)
   })
 
+  test('重复进入同一个文件夹,文件仍在(对象引用不变也要重新加载)', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await mockVaultTree(page)
+    await mockSeries(page)
+
+    await enterVault(page)
+    await page.getByTestId('vault-scope-series').click()
+    await page.getByTestId('series-item').click()
+    const folder = page.locator('.vrow', { hasText: '影片' }).first()
+
+    await folder.dblclick()
+    await expect(page.locator('.vrow', { hasText: '第一集.mp4' })).toBeVisible()
+    await expect(page.locator('.vrow', { hasText: '第二集.mp4' })).toBeVisible()
+
+    await page.getByTestId('series-back').click()
+    await expect(folder).toBeVisible()
+
+    // 再进同一个目录:以前 watch 只盯 computed 的对象引用,push 同一个对象时不触发,
+    // 上一次失败留下的 [] 就被当成「空文件夹」。
+    await folder.dblclick()
+    await expect(page.locator('.vrow', { hasText: '第一集.mp4' })).toBeVisible()
+    await expect(page.locator('.vrow', { hasText: '第二集.mp4' })).toBeVisible()
+    await expect(page.getByText('这个系列还是空的')).toHaveCount(0)
+    await expect(page.getByTestId('series-drill-error')).toHaveCount(0)
+  })
+
+  test('快速连点:进文件夹 → 立刻返回 → 再进,最终文件仍可见', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await mockVaultTree(page)
+    await mockSeries(page)
+
+    await enterVault(page)
+    await page.getByTestId('vault-scope-series').click()
+    await page.getByTestId('series-item').click()
+    const folder = () => page.locator('.vrow', { hasText: '影片' }).first()
+
+    // 中间不插入任何等待,连点由请求序号(后发覆盖先发)兜底
+    await folder().dblclick()
+    await page.getByTestId('series-back').click()
+    await folder().dblclick()
+
+    await expect(page.locator('.vrow', { hasText: '第一集.mp4' })).toBeVisible()
+    await expect(page.locator('.vrow', { hasText: '第二集.mp4' })).toBeVisible()
+    await expect(page.locator('.vault__drill-state')).toHaveCount(0)
+  })
+
+  test('系列内所有文件平铺区:根视图与下钻目录都在,分组计数正确', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await mockVaultTree(page)
+    await mockSeries(page)
+
+    await enterVault(page)
+    await page.getByTestId('vault-scope-series').click()
+    await page.getByTestId('series-item').click()
+
+    // 系列根:目录卡片区 + 平铺区(系列里的文件夹展开后的文件)
+    await expect(page.locator('.vrow', { hasText: '影片' })).toBeVisible()
+    await expect(page.getByTestId('series-flat-files')).toBeVisible()
+    await expect(page.getByTestId('series-flat-files')).toContainText('系列内所有文件')
+    await expect(page.locator('[data-testid="series-flat-file"]')).toHaveCount(2)
+
+    // 下钻到目录里,平铺区依然在(合集下钻同款)
+    await page.locator('.vrow', { hasText: '影片' }).first().dblclick()
+    await expect(page.locator('.vrow', { hasText: '第一集.mp4' })).toBeVisible()
+    await expect(page.getByTestId('series-flat-files')).toBeVisible()
+    await expect(page.locator('[data-testid="series-flat-file"]')).toHaveCount(2)
+
+    // 分类胶囊「文件夹」时,平铺区隐藏(与合集一致)
+    await page.getByTestId('series-kind-dir').click()
+    await expect(page.getByTestId('series-flat-files')).toHaveCount(0)
+  })
+
   test('系列内单击文件不弹批量条,勾选框才弹', async ({ page, setupMock }) => {
     await setupMock(page, { scenario: 'normal-user' })
     await mockVaultTree(page)

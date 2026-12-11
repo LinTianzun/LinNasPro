@@ -47,7 +47,8 @@ class FeedbackAndTicketGuardTest {
         assertTrue("文件详情复制直链要用票据", detail.contains("downloadTicketUrl"))
         assertTrue("不得再直接复制需要 X-Token 的 rawUrl", !detail.contains("copyText(client.rawUrl(vpath))"))
 
-        val fav = read("app/src/main/java/com/linnaspro/app/FavColActivity.kt")
+        val fav = read("app/src/main/java/com/linnaspro/app/FavColActivity.kt") +
+            read("app/src/main/java/com/linnaspro/app/FavColActions.kt")
         assertTrue("收藏/合集复制直链要用票据", fav.contains("downloadTicketUrl"))
     }
 

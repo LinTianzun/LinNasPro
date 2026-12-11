@@ -153,11 +153,14 @@ test.describe('保险箱:我的系列', () => {
     await expect(page.getByTestId('selbar')).toContainText('已选 1/1')
     await expect(page.getByTestId('series-head')).toHaveCount(0)
 
-    // 系列批量条同样内联在 .vault__foot 内、统计行上方(同一时刻只有一条 .selbar)
-    await expect(page.locator('.vault__foot [data-testid="selbar"]')).toHaveCount(1)
+    // 系列批量条同样是悬浮胶囊、浮在统计行上方(同一时刻只有一条 .selbar)
+    await expect(page.locator('[data-testid="selbar"]')).toHaveCount(1)
+    expect(await page.getByTestId('selbar').evaluate((el) => getComputedStyle(el).position)).toBe('fixed')
     const barBox = (await page.getByTestId('selbar').boundingBox())!
     const statsBox = (await page.locator('.vault__stats').boundingBox())!
-    expect(barBox.y + barBox.height).toBeLessThanOrEqual(statsBox.y + 1)
+    const gap = statsBox.y - (barBox.y + barBox.height)
+    expect(gap).toBeGreaterThanOrEqual(6)
+    expect(gap).toBeLessThanOrEqual(12)
 
     // 取消后批量条消失
     await page.getByTestId('selbar-clear').click()

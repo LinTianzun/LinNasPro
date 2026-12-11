@@ -1,3 +1,25 @@
+## Android 2.4.49（2026-12-11）
+
+收藏/合集页拆分（纯重构，零行为变化）+ 清掉拆分积累的 lint 债务。
+
+- **`FavColActivity.kt` 2066 → 842 行**，其余按职责落到四个新文件（都在根包，仍以扩展函数挂回 Activity，不改任何调用点）：
+  `FavColCards.kt`（16 个行/卡片/缩略图组件）、`FavColDialogs.kt`（18 个重命名/删除/移动/整理动作与弹层）、`FavColAddPanel.kt`（「添加内容」面板与库/目录加载）、`FavColActions.kt`（14 个打开/播放/合集导航动作）。
+- **只放宽 6 个成员可见性**（`ui`/`sheets`/`client`/`load`/`loadFolder`/`openFolder` 改 `internal`），`UiState` 同步 `internal`。
+- **修掉此前拆分遗留的 lint 错误**：`FavColActions.kt` / `PlayerMediaInfo.kt` / `PlayerPlaylistFlow.kt` 补 `@file:OptIn(UnstableApi::class)`，`lintDebug` 从 60 errors 归零。
+- **护栏同步**：`SheetMigrationTest` 的收藏页断言改读「主文件 + FavColDialogs」并对 `private|internal val sheets` 宽容；`FeedbackAndTicketGuardTest` 的复制直链断言合并 `FavColActions.kt`；新增 `FavColSplitGuardTest`（主文件 ≤950 行、四个新文件关键函数仍在）。
+- **回归**：Android 全量 **779 例 0 失败**，`lintDebug` 通过。
+
+## Web 2.5.35 / 服务端 1.18.67（2026-12-11）
+
+保险箱批量操作与系列交互、下钻工具条、媒体库播放态收尾。
+
+- **保险箱批量条**：从视口底部悬浮改成贴在内容区统计行正上方（`SelectionBar` 新增 `inline` 模式，`.vault__foot` 用 `container-type: inline-size` + 容器查询，窄容器下按钮收成图标）。1440×900 实测单行 34px、底部整块 66px，7 个动作零溢出；「我的文件」的悬浮可拖动批量条保持不变。
+- **保险箱系列**：卡片加勾选框（`series-toggle-select`）+ 独立选择集 + 系列专用批量条（一次确认批量删除）；系列内点面包屑现在会退出 `scope` 回到目录浏览（此前只换 `path`、视图没变）；系列内文件单击只高亮，只有勾选或 Ctrl/Shift 才出现批量条。
+- **收藏夹/合集下钻**：容器工具条改两行——第 1 行 `我的收藏/我的合集 › 容器名（› 子目录）`，第 2 行全选/筛选/添加内容/重命名/删除/刷新 + 类型胶囊 + 视图切换，严格 `nowrap` 横向滚动，<720px 才折行。
+- **媒体库播放**：修复 `closePlayers()` 漏重置 `playInline` 导致的「切类型后新播放界面叠在音乐界面下方」与「音乐播放点返回媒体库无效」；「播放」按钮改成开关（播放态再点一次退出）；`pickView()` 统一走 `closePlayers(false)` 以正确清理历史记录与播放进度。
+- **回归**：`vue-tsc` 0 错；保险箱 42 例、下钻/聚合 45 例、媒体库 14 例 E2E 全绿（仅剩已知基线失败）。
+- **产物**：`release/linNasPro-server-1.18.67-windows-amd64.exe`（17,531,904 字节，subsystem=2，sha256 `9dd6bff2…05887b4`）。
+
 ## 服务端 1.18.66 / Android 2.4.48（2026-12-11）
 
 上传「断了自动重试、重试真续传」；播放页拆分批四。

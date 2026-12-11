@@ -1,10 +1,34 @@
 {
-    "versionName":  "2.4.48",
-    "versionCode":  259,
-    "file":  "linNasPro-2.4.48-release.apk",
-    "sha256":  "f878f1954e769ea93080d7814f1b5122fac37c74c7bc79b2024a0576c4d8fc1c",
-    "notes":  "LinNasPro Android 2.4.48",
+    "versionName":  "2.4.49",
+    "versionCode":  260,
+    "file":  "linNasPro-2.4.49-release.apk",
+    "sha256":  "6cc00f2dde860d075e6f95ec00aca66cf475147bcfab0f766a31226665f16d74",
+    "notes":  "**`FavColActivity.kt` 2066 → 842 行**，其余按职责落到四个新文件（都在根包，仍以扩展函数挂回 Activity，不改任何调用点）：\n**只放宽 6 个成员可见性**（`ui`/`sheets`/`client`/`load`/`loadFolder`/`openFolder` 改 `internal`），`UiState` 同步 `internal`。\n**修掉此前拆分遗留的 lint 错误**：`FavColActions.kt` / `PlayerMediaInfo.kt` / `PlayerPlaylistFlow.kt` 补 `@file:OptIn(UnstableApi::class)`，`lintDebug` 从 60 errors 归零。\n**护栏同步**：`SheetMigrationTest` 的收藏页断言改读「主文件 + FavColDialogs」并对 `private|internal val sheets` 宽容；`FeedbackAndTicketGuardTest` 的复制直链断言合并 `FavColActions.kt`；新增 `FavColSplitGuardTest`（主文件 ≤950 行、四个新文件关键函数仍在）。\n**回归**：Android 全量 **779 例 0 失败**，`lintDebug` 通过。",
     "history":  [
+                    {
+                        "version":  "2.4.49",
+                        "notes":  [
+                                      "**`FavColActivity.kt` 2066 → 842 行**，其余按职责落到四个新文件（都在根包，仍以扩展函数挂回 Activity，不改任何调用点）：",
+                                      "**只放宽 6 个成员可见性**（`ui`/`sheets`/`client`/`load`/`loadFolder`/`openFolder` 改 `internal`），`UiState` 同步 `internal`。",
+                                      "**修掉此前拆分遗留的 lint 错误**：`FavColActions.kt` / `PlayerMediaInfo.kt` / `PlayerPlaylistFlow.kt` 补 `@file:OptIn(UnstableApi::class)`，`lintDebug` 从 60 errors 归零。",
+                                      "**护栏同步**：`SheetMigrationTest` 的收藏页断言改读「主文件 + FavColDialogs」并对 `private|internal val sheets` 宽容；`FeedbackAndTicketGuardTest` 的复制直链断言合并 `FavColActions.kt`；新增 `FavColSplitGuardTest`（主文件 ≤950 行、四个新文件关键函数仍在）。",
+                                      "**回归**：Android 全量 **779 例 0 失败**，`lintDebug` 通过。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.48",
+                        "notes":  [
+                                      "**问题**：分片一断就整任务失败（要人点重试）；而点重试时服务端会给同名文件新开一个会话（`名字 (1).part`，`received=0`），于是**从头重传**，还留下重复文件。",
+                                      "**服务端**（`server/upload.go`）：`POST /api/upload/init` 新增可选 `uploadId`——带上它直接复用原会话与 `.part`，从已收字节继续；`reserve()` 另加兜底：同一账号 + 同目录同名 + 同大小、且 `.part` 仍在的活跃会话直接复用，不再分配带序号的新名字。续传时沿用原任务（`findByUploadID`），不重复建任务。",
+                                      "**客户端**（`ClientUpload.kt`）：分片失败按 1/2/4/8/16/30 秒退避重试（最多 6 次），每次重试先向 `/api/upload/status` 核对已收字节（上一片可能已落盘），再重开输入流并 `seekInput` 到该位置续传；429 按 `Retry-After` 退避；暂停/取消、4xx 业务错误、需改密码不重试。顺带修掉旧 `input.skip()` 返回 ≤0 仍继续发导致分片错位写坏文件的隐患。",
+                                      "**上传服务**（`UploadService.kt`）：任务持久化 `uploadId`，重试与「App 重启后继续」都带上它接回同一个 `.part`；整任务级再加 2 次退避重试，覆盖 init/complete 阶段的瞬时失败。",
+                                      "**护栏**：`UploadRetryPolicyTest`（4 例：退避序列、429 夹取、可重试/不可重试分类）、`UploadResumeGuardTest`（2 例：分片重试与续传链路、服务端会话 ID 持久化）、服务端 `TestUploadInitReusesSessionOnRetryWithoutID` / `TestUploadInitResumesWithExplicitUploadID` / `TestUploadInitDifferentSizeGetsNewSession`。",
+                                      "播放列表 / 选集推进（`loadListIndex`、`findSubFor`、`subtitleKey`、`updateTitleWithIndex`、`refreshEpisodes`、`setupPlaylistButtons`）→ `PlayerPlaylistFlow.kt`；简介 / 清晰度 / 大小 / 倍速（`loadIntro`、`buildIntroText`、`updateQualityLabel`、`introSizeFallback`、`serverLabel`、`fmtSize`、`updateSpeedButton`、`persistSpeed`、`restoreSpeed`、`cycleSpeed`）→ `PlayerMediaInfo.kt`，仍以 `PlayerController` 扩展函数挂回。主文件 1272 → **1105 行**（本轮起点 2204 行，累计降约 50%）。",
+                                      "护栏随重构：`PlayerControllerSplitGuardTest` 行数阈值 1500 → 1150，新增两文件的关键函数留存断言与「不得复制回主文件」；`P2RegressionTest`（字幕跨集记住）改三文件合并读取；`i18n-baseline.txt` 的 `PlayerController.kt` 13 → 5、新增 `PlayerMediaInfo.kt: 8`。",
+                                      "回归：Android 全量单测 0 失败；服务端 `go test ./...`、`go vet ./...` 通过。",
+                                      "**产物**：`release/linNasPro-server-1.18.66-windows-amd64.exe`（17,526,272 字节，subsystem=2，sha256 `e6dde15e…c297f183`）；`release/linNasPro-2.4.48-release.apk`（7,451,363 字节，sha256 `f878f195…c4d8fc1c`）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.41",
                         "notes":  [
@@ -114,24 +138,6 @@
                                       "**字幕时间偏移可调**：视频字幕菜单新增 −0.5s / 复位 / +0.5s 与 `[` `]` 快捷键，范围 ±10 秒；偏移始终基于字幕原始时间重算，反复调整不会累积漂移，切换片源沿用同一偏移。",
                                       "**图片胶片条跟随当前图片**：切到大序号图片时，底部小图条自动把激活项滚到可视区中央，不再停在最左侧；平滑滚动，原有小图点击切换保持不变。",
                                       "**播放界面整套键盘操作**：视频与图片都支持 `N` 下一项 / `P` 上一项 / `Home` 跳首 / `End` 跳尾（视频另加 `[` `]` 调字幕偏移），按钮提示同步标出快捷键；不必先点按钮再按方向键。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.30",
-                        "notes":  [
-                                      "**合集列表不再给缩略图加图标（Web / Android）**：合集内容列表此前每条都先把缩略图换成固定的合集图标，等于把封面全盖住。现在合集的列表与网格直接显示真实缩略图；合集卡片（列表里那一行）本身不再请求封面，省掉一轮无用的缩略图拉取。",
-                                      "**保险箱导入加密落到当前目录**：在保险箱子目录里点「导入」时，挑选的文件直接加密写进这个子目录，不再一律落到最外层。",
-                                      "**保险箱「我的系列」完整化（Android 新增，Web 完善）**：新建系列入口移到工具栏；给保险箱里的文件 / 文件夹批量「加入系列」（文件夹自动递归展开）；系列内按加入顺序排列、可上移下移调整播放顺序；系列卡可选封面（系列内任意媒体缩略图或纯色）、重命名、删除；系列里逐条播放，多选可批量移出。系列按账号保存（`vault_series.json`，`X-Series-User` 头指定所属账号）。系列缩略图沿用保险箱策略：不落磁盘缓存、不进相册。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.29",
-                        "notes":  [
-                                      "**公开接口不再绕过限流**：配对、分享链接、匿名上传收集箱这些免登录接口，此前因为注册在更具体的路由 pattern 上而完全不过限流 / 访问日志 / 审计，其中失败的配对码请求还会每次写一条审计——现在统一走 `publicAPI()` 中间件链（限流 → 审计 → 设备记录 → 日志），同时豁免分享 / 收集箱的「设备禁止」门禁，避免拉黑设备打不开分享链接、匿名访客被写进设备列表。",
-                                      "**回收站容量上限的升级默认值修正**：此前老配置缺少 `trashMaxMB` 键时会被填成新装默认的 10GB，导致升级后回收站里超过 10GB 的旧内容在 6 小时内被自动淘汰。现在明确区分——新装默认 10GB，老配置缺键视为 0（不限制），不会在升级时突然删数据。",
-                                      "**写操作不再能用 URL 里的 token 鉴权**：`?token=` 现在只对 GET/HEAD 生效（保留外部播放器与旧书签兼容），POST/PUT/DELETE 必须带 `X-Token`；WebDAV 同样收紧——写方法要 header 或 BasicAuth，口令比较改为恒定时间，`/dav/` 也挂上限流。",
-                                      "**被禁用户的旧会话立即失效**：只要用户被明确标记为禁用，其已签发的 token 立刻 401（重新启用后恢复）；全局口令 / 单用户模式不受影响。",
-                                      "**扫码配对的 Android 侧收尾**：配对成功后完整写入会话（不再只写 token 就弹回登录页），网络请求移出主线程避免卡顿；二维码里的 TLS 指纹现在真正参与证书校验，不再盲信首次证书；claim 阶段会剥掉旧服务器的 token，避免把上一台服务器的凭据发给新服务器；限流 / 指纹不符 / 断网分别给出准确提示。"
                                   ]
                     }
                 ]

@@ -84,19 +84,73 @@ async function expectTwoRows(page: Page) {
   expect(l1Box!.y + l1Box!.height).toBeLessThanOrEqual(l2Box!.y + 1)
 }
 
-/** 第 2 行必须承载全部操作控件,而不是散到路径行里。 */
+/** 第 2 行:严格单行 + 控件顺序与上级页一致 + 首屏可见的关键控件都在可视区内。 */
 async function expectToolsOnRowTwo(page: Page) {
   const l2 = page.locator('#browse-combo-slot .combo__bar-l2')
   const l2Box = (await l2.boundingBox())!
-  for (const id of ['combo-select-all', 'combo-add', 'combo-refresh', 'view-grid']) {
-    const el = page.getByTestId(id)
-    await expect(el).toBeVisible()
-    const box = (await el.boundingBox())!
-    // 控件纵向中心必须落在第 2 行的范围内。
+  // 单行:nowrap + 高度不因折行而增长(scrollWidth 可以大于 clientWidth,横向滚动是预期)。
+  const metrics = await l2.evaluate((el) => ({
+    flexWrap: getComputedStyle(el).flexWrap,
+    scrollHeight: el.scrollHeight,
+    clientHeight: el.clientHeight,
+    scrollWidth: el.scrollWidth,
+    clientWidth: el.clientWidth,
+  }))
+  expect(metrics.flexWrap).toBe('nowrap')
+  expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.clientHeight + 1)
+
+  const cats = (await page.locator('#browse-combo-slot .combo__cats').boundingBox())!
+  const search = (await page.locator('#browse-combo-slot .combo__filter').boundingBox())!
+  const view = (await page.locator('#browse-combo-slot .combo__seg').boundingBox())!
+  const all = (await page.getByTestId('combo-select-all-label').boundingBox())!
+  const recent = (await page.getByTestId('recent-btn').boundingBox())!
+  const more = (await page.getByTestId('combo-more').boundingBox())!
+
+  // 顺序:胶囊组 → 搜索 → 视图 → 全选 → 最近 → 更多(x 递增)
+  expect(cats.x).toBeLessThan(search.x)
+  expect(search.x).toBeLessThan(view.x)
+  expect(view.x).toBeLessThan(all.x)
+  expect(all.x).toBeLessThan(recent.x)
+  expect(recent.x).toBeLessThan(more.x)
+  // 同一条横线:各控件纵向中心都落在第 2 行内。
+  for (const box of [cats, search, view, all, recent, more]) {
     const center = box.y + box.height / 2
     expect(center).toBeGreaterThan(l2Box.y - 2)
     expect(center).toBeLessThan(l2Box.y + l2Box.height + 2)
+    expect(box.height).toBeLessThan(40)
   }
+
+  // 胶囊组 / 搜索 / 最近 / ⋯ 必须在初始可视区内就能点到。
+  for (const [name, box] of [['胶囊组', cats], ['搜索', search], ['最近', recent], ['更多', more]] as const) {
+    expect(box.x, name).toBeGreaterThanOrEqual(l2Box.x - 1)
+    expect(box.x + box.width, name).toBeLessThanOrEqual(l2Box.x + l2Box.width + 1)
+  }
+}
+
+/** 「最近」与「⋯ 菜单」的交互:按钮可用,菜单项按需挂载。 */
+async function expectRecentAndMore(page: Page, deleteLabel: string) {
+  const recent = page.getByTestId('recent-btn')
+  await expect(recent).toBeVisible()
+  await expect(recent).toContainText('最近')
+  await recent.click()
+  await expect(page.getByTestId('recent-pop')).toBeVisible()
+  // 关掉最近弹层,避免遮住后面的 ⋯ 菜单。
+  await page.locator('.recentmask').click({ position: { x: 4, y: 4 } })
+  await expect(page.getByTestId('recent-pop')).toHaveCount(0)
+
+  // 菜单收起时两个操作都不在 DOM 里。
+  await expect(page.getByTestId('combo-add')).toHaveCount(0)
+  await expect(page.getByTestId('combo-refresh')).toHaveCount(0)
+  await page.getByTestId('combo-more').click()
+  await expect(page.getByTestId('combo-more-menu')).toBeVisible()
+  await expect(page.getByTestId('combo-add')).toBeVisible()
+  await expect(page.getByTestId('combo-refresh')).toBeVisible()
+  await expect(page.getByTestId('combo-more-menu')).toContainText('重命名')
+  await expect(page.getByTestId('combo-more-menu')).toContainText('删除' + deleteLabel)
+  // Esc 关闭,确认 v-if 真的卸载了菜单项。
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('combo-more-menu')).toHaveCount(0)
+  await expect(page.getByTestId('combo-add')).toHaveCount(0)
 }
 
 test.describe('下钻容器工具条两行', () => {
@@ -126,6 +180,7 @@ test.describe('下钻容器工具条两行', () => {
 
     await expectTwoRows(page)
     await expectToolsOnRowTwo(page)
+    await expectRecentAndMore(page, '收藏夹')
     // 页头标题仍是范围名,不被容器名顶掉
     await expect(page.getByTestId('agg-scope-title')).toHaveText('我的收藏')
   })
@@ -143,6 +198,7 @@ test.describe('下钻容器工具条两行', () => {
 
     await expectTwoRows(page)
     await expectToolsOnRowTwo(page)
+    await expectRecentAndMore(page, '合集')
     await expect(page.getByTestId('agg-scope-title')).toHaveText('我的合集')
   })
 

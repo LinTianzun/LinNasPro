@@ -2143,6 +2143,7 @@ const showLoadMore = computed(
             @back="closeComboDrill"
             @changed="onComboChanged"
             @open-media="onComboOpenMedia"
+            @recent="toggleRecent"
           />
         </div>
         <template v-else>

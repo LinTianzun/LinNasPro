@@ -42,20 +42,82 @@ export function useSeriesEntries(deps: {
   /** 系列里点开的文件夹(系列内下钻);返回键先回到系列列表。 */
   const seriesDrillStack = ref<VaultEntry[]>([])
   const seriesDrill = computed<VaultEntry | null>(() => seriesDrillStack.value[seriesDrillStack.value.length - 1] ?? null)
-  /** 系列内下钻目录的真实清单:直接向服务端 ls,不依赖 walkVault(其有 2000 项/深度 5 上限,大库会漏)。 */
+  /**
+   * 系列内下钻目录的真实清单:直接向服务端 ls,不依赖 walkVault(其有 2000 项/深度 5 上限,大库会漏)。
+   * 以前只 watch computed 的对象引用:重复进同一目录时 push 的可能是同一个对象,watch 不触发,
+   * 上一次失败留下的 [] 就被当成「空文件夹」。现在由 enter()/backToSeries() 显式调用,
+   * 并用请求序号做竞态防护(连点两次只认最后一次结果)。
+   */
   const seriesDrillEntries = ref<VaultEntry[]>([])
-  async function loadSeriesDrill(dirPath: string) {
-    if (!deps.vault.vt || !dirPath) {
+  const seriesDrillLoading = ref(false)
+  const seriesDrillError = ref('')
+  let drillSeq = 0
+  let stopVtWatch: (() => void) | null = null
+
+  function cancelVtWatch(): void {
+    stopVtWatch?.()
+    stopVtWatch = null
+  }
+
+  /** vt(解锁 token)还没就绪:等它就绪后重试,不用空数组冒充「空文件夹」。 */
+  function waitForVt(seq: number, dirPath: string): void {
+    cancelVtWatch()
+    stopVtWatch = watch(
+      () => deps.vault.vt,
+      (vt) => {
+        if (!vt) return
+        cancelVtWatch()
+        if (seq === drillSeq) void loadSeriesDrill(dirPath)
+      },
+    )
+    window.setTimeout(() => {
+      if (seq !== drillSeq || deps.vault.vt) return
+      cancelVtWatch()
+      seriesDrillLoading.value = false
+      seriesDrillError.value = '保险箱尚未解锁，无法读取文件夹'
+    }, 5000)
+  }
+
+  async function loadSeriesDrill(dirPath: string): Promise<void> {
+    cancelVtWatch()
+    const seq = ++drillSeq
+    if (!dirPath) {
       seriesDrillEntries.value = []
+      seriesDrillLoading.value = false
+      seriesDrillError.value = ''
+      return
+    }
+    seriesDrillEntries.value = []
+    seriesDrillError.value = ''
+    seriesDrillLoading.value = true
+    if (!deps.vault.vt) {
+      waitForVt(seq, dirPath)
       return
     }
     try {
-      seriesDrillEntries.value = await vaultLs(deps.vault.vt, dirPath)
-    } catch {
-      seriesDrillEntries.value = []
+      const list = await vaultLs(deps.vault.vt, dirPath)
+      if (seq !== drillSeq) return
+      seriesDrillEntries.value = list
+    } catch (err) {
+      if (seq !== drillSeq) return
+      seriesDrillError.value = deps.errText(err, '读取文件夹失败')
+    } finally {
+      if (seq === drillSeq) seriesDrillLoading.value = false
     }
   }
-  watch(seriesDrill, (d) => { void loadSeriesDrill(d ? d.path : '') })
+
+  /** 清空整个下钻栈及上一次的 entries/错误,避免旧目录内容闪现。 */
+  function clearDrill(): void {
+    cancelVtWatch()
+    drillSeq++
+    seriesDrillStack.value = []
+    seriesDrillEntries.value = []
+    seriesDrillLoading.value = false
+    seriesDrillError.value = ''
+  }
+
+  // 只在「路径字符串」变化时补一次加载;重复进入同一路径由 enter() 显式调用 loadSeriesDrill。
+  watch(() => seriesDrill.value?.path ?? '', (p) => { void loadSeriesDrill(p) })
 
   /** 系列内上移 / 下移(触屏和键盘可用的替代拖拽)。 */
   async function moveSeriesEntry(e: VaultEntry, delta: number) {
@@ -184,7 +246,7 @@ export function useSeriesEntries(deps: {
   }
 
   function openSeries(id: string) {
-    seriesDrillStack.value = []
+    clearDrill()
     deps.clearDirReturn()
     deps.seriesId.value = id
     deps.scope.value = `s:${id}`
@@ -199,8 +261,11 @@ export function useSeriesEntries(deps: {
       seriesDrillStack.value = seriesDrillStack.value.slice(0, -1)
       deps.sel.value = ''
       deps.cursor.value = -1
+      // 回到上一级:显式重拉上一级目录,而不是指望 watch 对象引用变化(同一个对象不会触发)。
+      void loadSeriesDrill(seriesDrill.value?.path ?? '')
       return
     }
+    clearDrill()
     deps.scope.value = 'series'
     deps.seriesFilter.value = ''
     deps.seriesId.value = ''
@@ -210,7 +275,8 @@ export function useSeriesEntries(deps: {
 
   return {
     dragOverSeriesPath,
-    seriesDrillStack, seriesDrill, seriesDrillEntries,
+    seriesDrillStack, seriesDrill, seriesDrillEntries, seriesDrillLoading, seriesDrillError,
+    loadSeriesDrill, clearDrill,
     moveSeriesEntry, dropSeriesOn, onSeriesDragStart, onSeriesDragOver, onSeriesDragEnd,
     batchRemoveFromSeries, addToSeries, seriesRemoveKey, removeFromSeries, removeSelectedFromSeries,
     openSeries, backToSeries,

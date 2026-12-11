@@ -37,7 +37,7 @@ class SheetMigrationTest {
     fun 已迁移页面都挂了Compose弹层宿主() {
         for (name in listOf("TrashActivity.kt", "DevicesActivity.kt", "SharesActivity.kt")) {
             val text = src(name)
-            assertTrue("$name 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+            assertTrue("$name 缺少 SheetHost 字段", Regex("(?:private|internal) val sheets = SheetHost\\(this\\)").containsMatchIn(text))
             assertTrue("$name 未通过 sheets.show 弹层", text.contains("sheets.show {"))
         }
     }
@@ -95,7 +95,7 @@ class SheetMigrationTest {
     @Test
     fun 保险箱页六种Compose弹层都在用() {
         val text = src("VaultActivity.kt")
-        assertTrue("VaultActivity 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+        assertTrue("VaultActivity 缺少 SheetHost 字段", Regex("(?:private|internal) val sheets = SheetHost\\(this\\)").containsMatchIn(text))
         for (fn in listOf("ActionSheet(", "FormSheet(", "InputSheet(", "ListSheet(", "InfoSheet(", "ConfirmSheet(")) {
             assertTrue("VaultActivity 未使用 $fn", text.contains(fn))
         }
@@ -126,7 +126,7 @@ class SheetMigrationTest {
         assertFalse("SpaceActivity 不应再用 sheet.row(", text.contains("sheet.row("))
         assertFalse("SpaceActivity 不应再用 sheet.danger(", text.contains("sheet.danger("))
         assertFalse("SpaceActivity 不应再手工拼弹层内容", text.contains("customArea()"))
-        assertTrue("SpaceActivity 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+        assertTrue("SpaceActivity 缺少 SheetHost 字段", Regex("(?:private|internal) val sheets = SheetHost\\(this\\)").containsMatchIn(text))
         for (fn in listOf("ActionSheet(", "FormSheet(", "ConfirmSheet(")) {
             assertTrue("SpaceActivity 未使用 $fn", text.contains(fn))
         }
@@ -149,7 +149,7 @@ class SheetMigrationTest {
         assertTrue("CollectionsActivity 不应再有 View 版 Sheet,实际 $count 处", count == 0)
         assertFalse("CollectionsActivity 不应再用 sheet.row(", text.contains("sheet.row("))
         assertFalse("CollectionsActivity 不应再用 sheet.input(", text.contains("sheet.input("))
-        assertTrue("CollectionsActivity 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+        assertTrue("CollectionsActivity 缺少 SheetHost 字段", Regex("(?:private|internal) val sheets = SheetHost\\(this\\)").containsMatchIn(text))
         for (fn in listOf("ActionSheet(", "InputSheet(", "ConfirmSheet(", "ListSheet(")) {
             assertTrue("CollectionsActivity 未使用 $fn", text.contains(fn))
         }
@@ -160,7 +160,7 @@ class SheetMigrationTest {
     fun 文件详情页没有View弹层了() {
         val text = src("FileDetailActivity.kt")
         assertFalse("FileDetailActivity 不应再有 View 版 Sheet", text.contains("= Sheet("))
-        assertTrue("FileDetailActivity 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+        assertTrue("FileDetailActivity 缺少 SheetHost 字段", Regex("(?:private|internal) val sheets = SheetHost\\(this\\)").containsMatchIn(text))
         for (fn in listOf("ActionSheet(", "InputSheet(", "ConfirmSheet(")) {
             assertTrue("FileDetailActivity 未使用 $fn", text.contains(fn))
         }
@@ -213,7 +213,7 @@ class SheetMigrationTest {
         for (name in listOf("LibraryAdminActivity.kt", "StorageActivity.kt", "VersionCheckActivity.kt", "AuditActivity.kt")) {
             val text = src(name)
             assertFalse("$name 仍在 new View 版弹层", noViewSheet.containsMatchIn(text))
-            assertTrue("$name 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+            assertTrue("$name 缺少 SheetHost 字段", Regex("(?:private|internal) val sheets = SheetHost\\(this\\)").containsMatchIn(text))
         }
     }
 
@@ -245,7 +245,7 @@ class SheetMigrationTest {
         )) {
             val text = src(name)
             assertFalse("$name 仍在 new View 版弹层", noViewSheet.containsMatchIn(text))
-            assertTrue("$name 缺少 SheetHost 字段", text.contains("private val sheets = SheetHost(this)"))
+            assertTrue("$name 缺少 SheetHost 字段", Regex("(?:private|internal) val sheets = SheetHost\\(this\\)").containsMatchIn(text))
         }
         // CollectionPicker 是 object,宿主由调用方(文件页)传入,不自己持有字段
         assertFalse("CollectionPicker 仍在 new View 版弹层", noViewSheet.containsMatchIn(src("CollectionPicker.kt")))
@@ -280,7 +280,7 @@ class SheetMigrationTest {
     }
     @Test
     fun 收藏页对话框都换成Compose弹层() {
-        val fav = src("FavColActivity.kt")
+        val fav = src("FavColActivity.kt") + src("FavColDialogs.kt")
         // 注释里允许提到 AlertDialog,只禁止真正去 new 一个
         assertFalse("收藏页仍在用 AlertDialog.Builder", Regex("AlertDialog\\.Builder\\(").containsMatchIn(fav))
         for (marker in listOf(
@@ -289,6 +289,6 @@ class SheetMigrationTest {
         )) {
             assertTrue("收藏页缺少 " + marker, fav.contains(marker))
         }
-        assertTrue("收藏页缺少弹层宿主", fav.contains("private val sheets = SheetHost(this)"))
+        assertTrue("收藏页缺少弹层宿主", Regex("(?:private|internal) val sheets = SheetHost\\(this\\)").containsMatchIn(fav))
     }
 }

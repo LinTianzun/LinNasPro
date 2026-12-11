@@ -336,6 +336,9 @@ test.describe('合集与收藏夹', () => {
     await expect(page.locator('.combo__seg')).toHaveCount(1)
     await expect(page.getByTestId('view-list')).toHaveCount(1)
     await expect(page.getByTestId('view-grid')).toHaveCount(1)
+    // 「添加内容」已收进工具条右端 ⋯ 菜单,先展开再点(业务断言不变)。
+    await page.getByTestId('combo-more').click()
+    await expect(page.getByTestId('combo-add')).toBeVisible()
     await page.getByTestId('combo-add').click()
     await expect(page.locator('.cadd')).toBeVisible()
     const box = page.locator('.cadd__row input[type=checkbox]:not([disabled])').first()

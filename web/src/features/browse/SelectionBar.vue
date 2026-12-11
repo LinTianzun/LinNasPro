@@ -127,6 +127,7 @@ const barStyle = computed(() => {
           :variant="a.variant ?? 'tonal'"
           size="sm"
           :icon="a.icon"
+          :title="a.label"
           :disabled="a.disabled"
           :data-testid="a.testid"
           @click="emit('action', a.key)"
@@ -142,7 +143,7 @@ const barStyle = computed(() => {
         <LnBtn variant="tonal" size="sm" icon="download" @click="emit('zip')">打包下载</LnBtn>
         <LnBtn variant="danger" size="sm" icon="trash" :disabled="!canWrite" @click="emit('remove')">删除</LnBtn>
       </template>
-      <LnBtn variant="ghost" size="sm" icon="x" data-testid="selbar-clear" @click="emit('clear')">取消</LnBtn>
+      <LnBtn variant="ghost" size="sm" icon="x" title="取消选择" data-testid="selbar-clear" @click="emit('clear')">取消</LnBtn>
     </div>
   </div>
 </template>
@@ -211,7 +212,8 @@ const barStyle = computed(() => {
 
 /* 内联模式(放在最后:与上面的窄屏规则同优先级,靠顺序取胜):
    跟随文档流排布,占满父容器宽度,不悬浮、不投影、不参与拖动。
-   父容器负责「钉在内容区底部」,这里只做一条普通横条。 */
+   高度必须压住(整条 ≤36px):保险箱底部只允许「一条 32px 批量条 + 26px 统计行」,
+   批量条一旦换行,底部区块就会翻倍增高,用户会再抱怨「底部占太多、内容区被挤」。 */
 .selbar--inline {
   position: static;
   left: auto;
@@ -221,8 +223,47 @@ const barStyle = computed(() => {
   max-width: none;
   box-shadow: none;
   border-radius: var(--radius-md);
-  padding: 4px var(--sp-3);
+  padding: 2px var(--sp-3);
   gap: var(--sp-2);
   touch-action: auto;
+  /* 单行:动作再多也不换行。 */
+  flex-wrap: nowrap;
+}
+.selbar--inline .selbar__count { font-size: var(--fs-xs); }
+/* 七个动作挤在一条里:按钮高度 36 → 28、内边距与间距收紧,整条高度 32px。
+   真的还放不下就整条横向滚动(overflow-x),绝不允许把按钮裁在视野外。 */
+.selbar--inline .selbar__actions {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  gap: 4px;
+  overflow-x: auto;
+}
+.selbar--inline .selbar__actions :deep(.ln-btn) {
+  min-height: 28px;
+  padding-inline: 8px;
+  gap: 5px;
+  font-size: var(--fs-xs);
+}
+/* 真正窄的窗口(<720px)才降级:按钮只留图标(title 保留中文)。
+   注意这里仍然**不换行**:390px 下内容列只有 ~148px(左侧范围栏 140 + 右侧详情栏 208 挤的),
+   七个图标分两行都放不下,一旦 wrap 就会变成 3~4 行(实测 118px 高),把内容区彻底挤没。
+   保持单行 + 横向滚动,至少底部只有 34px,且按钮都在、都能滚到。 */
+@media (max-width: 719px) {
+  .selbar--inline .selbar__actions :deep(.ln-btn__text) { display: none; }
+}
+</style>
+
+<style>
+/* 内联批量条按「内容区实际宽度」决定是否显示按钮文字。
+   为什么不用媒体查询:右侧详情栏开/关会让内容区宽度差 350px+,而视口宽度完全一样。
+   容器是 VaultView 里的 .vault__foot(container-type: inline-size)。
+   阈值 560px = 7 个带文字按钮(466) + 计数(56) + 间距(8) + 内边距(24) + 少量余量;
+   不够就把文字收成图标(title 仍是中文),按钮仍单行、仍可点。 */
+@container (max-width: 559px) {
+  .selbar--inline .selbar__actions .ln-btn__text { display: none; }
+  /* 图标态再把左右内边距收到 6px,7 个图标 + 计数才塞得进 ~300px 的内容区。
+     选择器故意写成 .ln-btn.ln-btn.ln-btn:scoped 规则带了 [data-v] 属性选择器,
+     同权重下靠源码顺序决胜负太脆,这里直接抬一档权重。 */
+  .selbar--inline .selbar__actions .ln-btn.ln-btn.ln-btn { padding-inline: 6px; }
 }
 </style>

@@ -213,6 +213,8 @@ test.describe('QA 独立复验:合集根视图展平与双击播单', () => {
       videoHits: [hit(EP_B10, '第10集.mp4'), hit(EP_B11, '第11集.mp4')],
     })
     entries = [dirMeta(SEASON_B, '第二季'), fileMeta('/lib1/失效文件.mp4', '失效文件.mp4', { missing: true })]
+    // 「刷新」已收进工具条右端 ⋯ 菜单,先展开再点(业务断言不变)。
+    await page.getByTestId('combo-more').click()
     await page.getByTestId('combo-refresh').click()
     await expect(page.getByTestId('combo-entry')).toHaveCount(2)
     const flat = page.getByTestId('combo-flat-file')
@@ -247,6 +249,8 @@ test.describe('QA 独立复验:合集根视图展平与双击播单', () => {
     await openComboRoot(page)
     await expect(page.getByTestId('combo-flat-file')).toHaveCount(5)
     expect(counter.media).toBe(3)
+    // 「刷新」已收进工具条右端 ⋯ 菜单,先展开再点(业务断言不变)。
+    await page.getByTestId('combo-more').click()
     await page.getByTestId('combo-refresh').click()
     await expect(page.getByTestId('combo-flat-file')).toHaveCount(5)
     // 刷新请求是异步发出的:DOM 里本来就有 5 项,不能拿旧内容当刷新完成;

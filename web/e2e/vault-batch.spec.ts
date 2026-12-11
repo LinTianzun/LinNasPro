@@ -47,6 +47,8 @@ async function mockFlat(page: import('@playwright/test').Page) {
 
 test.describe('保险箱:全量清单与批量操作', () => {
   test('flat 接口驱动类型筛选,Ctrl 多选后出现批量工具条', async ({ page, setupMock }) => {
+    // 1440×900 是主用分辨率,批量条的单行高度/不裁切都按这个尺寸验收。
+    await page.setViewportSize({ width: 1440, height: 900 })
     await setupMock(page, { scenario: 'normal-user' })
     await mockFlat(page)
 
@@ -84,13 +86,40 @@ test.describe('保险箱:全量清单与批量操作', () => {
     await expect(page.getByTestId('selbar')).toContainText('已选 2/3')
     await expect(page.locator('.vrow--sel')).toHaveCount(2)
 
-    // 批量条已从「视口底部悬浮」改为「内容区底部区块内的内联条」:
-    // 必须在 .vault__foot 里、在统计行上方,且 position 不再是 fixed(否则还是会盖住列表)。
-    await expect(page.locator('.vault__foot [data-testid="selbar"]')).toHaveCount(1)
-    expect(await page.getByTestId('selbar').evaluate((el) => getComputedStyle(el).position)).toBe('static')
+    // 批量条改回「我的文件」同款悬浮胶囊:fixed、右下不占内容、带拖动把手,
+    // 精确浮在统计行上方(二者是视口/内容区两套坐标,必须量差值而不是凭感觉)。
+    await expect(page.locator('[data-testid="selbar"]')).toHaveCount(1)
+    expect(await page.getByTestId('selbar').evaluate((el) => getComputedStyle(el).position)).toBe('fixed')
+    await expect(page.getByTestId('selbar-grip')).toBeVisible()
     const barBox = (await page.getByTestId('selbar').boundingBox())!
     const statsBox = (await page.locator('.vault__stats').boundingBox())!
+    const footBox = (await page.locator('.vault__foot').boundingBox())!
     expect(barBox.y + barBox.height).toBeLessThanOrEqual(statsBox.y + 1)
+    // 胶囊底边 ↔ 统计行上边框:6~12px
+    const gap = statsBox.y - (barBox.y + barBox.height)
+    expect(gap).toBeGreaterThanOrEqual(6)
+    expect(gap).toBeLessThanOrEqual(12)
+
+    // 胶囊而非全宽平条:width:max-content + 圆角 + 投影,宽度远小于视口。
+    // 注意 1440 下内容列只有 ~570px,而七个带文字按钮的胶囊约 714px,
+    // 所以这里跟「视口宽度」比,不能跟内容列宽度比(那在几何上做不到)。
+    expect(barBox.width).toBeLessThan(page.viewportSize()!.width * 0.75)
+    expect(await page.getByTestId('selbar').evaluate((el) => {
+      const cs = getComputedStyle(el)
+      return parseFloat(cs.borderTopLeftRadius) >= 8 && cs.boxShadow !== 'none'
+    })).toBe(true)
+    expect(footBox.height).toBeLessThan(30)
+
+    // 7 个动作(6 个批量动作 + 取消)全在同一行,且都没被裁出视口
+    const btns = page.locator('.selbar__actions .ln-btn')
+    await expect(btns).toHaveCount(7)
+    const vw = page.viewportSize()!.width
+    const rects = await btns.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()))
+    for (const r of rects) expect(r.right).toBeLessThanOrEqual(vw)
+    expect(new Set(rects.map((r) => Math.round(r.top))).size).toBe(1)
+    const actionsOverflow = await page.locator('.selbar__actions')
+      .evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(actionsOverflow).toBeLessThanOrEqual(1)
 
     await page.getByTestId('vault-selbar-copy').click()
     await expect(page.getByText('复制到…')).toBeVisible()

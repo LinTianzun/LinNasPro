@@ -585,6 +585,9 @@ const seriesRawEntries = computed<VaultEntry[]>(() => {
   const drill = seriesDrill.value
   // 系列内下钻:显示这个文件夹的直接子项(子文件夹以 isDir 出现,可以继续点开)。
   if (drill) {
+    // 加载中 / 失败时不要拿上一次的 [] 或 flat 推导的旧内容冒充当前目录,
+    // 交给模板显示 spinner / 错误 + 重试。
+    if (seriesDrillLoading.value || seriesDrillError.value) return []
     // 真实目录清单优先:walkVault 有 2000 项/深度上限,大库里系列内的文件夹会显示成空。
     if (seriesDrillEntries.value.length) {
       return seriesDrillEntries.value
@@ -666,6 +669,108 @@ const seriesKindCounts = computed<Record<string, number>>(() => {
   return counts
 })
 
+// ---------------- 系列内所有文件(平铺区) ----------------
+// 与「合集内所有文件」对齐:把系列记录的目录递归 ls 展平成文件列表。
+// 并发与总量都设上限,避免大库里一次发几百个 /api/vault/ls。
+const seriesFlat = ref<VaultEntry[]>([])
+const seriesFlatLoading = ref(false)
+const seriesFlatError = ref('')
+let seriesFlatSeq = 0
+const SERIES_FLAT_MAX = 2000
+const SERIES_FLAT_MAX_DEPTH = 5
+const SERIES_FLAT_CONCURRENCY = 4
+
+/** 递归展平一个目录;seen 去重,failed 只记录「有目录读失败」,不把部分结果丢掉。 */
+async function lsSeriesDir(
+  vt: string,
+  dir: string,
+  depth: number,
+  out: VaultEntry[],
+  seen: Set<string>,
+  failed: { value: boolean },
+): Promise<void> {
+  if (depth > SERIES_FLAT_MAX_DEPTH || out.length >= SERIES_FLAT_MAX) return
+  let rows: VaultEntry[]
+  try {
+    rows = await vaultLs(vt, dir)
+  } catch {
+    failed.value = true
+    return
+  }
+  const children: string[] = []
+  for (const e of rows) {
+    if (out.length >= SERIES_FLAT_MAX) break
+    if (e.isDir) {
+      children.push(e.path)
+      continue
+    }
+    const key = e.path.replace(/^\/+/, '')
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(e)
+  }
+  for (let i = 0; i < children.length; i += SERIES_FLAT_CONCURRENCY) {
+    await Promise.all(
+      children.slice(i, i + SERIES_FLAT_CONCURRENCY)
+        .map((p) => lsSeriesDir(vt, p, depth + 1, out, seen, failed)),
+    )
+  }
+}
+
+/** 加载系列内所有文件;序号防竞态(来回切系列只认最后一次)。 */
+async function loadSeriesFlat(): Promise<void> {
+  const seq = ++seriesFlatSeq
+  const id = String(scope.value).startsWith('s:') ? String(scope.value).slice(2) : ''
+  const cur = series.value.find((s) => s.id === id)
+  const vt = vault.vt
+  if (!cur || !vt) {
+    seriesFlat.value = []
+    seriesFlatError.value = ''
+    seriesFlatLoading.value = false
+    return
+  }
+  seriesFlatLoading.value = true
+  seriesFlatError.value = ''
+  const out: VaultEntry[] = []
+  const seen = new Set<string>()
+  const failed = { value: false }
+  try {
+    const dirs = cur.paths.filter((p) => p.endsWith('/'))
+    for (let i = 0; i < dirs.length; i += SERIES_FLAT_CONCURRENCY) {
+      await Promise.all(
+        dirs.slice(i, i + SERIES_FLAT_CONCURRENCY)
+          .map((p) => lsSeriesDir(vt, p, 0, out, seen, failed)),
+      )
+    }
+    if (seq !== seriesFlatSeq) return
+    // 直接加入的文件(非目录记录)也纳入平铺区。
+    for (const p of cur.paths.filter((x) => !x.endsWith('/'))) {
+      const key = p.replace(/^\/+/, '')
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(
+        flat.value.find((x) => x.path.replace(/^\/+/, '') === key)
+          ?? { name: key.slice(key.lastIndexOf('/') + 1), path: key, size: 0, modTime: 0, isDir: false },
+      )
+    }
+    seriesFlat.value = out
+    if (!out.length && failed.value) seriesFlatError.value = '读取系列文件失败'
+  } finally {
+    if (seq === seriesFlatSeq) seriesFlatLoading.value = false
+  }
+}
+
+/** 平铺区与合集一致:分类胶囊「文件夹」时隐藏(那个分类只展示目录卡片);搜索同样生效。 */
+const shownSeriesFlat = computed<VaultEntry[]>(() => {
+  if (seriesKind.value === 'dir') return []
+  const q = seriesFilter.value.trim().toLocaleLowerCase()
+  return seriesFlat.value.filter((e) => {
+    if (q && !e.name.toLocaleLowerCase().includes(q) && !e.path.toLocaleLowerCase().includes(q)) return false
+    if (seriesKind.value === 'all') return true
+    return fileKind(e.name) === seriesKind.value
+  })
+})
+
 /** 拖拽重排只在系列内、且没有搜索过滤时开放(过滤后的下标和真实顺序对不上)。 */
 const reorderable = computed(() => inSeries.value && !seriesFilter.value.trim() && seriesKind.value === 'all')
 
@@ -677,6 +782,14 @@ watch(
   () => {
     seriesFilter.value = ''
     seriesKind.value = 'all'
+    // 进系列(根视图或下钻中)都要拉平铺区;离开系列就清掉,避免残留闪现。
+    if (inSeries.value) void loadSeriesFlat()
+    else {
+      seriesFlatSeq++
+      seriesFlat.value = []
+      seriesFlatError.value = ''
+      seriesFlatLoading.value = false
+    }
   },
 )
 /** 「添加保险箱里的文件」浏览器:当前目录 + 条目 + 勾选(目录带结尾 /) */
@@ -963,6 +1076,9 @@ function enter(e: VaultEntry) {
       seriesDrillStack.value = [...seriesDrillStack.value, e]
       sel.value = ''
       cursor.value = -1
+      // 必须显式重拉:重复进入同一个文件夹时 push 的可能是同一个 VaultEntry 对象,
+      // computed 引用不变 → watch 不触发 → 上一次失败留下的 [] 会被当成「空文件夹」。
+      void loadSeriesDrill(e.path)
       return
     }
     // 保险箱目录:记住当前所在的库目录,返回键沿原路退。
@@ -1028,7 +1144,7 @@ function goSeg(seg: string) {
   // 只换 path 不换 scope 时,列表渲染的仍是 displayEntries(系列条目或扁平清单),点了看着毫无反应。
   seriesId.value = ''
   seriesFilter.value = ''
-  seriesDrillStack.value = []
+  clearDrill()
   scope.value = 'dir'
   sel.value = ''
   cursor.value = -1
@@ -1341,6 +1457,7 @@ function replaceSeries(next: VaultSeriesItem) {
 // dragPath 与保险箱目录拖拽共用(父组件持有),其余 refs 解构到顶层。
 const {
   dragOverSeriesPath, seriesDrillStack, seriesDrill, seriesDrillEntries,
+  seriesDrillLoading, seriesDrillError, loadSeriesDrill, clearDrill,
   moveSeriesEntry, dropSeriesOn, onSeriesDragStart, onSeriesDragOver, onSeriesDragEnd,
   addToSeries, removeFromSeries, removeSelectedFromSeries,
   openSeries, backToSeries,
@@ -1704,29 +1821,25 @@ useHotkeys(
             @click="openSeries(it.id)"
             @keydown.enter.prevent="openSeries(it.id)"
           >
-            <SeriesCover :input="seriesCoverInput(it)" size="lg" class="vser__cover">
-              <!-- 勾选框只切换选择,不进入系列;卡片本体的 click 仍然负责打开。 -->
-              <span
-                class="vser__check"
-                :class="{ 'vser__check--on': seriesSel.has(it.id) }"
-                role="checkbox"
-                tabindex="0"
-                title="选择此系列"
-                data-testid="series-toggle-select"
-                :aria-checked="seriesSel.has(it.id)"
-                @click.stop="toggleSeriesPick(it.id)"
-                @keydown.enter.prevent="toggleSeriesPick(it.id)"
-                @keydown.space.prevent="toggleSeriesPick(it.id)"
-              >
-                <LnIcon v-if="seriesSel.has(it.id)" name="check" :size="12" />
-              </span>
-              <span class="vser__badge">{{ it.paths.length }}</span>
-            </SeriesCover>
-            <div class="vser__main">
-              <p class="vser__name" :title="it.name">{{ it.name }}</p>
-              <p class="vser__meta">
-                {{ it.paths.length }} 项<template v-if="it.updatedAt"> · {{ fmtTime(it.updatedAt) }}</template>
-              </p>
+            <div class="vser__thumb">
+              <SeriesCover :input="seriesCoverInput(it)" size="lg" class="vser__cover">
+                <!-- 勾选框只切换选择,不进入系列;卡片本体的 click 仍然负责打开。 -->
+                <span
+                  class="vser__check"
+                  :class="{ 'vser__check--on': seriesSel.has(it.id) }"
+                  role="checkbox"
+                  tabindex="0"
+                  title="选择此系列"
+                  data-testid="series-toggle-select"
+                  :aria-checked="seriesSel.has(it.id)"
+                  @click.stop="toggleSeriesPick(it.id)"
+                  @keydown.enter.prevent="toggleSeriesPick(it.id)"
+                  @keydown.space.prevent="toggleSeriesPick(it.id)"
+                >
+                  <LnIcon v-if="seriesSel.has(it.id)" name="check" :size="12" />
+                </span>
+                <span class="vser__badge">{{ it.paths.length }}</span>
+              </SeriesCover>
               <div class="vser__acts" @click.stop>
                 <button class="vser__act" type="button" title="设置封面" data-testid="series-cover-set" @click="openCoverPick(it)">
                   <LnIcon name="image" :size="15" />
@@ -1739,6 +1852,12 @@ useHotkeys(
                 </button>
               </div>
             </div>
+            <div class="vser__label">
+              <p class="vser__name" :title="it.name">{{ it.name }}</p>
+              <p class="vser__meta">
+                {{ it.paths.length }} 项<template v-if="it.updatedAt"> · {{ fmtTime(it.updatedAt) }}</template>
+              </p>
+            </div>
           </article>
           <LnEmptyState
             v-if="!series.length"
@@ -1749,6 +1868,14 @@ useHotkeys(
             title="还没有系列"
             hint="点右上角「新建系列」,再把保险箱里的文件加入系列,以后就能在一个地方连续观看。"
           />
+        </div>
+        <!-- 系列内下钻:加载中 / 失败要有可辨认状态,不再拿 [] 冒充空文件夹。 -->
+        <div v-else-if="inSeries && seriesDrill && seriesDrillLoading" class="vault__drill-state" data-testid="series-drill-loading">
+          <LnSpinner /> <span>正在读取文件夹…</span>
+        </div>
+        <div v-else-if="inSeries && seriesDrill && seriesDrillError" class="vault__drill-state vault__drill-state--err" data-testid="series-drill-error">
+          <span>{{ seriesDrillError }}</span>
+          <LnBtn variant="tonal" size="sm" data-testid="series-drill-retry" @click="loadSeriesDrill(seriesDrill?.path ?? '')">重试</LnBtn>
         </div>
         <LnEmptyState v-else-if="displayEntries.length === 0" icon="lock" :title="String(scope).startsWith('s:') ? '这个系列还是空的' : '这里还没有内容'" hint="上传文件,或切换到「目录浏览」新建文件夹" />
 
@@ -1855,29 +1982,45 @@ useHotkeys(
             </div>
           </div>
         </div>
-        <!-- 底部区块:批量条 + 统计行一起钉在内容区底部(用户反馈:悬浮条会盖住列表)。
-             批量条改成内联,不再 fixed;两者互斥,同一时刻只有一条 .selbar。 -->
+        <!-- 系列内所有文件(平铺区):与「合集内所有文件」对齐,系列根与下钻目录里都显示。 -->
+        <div v-if="inSeries && seriesKind !== 'dir'" class="sflat">
+          <div v-if="seriesFlatLoading && !shownSeriesFlat.length" class="sflat__state" data-testid="series-flat-loading">
+            <LnSpinner /> <span>正在读取系列文件…</span>
+          </div>
+          <div v-else-if="seriesFlatError && !shownSeriesFlat.length" class="sflat__state sflat__state--err" data-testid="series-flat-error">
+            <span>{{ seriesFlatError }}</span>
+            <LnBtn variant="tonal" size="sm" data-testid="series-flat-retry" @click="loadSeriesFlat()">重试</LnBtn>
+          </div>
+          <div v-else-if="shownSeriesFlat.length" class="sflat__box" data-testid="series-flat-files">
+            <div class="sflat__head">
+              <span class="sflat__title">系列内所有文件 <small>{{ shownSeriesFlat.length }} 项</small></span>
+              <span class="sflat__hint">双击直接播放 / 查看</span>
+            </div>
+            <div class="vault__list">
+              <div
+                v-for="f in shownSeriesFlat"
+                :key="f.path"
+                class="sfrow"
+                :class="{ 'sfrow--on': sel === f.path }"
+                data-testid="series-flat-file"
+                :title="f.path"
+                @click="pickRow(f, $event)"
+                @dblclick="enter(f)"
+              >
+                <span v-if="thumbable(f)" class="vrow__thumb">
+                  <img :src="entryThumb(f)" loading="lazy" decoding="async" alt="" @error="markThumbFailed(f.path)">
+                </span>
+                <span v-else class="vrow__ic" :class="`vrow__ic--${kindKey(f)}`"><LnIcon :name="fileIcon(f.name, false)" :size="17" /></span>
+                <span class="vrow__name">{{ f.name }}</span>
+                <span class="vrow__dir">{{ relDir(f.path) }}</span>
+                <span class="vrow__meta">{{ fmtSize(f.size) }} · {{ fmtTime(f.modTime) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <!-- 底部区块:只保留统计行。批量条已改回「我的文件」同款悬浮胶囊,
+             由 offset-bottom 精确浮在统计行上方,不再占满整行、不再挤内容区。 -->
         <div class="vault__foot">
-          <SelectionBar
-            v-if="scope === 'series' && seriesSel.size > 0"
-            inline
-            :count="seriesSel.size"
-            :total="series.length"
-            :can-write="true"
-            :actions="seriesSelActions"
-            @action="onSeriesSelAction"
-            @clear="clearSeriesSel()"
-          />
-          <SelectionBar
-            v-else-if="selectionCount > 0"
-            inline
-            :count="selectionCount"
-            :total="displayEntries.length"
-            :can-write="true"
-            :actions="vaultSelActions"
-            @action="onVaultSelAction"
-            @clear="clearVaultSelection()"
-          />
           <div class="vault__stats">
           <span class="vault__stats-text">{{ contentStats }}</span>
           <div v-if="vault.importTask" class="vault__task" data-testid="vault-import-progress" role="status">
@@ -1943,6 +2086,30 @@ useHotkeys(
           </div>
         </div>
       </div>
+
+      <!-- 多选条:与「我的文件」完全同款 —— fixed 胶囊、底部居中、可拖动。
+           offset-bottom 经 boundingBox 实测调过:胶囊底边距统计行上边框 6~12px。
+           文件批量条与系列批量条互斥,同一时刻只有一条 .selbar。 -->
+      <SelectionBar
+        v-if="scope === 'series' && seriesSel.size > 0"
+        :offset-bottom="95"
+        :count="seriesSel.size"
+        :total="series.length"
+        :can-write="true"
+        :actions="seriesSelActions"
+        @action="onSeriesSelAction"
+        @clear="clearSeriesSel()"
+      />
+      <SelectionBar
+        v-else-if="selectionCount > 0"
+        :offset-bottom="95"
+        :count="selectionCount"
+        :total="displayEntries.length"
+        :can-write="true"
+        :actions="vaultSelActions"
+        @action="onVaultSelAction"
+        @clear="clearVaultSelection()"
+      />
 
       <!-- 行菜单 -->
       <Teleport to="body">
@@ -2475,28 +2642,38 @@ useHotkeys(
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-2);
 }
-.vseries--list .vser { padding: var(--sp-2) var(--sp-3); }
+/* 系列列表对齐「我的合集」上级页:网格封面卡片(封面 + 名称 + 项数 + 左上勾选框)。 */
 .vser {
+  position: relative;
   display: flex;
-  gap: var(--sp-3);
-  padding: var(--sp-2);
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
   border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg, var(--radius-md));
+  border-radius: var(--radius-md);
   background: var(--l-surface);
+  color: var(--l-text);
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 .vser:hover,
 .vser:focus-visible {
   border-color: var(--l-primary);
-  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
-  box-shadow: var(--card-shadow);
+  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
   outline: none;
 }
 .vser:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
-/* 勾选中的系列卡片:与 .vcard--sel 同一描边语言。 */
-.vser--sel { outline: 2px solid var(--l-primary); outline-offset: -2px; }
-.vser__cover { align-self: flex-start; position: relative; }
+/* 勾选态:与 aggcard--sel 同一语言(描边 + 内缩 outline),不用阴影。 */
+.vser--sel { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
+.vser__thumb { position: relative; min-width: 0; overflow: hidden; }
+/* SeriesCover 组件自带 .scov--lg 的 112×112 固定尺寸;这里必须抬高优先级让它填满卡片宽度。 */
+.vser__cover {
+  position: relative;
+  width: 100% !important;
+  height: auto !important;
+  aspect-ratio: 16 / 10;
+  border-radius: 0;
+}
 .vser__badge {
   position: absolute;
   right: 6px;
@@ -2509,29 +2686,55 @@ useHotkeys(
   font-weight: 600;
   line-height: 18px;
 }
-.vser__main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; padding: 2px 4px 2px 0; }
+.vser__label { min-width: 0; }
 .vser__name {
-  margin: 0;
-  font-size: var(--fs-md);
-  font-weight: 650;
+  display: block;
+  margin: 9px 11px 0;
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  font-weight: 500;
   color: var(--l-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.vser__meta { margin: 0; font-size: var(--fs-xs); color: var(--l-text-dim); }
-.vser__acts { display: flex; gap: var(--sp-1); margin-top: auto; }
+.vser__meta { margin: 3px 11px 10px; font-size: var(--fs-xs); line-height: 1.3; color: var(--l-text-dim); }
+/* 操作按钮收在封面右上角,hover 才显现(触屏常显),不挤占封面旁的版式。 */
+.vser__acts {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.vser:hover .vser__acts,
+.vser:focus-within .vser__acts { opacity: 1; }
+@media (hover: none) { .vser__acts { opacity: 1; } }
 .vser__act {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-sm);
-  background: var(--l-surface-high);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-surface) 88%, transparent);
   color: var(--l-text-dim);
   cursor: pointer;
 }
+/* 列表视图:与合集列表态一致,卡片压成一行、缩略图 112→64。 */
+.vseries--list .vser { flex-direction: row; align-items: center; }
+.vseries--list .vser__thumb { width: 112px; flex: none; }
+.vseries--list .vser__cover { height: 64px !important; aspect-ratio: auto; }
+.vseries--list .vser__label { flex: 1 1 auto; padding: 8px 0; }
+.vseries--list .vser__name,
+.vseries--list .vser__meta { margin-top: 0; margin-bottom: 0; }
+.vseries--list .vser__meta { margin-top: 4px; }
+.vseries--list .vser__acts { position: static; opacity: 1; }
 .vser__act:hover { color: var(--l-text); border-color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 50%, var(--l-outline)); }
 .vser__act--danger:hover { color: var(--l-danger); border-color: var(--l-danger); }
 .vault__find {
@@ -2804,14 +3007,50 @@ useHotkeys(
 .vrow__check--on, .vcard__check--on, .vser__check--on { background: var(--l-primary); border-color: var(--l-primary); }
 .vrow--sel { background: var(--l-surface-high); outline: 1px solid var(--l-primary); outline-offset: -1px; }
 .vcard--sel { outline: 2px solid var(--l-primary); outline-offset: -2px; }
+.sfrow--on { background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
 .vcard__check, .vser__check { position: absolute; left: 6px; top: 6px; z-index: 1; }
+/* 系列封面可能是纯色主题色或任意图片,勾选框不能只靠 --l-surface/--l-outline:
+   在纯色封面上会和封面同色「消失」。未选中用浅底 + 细描边,选中加一圈白边。
+   (与 .vser__badge 一样对任意封面硬编码颜色,这是封面叠加层的必要代价。) */
+.vser__check:not(.vser__check--on) {
+  background: rgb(255 255 255 / 0.92);
+  border-color: rgb(0 0 0 / 0.25);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+.vser__check--on { box-shadow: 0 0 0 2px rgb(255 255 255 / 0.9); }
 .vault__seg { display: inline-flex; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; }
 .vault__seg-btn { width: 34px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--l-text-dim); }
 .vault__seg-btn--on { background: var(--l-primary); color: var(--l-on-primary); }
 .vault__error { font-size: var(--fs-sm); color: var(--l-danger); }
 .vault__loading { align-self: center; margin: var(--sp-8) 0; }
 .vault__list { display: flex; flex-direction: column; gap: 2px; }
-.vrow {
+/* 系列内下钻的加载/失败态:明确可辨认,可重试,不再把空数组当成空文件夹。 */
+.vault__drill-state,
+.sflat__state {
+  display: flex; align-items: center; gap: var(--sp-2);
+  min-height: 42px; padding: var(--sp-2) var(--sp-3);
+  color: var(--l-text-dim); font-size: var(--fs-sm);
+}
+.vault__drill-state--err,
+.sflat__state--err { color: var(--l-danger); }
+/* 系列内所有文件(平铺区):与合集下钻同一视觉节奏。 */
+.sflat { margin-top: var(--sp-3); }
+.sflat__box {
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  overflow: hidden;
+}
+.sflat__head {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: var(--stroke) solid var(--l-outline);
+}
+.sflat__title { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); }
+.sflat__title small { color: var(--l-text-dim); font-weight: 400; }
+.sflat__hint { margin-left: auto; font-size: var(--fs-xs); color: var(--l-text-dim); }
+.sflat__box .vault__list { padding: var(--sp-1); }
+.vrow, .sfrow {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
@@ -2820,7 +3059,7 @@ useHotkeys(
   border-radius: var(--radius-md);
   cursor: pointer;
 }
-.vrow:hover { background: var(--l-surface-high); }
+.vrow:hover, .sfrow:hover { background: var(--l-surface-high); }
 .vrow__thumb { width: 40px; height: 40px; flex: none; border-radius: var(--radius-sm); overflow: hidden; background: var(--l-surface-high); }
 .vrow__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .vrow__ic { color: var(--l-text-dim); display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: var(--radius-sm); background: var(--l-surface-high); }

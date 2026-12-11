@@ -2,7 +2,7 @@
 // 合集 / 收藏夹 详情页:打开后直接浏览其中的文件与文件夹。
 // 这两个容器都是「按 vpath 归组」,条目可能分散在不同存储库与不同目录,
 // 因此元信息由服务端按 vpath 直接解析(/api/collections/entries、/api/favfolders/entries)。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -60,6 +60,8 @@ const emit = defineEmits<{
   (e: 'back'): void
   (e: 'changed'): void
   (e: 'open-media', payload: ComboMediaPayload): void
+  /** 「最近」按钮:弹层由 BrowseView 的 useRecentDirs 负责,这里只抛事件和锚点坐标。 */
+  (e: 'recent', ev: MouseEvent): void
 }>()
 
 const route = useRoute()
@@ -410,6 +412,51 @@ async function load(force = false) {
   }
 }
 onMounted(load)
+
+/* ---------- 工具条右端「⋯」更多菜单 ----------
+ * 添加内容 / 重命名 / 删除 / 刷新 收进按需挂载的菜单,给胶囊、搜索、视图、全选、最近腾宽度。
+ * 菜单 Teleport 到 body:工具条是 overflow-x:auto,菜单留在里面会被裁掉。 */
+const moreOpen = ref(false)
+const moreBtn = ref<HTMLElement | null>(null)
+const morePop = ref<HTMLElement | null>(null)
+const morePopStyle = ref<Record<string, string>>({ left: '0px', top: '0px' })
+
+function placeMorePop(): void {
+  const b = moreBtn.value
+  if (!b) return
+  const r = b.getBoundingClientRect()
+  morePopStyle.value = { left: `${Math.max(8, r.right - 168)}px`, top: `${r.bottom + 4}px` }
+}
+function toggleMore(): void {
+  moreOpen.value = !moreOpen.value
+  if (moreOpen.value) void nextTick(placeMorePop)
+}
+function closeMore(): void {
+  moreOpen.value = false
+}
+function onMoreDocDown(e: PointerEvent): void {
+  if (!moreOpen.value) return
+  const t = e.target as Node
+  if (moreBtn.value?.contains(t) || morePop.value?.contains(t)) return
+  moreOpen.value = false
+}
+function onMoreKey(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && moreOpen.value) {
+    e.stopPropagation()
+    moreOpen.value = false
+  }
+}
+function runMore(action: 'add' | 'rename' | 'delete' | 'refresh'): void {
+  closeMore()
+  if (action === 'add') addOpen.value = true
+  else if (action === 'rename') renameOpenDialog()
+  else if (action === 'delete') void deleteCombo()
+  else void load(true)
+}
+onMounted(() => {
+  document.addEventListener('pointerdown', onMoreDocDown)
+  document.addEventListener('keydown', onMoreKey)
+})
 watch(
   () => [kind.value, id.value],
   () => {
@@ -476,7 +523,11 @@ function commitOpen(key: string, run: () => void): void {
   lastOpen = { key, at: Date.now() }
   run()
 }
-onBeforeUnmount(cancelPendingOpen)
+onBeforeUnmount(() => {
+  cancelPendingOpen()
+  document.removeEventListener('pointerdown', onMoreDocDown)
+  document.removeEventListener('keydown', onMoreKey)
+})
 
 /** 媒体条目:embedded 交给媒体库页内播放器;独立 /combo 页维持原有弹窗行为。 */
 function openMedia(path: string, name: string, source: { path: string; name: string }[]): void {
@@ -767,84 +818,122 @@ async function deleteCombo() {
           </div>
         </div>
 
-        <!-- 第 2 行:统一工具条。所有控件同一高度/圆角/描边,危险操作只用文字降权,不用裸 X。 -->
+        <!-- 第 2 行:工具条,顺序与上级页「我的收藏」一致:
+             类型胶囊 → 当前目录(如有) → 搜索 → 已选态 → 视图 → 全选 → 最近 → 更多。 -->
         <div class="combo__bar-l2">
-        <div class="combo__tools">
-        <div v-if="!inDir" class="combo__ops">
-          <label class="combo__all combo__tbtn" data-testid="combo-select-all-label">
-            <input type="checkbox" :checked="allSelected" data-testid="combo-select-all" @change="toggleAll">
-            全选
-          </label>
-          <template v-if="selected.size">
-            <span class="combo__sel combo__tbtn">已选 {{ selected.size }} 项</span>
-            <LnBtn variant="ghost" size="sm" data-testid="combo-clear-selection" @click="clearSelection">取消选择</LnBtn>
-            <LnBtn variant="danger" size="sm" data-testid="combo-remove" @click="removeSelected">从{{ kindLabel }}移除</LnBtn>
-          </template>
-          <LnInput v-model="filter" class="combo__filter" placeholder="筛选名称或路径…" />
-          <LnBtn variant="primary" size="sm" data-testid="combo-add" @click="addOpen = true">
-            <LnIcon name="plus" :size="14" />添加内容
-          </LnBtn>
-          <LnBtn variant="ghost" size="sm" @click="renameOpenDialog">重命名</LnBtn>
-          <LnBtn variant="danger" size="sm" @click="deleteCombo">删除{{ kindLabel }}</LnBtn>
-          <LnBtn
-            variant="ghost"
-            size="sm"
-            title="刷新"
-            data-testid="combo-refresh"
-            @click="load(true)"
-          >刷新</LnBtn>
-        </div>
+          <div class="combo__tools">
+            <!-- 类型胶囊(最左):与聚合页 .ftb__filters 同位置、同点击语义。 -->
+            <div class="combo__cats" role="group" aria-label="内容分类">
+              <button
+                v-for="c in CATEGORIES"
+                :key="c.key"
+                type="button"
+                class="combo__cat"
+                :class="{ on: kindFilter === c.key }"
+                :data-testid="'combo-kind-' + c.key"
+                @click="kindFilter = c.key"
+              >
+                <LnIcon :name="c.icon" :size="14" />{{ c.label }}
+              </button>
+            </div>
 
-        <div v-if="inDir" class="combo__dirhead" data-testid="combo-dir-head">
-          <LnBtn variant="ghost" size="sm" data-testid="combo-dir-up" @click="dirUp">返回上级</LnBtn>
-          <LnBtn variant="ghost" size="sm" data-testid="combo-dir-root" @click="dirRoot">返回{{ kindLabel }}</LnBtn>
-          <span class="combo__dirpath" :title="currentDir">{{ currentDir }}</span>
-          <LnBtn v-if="dirError" variant="ghost" size="sm" data-testid="combo-dir-retry" @click="retryDir">重试</LnBtn>
-        </div>
+            <!-- 目录下钻时的路径工具:紧跟胶囊组,跟着第 2 行一起横向滚动。 -->
+            <div v-if="inDir" class="combo__dirhead" data-testid="combo-dir-head">
+              <LnBtn variant="ghost" size="sm" data-testid="combo-dir-up" @click="dirUp">返回上级</LnBtn>
+              <LnBtn variant="ghost" size="sm" data-testid="combo-dir-root" @click="dirRoot">返回{{ kindLabel }}</LnBtn>
+              <span class="combo__dirpath" :title="currentDir">{{ currentDir }}</span>
+              <LnBtn v-if="dirError" variant="ghost" size="sm" data-testid="combo-dir-retry" @click="retryDir">重试</LnBtn>
+            </div>
 
-        <!-- 分类 + 视图切换合成一个右侧组:窄了就整组换行,不会只剩一个切换器孤零零挂在下一行。 -->
-        <div class="combo__right">
-        <!-- 系列内容分类:文件夹 / 视频 / 图片 / 音乐。下钻时同样可用且跨目录保留。 -->
-        <div class="combo__cats" role="group" aria-label="内容分类">
-          <button
-            v-for="c in CATEGORIES"
-            :key="c.key"
-            type="button"
-            class="combo__cat"
-            :class="{ on: kindFilter === c.key }"
-            :data-testid="'combo-kind-' + c.key"
-            @click="kindFilter = c.key"
-          >
-            <LnIcon :name="c.icon" :size="14" />{{ c.label }}
-          </button>
-        </div>
+            <!-- 搜索框:固定宽度,不随内容伸缩。 -->
+            <LnInput v-model="filter" class="combo__filter" placeholder="筛选名称或路径…" />
 
-        <!-- 列表/网格切换:纯图标胶囊(两个小图标,无文字),与文件工具栏视觉一致;
-             data-testid 契约保持不变,title/aria-label 仍给中文说明。 -->
-        <div class="combo__seg" role="group" aria-label="视图切换">
-          <button
-            type="button"
-            :class="{ on: !isGrid }"
-            :data-testid="props.embedded ? 'view-list' : 'combo-list'"
-            title="列表视图"
-            aria-label="列表视图"
-            :aria-pressed="!isGrid"
-            @click="browse.setPrefs({ mode: 'list' })"
-          ><LnIcon name="list" :size="16" /></button>
-          <button
-            type="button"
-            :class="{ on: isGrid }"
-            :data-testid="props.embedded ? 'view-grid' : 'combo-grid'"
-            title="网格视图"
-            aria-label="网格视图"
-            :aria-pressed="isGrid"
-            @click="browse.setPrefs({ mode: 'grid' })"
-          ><LnIcon name="grid" :size="16" /></button>
-        </div>
-        </div>
-        </div>
+            <!-- 批量态:始终保留,搜索框右侧;未选中时不渲染。 -->
+            <template v-if="!inDir && selected.size">
+              <span class="combo__sel combo__tbtn">已选 {{ selected.size }} 项</span>
+              <LnBtn variant="ghost" size="sm" data-testid="combo-clear-selection" @click="clearSelection">取消选择</LnBtn>
+              <LnBtn variant="danger" size="sm" data-testid="combo-remove" @click="removeSelected">从{{ kindLabel }}移除</LnBtn>
+            </template>
+
+            <!-- 视图切换:图标胶囊,data-testid 契约不变。 -->
+            <div class="combo__seg" role="group" aria-label="视图切换">
+              <button
+                type="button"
+                :class="{ on: !isGrid }"
+                :data-testid="props.embedded ? 'view-list' : 'combo-list'"
+                title="列表视图"
+                aria-label="列表视图"
+                :aria-pressed="!isGrid"
+                @click="browse.setPrefs({ mode: 'list' })"
+              ><LnIcon name="list" :size="16" /></button>
+              <button
+                type="button"
+                :class="{ on: isGrid }"
+                :data-testid="props.embedded ? 'view-grid' : 'combo-grid'"
+                title="网格视图"
+                aria-label="网格视图"
+                :aria-pressed="isGrid"
+                @click="browse.setPrefs({ mode: 'grid' })"
+              ><LnIcon name="grid" :size="16" /></button>
+            </div>
+
+            <!-- 全选:始终在右侧控件组内,根视图可用(目录内沿用原来的隐藏语义)。 -->
+            <label v-if="!inDir" class="combo__all combo__tbtn" data-testid="combo-select-all-label">
+              <input type="checkbox" :checked="allSelected" data-testid="combo-select-all" @change="toggleAll">
+              全选
+            </label>
+
+            <!-- 最近:与上级页同一个按钮、同一个事件,弹层由 BrowseView 的 toggleRecent 负责。 -->
+            <button
+              v-if="props.embedded"
+              class="combo__recent"
+              type="button"
+              data-testid="recent-btn"
+              aria-label="最近访问"
+              title="最近访问"
+              @click="emit('recent', $event)"
+            >
+              <LnIcon name="refresh" :size="15" /><span>最近</span>
+            </button>
+
+            <!-- 更多:添加内容 / 重命名 / 删除 / 刷新 收进按需菜单,给前排控件让出宽度。 -->
+            <div ref="moreBtn" class="combo__morewrap">
+              <button
+                class="combo__more"
+                type="button"
+                data-testid="combo-more"
+                aria-label="更多操作"
+                title="更多操作"
+                :aria-expanded="moreOpen"
+                @click="toggleMore"
+              ><LnIcon name="more" :size="16" /></button>
+            </div>
+          </div>
         </div>
       </div>
+      <Teleport to="body">
+        <div
+          v-if="moreOpen"
+          ref="morePop"
+          class="combo__morepop ln-pop"
+          data-testid="combo-more-menu"
+          role="menu"
+          :style="morePopStyle"
+        >
+          <button type="button" role="menuitem" data-testid="combo-add" @click="runMore('add')">
+            <LnIcon name="plus" :size="14" />添加内容
+          </button>
+          <button type="button" role="menuitem" @click="runMore('rename')">
+            <LnIcon name="edit" :size="14" />重命名
+          </button>
+          <button type="button" role="menuitem" class="combo__moreitem--danger" @click="runMore('delete')">
+            <LnIcon name="trash" :size="14" />删除{{ kindLabel }}
+          </button>
+          <button type="button" role="menuitem" data-testid="combo-refresh" @click="runMore('refresh')">
+            <LnIcon name="refresh" :size="14" />刷新
+          </button>
+        </div>
+      </Teleport>
     </Teleport>
 
     <!-- embedded 目录内:只换本组件列表,全程不改路由、不丢 scope 高亮 -->
@@ -1059,12 +1148,14 @@ async function deleteCombo() {
 .combo__bar-l2 {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: 4px;
   min-width: 0;
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: thin;
 }
+/* 第 2 行是严格单行:所有子项按自身宽度排布,绝不压缩(压缩会把按钮文字挤成竖排单字)。 */
+.combo__bar-l2 > * { flex: 0 0 auto; }
 /* embedded:页头上面已经有「我的收藏 / 我的合集」的标题,工具条缩成两行紧凑条。
    横向内边距交给 .browse__comboslot(它已经给了 var(--sp-3)),这里再加会和上方标题错位。 */
 .combo__toolbar--embedded { gap: 2px; }
@@ -1089,26 +1180,85 @@ async function deleteCombo() {
   gap: var(--sp-2);
   min-width: 0;
 }
-/* 工具行:操作在左,分类与视图切换靠右;窄了自然换行,不做横向滚动。 */
+/* 工具行:操作在左,分类与视图切换靠右,严格单行。
+   内容区在 1440 + 右侧详情栏下只有 ~645px,而控件合计 ~900px:按「我的文件」的做法
+   横向滚动而不是换行,保证面包屑行 + 工具行永远只有两行 chrome。 */
 .combo__tools { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .combo__toolbar--embedded .combo__tools {
-  /* 占满剩余宽度:右组才能真的贴到页面右侧,而不是只贴到工具组右边缘。 */
-  flex: 1 1 auto;
+  /* 不参与压缩:宽度按控件自身尺寸累加,超出部分由 .combo__bar-l2 横向滚动。 */
+  flex: 0 0 auto;
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
-  gap: var(--sp-2);
+  gap: 3px;
+  min-width: 0;
 }
-.combo__toolbar--embedded .combo__ops { flex: 0 1 auto; justify-content: flex-start; flex-wrap: nowrap; }
-.combo__toolbar--embedded .combo__dirhead { flex: 0 1 auto; padding: 0; }
-/* 分类 + 视图切换作为一个整体靠右,换行时也一起走。 */
-.combo__right { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
-.combo__toolbar--embedded .combo__right {
-  flex-direction: row;
+/* 目录工具条:路径很长时跟着整条一起横向滚动,不把右侧控件挤走。 */
+.combo__toolbar--embedded .combo__dirhead {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 0;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.combo__toolbar--embedded .combo__dirhead > * { flex: 0 0 auto; }
+/* 第 2 行收紧内边距腾宽度:按钮 8px、分类胶囊 6px、视图切换 28px。 */
+.combo__bar-l2 .combo__filter { width: 160px; flex: 0 0 160px; }
+.combo__bar-l2 .ln-btn { padding-left: 8px; padding-right: 8px; }
+.combo__bar-l2 .combo__cat { padding: 0 4px; }
+.combo__bar-l2 .combo__cats { gap: 2px; flex: 0 0 auto; }
+.combo__bar-l2 .combo__seg button { width: 24px; }
+/* 「最近」与上级页 browse__recent--tool 同形态:图标 + 文字,固定高度不压缩。 */
+.combo__recent {
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: var(--sp-2);
-  margin-left: auto;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: var(--radius-md);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
 }
+.combo__recent:hover { color: var(--l-primary); background: var(--l-surface-high); }
+/* 更多菜单锚点 + 浮层:浮层 Teleport 到 body,避免被工具条的 overflow-x:auto 裁掉。 */
+.combo__morewrap { flex: 0 0 auto; }
+.combo__more {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 32px;
+  flex: none;
+  border-radius: var(--radius-md);
+  color: var(--l-text-dim);
+}
+.combo__more:hover, .combo__more[aria-expanded='true'] { color: var(--l-primary); background: var(--l-surface-high); }
+.combo__morepop {
+  position: fixed;
+  z-index: 920;
+  display: flex;
+  flex-direction: column;
+  min-width: 168px;
+  padding: 4px;
+}
+.combo__morepop button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--l-text);
+  font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+}
+.combo__morepop button:hover { background: var(--l-surface-high); color: var(--l-primary); }
+.combo__morepop .combo__moreitem--danger { color: var(--l-danger, #ef4444); }
+.combo__morepop .combo__moreitem--danger:hover { background: var(--l-surface-high); }
 /* 容器名降为次级标题:页面标题是上面的「我的收藏」,这里不该同字号抢戏。 */
 .combo__toolbar--embedded .combo__title { font-size: var(--fs-sm); font-weight: 600; margin: 0; }
 .combo__toolbar--embedded .combo__title--leaf { font-weight: 500; color: var(--l-text-dim); }
@@ -1337,7 +1487,10 @@ async function deleteCombo() {
 }
 @media (max-width: 720px) {
   .combo__filter { width: 100%; }
-  .combo__ops { width: 100%; }
+  .combo__tools { width: 100%; }
+  /* 只有窄屏才允许第 2 行折行:再宽就靠横向滚动,保证 chrome 永远是两行。 */
+  .combo__bar-l2 { flex-wrap: wrap; overflow-x: visible; }
+  .combo__toolbar--embedded .combo__tools { flex-wrap: wrap; flex: 1 1 auto; width: 100%; }
 }
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */

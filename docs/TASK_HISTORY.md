@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| **M126** · 2026-12-11 · FavColActivity 拆分为五文件（Android 2.4.49 / vc260） | `FavColActivity.kt` 2066→842 行；拆出 `FavColCards`（16 组件）/`FavColDialogs`（18 动作）/`FavColAddPanel`（5）/`FavColActions`（14），全以扩展函数挂回；6 个成员 + `UiState` 放宽为 internal；补 `@file:OptIn(UnstableApi)` 把 lint 从 60 errors 清零；`SheetMigrationTest`/`FeedbackAndTicketGuardTest` 改合并读取 + 新增 `FavColSplitGuardTest`；779 例 0 失败 |
 | **M125** · 2026-12-11 · 上传自动重试/续传 + 播放器拆分批四（服务端 1.18.66 / Android 2.4.48 / vc259） | 服务端 init 增 `uploadId` 续传 + `reserve` 同名同大小复用活跃会话；客户端分片退避重试 + `/api/upload/status` 核对 + `seekInput` 续传 + 429 Retry-After；`UploadService` 持久化 uploadId、整任务重试 2 次；播放页拆出 `PlayerPlaylistFlow.kt`/`PlayerMediaInfo.kt`，主文件 1272→1105；`UploadRetryPolicyTest` 4 + `UploadResumeGuardTest` 2 + Go 3 例；Android 全量单测 0 失败、go test/vet 通过 |
 | **M124** · 2026-12-10 · PlayerController 拆分第一批（Android 2.4.45 / vc256） | 22 个弹层函数搬 `ui/player/PlayerSheetsController.kt`（扩展函数），主文件 2204→1716 行；42 个成员 private→internal；`fetchSubtitleTracks`/`absoluteUrlOf` 代转保持 ui 层零 client；`SheetUnificationGuardTest` 改两文件合并计数、`i18n-baseline` 36→33+新文件 3；771 例 0 失败、lintDebug 通过 |
 | **M123** · 2026-12-09 · 播放器手势自定义档位（Android 2.4.39 / vc250） | `player_brightness_sens` 独立亮度灵敏度 + `player_longpress_speed` 长按倍速 1.5/2/3/4x；`PlayerGestureController.brightSensitivity` 拆分；设置面板加两段；`GestureTuningGuardTest` 4 例 + `PlayerSettingsStoreTest` 2 例；753 例 0 失败；配对一次性票据复核为「早已实现」 |
