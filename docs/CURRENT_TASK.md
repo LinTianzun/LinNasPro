@@ -4,6 +4,8 @@
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 
+- **2026-12-12 下一步（等用户确认后开工）**：保险箱「按存储库分目录」（方案 A 已确认：每库 `<库根>/.linNasVault`、全库共用一把钥匙、旧内容原地保留）。设计、分步计划与风险见 [VAULT_MULTI_ROOT.md](VAULT_MULTI_ROOT.md)；第一步是服务端 `vault_roots.go` + `lib` 参数贯通，动手前先 `scripts/backup-data.ps1`。
+
 - **2026-12-11 2.4.53 / vc264（质量 backlog A 组小修）**：配对失败按 5xx/403/其余分流（`ApiException` 带 code、新增 `ui_server_error`/`ui_no_permission`）、删 `LinNasClient` 重复 KDoc、`TypographyGuardTest` 扫描范围改为整个 `app/` 且基线 425→86；`PairErrorMessageGuardTest` 3 例；791 例 0 失败。
   **紧接着**：B1 截图回归基线入库 + CI `verifyRoborazziDebug`；A4 文档同步；B3 测试共通前置；C1 的 `ImageActivity`/`CollectionsActivity` Compose 化。
 - **2026-12-08 2.4.28 / vc239（扫码配对接入 `/api/pair/claim`）**：服务端早已提供一次性配对码，但 Android 扫码只认 `token` 并直接存成长期凭据；现改为 `parsePair` 只取码（`code` 优先 / `token` 兜底）、`applyScannedServer` 先 claim 换会话再保存，失败提示刷新二维码。`PairClaimTest`（8 例）；全套 111+ suite / 706 例 0 失败。
