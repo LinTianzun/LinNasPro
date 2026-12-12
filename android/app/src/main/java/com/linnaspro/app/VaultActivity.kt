@@ -137,7 +137,7 @@ class VaultActivity : AppCompatActivity() {
                     },
                     onOpen = { item ->
                         if (item.up) {
-                            vaultPath = if (vaultPath.contains('/')) vaultPath.substringBeforeLast('/') else ""
+                            vaultPath = vaultParentPath(vaultPath)
                             loadList()
                         } else {
                             val e = vaultEntries[item.rel]
@@ -200,7 +200,7 @@ class VaultActivity : AppCompatActivity() {
             ui.seriesMode == 2 -> if (ui.seriesDrill.isNotBlank()) seriesDrillUp() else goSeriesList()
             ui.seriesMode == 1 -> goVaultRoot()
             vaultPath.isNotEmpty() -> {
-                vaultPath = if (vaultPath.contains('/')) vaultPath.substringBeforeLast('/') else ""
+                vaultPath = vaultParentPath(vaultPath)
                 loadList()
             }
             // 根目录直接退出:不锁屏。保险箱的解锁状态跟着「这次登录的进程会话」走,

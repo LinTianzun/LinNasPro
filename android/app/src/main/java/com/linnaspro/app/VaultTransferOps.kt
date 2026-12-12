@@ -245,10 +245,15 @@ import java.io.File
                     primaryLabel = getString(if (move) R.string.vault_move_here else R.string.vault_copy_here),
                     cancelLabel = getString(R.string.action_cancel),
                     crumbText = { dir ->
-                        getString(
-                            R.string.vault_location,
-                            if (dir.isBlank()) getString(R.string.vault_root) else "/$dir",
-                        )
+                        // 多根协议:`lib:<id>` 段显示成库名,其余按相对路径原样展示。
+                        val shown = if (dir.isBlank()) {
+                            getString(R.string.vault_root)
+                        } else {
+                            "/" + dir.split("/").joinToString("/") { seg ->
+                                if (seg.startsWith("lib:")) ui.libNames[seg.removePrefix("lib:")] ?: seg.removePrefix("lib:") else seg
+                            }
+                        }
+                        getString(R.string.vault_location, shown)
                     },
                     // 根目录永远可选:即使当前在深层目录也能一键回到根
                     rootEntry = DirEntry(label = getString(R.string.vault_root), path = ""),
@@ -256,7 +261,8 @@ import java.io.File
                         if (dir.isBlank()) null
                         else DirEntry(
                             label = getString(R.string.vault_up_level),
-                            path = dir.substringBeforeLast('/', ""),
+                            // `lib:<id>` 库根的上一级是合并根(""),不能把 lib:<id> 当文件夹。
+                            path = vaultParentPath(dir),
                         )
                     },
                     loader = { dir ->
@@ -266,7 +272,8 @@ import java.io.File
                             emptyList()
                         }
                         entries.filter { it.isDir }
-                            .map { d -> DirEntry(label = d.name + " /", path = vaultJoin(dir, d.name)) }
+                            // 根层多根条目用服务端下发的 path(`lib:<id>/...`),不要自己拼名字。
+                            .map { d -> DirEntry(label = d.name + " /", path = d.path.ifBlank { vaultJoin(dir, d.name) }) }
                     },
                     onPrimary = { target, _ ->
                         val bad = rels.any { target == it || isDescendantPath(target, it) }

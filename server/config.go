@@ -6,7 +6,7 @@ import (
 )
 
 // Version of LinNasPro server.
-const Version = "1.18.76"
+const Version = "1.18.77"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //
@@ -26,6 +26,9 @@ type Config struct {
 	DataDir   string    // where LinNasPro keeps its own data (config etc.)
 	VaultDir  string    // 隐私保险箱目录(默认放在第一个可写存储库里,如 H:\NAS\.linNasVault)
 	Libraries []Library // registered storage libraries
+	// LibSeq 是存储库 ID 的单调序号(只增不减),保证删除库后 ID 永不被复用,
+	// 否则依赖 "lib:<id>" 前缀的保险箱令牌会跨库串台。
+	LibSeq int `json:"libSeq,omitempty"`
 	// Tray 静默/开机启动时是否驻留系统托盘(关闭 = 只跑后台服务,不显示托盘图标)。
 	Tray bool `json:"tray"`
 	// IdleLockMinutes 会话闲置多少分钟后自动锁定(需重新登录),默认 7 天。

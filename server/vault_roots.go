@@ -1,12 +1,26 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 )
+
+var (
+	errVaultReadOnly = errors.New("只读存储库的保险箱不可写入")
+	errVaultLibGone  = errors.New("存储库已移除,其保险箱内容不可写入")
+	errVaultNoRoot   = errors.New("该路径不在任何保险箱目录内")
+)
+
+// libraries 返回存储库列表的只读快照(调用方可以放心遍历,不会被并发的增删库改到)。
+func (s *Server) libraries() []Library {
+	s.cfgMu.RLock()
+	defer s.cfgMu.RUnlock()
+	return append([]Library(nil), s.cfg.Libraries...)
+}
 
 // 保险箱多根：每个「已启用且可写」的存储库各有一个 .linNasVault，
 // 保险箱页把所有根汇总成一个列表；文件仍然共用同一把主密钥（vault.json 在 DataDir）。
@@ -33,13 +47,19 @@ func (s *Server) vaultRoots() []vaultRoot {
 	// 显式 VaultDir 只决定「无前缀」的落点,不会关掉其他存储库各自的保险箱。
 	primary := filepath.Clean(s.vaultDir())
 	out := []vaultRoot{{ID: "", Name: "保险箱", Dir: primary}}
-	for _, l := range s.cfg.Libraries {
+	seen := map[string]bool{vaultRealPath(primary): true}
+	for _, l := range s.libraries() {
 		if !l.Enabled {
 			continue
 		}
 		dir := filepath.Join(l.Path, ".linNasVault")
-		if filepath.Clean(dir) == primary {
-			continue // 主根已经覆盖这个库
+		if fp := vaultRealPath(dir); seen[fp] {
+			// 主根已覆盖这个库,或者两个库经 junction / 符号链接 / 大小写映射指向同一物理目录。
+			// 不去重的话,同一物理目录会被当成两个根:同名文件生成两份不同令牌的加密副本,
+			// 从另一条路径读又按自己的令牌找不到,误报「文件不存在」。
+			continue
+		} else {
+			seen[fp] = true
 		}
 		if l.ReadOnly {
 			// 只读库只有在曾经放过保险箱内容时才纳入（仍可读/导出）。
@@ -182,6 +202,44 @@ func (s *Server) isVaultRootAbs(abs string) bool {
 		}
 	}
 	return false
+}
+
+// vaultRealPath 尽力求物理路径(解析 junction / 符号链接);失败时退回 Clean。
+func vaultRealPath(p string) string {
+	if rp, err := filepath.EvalSymlinks(p); err == nil {
+		return strings.ToLower(filepath.Clean(rp))
+	}
+	return strings.ToLower(filepath.Clean(p))
+}
+
+// vaultWritable 校验 abs 落在可写的保险箱根内:只读库、已被移除的库一律拒绝写入。
+// 主根默认可写,但当所有库都只读时主根可能会落到某个只读库的 .linNasVault,此时同样拒绝。
+func (s *Server) vaultWritable(abs string) error {
+	clean := filepath.Clean(abs)
+	libs := s.libraries()
+	for _, root := range s.vaultRoots() {
+		if !withinRoot(root.Dir, clean) && filepath.Clean(root.Dir) != clean {
+			continue
+		}
+		if root.ID == "" {
+			for _, l := range libs {
+				if l.ReadOnly && filepath.Clean(filepath.Join(l.Path, ".linNasVault")) == filepath.Clean(root.Dir) {
+					return errVaultReadOnly
+				}
+			}
+			return nil
+		}
+		for _, l := range libs {
+			if l.ID == root.ID {
+				if l.ReadOnly {
+					return errVaultReadOnly
+				}
+				return nil
+			}
+		}
+		return errVaultLibGone
+	}
+	return errVaultNoRoot
 }
 
 // vaultRootsInfo 给设置页/保险箱页用的根列表(不含物理路径细节以外的东西)。

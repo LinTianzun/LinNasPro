@@ -1,5 +1,6 @@
 package com.linnaspro.app.ui.tabs
 
+import com.linnaspro.app.vaultParentPath
 import com.linnaspro.app.SearchActivity
 import android.content.Intent
 import android.net.Uri
@@ -207,11 +208,13 @@ import java.util.Locale
                 }
                 if (path.isNotEmpty()) {
                     options += com.linnaspro.app.ui.sheet.ChoiceOption(ctx.getString(R.string.vault_up_one), checked = false) {
-                        load(if (path.count { it == '/' } <= 0) "" else path.substringBeforeLast('/'))
+                        // `lib:<id>` 库根的上一级是合并根(""),不能把 lib:<id> 当文件夹。
+                        load(vaultParentPath(path))
                     }
                 }
                 entries.filter { it.isDir }.forEach { e ->
-                    val child = if (path.isBlank()) e.name else path.trimEnd('/') + "/" + e.name
+                    // 根层多根条目直接用服务端下发的 path(`lib:<id>/...`),不要自己拼名字。
+                    val child = e.path.ifBlank { if (path.isBlank()) e.name else path.trimEnd('/') + "/" + e.name }
                     options += com.linnaspro.app.ui.sheet.ChoiceOption("\uD83D\uDCC1 " + e.name, checked = false) { load(child) }
                 }
                 choiceSheet = ChoiceSheetState(

@@ -154,7 +154,7 @@ func TestVaultSessionPersistReloadKeepsUnlock(t *testing.T) {
 
 	vmk := testMasterKey(t)
 	tok := "tok-persist-reload"
-	exp := time.Now().Add(6 * time.Hour).Unix()
+	exp := time.Now().Add(time.Minute).Unix()
 	setVaultSession(tok, exp, vmk)
 
 	// 模拟服务重启:内存清空,磁盘保留。
@@ -176,7 +176,7 @@ func TestVaultSessionPersistReloadKeepsUnlock(t *testing.T) {
 		t.Fatalf("reload 后 vaultAuthed 应通过")
 	}
 
-	// 滑动续期后落盘 exp 应已更新(接近 now+24h),不是原来的 6h。
+	// 滑动续期后落盘 exp 应已更新(接近 now+20min),不是原来剩下的 1min。
 	doc := readVaultPersistDoc(t, dir)
 	if len(doc.Sessions) != 1 {
 		t.Fatalf("续期后 sessions 条数 = %d, want 1", len(doc.Sessions))
@@ -184,7 +184,7 @@ func TestVaultSessionPersistReloadKeepsUnlock(t *testing.T) {
 	if doc.Sessions[0].Exp <= exp {
 		t.Fatalf("滑动续期没有落盘: exp=%d <= 旧值 %d", doc.Sessions[0].Exp, exp)
 	}
-	if doc.Sessions[0].Exp < time.Now().Add(23*time.Hour).Unix() {
+	if doc.Sessions[0].Exp < time.Now().Add(vaultSessionTTL-time.Minute).Unix() {
 		t.Fatalf("滑动续期后的 exp 太小: %d", doc.Sessions[0].Exp)
 	}
 }

@@ -278,7 +278,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
           title="全选本页"
           @click="toggleLargeAll"
         >
-          <LnIcon :name="largeAllSelected ? 'check-square' : 'square'" :size="16" />
+          <LnIcon :name="largeAllSelected ? 'check' : 'square'" :size="16" />
         </button>
       </span>
       <span>文件</span><span>大小</span><span>修改时间</span><span></span>
@@ -292,7 +292,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
           :title="largeSelected.includes(it.path) ? '取消选择' : '选择'"
           @click="toggleLarge(it.path)"
         >
-          <LnIcon :name="largeSelected.includes(it.path) ? 'check-square' : 'square'" :size="16" />
+          <LnIcon :name="largeSelected.includes(it.path) ? 'check' : 'square'" :size="16" />
         </button>
       </span>
       <span class="stv__cell stv__clip stv__filecell" data-label="文件" :title="it.path">

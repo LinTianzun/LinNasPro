@@ -27,9 +27,14 @@ import (
 //  包裹,不存明文),重启后 24 小时内无需重新输密码,见 vault_session_persist.go。
 // ============================================================
 
-// vaultSessionTTL 解锁会话有效期。每次带 token 的请求都会滑动续期,
-// 因此只要 App 一直在用(或进程还活着并定期访问),就不会因为「放了一晚」被锁。
-const vaultSessionTTL = 24 * time.Hour
+// vaultSessionTTL 解锁会话(短期票据)有效期。每次带 token 的请求都会滑动续期,
+// 因此只要一直在操作就不会中途掉锁;一旦闲置超过这个时长就自动上锁。
+//
+// 2026-12-13 起按「B 档」收紧:24 小时 → 20 分钟。配合 Web 端 15 分钟无操作
+// 主动调用 /api/vault/lock,即使有人拿到管理员账号,也无法在未再输口令的情况下
+// 长时间翻看保险箱。票据还绑定签发它的登录会话(sessionKey),换一个登录会话
+// 用同一个票据会被拒绝。
+const vaultSessionTTL = 20 * time.Minute
 
 // vaultSessionSaveInterval 滑动续期落盘的最小间隔。每次带 token 的请求都会续期,
 // 但每个请求都全量重写 vault-sessions.json(DPAPI 包裹每个 VMK)是纯浪费:
@@ -41,10 +46,11 @@ type vaultState struct {
 	mu            sync.Mutex
 	sessions      map[string]int64  // token 的 sha256 -> 过期 unix 秒
 	keys          map[string][]byte // token 的 sha256 -> 32 字节 VMK(仅内存)
+	owners        map[string]string // token 的 sha256 -> 签发它的登录会话 TokenHash(票据绑定)
 	sessionSaveAt time.Time         // 上次因续期而落盘的时间(节流锚点)
 }
 
-var vault = &vaultState{sessions: map[string]int64{}, keys: map[string][]byte{}}
+var vault = &vaultState{sessions: map[string]int64{}, keys: map[string][]byte{}, owners: map[string]string{}}
 
 // vaultSessionKey 返回解锁 token 在内存与 vault-sessions.json 中使用的键。
 // 存 sha256 摘要而不是原始 token:内存与磁盘都不保留可直接使用的解锁凭据,
@@ -59,6 +65,7 @@ func pruneVaultSessions() int {
 	for key, exp := range vault.sessions {
 		if exp < now {
 			delete(vault.sessions, key)
+			delete(vault.owners, key)
 			if k, ok := vault.keys[key]; ok {
 				zeroKeyBytes(k)
 				delete(vault.keys, key)
@@ -184,45 +191,13 @@ func randHex(n int) string {
 
 // vaultAuthed reports whether the request carries a valid unlocked session.
 func vaultAuthed(r *http.Request) bool {
-	tok := vaultToken(r)
-	if tok == "" {
-		return false
-	}
-	key := vaultSessionKey(tok)
-	vault.mu.Lock()
-	exp, ok := vault.sessions[key]
-	if !ok {
-		vault.mu.Unlock()
-		return false
-	}
-	if time.Now().Unix() > exp {
-		delete(vault.sessions, key)
-		if k, has := vault.keys[key]; has {
-			zeroKeyBytes(k)
-			delete(vault.keys, key)
-		}
-		vault.mu.Unlock()
-		// 过期条目同步从落盘文件移除,重启后不会被恢复。
-		vaultPersistSave()
-		return false
-	}
-	// 滑动续期:只要仍在有效期内访问,就把过期时间往后推一整个 TTL。
-	now := time.Now()
-	vault.sessions[key] = now.Add(vaultSessionTTL).Unix()
-	// 续期落盘做 30 秒节流(见 vaultSessionSaveInterval),重启后按旧 exp
-	// 判断即可,不必每个请求都重写整个会话文件。
-	throttled := now.Sub(vault.sessionSaveAt) < vaultSessionSaveInterval
-	vault.sessionSaveAt = now
-	vault.mu.Unlock()
-	if !throttled {
-		vaultPersistSave()
-	}
-	return true
+	_, ok := vaultKeyForRequest(r)
+	return ok
 }
 
 // vaultRequestKey 校验解锁会话并返回主密钥;失败时已写好 401 响应。
 func (s *Server) vaultRequestKey(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
-	vmk, ok := vaultKeyForToken(vaultToken(r))
+	vmk, ok := vaultKeyForRequest(r)
 	if !ok {
 		writeErr(w, 401, "保险箱未解锁")
 		return nil, false
@@ -286,9 +261,12 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 	// 首次创建:把保险箱目录固定到存储库里(默认第一个可写库的 .linNasVault)
 	if strings.TrimSpace(s.cfg.VaultDir) == "" {
 		s.cfg.VaultDir = s.defaultVaultDir()
-		s.vaultRoot = s.cfg.VaultDir
-		_ = s.cfg.SaveConfig()
 	}
+	// 无论是否首次创建,都让运行期缓存跟上配置:否则改了 VaultDir 后写入仍落旧目录。
+	s.cfgMu.Lock()
+	s.vaultRoot = s.cfg.VaultDir
+	s.cfgMu.Unlock()
+	_ = s.cfg.SaveConfig()
 	_ = os.MkdirAll(s.vaultDir(), 0o755)
 	// 目录里已经有旧版加密数据时,优先接管旧密钥,而不是新建一把解不开它们的密钥。
 	if _, ok := s.adoptLegacyVaultKey(req.Password); ok {
@@ -391,6 +369,7 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 	}
 	if uerr != nil {
 		if errors.Is(uerr, errVaultPassword) {
+			s.vaultAudit(r, "unlock", "fail", "密码不正确")
 			writeErr(w, 403, "密码不正确")
 			return
 		}
@@ -411,7 +390,8 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 	}
 	tok := randHex(24)
 	exp := time.Now().Add(vaultSessionTTL).Unix()
-	setVaultSession(tok, exp, vmk)
+	setVaultSessionFor(tok, exp, vmk, vaultOwnerKey(r))
+	s.vaultAudit(r, "unlock", "ok", "")
 	_ = hideVaultPath(s.vaultDir())
 	// 解锁后立刻唤醒后台队列(导入/导出续跑)与自动加密。
 	if s.vaultTasks != nil {
@@ -433,6 +413,7 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	}
 	dropVaultSession(tok)
 	resetVaultThumbCache() // 锁定后不再保留解密缩略图
+	s.vaultAudit(r, "lock", "ok", "")
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -615,8 +596,12 @@ func (s *Server) handleVaultMkdir(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	abs, err := s.vaultAbs(req.Path)
-	if err != nil || abs == filepath.Clean(s.vaultDir()) {
+	if err != nil || s.isVaultRootAbs(abs) {
 		writeErr(w, 400, "路径无效")
+		return
+	}
+	if werr := s.vaultWritable(abs); werr != nil {
+		writeErr(w, 403, werr.Error())
 		return
 	}
 	if err := os.MkdirAll(abs, 0o755); err != nil {
@@ -644,6 +629,10 @@ func (s *Server) handleVaultUpload(w http.ResponseWriter, r *http.Request) {
 	dirAbs, err := s.vaultAbs(relDir)
 	if err != nil {
 		writeErr(w, 400, "路径无效")
+		return
+	}
+	if werr := s.vaultWritable(dirAbs); werr != nil {
+		writeErr(w, 403, werr.Error())
 		return
 	}
 	// ?purpose=cover:系列封面统一写进保险箱根目录的隐藏文件夹,不混进用户文件里。
@@ -739,7 +728,11 @@ func (s *Server) handleVaultDelete(w http.ResponseWriter, r *http.Request) {
 	count := 0
 	for _, rel := range list {
 		abs, _, _, err := s.vaultLookup(rel, vmk)
-		if err != nil || filepath.Clean(abs) == filepath.Clean(s.vaultDir()) {
+		if err != nil || s.isVaultRootAbs(abs) {
+			// 绝不能整体删除任何一根(含二级根):lib:<id> 一条请求就会清空整库加密文件。
+			continue
+		}
+		if werr := s.vaultWritable(abs); werr != nil {
 			continue
 		}
 		if err := os.RemoveAll(abs); err == nil {
@@ -781,6 +774,10 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "目标文件夹无效")
 			return
 		}
+		if werr := s.vaultWritable(abs); werr != nil {
+			writeErr(w, 403, werr.Error())
+			return
+		}
 		if err := os.MkdirAll(abs, 0o755); err != nil {
 			writeErr(w, 500, "创建目录失败")
 			return
@@ -797,6 +794,7 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 	count := 0
 	errs := []string{}
 	var indexChanges []IndexChange
+	existing := s.vaultExistingMap("", vmk)
 	for _, vp := range req.VPaths {
 		lib, abs, rerr := s.cfg.Resolve(vp)
 		if rerr != nil {
@@ -820,6 +818,13 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			itemDest = root.Dir
+		}
+		// 同名同大小视为已存在(与后台导入任务口径一致);同名不同大小是合法新文件,照常导入。
+		if info, serr := os.Stat(abs); serr == nil && !info.IsDir() {
+			if vaultIsDuplicate(existing, info.Name(), info.Size()) {
+				errs = append(errs, info.Name()+": 已存在,跳过")
+				continue
+			}
 		}
 		// 只导入所选条目本身:文件直接进目标目录,文件夹保留自己的名字。
 		if _, err := s.vaultImportOne(vmk, abs, itemDest); err != nil {

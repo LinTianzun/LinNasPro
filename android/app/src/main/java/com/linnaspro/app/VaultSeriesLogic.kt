@@ -170,7 +170,7 @@ internal fun seriesRowIsDir(path: String, entryIsDir: Boolean? = null): Boolean 
 
 /** 按路径的父目录批量取真实条目(大小 / 缩略图 / 真实 isDir),每个目录只列一次。 */
 private suspend fun VaultActivity.enrichEntries(token: String, paths: List<String>): Map<String, VaultEntry> {
-    val dirs = paths.map { seriesRel(it).substringBeforeLast('/', "") }.distinct()
+    val dirs = paths.map { vaultParentPath(seriesRel(it)) }.distinct()
     val out = HashMap<String, VaultEntry>()
     for (d in dirs) {
         val list = runCatching { withContext(Dispatchers.IO) { client.vaultList(token, d) } }
@@ -651,7 +651,8 @@ internal fun VaultActivity.seriesDrillTo(dir: String) {
 internal fun VaultActivity.seriesDrillUp() {
     val cur = ui.seriesDrill
     if (cur.isBlank()) return
-    val parent = cur.substringBeforeLast('/', "")
+    // 与浏览一致:`lib:<id>` 库根再上一级是系列根(""),不能停在 lib:<id> 原地打转。
+    val parent = vaultParentPath(cur)
     if (parent.isBlank()) {
         ui.seriesDrill = ""
         val token = vt ?: return

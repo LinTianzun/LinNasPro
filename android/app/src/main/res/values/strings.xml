@@ -305,6 +305,7 @@
     <string name="vault_please_unlock">请先解锁</string>
     <string name="vault_root">保险箱根目录</string>
     <string name="vault_root_hint">保险箱根目录 · 服务端加密存储</string>
+    <string name="vault_lib_unavailable">该存储库不可用(可能已被禁用或移除),已返回上一层</string>
     <string name="vault_location">位置: %1$s</string>
     <string name="vault_up_one">.. 返回上级</string>
     <string name="vault_up_level">.. 上一级</string>

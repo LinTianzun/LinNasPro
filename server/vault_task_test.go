@@ -79,8 +79,8 @@ func TestVaultExistingMapScansWholeVault(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("全局查重应收集到 1 个显示名(同名去重),实际 %d: %v", len(got), got)
 	}
-	if got["same.lvault"] != 100 {
-		t.Fatalf("显示名 same.lvault 的大小应为 100,实际 %v", got["same.lvault"])
+	if sizes := got["same.lvault"]; len(sizes) != 2 || sizes[0] != 100 {
+		t.Fatalf("显示名 same.lvault 应收集到两个 100 字节条目,实际 %v", sizes)
 	}
 	// 不同名字的文件应各自收集
 	if err := os.WriteFile(filepath.Join(dir, "other.lvault"), make([]byte, 50), 0o600); err != nil {

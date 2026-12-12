@@ -278,7 +278,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
           :title="it.path === keptPath(i, g) ? '已标记保留' : '选择清理'"
           @click="toggleDup(it.path)"
         >
-          <LnIcon :name="dupSelected.includes(it.path) ? 'check-square' : 'square'" :size="16" />
+          <LnIcon :name="dupSelected.includes(it.path) ? 'check' : 'square'" :size="16" />
         </button>
         <label class="stv__keep" :class="{ 'stv__keep--on': it.path === keptPath(i, g) }">
           <input type="radio" :checked="it.path === keptPath(i, g)" @change="setKeep(i, it.path)" />

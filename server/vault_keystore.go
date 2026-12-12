@@ -144,10 +144,34 @@ func vaultToken(r *http.Request) string {
 	return tok
 }
 
+// vaultOwnerKey 返回当前请求所属登录会话的 TokenHash(用于把保险箱票据
+// 绑定到登录会话)。非会话上下文返回空串。
+func vaultOwnerKey(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	if sess := userFrom(r); sess != nil {
+		return sess.TokenHash
+	}
+	return ""
+}
+
+// vaultKeyForRequest 按「解锁票据 + 当前登录会话」取主密钥。
+// 票据上记录了签发它的登录会话,换一个登录会话拿同一票据会被拒绝。
+func vaultKeyForRequest(r *http.Request) ([]byte, bool) {
+	return vaultKeyForTokenOwner(vaultToken(r), vaultOwnerKey(r))
+}
+
 // setVaultSession 记录解锁会话:过期时间 + 该会话的主密钥副本。
 // 同时把会话落盘(DataDir/vault-sessions.json),服务重启后 24 小时内无需
 // 重新解锁;写盘失败只记日志,不影响本次解锁。
 func setVaultSession(tok string, exp int64, vmk []byte) {
+	setVaultSessionFor(tok, exp, vmk, "")
+}
+
+// setVaultSessionFor 记录解锁会话并把它绑定到签发它的登录会话(ownerKey 为
+// 登录会话的 TokenHash)。ownerKey 为空表示不绑定(仅测试 / 无会话上下文)。
+func setVaultSessionFor(tok string, exp int64, vmk []byte, ownerKey string) {
 	if tok == "" {
 		return
 	}
@@ -159,7 +183,11 @@ func setVaultSession(tok string, exp int64, vmk []byte) {
 	if vault.keys == nil {
 		vault.keys = map[string][]byte{}
 	}
+	if vault.owners == nil {
+		vault.owners = map[string]string{}
+	}
 	vault.sessions[key] = exp
+	vault.owners[key] = ownerKey
 	vault.keys[key] = append([]byte(nil), vmk...)
 	// 新会话立即落盘,并把续期节流锚点重置到此刻。
 	vault.sessionSaveAt = time.Now()
@@ -180,8 +208,14 @@ func vaultSessionExpiry(tok string) (int64, bool) {
 	return exp, ok
 }
 
-// vaultKeyForToken 返回 token 对应的 VMK 副本;会话不存在/过期/无密钥时返回 false。
+// vaultKeyForToken 返回 token 对应的 VMK 副本(不校验登录会话绑定)。
 func vaultKeyForToken(tok string) ([]byte, bool) {
+	return vaultKeyForTokenOwner(tok, "")
+}
+
+// vaultKeyForTokenOwner 同 vaultKeyForToken,但会校验票据绑定的登录会话:
+// 会话绑定了 owner 时,请求必须来自同一登录会话;ownerKey 为空视为不匹配。
+func vaultKeyForTokenOwner(tok, ownerKey string) ([]byte, bool) {
 	if tok == "" {
 		return nil, false
 	}
@@ -194,6 +228,7 @@ func vaultKeyForToken(tok string) ([]byte, bool) {
 	}
 	if time.Now().Unix() > exp {
 		delete(vault.sessions, key)
+		delete(vault.owners, key)
 		if k, has := vault.keys[key]; has {
 			zeroKeyBytes(k)
 			delete(vault.keys, key)
@@ -201,6 +236,12 @@ func vaultKeyForToken(tok string) ([]byte, bool) {
 		vault.mu.Unlock()
 		vaultPersistSave()
 		return nil, false
+	}
+	if owner, bound := vault.owners[key]; bound && owner != "" {
+		if ownerKey == "" || subtle.ConstantTimeCompare([]byte(owner), []byte(ownerKey)) != 1 {
+			vault.mu.Unlock()
+			return nil, false
+		}
 	}
 	k, has := vault.keys[key]
 	if !has || len(k) != 32 {
@@ -256,6 +297,7 @@ func dropVaultSession(tok string) {
 		zeroKeyBytes(k)
 		delete(vault.keys, key)
 	}
+	delete(vault.owners, key)
 	vault.mu.Unlock()
 	vaultPersistSave()
 }

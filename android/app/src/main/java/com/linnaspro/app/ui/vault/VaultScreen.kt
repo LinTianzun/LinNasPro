@@ -77,6 +77,8 @@ data class VaultItem(
     val meta: String,
     val isDir: Boolean,
     val thumbUrl: String? = null,
+    /** 多根协议:该条目所属存储库名(仅合并根层展示小标签,其余为空)。 */
+    val libName: String? = null,
     val up: Boolean = false,
 )
 
@@ -94,6 +96,9 @@ class VaultUiState {
 
     /** 列表上方的说明行(根目录 / 当前路径 / 解锁方式提示)。 */
     var hint by mutableStateOf("")
+
+    /** 存储库 id → 名:多根协议下把面包屑里的 `lib:<id>` 显示成真实库名。 */
+    var libNames by mutableStateOf<Map<String, String>>(emptyMap())
 
     /** 当前目录的条目,首项可能是「.. 返回上级」。 */
     var items by mutableStateOf<List<VaultItem>>(emptyList())
@@ -204,7 +209,7 @@ fun VaultScreen(
             title = when {
                 !unlocked -> stringResource(R.string.vault_title)
                 ui.seriesMode != 0 -> ui.seriesName
-                path.isNotBlank() -> path.substringAfterLast('/')
+                path.isNotBlank() -> vaultPathLabel(path, ui.libNames)
                 else -> stringResource(R.string.vault_title)
             },
             inSeries = inSeries,
@@ -216,7 +221,7 @@ fun VaultScreen(
             onChangePassword = onChangePassword,
         )
         if (unlocked && !inSeries && path.isNotBlank()) {
-            VaultBreadcrumb(path = path, onNavigate = onNavigatePath)
+            VaultBreadcrumb(path = path, libNames = ui.libNames, onNavigate = onNavigatePath)
         }
         if (unlocked && ui.seriesMode == 2 && ui.seriesDrill.isNotBlank()) {
             SeriesCrumbRow(
@@ -313,8 +318,22 @@ fun VaultScreen(
  * 面包屑:保险箱 / 子目录 / 子目录…;点任意一段直接回到那一层。
  * 根目录时整行不占位,避免空跑一行高度。
  */
+/**
+ * 当前层显示名。`lib:<id>` 是存储库根锚点,显示成库名(拿不到名就退回 id);
+ * `lib:<id>/x` 显示 `x`;其余显示路径最后一段。仅供显示,导航仍用原始相对路径。
+ */
+private fun vaultPathLabel(path: String, libNames: Map<String, String>): String {
+    val p = path.trim('/')
+    val seg = if (p.contains('/')) p.substringAfterLast('/') else p
+    if (seg.startsWith("lib:")) {
+        val id = seg.removePrefix("lib:")
+        return libNames[id] ?: id
+    }
+    return seg
+}
+
 @Composable
-private fun VaultBreadcrumb(path: String, onNavigate: (String) -> Unit) {
+private fun VaultBreadcrumb(path: String, libNames: Map<String, String>, onNavigate: (String) -> Unit) {
     val colors = LocalLinNasColors.current
     if (path.isBlank()) return
     val segs = path.trim('/').split('/').filter { it.isNotBlank() }
@@ -334,7 +353,8 @@ private fun VaultBreadcrumb(path: String, onNavigate: (String) -> Unit) {
                 modifier = Modifier.size(12.dp),
             )
             val target = segs.take(i + 1).joinToString("/")
-            CrumbChip(name, i == segs.lastIndex) { onNavigate(target) }
+            // `lib:<id>` 段显示成库名,但点击仍导航到原始 `lib:<id>`(不拆前缀)。
+            CrumbChip(vaultPathLabel(name, libNames), i == segs.lastIndex) { onNavigate(target) }
         }
     }
 }
@@ -694,6 +714,22 @@ private fun VaultRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // 合并根层给多根条目加一个库名小标签(仅当服务端下发了 libName)。
+            val libTag = item.libName
+            if (libTag != null && libTag.isNotBlank()) {
+                Text(
+                    text = libTag,
+                    color = colors.primary,
+                    fontSize = LinNasType.OVERLINE.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(top = 3.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(colors.primary.copy(alpha = 0.12f))
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+            }
             if (item.meta.isNotBlank()) {
                 Text(
                     text = item.meta,

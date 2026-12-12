@@ -1,16 +1,25 @@
 {
-    "versionName":  "2.4.66",
-    "versionCode":  277,
-    "file":  "linNasPro-2.4.66-release.apk",
-    "sha256":  "90ed7e97113a22a78e179f8f483e8dcb1aacfc18a4882f8d137831b4cfb83fce",
-    "notes":  "**Web 管理端**：\n**服务端**：合集新增 `cover` 字段（`json:\"cover,omitempty\"`，只存引用）；`POST /api/collections/update` 支持 `{id, name?, cover?}` 局部更新——封面必须是不存在的目录 / 保险箱 / 回收站之外的可解析图片文件，空串表示清除；新增 `TestCollectionCoverAndPartialUpdate` 覆盖换封面、只改名、非图片 / 不存在 / 目录 / 空 body / 清除 / 越权 404。\n**Android**：合集详情页长按拖拽排序（`CollectionReorder.kt` 纯逻辑 + `detectDragGesturesAfterLongPress` + `Modifier.animateItem()` 实时让位 + 边缘 72dp 自动滚动 + 触感反馈），详情媒体按条目顺序取；失败回滚并提示 `ui_reorder_failed`；854 例单测全绿。",
+    "versionName":  "2.4.67",
+    "versionCode":  278,
+    "file":  "linNasPro-2.4.67-release.apk",
+    "sha256":  "10cac55aeaf8094ac127b96a838932bb884f1acdb3d7da971593201e6b2ad54e",
+    "notes":  "**勾选框彻底去掉白边、默认隐藏**：选中态不再用 `check-square`（它自身的外框会在主色实底上再画一圈白边），改成裸对勾 `check` 图标 + 主色实底；文件网格 / 文件列表 / 合集条目 / 保险箱的勾选框平时隐藏，鼠标悬停、选中或键盘聚焦时才显现（触摸设备无悬停，仍常显）。\n**保险箱安全档位选到 B（二次口令 + 短期票据 + 闲置自动上锁 + 审计）**：保险箱票据从 24 小时缩短为 **20 分钟滑动窗口**，并**绑定签发它的登录会话**（换个登录会话拿同一票据会被拒）；Web 端再加一道「15 分钟无操作自动上锁」（只认真实指针/键盘/触摸，不把后台请求算活跃）；解锁/上锁/解锁失败写入 `数据目录/vault-audit.log`（只记时间、动作、结果、用户、IP，不含任何文件名或路径；1MB 轮转保留 3 份）。\n**多根安全加固（只读审计后的 6 项修复）**：① `vault/delete` 以前只挡主根，`paths:[\"lib:\u003cid\u003e\"]` 会递归删掉整个二级根的 `.linNasVault`——现改为拦截**任何**保险箱根；② 建目录/上传/删除/移动/复制/重命名统一校验根可写，**只读存储库的保险箱不再可写**；③ 导出任务在源库被移除/禁用时**明确失败**，不再记满进度假装成功；④ 导入去重改为「同名且同大小」（此前只比名字，同名的合法新文件会被静默跳过；自动改名产生的 `x (1).txt` 也能认出）；⑤ 存储库 ID **永不复用**（删库后新库不再拿到同一个 `libN`，避免旧书签/旧任务跨库读甚至覆盖别的库）；⑥ 存储库列表读写加锁（并发增删库不再有数据竞争/panic/写坏 config.json），并修掉「改保险箱目录后仍写旧目录」的问题。新增 `server/vault_hardening_test.go` 5 例 + `vault_ticket_test.go` 3 例（含并发增删库回归）。\n**Android 保险箱对齐多根协议**：`VaultEntry` 增加 `lib/libName`；新增 `vaultParentPath`/`vaultEntryRel`，`lib:\u003cid\u003e` 锚点的上一级是空串而不是被当成文件夹；目录选择器/上传目标/面包屑把 `lib:\u003cid\u003e` 显示成存储库名字，根层文件用服务端返回的 `path` 回传，不再把文件塞进主根；`lib:` 路径遇 4xx（库被禁用/移除）提示「存储库不可用」并退回上一层，不再白屏。新增 `VaultMultiRootTest` 6 例。",
     "history":  [
+                    {
+                        "version":  "2.4.67",
+                        "notes":  [
+                                      "**勾选框彻底去掉白边、默认隐藏**：选中态不再用 `check-square`（它自身的外框会在主色实底上再画一圈白边），改成裸对勾 `check` 图标 + 主色实底；文件网格 / 文件列表 / 合集条目 / 保险箱的勾选框平时隐藏，鼠标悬停、选中或键盘聚焦时才显现（触摸设备无悬停，仍常显）。",
+                                      "**保险箱安全档位选到 B（二次口令 + 短期票据 + 闲置自动上锁 + 审计）**：保险箱票据从 24 小时缩短为 **20 分钟滑动窗口**，并**绑定签发它的登录会话**（换个登录会话拿同一票据会被拒）；Web 端再加一道「15 分钟无操作自动上锁」（只认真实指针/键盘/触摸，不把后台请求算活跃）；解锁/上锁/解锁失败写入 `数据目录/vault-audit.log`（只记时间、动作、结果、用户、IP，不含任何文件名或路径；1MB 轮转保留 3 份）。",
+                                      "**多根安全加固（只读审计后的 6 项修复）**：① `vault/delete` 以前只挡主根，`paths:[\"lib:\u003cid\u003e\"]` 会递归删掉整个二级根的 `.linNasVault`——现改为拦截**任何**保险箱根；② 建目录/上传/删除/移动/复制/重命名统一校验根可写，**只读存储库的保险箱不再可写**；③ 导出任务在源库被移除/禁用时**明确失败**，不再记满进度假装成功；④ 导入去重改为「同名且同大小」（此前只比名字，同名的合法新文件会被静默跳过；自动改名产生的 `x (1).txt` 也能认出）；⑤ 存储库 ID **永不复用**（删库后新库不再拿到同一个 `libN`，避免旧书签/旧任务跨库读甚至覆盖别的库）；⑥ 存储库列表读写加锁（并发增删库不再有数据竞争/panic/写坏 config.json），并修掉「改保险箱目录后仍写旧目录」的问题。新增 `server/vault_hardening_test.go` 5 例 + `vault_ticket_test.go` 3 例（含并发增删库回归）。",
+                                      "**Android 保险箱对齐多根协议**：`VaultEntry` 增加 `lib/libName`；新增 `vaultParentPath`/`vaultEntryRel`，`lib:\u003cid\u003e` 锚点的上一级是空串而不是被当成文件夹；目录选择器/上传目标/面包屑把 `lib:\u003cid\u003e` 显示成存储库名字，根层文件用服务端返回的 `path` 回传，不再把文件塞进主根；`lib:` 路径遇 4xx（库被禁用/移除）提示「存储库不可用」并退回上一层，不再白屏。新增 `VaultMultiRootTest` 6 例。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.66",
                         "notes":  [
-                                      "**Web 管理端**：",
-                                      "**服务端**：合集新增 `cover` 字段（`json:\"cover,omitempty\"`，只存引用）；`POST /api/collections/update` 支持 `{id, name?, cover?}` 局部更新——封面必须是不存在的目录 / 保险箱 / 回收站之外的可解析图片文件，空串表示清除；新增 `TestCollectionCoverAndPartialUpdate` 覆盖换封面、只改名、非图片 / 不存在 / 目录 / 空 body / 清除 / 越权 404。",
-                                      "**Android**：合集详情页长按拖拽排序（`CollectionReorder.kt` 纯逻辑 + `detectDragGesturesAfterLongPress` + `Modifier.animateItem()` 实时让位 + 边缘 72dp 自动滚动 + 触感反馈），详情媒体按条目顺序取；失败回滚并提示 `ui_reorder_failed`；854 例单测全绿。"
+                                      "**勾选常显 + 修掉选中后那圈白边**：文件网格 / 文件列表 / 合集条目的勾选框不再「只在悬停或选中时才出现」，默认以 75% 不透明度常驻；网格选中态的勾选框改为主色实底 + 白色对勾（此前只有列表有实底样式，网格选中时对勾图标仍是主色，压在深底上看起来只剩一圈白边）。",
+                                      "**合集封面选择器改为缩略图网格**：`LibraryPickModal` 新增 `imagesOnly`，只列图片并按 240px 缩略图铺成网格，点图片即选中（不再是「在文件名列表里找不到哪张是想要的」）；点文件夹仍可进入，非图片文件不显示。",
+                                      "**保险箱按存储库分目录（多根）**：每个「启用且可写」的存储库各有自己的保险箱根 `\u003c库根\u003e/.linNasVault`（只读库仅在目录已存在时可见），全部共用同一把保险箱钥匙；保险箱首页把各根内容汇总显示并标注来源存储库，面包屑显示存储库名而不是 `lib:\u003cid\u003e`。导入到保险箱时默认落到**源文件所在存储库自己的**保险箱根（指定目标目录时按指定）；「退出保险箱」会对所有根隐藏目录、重进即恢复。主根沿用原有目录（旧内容原地保留，无需迁移）；`.linNasVault` 仍被索引 / 文件浏览 / 搜索彻底跳过。新增 `server/vault_roots_test.go`（跨根路径与令牌隔离、导入落点、根合并列表）5 例。"
                                   ]
                     },
                     {
@@ -100,16 +109,6 @@
                                       "新护栏 `CollectionsComposeGuardTest`（3 例）：Activity 不得出现 `RecyclerView`/`buildListGrid`、必须引用两个 Screen、行数 ≤ 520；Screen 必须走主题色、复用 `EmptyStateView`、缩略图走 `loadThumb`、不得写死 ARGB。",
                                       "新单测 `CollectionsScreenTest`（5 例）：空态文案、卡片名称与 meta、点卡片回传 id、详情空态按类型、详情渲染条目 + 类型切换回调。",
                                       "回归：Android 全量单测 **807 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.56-release.apk`（vc267）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.55",
-                        "notes":  [
-                                      "新增 `android/app/src/test/java/com/linnaspro/app/ui/testkit/ComposeTestKit.kt`：",
-                                      "`ComposeTestKitTest`（5 例，含单独的 `MainDispatcherRuleTest`）自检底座：主题必须解析出非 `Unspecified` 的配色、按 key 切换后底色确实变化、主调度器确实排队、固定数据稳定。（第一版自检就抓到自己两个坑：`createComposeRule()` 也会接管 Main、`Dispatchers.Main` 是 `TestMainDispatcher` 而非 `TestDispatcher` 实例。）",
-                                      "首个采用者：`TrashScreenTest` 改用 `setContentThemed { }`（从现在起新页面测试请用底座）。",
-                                      "文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「Compose 页面级测试底座」一节。",
-                                      "回归：Android 全量单测 **800 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.55-release.apk`（vc266）。"
                                   ]
                     }
                 ]

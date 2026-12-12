@@ -277,6 +277,10 @@ func (s *Server) handleVaultRename(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "不能重命名保险箱根目录")
 		return
 	}
+	if werr := s.vaultWritable(abs); werr != nil {
+		writeErr(w, 403, werr.Error())
+		return
+	}
 	info, ierr := os.Stat(abs)
 	if ierr != nil {
 		writeErr(w, 404, "文件不存在")
@@ -337,6 +341,10 @@ func (s *Server) handleVaultMove(w http.ResponseWriter, r *http.Request) {
 	destAbs, derr := s.vaultAbs(req.Dest)
 	if derr != nil {
 		writeErr(w, 400, "目标文件夹无效")
+		return
+	}
+	if werr := s.vaultWritable(destAbs); werr != nil {
+		writeErr(w, 403, werr.Error())
 		return
 	}
 	if info, err := os.Stat(destAbs); err != nil || !info.IsDir() {
@@ -402,6 +410,10 @@ func (s *Server) handleVaultCopy(w http.ResponseWriter, r *http.Request) {
 	destAbs, derr := s.vaultAbs(req.Dest)
 	if derr != nil {
 		writeErr(w, 400, "目标文件夹无效")
+		return
+	}
+	if werr := s.vaultWritable(destAbs); werr != nil {
+		writeErr(w, 403, werr.Error())
 		return
 	}
 	if info, err := os.Stat(destAbs); err != nil || !info.IsDir() {

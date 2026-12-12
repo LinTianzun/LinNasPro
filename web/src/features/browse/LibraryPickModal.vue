@@ -181,7 +181,7 @@ const currentSelected = computed(() => isSelected(path.value))
             :title="canSelect(e) ? (isSelected(vpathOf(e)) ? '取消选择' : '选择') : '不可选择'"
             @click.stop="toggleEntry(e)"
           >
-            <LnIcon :name="isSelected(vpathOf(e)) ? 'check-square' : 'square'" :size="17" :class="isSelected(vpathOf(e)) ? 'lp__check-on' : 'lp__check-off'" />
+            <LnIcon :name="isSelected(vpathOf(e)) ? 'check' : 'square'" :size="17" :class="isSelected(vpathOf(e)) ? 'lp__check-on' : 'lp__check-off'" />
           </button>
           <button class="lp__main" type="button" @click="e.isDir ? enter(e.name) : toggleEntry(e)">
             <span class="lp__ic" :class="e.isDir ? 'lp__ic--dir' : ''"><LnIcon :name="e.isDir ? 'folder' : 'file'" :size="16" /></span>
@@ -215,9 +215,11 @@ const currentSelected = computed(() => isSelected(path.value))
 .lp__row:hover { background: var(--l-surface-high); }
 .lp__row--on { background: rgb(40 91 200 / 0.14); background: color-mix(in srgb, var(--l-primary) 14%, transparent); }
 .lp__row--off { opacity: 0.55; }
-.lp__check { display: inline-flex; width: 30px; height: 34px; align-items: center; justify-content: center; color: var(--l-text-dim); }
+.lp__check { display: inline-flex; width: 30px; height: 34px; align-items: center; justify-content: center; color: var(--l-text-dim); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.lp__row:hover .lp__check, .lp__row--on .lp__check { opacity: 1; }
 .lp__check-on { color: var(--l-primary); }
-.lp__check-off { opacity: 0.5; }
+.lp__check-off { color: var(--l-text-dim); }
+@media (hover: none) { .lp__check { opacity: 1; } }
 .lp__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); height: 34px; text-align: left; color: var(--l-text-dim); }
 .lp__ic--dir { color: var(--l-amber); }
 .lp__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--l-text); }

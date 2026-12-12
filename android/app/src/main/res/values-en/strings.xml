@@ -305,6 +305,7 @@
     <string name="vault_please_unlock">Please unlock first</string>
     <string name="vault_root">Vault root</string>
     <string name="vault_root_hint">Vault root · encrypted on the server</string>
+    <string name="vault_lib_unavailable">This library is unavailable (it may be disabled or removed); returned to the previous level</string>
     <string name="vault_location">Location: %1$s</string>
     <string name="vault_up_one">↑ Back to parent</string>
     <string name="vault_up_level">↑ Parent folder</string>

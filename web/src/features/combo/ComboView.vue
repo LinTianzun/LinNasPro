@@ -1569,7 +1569,7 @@ async function deleteCombo() {
 .combo__body--grid .crow__main { width: 100%; flex: 1 1 auto; }
 /* 勾选框:默认隐藏(visibility + opacity 双保险,不占焦点),仅在行 hover / 键盘聚焦 /
    已选中时显示;网格模式同样规则。回收站(.trash / TrashRow)不使用本样式,保持常显。 */
-.combo__body--grid .crow__check { position: absolute; top: 8px; right: 8px; opacity: 0.75; visibility: visible; }
+.combo__body--grid .crow__check { position: absolute; top: 8px; right: 8px; }
 .combo__body--grid .crow:hover .crow__check,
 .combo__body--grid .crow:focus-within .crow__check,
 .combo__body--grid .crow--sel .crow__check { opacity: 1; visibility: visible; }
@@ -1577,8 +1577,8 @@ async function deleteCombo() {
 .crow__check {
   display: inline-flex;
   flex: none;
-  opacity: 0.75;
-  visibility: visible;
+  opacity: 0;
+  visibility: hidden;
   transition: opacity var(--dur-fast) var(--ease), visibility var(--dur-fast) var(--ease);
 }
 .crow:hover .crow__check,

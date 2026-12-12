@@ -413,17 +413,37 @@ const sessionLeftText = computed(() => {
 const sessionSoon = computed(
   () => vault.unlocked && vault.expiresAt > 0 && vault.expiresAt - nowSec.value <= 300,
 )
+// 保险箱「B 档」:除服务端 20 分钟滑动票据外,前端再加一道 15 分钟无操作自动上锁。
+// 只看真实交互(指针/键盘/触摸),不把后台请求当活跃,避免挂着的页面永远不解锁。
+const IDLE_LOCK_MS = 15 * 60 * 1000
+let lastActivity = Date.now()
+function markActivity() {
+  if (vault.unlocked) lastActivity = Date.now()
+}
 function tickSession() {
   if (document.hidden) return
   nowSec.value = Math.floor(Date.now() / 1000)
-  if (vault.unlocked) vault.checkExpiry()
+  if (!vault.unlocked) return
+  if (Date.now() - lastActivity > IDLE_LOCK_MS) {
+    void vault.lock()
+    toast('保险箱闲置 15 分钟,已自动上锁', 'info')
+    lastActivity = Date.now()
+    return
+  }
+  vault.checkExpiry()
 }
 onMounted(() => {
   sessionTimer = window.setInterval(tickSession, 1000)
+  window.addEventListener('pointerdown', markActivity, { passive: true })
+  window.addEventListener('keydown', markActivity)
+  window.addEventListener('touchstart', markActivity, { passive: true })
 })
 onBeforeUnmount(() => {
   if (sessionTimer !== undefined) window.clearInterval(sessionTimer)
   if (flatSearchTimer !== undefined) window.clearTimeout(flatSearchTimer)
+  window.removeEventListener('pointerdown', markActivity)
+  window.removeEventListener('keydown', markActivity)
+  window.removeEventListener('touchstart', markActivity)
 })
 
 /** 解锁后后台检查一次旧文件,只有确有旧数据才在页头显示「加密旧文件」。 */
@@ -3022,20 +3042,26 @@ useHotkeys(
   cursor: pointer;
 }
 .vrow__check:focus-visible, .vcard__check:focus-visible, .vser__check:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
+/* 勾选框默认不占据视觉:悬停 / 已选 / 键盘聚焦时才显现(触摸设备恒显)。 */
+.vrow__check, .vcard__check, .vser__check { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.vrow:hover .vrow__check, .vrow--sel .vrow__check, .vrow__check:focus-visible,
+.vcard:hover .vcard__check, .vcard--sel .vcard__check, .vcard__check:focus-visible,
+.vser:hover .vser__check, .vser__check--on, .vser__check:focus-visible { opacity: 1; }
+@media (hover: none) { .vrow__check, .vcard__check, .vser__check { opacity: 1; } }
 .vrow__check--on, .vcard__check--on, .vser__check--on { background: var(--l-primary); border-color: var(--l-primary); }
 .vrow--sel { background: var(--l-surface-high); outline: 1px solid var(--l-primary); outline-offset: -1px; }
 .vcard--sel { outline: 2px solid var(--l-primary); outline-offset: -2px; }
 .sfrow--on { background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
 .vcard__check, .vser__check { position: absolute; left: 6px; top: 6px; z-index: 1; }
 /* 系列封面可能是纯色主题色或任意图片,勾选框不能只靠 --l-surface/--l-outline:
-   在纯色封面上会和封面同色「消失」。未选中用浅底 + 细描边,选中加一圈白边。
+   在纯色封面上会和封面同色「消失」。未选中用浅底 + 细描边,选中直接用主色实底 + 白色对勾。
    (与 .vser__badge 一样对任意封面硬编码颜色,这是封面叠加层的必要代价。) */
 .vser__check:not(.vser__check--on) {
   background: rgb(255 255 255 / 0.92);
   border-color: rgb(0 0 0 / 0.25);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
 }
-.vser__check--on { box-shadow: 0 0 0 2px rgb(255 255 255 / 0.9); }
+.vser__check--on { border-color: var(--l-primary); }
 .vault__seg { display: inline-flex; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; }
 .vault__seg-btn { width: 34px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--l-text-dim); }
 .vault__seg-btn--on { background: var(--l-primary); color: var(--l-on-primary); }

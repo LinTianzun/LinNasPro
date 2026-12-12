@@ -97,6 +97,10 @@ data class VaultEntry(
     val modTime: Long,
     val isDir: Boolean,
     val path: String = "",
+    /** 多根协议:条目所属存储库 id(主根为空)。 */
+    val lib: String = "",
+    /** 多根协议:条目所属存储库名(根层小标签用,主根为空)。 */
+    val libName: String = "",
 )
 
 /** 磁盘/存储库剩余空间(/api/disks)。 */

@@ -63,6 +63,35 @@ import java.io.File
 // 由 VaultActivity.kt 拆出：全部为 `internal fun VaultActivity.xxx()` 扩展函数。
 
 // 由 VaultActivity.kt 拆出：全部为 `internal fun VaultActivity.xxx()` 扩展函数，主文件只保留状态与页面骨架。
+
+/**
+ * 保险箱相对路径的上一级。
+ *
+ * 服务端多根协议里 `lib:<id>` 是「某个存储库的根锚点」,本身不是可进入的普通文件夹:
+ *  - "a/b"       → "a"
+ *  - "a"         → ""        (回到合并根)
+ *  - "lib:3/a/b" → "lib:3/a"
+ *  - "lib:3/a"   → "lib:3"   (进入该库根)
+ *  - "lib:3"     → ""        (库根再上一级是合并根,不能把 lib:3 当文件夹)
+ */
+internal fun vaultParentPath(path: String): String {
+    val p = path.trim('/')
+    if (p.isEmpty()) return ""
+    // `lib:<id>` 只是根锚点(p 本身就是锚点):它的上一级是合并根(空串),不能退化成同名文件夹。
+    // 但 "lib:<id>/a" 的上一级正是锚点 "lib:<id>"(进入该库根),应正常返回 head。
+    if (p.startsWith("lib:") && !p.contains('/')) return ""
+    val cut = p.lastIndexOf('/')
+    return if (cut < 0) "" else p.substring(0, cut)
+}
+
+/** 列表行相对路径:优先用服务端下发的 path;根层多根条目缺失时按 lib 补 `lib:<id>/name`。 */
+internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
+    e.path.isNotBlank() -> e.path
+    dir.isBlank() && e.lib.isNotBlank() -> "lib:" + e.lib + "/" + e.name
+    dir.isBlank() -> e.name
+    else -> dir.trimEnd('/') + "/" + e.name
+}
+
     internal fun VaultActivity.loadList() {
         val token = vt ?: return
         lifecycleScope.launch {
@@ -77,6 +106,12 @@ import java.io.File
                     VaultSession.lock()
                     toast(getString(R.string.vault_session_expired))
                     promptUnlock()
+                } else if (vaultPath.startsWith("lib:") && e is ApiException && e.code in 400..499) {
+                    // 多根协议:某存储库被禁用 / 移除后,`lib:<id>/...` 请求会返回 4xx。
+                    // 友好提示并退回上一层(库根 → 合并根),而不是白屏或停在空列表。
+                    toast(getString(R.string.vault_lib_unavailable))
+                    vaultPath = vaultParentPath(vaultPath)
+                    loadList()
                 } else {
                     toast(getString(R.string.vault_read_failed, e.message ?: ""))
                 }
@@ -84,6 +119,12 @@ import java.io.File
             }
             resumedFromSession = false
             vaultEntries.clear()
+            // 记住存储库 id → 名,供面包屑 / 根层小标签把 `lib:<id>` 显示成真实库名。
+            val knownLibs = LinkedHashMap(ui.libNames)
+            for (e in entries) {
+                if (e.lib.isNotBlank() && e.libName.isNotBlank()) knownLibs[e.lib] = e.libName
+            }
+            if (knownLibs != ui.libNames) ui.libNames = knownLibs
             // 面包屑 / 当前位置
             ui.hint = if (vaultPath.isBlank()) getString(R.string.vault_root_hint) else getString(R.string.vault_location, "/$vaultPath")
             val rows = ArrayList<VaultItem>(entries.size + 1)
@@ -91,7 +132,7 @@ import java.io.File
                 rows += VaultItem(rel = "..", name = getString(R.string.vault_up_one), meta = "", isDir = true, up = true)
             }
             for (e in entries) {
-                val rel = e.path.ifBlank { vaultJoin(vaultPath, e.name) }
+                val rel = vaultEntryRel(vaultPath, e)
                 vaultEntries[rel] = e
                 val ext = e.name.substringAfterLast('.', "").lowercase()
                 // 图片 / 视频用服务端缩略图(经 vt 鉴权),失败时 Compose 侧仍显示图标底。
@@ -107,6 +148,8 @@ import java.io.File
                         if (e.modTime > 0) "  ·  " + FileFormat.date(e.modTime) else "",
                     isDir = e.isDir,
                     thumbUrl = thumb,
+                    // 只在合并根层展示库名小标签,进入某库内部后不再重复。
+                    libName = if (vaultPath.isBlank() && e.libName.isNotBlank()) e.libName else null,
                 )
             }
             val isEmpty = entries.isEmpty() && vaultPath.isBlank()

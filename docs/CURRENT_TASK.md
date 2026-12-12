@@ -1,8 +1,11 @@
 # 当前任务（CURRENT TASK）
 
-> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-12-11（「下一步」段已按 [TODO_2026-12-11.md](TODO_2026-12-11.md) 重排；12-09 / 12-10 流水待补）。
+> 这是一个「活」文件：记录此刻正在做 / 紧接着要做的事。稳定后的结论应迁移到 [TASK_HISTORY.md](TASK_HISTORY.md)，整体状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。更新时间：2026-12-13（「下一步」段已按 [TODO_2026-12-11.md](TODO_2026-12-11.md) 重排；12-09 / 12-10 流水待补）。
 
 > 项目渊源：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
+
+- **2026-12-13 1.18.77 / 2.4.67(vc278) / 2.5.45（勾选只悬停、保险箱 B 档、多根加固）**：勾选态改裸对勾 `check`（去掉 `check-square` 自带外框造成的白边），文件网格/列表/合集/保险箱的勾选框默认隐藏、悬停/选中/键盘聚焦才显现（触摸设备常显）；保险箱 B 档＝票据 20 分钟滑动 TTL + 绑定登录会话、Web 15 分钟闲置自动上锁、`vault-audit.log` 审计（无路径）；多根审计后修复 6 项（delete 拦任何根 / 只读根拒写 / 导出源失效即失败 / 导入同名同大小去重 / 库 ID 永不复用 / 库列表加锁 + VaultDir 生效）；Android 对齐 `lib/libName`、`vaultParentPath`、库不可用提示。新增 `vault_hardening_test.go` 5 例、`vault_ticket_test.go` 3 例、`VaultMultiRootTest` 6 例；`go test` / `go vet` / `vitest 494` / `gradlew testDebugUnitTest 860` 全绿。
+  下一步：只读审计的 P2（嵌套库提示、`vaultRoots()` 快照缓存、任务与普通操作同文件写入原子化）。
 
 - **2026-12-12 1.18.76 / 2.5.44（勾选常显、封面缩略图、保险箱多根）**：勾选框 75% 常显 + 网格选中白边修复；`LibraryPickModal` `imagesOnly` 缩略图网格；保险箱按存储库分目录已落地（`server/vault_roots.go` + `lib:<id>` 前缀 + 导入落源库根 + 多根合并列表 + 面包屑库名），设计见 [VAULT_MULTI_ROOT.md](VAULT_MULTI_ROOT.md)。`go test ./...` / `go vet` / `vue-tsc` / `vitest 494 例` 全绿。
 

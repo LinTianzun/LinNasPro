@@ -480,7 +480,8 @@ func (s *Server) runVaultImportTask(t *vaultTask, mk []byte) {
 			return
 		}
 		it := &t.Items[i]
-		if _, ok := existing[it.Name]; ok {
+		if vaultIsDuplicate(existing, it.Name, it.Size) {
+			// 只有「同名且同大小」才算重复;同名的另一个文件是合法新文件,不能静默跳过。
 			s.vaultTasks.itemDone(t, i)
 			t.Skipped++
 			s.vaultTasks.addError(t, it.Name+": 已存在,跳过")
@@ -566,7 +567,13 @@ func (s *Server) runVaultExportTask(t *vaultTask, mk []byte) {
 		it := &t.Items[i]
 		src, _, _, lerr := s.vaultLookup(it.Source, mk)
 		if lerr != nil {
-			// 已不在保险箱:可能上次已导出完成。
+			// 区分两种情况:源所在库/根当前不可解析(库被移除/禁用)→ 明确报错并让任务失败;
+			// 只有根能解析、文件确实不在了,才按「上次已导出完成」计进度跳过。
+			if _, _, rerr := s.vaultResolve(it.Source); rerr != nil {
+				s.vaultTasks.addError(t, it.Name+": 源存储库不可用,未导出")
+				s.vaultTasks.itemDone(t, i)
+				continue
+			}
 			s.vaultTasks.addBytes(t, it.Size)
 			s.vaultTasks.itemDone(t, i)
 			continue
@@ -595,8 +602,8 @@ func (s *Server) runVaultExportTask(t *vaultTask, mk []byte) {
 // 收集「显示名 -> 明文大小」,供导入去重:同名同大小的条目按「已存在」跳过。
 // 全局而非仅目标目录——同一文件导入到不同目录时同样会重复,
 // 用户曾因此在根目录与子目录各存了一份。
-func (s *Server) vaultExistingMap(destAbs string, mk []byte) map[string]int64 {
-	out := map[string]int64{}
+func (s *Server) vaultExistingMap(destAbs string, mk []byte) map[string][]int64 {
+	out := map[string][]int64{}
 	roots := s.vaultDirsAll()
 	if len(roots) == 0 {
 		return out
@@ -616,7 +623,10 @@ func (s *Server) vaultExistingMap(destAbs string, mk []byte) map[string]int64 {
 			}
 		}
 		if disp, _, _ := vaultEntryInfo(mk, p, d.Name(), info); disp != "" {
-			out[disp] = size
+			// 按「去掉 (1)/(2) 这类去重后缀」的基础名归组:同名文件导入时会被改名为
+			// dup (1).txt 之类,去重必须仍能认出它是同一个名字。
+			base := vaultBaseDisplay(disp)
+			out[base] = append(out[base], size)
 		}
 		return nil
 	}
@@ -859,4 +869,27 @@ func (s *Server) handleVaultTaskResume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// vaultBaseDisplay 去掉「 (1)」「 (2)」这类自动去重后缀:dup (1).txt -> dup.txt。
+func vaultBaseDisplay(display string) string {
+	ext := filepath.Ext(display)
+	stem := strings.TrimSuffix(display, ext)
+	if i := strings.LastIndex(stem, " ("); i > 0 && strings.HasSuffix(stem, ")") {
+		mid := stem[i+2 : len(stem)-1]
+		if mid != "" && strings.Trim(mid, "0123456789") == "" {
+			stem = stem[:i]
+		}
+	}
+	return stem + ext
+}
+
+// vaultIsDuplicate 判断「同名同大小」是否已经存在。
+func vaultIsDuplicate(existing map[string][]int64, name string, size int64) bool {
+	for _, sz := range existing[vaultBaseDisplay(name)] {
+		if sz == size {
+			return true
+		}
+	}
+	return false
 }

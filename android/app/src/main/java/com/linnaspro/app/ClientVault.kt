@@ -38,7 +38,10 @@ internal fun LinNasProClient.vaultList(vt: String, path: String = ""): List<Vaul
     val arr = JSONArray(get("/api/vault/ls", q))
     return (0 until arr.length()).mapNotNull { i ->
         val o = arr.optJSONObject(i) ?: return@mapNotNull null
-        VaultEntry(o.optString("name"), o.optLong("size"), o.optLong("modTime"), o.optBoolean("isDir"), o.optString("path"))
+        VaultEntry(
+            o.optString("name"), o.optLong("size"), o.optLong("modTime"), o.optBoolean("isDir"),
+            o.optString("path"), o.optString("lib"), o.optString("libName"),
+        )
     }
 }
 

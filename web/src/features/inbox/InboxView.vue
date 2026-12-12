@@ -301,7 +301,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
           <div class="ibox-detail__tr ibox-detail__tr--head">
             <span class="ibox-detail__check">
               <button class="ibox__checkbtn" type="button" title="全选" @click="toggleAll(activeBox)">
-                <LnIcon :name="picked(activeBox).length === activeBox.pending.length && activeBox.pending.length > 0 ? 'check-square' : 'square'" :size="16" />
+                <LnIcon :name="picked(activeBox).length === activeBox.pending.length && activeBox.pending.length > 0 ? 'check' : 'square'" :size="16" />
               </button>
             </span>
             <span>文件名</span>
@@ -311,7 +311,7 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
           <div v-for="f in activeBox.pending" :key="f.name" class="ibox-detail__tr">
             <span class="ibox-detail__check">
               <button class="ibox__checkbtn" type="button" @click="toggleFile(activeBox, f.name)">
-                <LnIcon :name="picked(activeBox).includes(f.name) ? 'check-square' : 'square'" :size="16" />
+                <LnIcon :name="picked(activeBox).includes(f.name) ? 'check' : 'square'" :size="16" />
               </button>
             </span>
             <span class="ibox__fname" :title="f.name">{{ f.name }}</span>

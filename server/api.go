@@ -22,6 +22,10 @@ import (
 // Server ties config and handlers together.
 type Server struct {
 	cfg *Config
+	// cfgMu 保护 cfg.Libraries / cfg.VaultDir 这类运行期会被增删库改写的字段。
+	// 保险箱根解析(vaultRoots)与库增删(handleAddLib/handleRemoveLib)会并发读写,
+	// 没有它 Go 会在 -race 下报数据竞争,slice 撕裂时甚至会越界 panic。
+	cfgMu sync.RWMutex
 	// tls 是启用 HTTPS 时持有的自签证书材料(nil = 未启用)。
 	tls      *tlsMaterial
 	mux      *http.ServeMux
@@ -760,6 +764,8 @@ func (s *Server) handleAddLib(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "路径无效")
 		return
 	}
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
 	for _, l := range s.cfg.Libraries {
 		if strings.EqualFold(filepath.Clean(l.Path), filepath.Clean(abs)) {
 			writeErr(w, 409, "该路径已注册")
@@ -788,21 +794,25 @@ func (s *Server) handleAddLib(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, lib)
 }
 
+// nextLibID 分配一个**永不复用**的存储库 ID。
+// 保险箱文件令牌(vaultFileToken)依赖 "lib:<id>" 前缀,若删库后新库复用同一 ID,
+// 旧书签/旧导入任务会解析到另一个库的保险箱,可能读到甚至覆盖别的库的文件。
 func nextLibID(cfg *Config) string {
-	used := map[string]bool{}
+	seq := cfg.LibSeq
 	for _, l := range cfg.Libraries {
-		used[l.ID] = true
-	}
-	for i := 1; ; i++ {
-		id := "lib" + strconv.Itoa(i)
-		if !used[id] {
-			return id
+		if n, err := strconv.Atoi(strings.TrimPrefix(l.ID, "lib")); err == nil && n > seq {
+			seq = n
 		}
 	}
+	seq++
+	cfg.LibSeq = seq
+	return "lib" + strconv.Itoa(seq)
 }
 
 func (s *Server) handleRemoveLib(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
 	var keep []Library
 	found := false
 	for _, l := range s.cfg.Libraries {
