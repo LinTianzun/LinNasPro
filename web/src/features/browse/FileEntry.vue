@@ -153,8 +153,13 @@ function allowDrop(e: DragEvent) {
 }
 .fe:hover { background: var(--l-surface-high); transform: translateX(2px); }
 .fe:hover::before { opacity: 0.7; }
-.fe--selected { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
+/* 选中态:主色左条 + 14% 主色底 + 名称主色加粗,和悬停(仅浅底)一眼可分。 */
+.fe--selected {
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface));
+}
 .fe--selected::before { opacity: 1; }
+.fe--selected .fe__nm { color: var(--l-primary); font-weight: 600; }
 /* 扁平约束:当前详情行用内描边标出,不用 inset 阴影。 */
 .fe--active {
   outline: var(--stroke) solid rgb(40 91 200 / 0.45);
@@ -164,7 +169,14 @@ function allowDrop(e: DragEvent) {
 .fe--cut { opacity: 0.55; }
 
 .fe__check { color: var(--l-text-dim); display: inline-flex; }
+/* 选中勾:主色实底 + 主题前景,不依赖图标本身的颜色。 */
 .fe__check-on { color: var(--l-primary); }
+.fe--selected .fe__check {
+  border-radius: 5px;
+  background: var(--l-primary);
+  color: var(--l-on-primary, #fff);
+  padding: 1px;
+}
 .fe__check-off { opacity: 0.35; }
 .fe:hover .fe__check-off { opacity: 0.8; }
 
@@ -233,11 +245,20 @@ function allowDrop(e: DragEvent) {
 }
 /* 扁平约束:悬停只提亮描边与底色,不再投影。 */
 .feg:hover {
-  border-color: var(--l-primary);
+  border-color: var(--l-surface); /* fallback */
+  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
 }
-.feg--selected { border-color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
+/* 选中:1px 主色描边(outline 内缩,不加阴影)+ 14% 主色底 + 名称主色加粗。 */
+.feg--selected {
+  border-color: var(--l-primary);
+  outline: 1px solid var(--l-primary);
+  outline-offset: -1px;
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface));
+}
+.feg--selected .feg__name { color: var(--l-primary); font-weight: 600; }
 /* 当前详情光标:边框 + 内描边(outline 1px/-1px,2px 会在圆角外侧露方角)。 */
 .feg--active {
   border-color: var(--l-primary);
@@ -268,6 +289,10 @@ function allowDrop(e: DragEvent) {
   color: var(--l-primary);
 }
 .feg:not(.feg--dir):hover .feg__thumb { color: var(--l-primary); }
+.feg--selected .feg__thumb {
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface-high));
+}
 .feg--dir .feg__thumb { color: var(--l-text-dim); }
 .feg__thumb img {
   position: absolute;

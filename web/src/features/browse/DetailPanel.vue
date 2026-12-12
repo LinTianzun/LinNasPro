@@ -252,14 +252,14 @@ watch(() => props.previewUrl, () => { previewFailed.value = false })
   padding: 0 var(--sp-4) var(--sp-2);
   overflow: hidden;
   color: var(--l-text);
-  font-size: var(--fs-md);
+  font-size: var(--fs-lg);
   font-weight: 600;
-  line-height: 24px;
+  line-height: 26px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .dpanel__rows { margin: 0; padding: 0 var(--sp-4); display: flex; flex-direction: column; }
-.dpanel__rows > div { display: flex; justify-content: space-between; gap: var(--sp-2); padding: 7px 0; border-bottom: var(--stroke) dashed var(--l-outline); font-size: var(--fs-caption); }
+.dpanel__rows > div { display: flex; justify-content: space-between; gap: var(--sp-2); padding: 7px 0; border-bottom: var(--stroke) dashed var(--l-outline); font-size: var(--fs-sm); }
 .dpanel__rows > div:last-child { border-bottom: 0; }
 .dpanel__rows dt { color: var(--l-text-dim); flex: none; }
 .dpanel__rows dd { margin: 0; color: var(--l-text); flex: 1; min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }

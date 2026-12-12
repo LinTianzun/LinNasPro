@@ -2006,6 +2006,7 @@
     <string name="ui_collection_meta_fmt">%1$d items · updated %2$s</string>
     <string name="ui_no_media_kind_fmt">No %1$s yet</string>
     <string name="ui_add_media_kind_hint_fmt">Add %1$s to this collection from Files, or switch to another type</string>
+    <string name="ui_reorder_failed">Couldn\'t save the new order. Please try again.</string>
     <string name="settings_server_transfer_title">Server transfer policy</string>
     <string name="settings_server_transfer_desc">Server-wide, shared by web and phone. Concurrency 1-16; 0 means unlimited.</string>
     <string name="settings_max_uploads">Concurrent uploads</string>

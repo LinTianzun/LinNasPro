@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| **M141** · 2026-12-12 · 合集管理弹窗与桌面式拖拽（服务端 1.18.74 / Android 2.4.66 vc277 / Web 2.5.42） | Web「合集管理」弹窗（改名 / 封面 / 增删 / 排序）、封面可选可传且不入条目、合集卡显示封面、拖拽实时让位、选中态加强、侧栏收起悬停、页头标题放大；服务端 `cover` 字段 + 局部更新校验；Android 合集详情长按拖拽（`CollectionReorder.kt`、`animateItem()`、边缘自动滚动）|
 | **M140** · 2026-12-12 · 合集可用性第二轮（服务端 1.18.72 / Android 2.4.65 vc276 / Web 2.5.40） | Web 合集条目拖拽排序（`POST /api/collections/entries/reorder` + `index.MediaUnderPathsOrdered`）、「合集管理」进下钻、统计含文件夹内文件、移除二次确认、单击只推详情/勾选才选中、面包屑可点；Android 上传并行数读服务端 `maxUploads`（1–16、缺省 3）、保险箱多选导入逐文件隔离；`comboOrder.test.ts` 6 例 + `VaultMultiUploadGuardTest` 2 例 |
 | **M139** · 2026-12-11 · 图片查看器回归三段式版式（Android 2.4.62 / vc273） | 大图区改用 `ImagePageHost(Modifier.weight(1f).fillMaxWidth())` 夹在顶栏与底部缩略图条之间；chrome 隐藏时自动伸展；`ImageComposeGuardTest` 增加版式断言 |
 | **M138** · 2026-12-11 · 图片查看器大图适屏 + 截图策略收窄（Android 2.4.61 / vc272） | `ZoomableImageView` 改在 `onLayout` 兜底 `resetToFit`；`FLAG_SECURE` 按 `EXTRA_SECURE` 条件生效，仅保险箱图片禁截屏；新增 `ZoomableImageFitTest` 2 例，835 例 0 失败 |

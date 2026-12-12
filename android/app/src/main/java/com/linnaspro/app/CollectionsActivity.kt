@@ -21,6 +21,8 @@ import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.collections.CollectionDetailScreen
 import com.linnaspro.app.ui.collections.CollectionsHeader
 import com.linnaspro.app.ui.collections.CollectionsListScreen
+import com.linnaspro.app.ui.collections.EntryRef
+import com.linnaspro.app.ui.collections.entryOrderForMediaOrder
 
 import android.content.Context
 import com.linnaspro.app.ui.loadThumb
@@ -147,6 +149,7 @@ class CollectionsActivity : AppCompatActivity() {
                                 onTypeChange = { k -> currentType = k; loadDetail() },
                                 onPlayAll = { playAll() },
                                 onOpen = { openEntry(it) },
+                                onReorder = { order -> reorderMedia(order) },
                             )
                         }
                     }
@@ -302,7 +305,7 @@ class CollectionsActivity : AppCompatActivity() {
             val cols = withContext(Dispatchers.IO) { runCatching { client.collectionsList() }.getOrDefault(emptyList()) }
             val col = cols.firstOrNull { it.id == id }
             val media = if (col != null) withContext(Dispatchers.IO) {
-                runCatching { client.collectionMedia(id, currentType, 0, 500) }.getOrDefault(emptyList())
+                runCatching { client.collectionMedia(id, currentType, 0, 500, order = "entry") }.getOrDefault(emptyList())
             } else emptyList()
             withContext(Dispatchers.Main) {
                 if (col == null) { toast(getString(R.string.ui_collection_not_found)); currentId = null; loadList(); return@withContext }
@@ -316,6 +319,39 @@ class CollectionsActivity : AppCompatActivity() {
                     media = media,
                     type = currentType,
                 )
+            }
+        }
+    }
+
+    /**
+     * 拖拽松手后的顺序落库:先乐观更新本地,再调 reorder 接口;失败回滚并提示。
+     * [newMediaOrder] 是当前类型下媒体条目的新顺序(vpath)。
+     */
+    private fun reorderMedia(newMediaOrder: List<String>) {
+        val col = currentCollection ?: return
+        val id = currentId ?: return
+        val previous = mediaList
+        val byVpath = previous.associateBy { it.vpath ?: it.name }
+        val optimistic = newMediaOrder.mapNotNull { byVpath[it] }
+        if (optimistic.size != previous.size || optimistic.isEmpty()) return
+        val entryOrder = entryOrderForMediaOrder(
+            col.entries.map { EntryRef(it.vpath, it.isDir) },
+            newMediaOrder,
+        )
+        mediaList = optimistic
+        ui.value = ui.value.copy(media = optimistic)
+        lifecycleScope.launch {
+            val updated = withContext(Dispatchers.IO) {
+                runCatching { client.collectionReorder(id, entryOrder) }.getOrNull()
+            }
+            withContext(Dispatchers.Main) {
+                if (updated == null) {
+                    mediaList = previous
+                    ui.value = ui.value.copy(media = previous)
+                    toast(getString(R.string.ui_reorder_failed))
+                } else {
+                    currentCollection = updated
+                }
             }
         }
     }

@@ -200,13 +200,21 @@ internal fun LinNasProClient.collectionRemoveEntries(id: String, vpaths: List<St
     parseCollection(JSONObject(post("/api/collections/entries/remove",
         JSONObject().put("id", id).put("vpaths", JSONArray(vpaths)).toString())))
 
+/** POST /api/collections/entries/reorder {id, vpaths:[]} → 按 vpaths 顺序重排条目(拖拽排序)。 */
+internal fun LinNasProClient.collectionReorder(id: String, vpaths: List<String>): Collection =
+    parseCollection(JSONObject(post("/api/collections/entries/reorder",
+        JSONObject().put("id", id).put("vpaths", JSONArray(vpaths)).toString())))
+
 /**
  * GET /api/collections/media?id=&type= → 解析合集条目为可观看媒体列表。
  * 合集解析绕过 MediaHide(合集是显式选择,优先级高于「不在媒体库展示」)。
+ * [order] = "entry" 时按合集条目顺序铺开(详情页拖拽排序后要按条目序展示)。
  */
-internal fun LinNasProClient.collectionMedia(id: String, type: String = "video", offset: Int = 0, limit: Int = 500): List<Entry> {
-    val text = get("/api/collections/media", mapOf(
-        "id" to id, "type" to type, "offset" to offset.toString(), "limit" to limit.toString()))
+internal fun LinNasProClient.collectionMedia(id: String, type: String = "video", offset: Int = 0, limit: Int = 500, order: String = ""): List<Entry> {
+    val query = mutableMapOf(
+        "id" to id, "type" to type, "offset" to offset.toString(), "limit" to limit.toString())
+    if (order.isNotBlank()) query["order"] = order
+    val text = get("/api/collections/media", query)
     val arr = JSONArray(text)
     return (0 until arr.length()).mapNotNull { i ->
         val o = arr.optJSONObject(i) ?: return@mapNotNull null

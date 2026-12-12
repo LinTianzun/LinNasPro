@@ -66,6 +66,7 @@ type collectionEntryView struct {
 type collectionView struct {
 	ID        string                `json:"id"`
 	Name      string                `json:"name"`
+	Cover     string                `json:"cover,omitempty"`
 	CreatedAt int64                 `json:"createdAt"`
 	UpdatedAt int64                 `json:"updatedAt"`
 	Entries   []collectionEntryView `json:"entries"`
@@ -73,8 +74,11 @@ type collectionView struct {
 
 // collection 是一个合集。
 type collection struct {
-	ID        string            `json:"id"`
-	Name      string            `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Cover 是合集封面的存储库虚拟路径(/libN/...)。只存引用,绝不把图片本身放进合集条目:
+	// 封面可能来自「从存储库选择」的原图,也可能来自上传到独立目录的新图,合集内容不受影响。
+	Cover     string            `json:"cover,omitempty"`
 	CreatedAt int64             `json:"createdAt"`
 	UpdatedAt int64             `json:"updatedAt"`
 	Entries   []collectionEntry `json:"entries"`
@@ -268,6 +272,22 @@ func (cs *collectionStore) rename(user, id, name string) (collection, error) {
 	return cloneCollection(cs.users[user][i]), nil
 }
 
+// setCover 只改封面引用(空串 = 清除封面)。
+func (cs *collectionStore) setCover(user, id, cover string) (collection, error) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	i := cs.idxLocked(user, id)
+	if i < 0 {
+		return collection{}, errNotFound("合集不存在")
+	}
+	cs.users[user][i].Cover = cover
+	cs.users[user][i].UpdatedAt = time.Now().Unix()
+	if err := cs.saveLocked(); err != nil {
+		return collection{}, err
+	}
+	return cloneCollection(cs.users[user][i]), nil
+}
+
 func (cs *collectionStore) remove(user, id string) error {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -423,7 +443,7 @@ func (s *Server) collectionViewsOf(cols []collection) []collectionView {
 			entries = append(entries, collectionEntryView{collectionEntry: e, Missing: missing, Size: size})
 		}
 		out = append(out, collectionView{
-			ID: c.ID, Name: c.Name, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Entries: entries,
+			ID: c.ID, Name: c.Name, Cover: c.Cover, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt, Entries: entries,
 		})
 	}
 	return out
@@ -476,22 +496,66 @@ func (s *Server) handleCollectionsCreate(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, 200, c)
 }
 
-// POST /api/collections/update {id,name} 重命名合集。
+// POST /api/collections/update {id, name?, cover?} 合集管理:改名 / 换封面(可只传其一)。
+// cover 传空串表示清除封面;必须是存储库里真实存在的图片路径,服务端只保存引用。
 func (s *Server) handleCollectionsUpdate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
+		ID    string  `json:"id"`
+		Name  *string `json:"name"`
+		Cover *string `json:"cover"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
 		return
 	}
-	c, err := s.collections.rename(collectionUserKey(r), req.ID, req.Name)
-	if err != nil {
-		writeStoreErr(w, err)
+	user := collectionUserKey(r)
+	if _, ok := s.collections.get(user, req.ID); !ok {
+		writeErr(w, 404, "合集不存在")
 		return
 	}
-	writeJSON(w, 200, c)
+	var c collection
+	var err error
+	if req.Name != nil {
+		c, err = s.collections.rename(user, req.ID, *req.Name)
+		if err != nil {
+			writeStoreErr(w, err)
+			return
+		}
+	}
+	if req.Cover != nil {
+		cover := strings.TrimSpace(*req.Cover)
+		if cover != "" {
+			if !validCollectionVPath(cover) {
+				writeErr(w, 400, "封面路径不合法")
+				return
+			}
+			_, abs, rerr := s.cfg.Resolve(cover)
+			if rerr != nil {
+				writeErr(w, 400, "封面路径不存在")
+				return
+			}
+			if s.inVault(abs) || s.inTrash(abs) {
+				writeErr(w, 400, "封面不能来自保险箱或回收站")
+				return
+			}
+			ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(cover), "."))
+			if st, serr := os.Stat(abs); serr != nil || st.IsDir() || !isImageExt(ext) {
+				writeErr(w, 400, "封面必须是图片文件")
+				return
+			}
+		}
+		c, err = s.collections.setCover(user, req.ID, cover)
+		if err != nil {
+			writeStoreErr(w, err)
+			return
+		}
+	}
+	if req.Name == nil && req.Cover == nil {
+		writeErr(w, 400, "没有要修改的字段")
+		return
+	}
+	view := s.collectionViewsOf([]collection{c})[0]
+	writeJSON(w, 200, view)
 }
 
 // POST /api/collections/delete {id} 删除合集。

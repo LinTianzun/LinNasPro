@@ -450,7 +450,28 @@ function onAddLib() {
 .sidenav--collapsed .sidenav__badge,
 .sidenav--collapsed .sidenav__add span { display: none; }
 .sidenav--collapsed .sidenav__item,
-.sidenav--collapsed .sidenav__add { justify-content: center; padding: 0; }
+.sidenav--collapsed .sidenav__add {
+  justify-content: center;
+  padding: 0;
+  /* 收起后不再整条 76px 铺满:缩成居中的 44×40 圆角图标块,悬停只亮这一块。 */
+  width: 44px;
+  height: 40px;
+  min-height: 40px;
+  margin: 0 auto;
+  border-radius: 12px;
+}
+.sidenav--collapsed .sidenav__item:hover,
+.sidenav--collapsed .sidenav__add:hover {
+  background: var(--l-surface-high); /* fallback */
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  color: var(--l-primary);
+  transform: translateY(-1px);
+}
+.sidenav--collapsed .sidenav__item--active {
+  background: var(--l-surface-high); /* fallback */
+  background: color-mix(in srgb, var(--l-primary) 18%, transparent);
+}
+.sidenav--collapsed .sidenav__item--active::before { display: none; }
 /* 折叠态:JS 驱动的即时悬浮提示(侧栏 overflow:hidden,不能靠 ::after 溢出) */
 .sidenav__tip {
   position: fixed;

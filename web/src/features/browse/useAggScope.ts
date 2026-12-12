@@ -203,6 +203,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
         return {
           key: c.id,
           name: c.name,
+          cover: c.cover,
           isDir: true,
           time: toSec(c.updatedAt),
           sub: `${entries.length} 项内容${missingCount ? ` · ${missingCount} 项失效` : ''}`,

@@ -1,8 +1,12 @@
 package com.linnaspro.app.ui.collections
 
 import android.widget.ImageView
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,13 +20,24 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,6 +45,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
 import com.linnaspro.app.Collection
 import com.linnaspro.app.Entry
 import com.linnaspro.app.R
@@ -221,8 +238,18 @@ fun CollectionDetailScreen(
     onTypeChange: (String) -> Unit,
     onPlayAll: () -> Unit,
     onOpen: (Entry) -> Unit,
+    onReorder: (List<String>) -> Unit = {},
 ) {
     val c = LocalLinNasColors.current
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    var working by remember(media) { mutableStateOf(media) }
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var draggingIndex by remember { mutableStateOf(-1) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var pointer by remember { mutableStateOf(Offset.Zero) }
+    fun keyOf(e: Entry): String = e.vpath ?: e.name
     Column(Modifier.fillMaxSize().background(c.ink)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
@@ -254,16 +281,80 @@ fun CollectionDetailScreen(
             )
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
+                state = gridState,
                 contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(media, key = { it.vpath ?: it.name }) { entry ->
+                items(working, key = { keyOf(it) }) { entry ->
+                    val key = keyOf(entry)
+                    val isDragging = key == draggingKey
+                    // 被拖的条目跟随手指(自己平移),其它条目用 animateItem 平滑让位。
+                    val placement = if (isDragging) Modifier else Modifier.animateItem()
                     MediaCell(
                         entry = entry,
                         thumbUrl = thumbUrl,
                         onClick = { onOpen(entry) },
+                        clickEnabled = draggingKey == null,
+                        isDragging = isDragging,
+                        dragTranslation = if (isDragging) dragOffset else Offset.Zero,
+                        modifier = placement
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .pointerInput(key, media) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { pos ->
+                                        val box = gridState.layoutInfo.visibleItemsInfo
+                                            .firstOrNull { it.key == key }
+                                            ?: return@detectDragGesturesAfterLongPress
+                                        val idx = working.indexOfFirst { keyOf(it) == key }
+                                        if (idx < 0) return@detectDragGesturesAfterLongPress
+                                        draggingKey = key
+                                        draggingIndex = idx
+                                        dragOffset = Offset.Zero
+                                        pointer = Offset(box.offset.x.toFloat(), box.offset.y.toFloat()) + pos
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                    onDrag = { change, amount ->
+                                        if (draggingIndex < 0) return@detectDragGesturesAfterLongPress
+                                        change.consume()
+                                        dragOffset += amount
+                                        pointer += amount
+                                        val info = gridState.layoutInfo
+                                        val edge = 72.dp.toPx()
+                                        val top = info.viewportStartOffset.toFloat()
+                                        val bottom = info.viewportEndOffset.toFloat()
+                                        if (pointer.y < top + edge) scope.launch { gridState.scrollBy(-18f) }
+                                        else if (pointer.y > bottom - edge) scope.launch { gridState.scrollBy(18f) }
+                                        val boxes = info.visibleItemsInfo.map {
+                                            VisibleBox(it.index, it.offset.x, it.offset.y, it.size.width, it.size.height)
+                                        }
+                                        val target = targetIndexAtPointer(boxes, pointer.x, pointer.y, draggingIndex)
+                                        if (target != draggingIndex && target in working.indices) {
+                                            val cur = info.visibleItemsInfo.firstOrNull { it.index == draggingIndex }
+                                            val tgt = info.visibleItemsInfo.firstOrNull { it.index == target }
+                                            if (cur != null && tgt != null) {
+                                                // 换位后修正自身平移量,视觉上保持跟手不跳。
+                                                dragOffset += Offset(cur.offset.x.toFloat(), cur.offset.y.toFloat()) -
+                                                    Offset(tgt.offset.x.toFloat(), tgt.offset.y.toFloat())
+                                                working = moveItem(working, draggingIndex, target)
+                                                draggingIndex = target
+                                            }
+                                        }
+                                    },
+                                    onDragEnd = {
+                                        if (draggingIndex >= 0) onReorder(working.map { keyOf(it) })
+                                        draggingKey = null
+                                        draggingIndex = -1
+                                        dragOffset = Offset.Zero
+                                    },
+                                    onDragCancel = {
+                                        draggingKey = null
+                                        draggingIndex = -1
+                                        dragOffset = Offset.Zero
+                                    },
+                                )
+                            },
                     )
                 }
             }
@@ -272,12 +363,33 @@ fun CollectionDetailScreen(
 }
 
 @Composable
-private fun MediaCell(entry: Entry, thumbUrl: (String) -> String, onClick: () -> Unit) {
+private fun MediaCell(
+    entry: Entry,
+    thumbUrl: (String) -> String,
+    onClick: () -> Unit,
+    clickEnabled: Boolean = true,
+    isDragging: Boolean = false,
+    dragTranslation: Offset = Offset.Zero,
+    modifier: Modifier = Modifier,
+) {
     val c = LocalLinNasColors.current
+    val scale by animateFloatAsState(if (isDragging) 1.06f else 1f, label = "mediaCellScale")
     Column(
-        modifier = Modifier
-            .padding(horizontal = 2.dp)
-            .clickable(onClick = onClick),
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = if (isDragging) dragTranslation.x else 0f
+                translationY = if (isDragging) dragTranslation.y else 0f
+                shadowElevation = if (isDragging) 10.dp.toPx() else 0f
+                shape = RoundedCornerShape(10.dp)
+                clip = false
+            }
+            .then(
+                if (isDragging) Modifier.border(2.dp, c.primary, RoundedCornerShape(10.dp)) else Modifier,
+            )
+            .clickable(enabled = clickEnabled, onClick = onClick)
+            .padding(horizontal = 2.dp),
     ) {
         Box(
             modifier = Modifier

@@ -72,6 +72,7 @@ import AggCard from './AggCard.vue'
 import ShareCard from './ShareCard.vue'
 import TrashRow from './TrashRow.vue'
 import ComboView from '@/features/combo/ComboView.vue'
+import CollectionManageDialog from '@/features/combo/CollectionManageDialog.vue'
 import type { ComboMediaPayload } from '@/features/combo/ComboView.vue'
 import * as filesApi from '@/api/modules/files'
 import { askConfirm } from '@/lib/confirm'
@@ -562,6 +563,14 @@ const aggRowActions = computed<AggAction[]>(() =>
   aggScope.value && aggRow.value ? aggActionList(aggScope.value, aggRow.value) : [],
 )
 /** 聚合行主按钮文案;回收站没有「打开」语义,直接为空。 */
+const manageOpen = ref(false)
+const manageCollId = ref('')
+function onCollManaged(c: { id: string; name?: string }) {
+  void loadAgg({ force: true })
+  scheduleCounts()
+  toast(`合集「${c.name ?? ''}」已更新`, 'ok')
+}
+
 const aggOpenLabel = computed(() => {
   switch (aggScope.value) {
     case 'favorites': return '打开'
@@ -1819,7 +1828,15 @@ function detailRevealType() {
   if (typeRow.value) revealTypeRow(typeRow.value)
 }
 function detailOpenAgg() {
-  if (aggRow.value) openAggRow(aggRow.value)
+  const r = aggRow.value
+  if (!r) return
+  // 合集:「合集管理」开管理弹窗(改名 / 封面 / 增删 / 排序),浏览内容用双击行进入。
+  if (aggScope.value === 'collections') {
+    manageCollId.value = r.key
+    manageOpen.value = true
+    return
+  }
+  openAggRow(r)
 }
 function detailEnterLib() {
   if (detailLib.value) enterLib(detailLib.value)
@@ -2414,6 +2431,7 @@ const showLoadMore = computed(
             <AggCard
               :row="row"
               scope="collections"
+              :cover-url="row.cover ? filesApi.thumbUrl(row.cover, 480) : ''"
               :mode="store.mode"
               :selected="aggSel.isSelected(row.key)"
               :current="aggRow?.key === row.key"
@@ -2674,6 +2692,14 @@ const showLoadMore = computed(
       @zip="downloadZipSelection"
       @remove="deleteList = store.selectedVPaths; deleteOpen = true"
       @clear="aggScope ? aggSel.clear() : store.clearSelection()"
+    />
+
+    <!-- 合集管理(详情里「合集管理」打开):改名 / 封面 / 增删 / 排序 -->
+    <CollectionManageDialog
+      v-model="manageOpen"
+      :collection-id="manageCollId"
+      @saved="onCollManaged"
+      @changed="onCollManaged"
     />
 
     <!-- 新建收藏夹 -->

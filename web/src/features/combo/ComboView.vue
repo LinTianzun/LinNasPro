@@ -513,24 +513,25 @@ function onRowDragStart(e: FolderEntryMeta, ev: DragEvent): void {
     ev.dataTransfer.setData('text/plain', e.vpath)
   }
 }
+/** 拖动经过时立即让位:被拖起的条目跟着指针走,其它条目实时让出位置(手机桌面式)。 */
 function onRowDragOver(e: FolderEntryMeta, ev: DragEvent): void {
   if (!canReorder.value || !dragVPath.value || dragVPath.value === e.vpath) return
   ev.preventDefault()
   if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'
-}
-async function onRowDrop(e: FolderEntryMeta, ev: DragEvent): Promise<void> {
-  if (!canReorder.value) return
-  ev.preventDefault()
-  const from = dragVPath.value
-  dragVPath.value = ''
-  if (!from || from === e.vpath) return
   const order = entries.value.map((x) => x.vpath)
-  const fi = order.indexOf(from)
+  const fi = order.indexOf(dragVPath.value)
   const ti = order.indexOf(e.vpath)
-  if (fi < 0 || ti < 0) return
+  if (fi < 0 || ti < 0 || fi === ti) return
   const next = moveItem(order, fi, ti)
   const byPath = new Map(entries.value.map((x) => [x.vpath, x]))
   entries.value = next.map((p) => byPath.get(p)!).filter(Boolean)
+}
+async function onRowDrop(ev: DragEvent): Promise<void> {
+  if (!canReorder.value) return
+  ev.preventDefault()
+  if (!dragVPath.value) return
+  dragVPath.value = ''
+  const next = entries.value.map((x) => x.vpath)
   try {
     await collectionReorder(id.value, next)
     toast('顺序已保存', 'ok')
@@ -539,6 +540,9 @@ async function onRowDrop(e: FolderEntryMeta, ev: DragEvent): Promise<void> {
     toast('排序保存失败，已还原', 'err')
     void load(true)
   }
+}
+function onRowDragEnd(): void {
+  dragVPath.value = ''
 }
 /** 单击文件:只把详情推给右侧面板,不选中也不打开(选中只走勾选框)。 */
 function previewFile(it: { name: string; size: number; modTime: number; vpath: string; lib: string }): void {
@@ -1083,7 +1087,8 @@ async function deleteCombo() {
           :data-current="isCurrentMedia(e.vpath) ? 'true' : 'false'"
           @dragstart="onRowDragStart(e, $event)"
           @dragover="onRowDragOver(e, $event)"
-          @drop="onRowDrop(e, $event)"
+          @drop="onRowDrop($event)"
+          @dragend="onRowDragEnd"
           @click="armOpen(e.vpath, () => open(e))"
           @dblclick.stop.prevent="commitOpen(e.vpath, () => open(e))"
         >

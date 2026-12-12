@@ -18,6 +18,8 @@ export interface CollectionEntry {
 export interface Collection {
   id: string
   name: string
+  /** 封面图片的存储库虚拟路径(/libN/...);只存引用,封面图不在 entries 里。 */
+  cover?: string
   createdAt: number
   updatedAt: number
   entries: CollectionEntry[]
@@ -38,6 +40,11 @@ export function collectionCreate(name: string): Promise<Collection> {
 
 export function collectionRename(id: string, name: string): Promise<Collection> {
   return api('/api/collections/update', { method: 'POST', body: { id, name } })
+}
+
+/** 合集管理:改名 / 换封面可只传其一;cover 传空串表示清除封面。 */
+export function collectionUpdate(id: string, patch: { name?: string; cover?: string }): Promise<Collection> {
+  return api('/api/collections/update', { method: 'POST', body: { id, ...patch } })
 }
 
 export function collectionDelete(id: string): Promise<{ ok: boolean }> {

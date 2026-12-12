@@ -46,7 +46,7 @@ describe('按钮棘轮(raw <button> → LnBtn)', () => {
       }
     }
     // 基线 316(2026-12-12 核对:VaultView 系列/合集改动后遗留 35 个裸按钮,后续批次清到 309 以下再收紧)。
-    expect(total, `裸 <button> 存量 ${total} > 基线 313,新代码请用 LnBtn:
+    expect(total, `裸 <button> 存量 ${total} > 基线 316,新代码请用 LnBtn:
 ${Object.entries(offenders).map(([f, n]) => `  ${f}: ${n}`).join('\n')}`).toBeLessThanOrEqual(316)
   })
 })

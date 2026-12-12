@@ -527,3 +527,82 @@ func TestNaturalLess(t *testing.T) {
 		}
 	}
 }
+
+// TestCollectionCoverAndPartialUpdate 覆盖「合集管理」:只改名 / 只换封面 / 清除封面,
+// 以及封面必须是存储库里真实存在的图片(合集条目不受影响——封面只存引用)。
+func TestCollectionCoverAndPartialUpdate(t *testing.T) {
+	dataDir := t.TempDir()
+	libDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(libDir, "cover.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(libDir, "note.txt"), []byte("txt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &Config{
+		DataDir:   dataDir,
+		Libraries: []Library{{ID: "lib1", Name: "L", Path: libDir, Enabled: true}},
+	}
+	ix, err := OpenIndex(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ix.Close() })
+	s := &Server{cfg: cfg, index: ix, collections: newCollectionStore(dataDir)}
+	u1 := &Session{UserID: "u1", Username: "alice", Role: "user"}
+
+	c, err := s.collections.create("id:u1", "剧集")
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/collections/update", strings.NewReader(body))
+		req = req.WithContext(withUser(req.Context(), u1))
+		rec := httptest.NewRecorder()
+		s.handleCollectionsUpdate(rec, req)
+		return rec
+	}
+
+	// 只换封面:名称保持,响应里带 cover。
+	rec := post(`{"id":"` + c.ID + `","cover":"/lib1/cover.png"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("set cover status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"cover":"/lib1/cover.png"`) || !strings.Contains(rec.Body.String(), `"name":"剧集"`) {
+		t.Fatalf("set cover response unexpected: %s", rec.Body.String())
+	}
+	// 只改名:封面必须保留。
+	rec = post(`{"id":"` + c.ID + `","name":"新名字"}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"新名字"`) || !strings.Contains(rec.Body.String(), `"cover":"/lib1/cover.png"`) {
+		t.Fatalf("rename response unexpected: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	// 非图片 / 不存在 / 目录 / 空 body 各自被拒。
+	if rec = post(`{"id":"` + c.ID + `","cover":"/lib1/note.txt"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("non-image cover should be 400, got %d %s", rec.Code, rec.Body.String())
+	}
+	if rec = post(`{"id":"` + c.ID + `","cover":"/lib1/nope.png"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing cover should be 400, got %d", rec.Code)
+	}
+	if rec = post(`{"id":"` + c.ID + `","cover":"/lib1"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("dir cover should be 400, got %d", rec.Code)
+	}
+	if rec = post(`{"id":"` + c.ID + `"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty patch should be 400, got %d", rec.Code)
+	}
+	// 空串清除封面;合集条目始终为空——封面不写进 entries。
+	rec = post(`{"id":"` + c.ID + `","cover":""}`)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"cover"`) {
+		t.Fatalf("clear cover unexpected: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"entries":[]`) {
+		t.Fatalf("cover must not become an entry: %s", rec.Body.String())
+	}
+	// 别人的合集改不动。
+	req := httptest.NewRequest(http.MethodPost, "/api/collections/update", strings.NewReader(`{"id":"`+c.ID+`","name":"x"}`))
+	req = req.WithContext(withUser(req.Context(), &Session{UserID: "u2", Username: "bob"}))
+	rec = httptest.NewRecorder()
+	s.handleCollectionsUpdate(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("other user should get 404, got %d", rec.Code)
+	}
+}

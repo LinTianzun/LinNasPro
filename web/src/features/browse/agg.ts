@@ -24,6 +24,8 @@ export interface AggRow {
   path?: string
   /** 次要说明文案(合集项数 / 分享访问量 / 回收站来源目录等) */
   sub?: string
+  /** 合集封面图片的虚拟路径(仅 collections 范围;只存引用,不是条目) */
+  cover?: string
   /** 原始虚拟路径(收藏 / 回收站;定位后用来高亮命中的条目) */
   vpath?: string
   /** 分享链接(仅 shares 范围,「复制链接」用) */

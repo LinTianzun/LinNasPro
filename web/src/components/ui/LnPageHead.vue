@@ -54,7 +54,7 @@ function go(c: PageCrumb) {
 .pgh__main { min-width: 0; }
 .pgh__crumb {
   display: flex; align-items: center; gap: 6px;
-  font-size: var(--fs-caption); color: var(--l-text-dim);
+  font-size: var(--fs-sm); color: var(--l-text-dim);
   margin-bottom: 6px;
 }
 .pgh__link { color: var(--l-text-dim); }
@@ -62,7 +62,8 @@ function go(c: PageCrumb) {
 .pgh__sep { opacity: 0.6; }
 .pgh__h1 {
   margin: 0;
-  font-size: var(--fs-2xl);
+  /* 页头是「这一页是什么」的第一眼,比正文标题高一档(24→27,紧凑主题跟着放大)。 */
+  font-size: calc(var(--fs-2xl) + 3px);
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--l-text);
@@ -70,7 +71,7 @@ function go(c: PageCrumb) {
 }
 .pgh__sub {
   margin: 6px 0 0;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-md);
   color: var(--l-text-dim);
   line-height: 1.6;
 }
