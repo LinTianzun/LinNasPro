@@ -451,20 +451,25 @@ func (s *Server) runVaultImportTask(t *vaultTask, mk []byte) {
 	// 导入搬运期间不让自动加密扫描:跨盘复制中的明文文件还不是完整状态。
 	atomic.AddInt32(&vaultImportActive, 1)
 	defer atomic.AddInt32(&vaultImportActive, -1)
-	destAbs, derr := s.vaultAbs(t.Dest)
-	if derr != nil {
-		s.vaultTasks.addError(t, "目标文件夹无效")
-		s.vaultTasks.finish(t, true)
-		return
-	}
-	if err := os.MkdirAll(destAbs, 0o755); err != nil {
-		s.vaultTasks.addError(t, "创建目录失败: "+err.Error())
-		s.vaultTasks.finish(t, true)
-		return
+	// Dest 为空 = 按每个条目的源存储库落到它自己的保险箱根(多根模式)。
+	fixedDest := ""
+	if t.Dest != "" {
+		abs, derr := s.vaultAbs(t.Dest)
+		if derr != nil {
+			s.vaultTasks.addError(t, "目标文件夹无效")
+			s.vaultTasks.finish(t, true)
+			return
+		}
+		if err := os.MkdirAll(abs, 0o755); err != nil {
+			s.vaultTasks.addError(t, "创建目录失败: "+err.Error())
+			s.vaultTasks.finish(t, true)
+			return
+		}
+		fixedDest = abs
 	}
 	// 去重预扫描:整个保险箱里已存在同名同大小的条目时跳过(全局查重),
 	// 避免同一文件导入到不同目录也产生重复。
-	existing := s.vaultExistingMap(destAbs, mk)
+	existing := s.vaultExistingMap("", mk)
 	var changes []IndexChange
 	for i := range t.Items {
 		if t.Items[i].Done {
@@ -498,8 +503,23 @@ func (s *Server) runVaultImportTask(t *vaultTask, mk []byte) {
 			s.vaultTasks.itemDone(t, i)
 			continue
 		}
+		itemDest := fixedDest
+		if itemDest == "" {
+			root, ok := s.vaultRootForLibPath(lib.Path)
+			if !ok {
+				s.vaultTasks.addError(t, it.Name+": 该存储库未启用保险箱: "+lib.Name)
+				s.vaultTasks.itemDone(t, i)
+				continue
+			}
+			if err := os.MkdirAll(root.Dir, 0o755); err != nil {
+				s.vaultTasks.addError(t, it.Name+": 创建目录失败: "+err.Error())
+				s.vaultTasks.itemDone(t, i)
+				continue
+			}
+			itemDest = root.Dir
+		}
 		before := t.DoneBytes
-		_, merr := s.vaultMovePlainIntoVault(abs, destAbs, mk, func(n int64) {
+		_, merr := s.vaultMovePlainIntoVault(abs, itemDest, mk, func(n int64) {
 			s.vaultTasks.addBytes(t, n)
 		})
 		if merr != nil {
@@ -515,7 +535,9 @@ func (s *Server) runVaultImportTask(t *vaultTask, mk []byte) {
 	if len(changes) > 0 {
 		s.indexUpdate(changes...)
 	}
-	s.hideVaultTree(destAbs)
+	for _, dir := range s.vaultDirsAll() {
+		s.hideVaultTree(dir)
+	}
 	// 去重跳过不是失败:只有真正的错误才把任务标成 failed。
 	realErrs := len(t.Errors) - t.Skipped
 	if realErrs < 0 {
@@ -575,11 +597,11 @@ func (s *Server) runVaultExportTask(t *vaultTask, mk []byte) {
 // 用户曾因此在根目录与子目录各存了一份。
 func (s *Server) vaultExistingMap(destAbs string, mk []byte) map[string]int64 {
 	out := map[string]int64{}
-	root := s.vaultDir()
-	if root == "" {
+	roots := s.vaultDirsAll()
+	if len(roots) == 0 {
 		return out
 	}
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
+	walk := func(p string, d fs.DirEntry, werr error) error {
 		if werr != nil || d.IsDir() {
 			return nil
 		}
@@ -597,7 +619,10 @@ func (s *Server) vaultExistingMap(destAbs string, mk []byte) map[string]int64 {
 			out[disp] = size
 		}
 		return nil
-	})
+	}
+	for _, root := range roots {
+		_ = filepath.WalkDir(root, walk)
+	}
 	return out
 }
 

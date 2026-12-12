@@ -25,6 +25,7 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 		"goarch":                 runtime.GOARCH,
 		"ffmpeg":                 findFFmpeg() != "",
 		"vaultDir":               s.vaultDir(),
+		"vaultRoots":             s.vaultRootsInfo(),
 		"serverNow":              time.Now().Unix(),
 		"idleLockMinutes":        s.auth.IdleMinutes(),
 		"sessionMaxDays":         s.auth.MaxAgeDays(),

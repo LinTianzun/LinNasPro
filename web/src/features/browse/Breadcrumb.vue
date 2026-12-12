@@ -15,8 +15,10 @@ const props = withDefaults(
     libName: string
     /** 传入后每级右侧出现箭头,可展开同级目录快速跳转(需要列目录的能力) */
     listDirs?: (vpath: string) => Promise<CrumbDir[]>
+    /** 原始分段 → 展示名(如保险箱多根时的 "lib:lib2" → 存储库名) */
+    segmentLabels?: Record<string, string>
   }>(),
-  { listDirs: undefined },
+  { listDirs: undefined, segmentLabels: undefined },
 )
 const emit = defineEmits<{ navigate: [vpath: string]; dropOn: [e: DragEvent, vpath: string] }>()
 
@@ -32,7 +34,7 @@ const crumbs = computed<Crumb[]>(() => {
   let acc = `/${libId}`
   for (const s of segs) {
     acc += `/${s}`
-    out.push({ label: s, vpath: acc })
+    out.push({ label: props.segmentLabels?.[s] ?? s, vpath: acc })
   }
   return out
 })

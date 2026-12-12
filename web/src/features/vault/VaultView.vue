@@ -25,6 +25,7 @@ import {
   type SeriesCoverInput,
 } from '@/lib/vaultSeriesPick'
 import { useVaultStore } from '@/stores/vault'
+import { useAppStore } from '@/stores/app'
 import { useSeriesBrowser } from './useSeriesBrowser'
 import { useSeriesCover } from './useSeriesCover'
 import { useSeriesEntries } from './useSeriesEntries'
@@ -1018,6 +1019,13 @@ onMounted(async () => {
 // 注意:一级文件夹的相对路径是 "a"(无前导斜杠),必须拼成 /v/a;
 // 之前写成 `/v${path}`,会得到 /va,面包屑因此识别不到保险箱里的文件夹。
 const crumbPath = computed(() => vaultCrumbPath(path.value))
+// 多根:根层条目路径带 "lib:<库ID>" 前缀,面包屑显示成存储库名字。
+const app = useAppStore()
+const crumbLabels = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {}
+  for (const l of app.enabledLibs) out[`lib:${l.id}`] = l.name
+  return out
+})
 
 async function load() {
   loading.value = true
@@ -1743,7 +1751,7 @@ useHotkeys(
           data-testid="dir-back"
           @click="backFromDir"
         >上一级</LnBtn>
-        <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" @navigate="goSeg" />
+        <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" :segment-labels="crumbLabels" @navigate="goSeg" />
         <div v-if="scope === 'series'" class="vault__scopechip" data-testid="series-list-head">
           <LnIcon name="film" :size="14" />我的系列 · {{ series.length }} 个
         </div>
@@ -1920,6 +1928,7 @@ useHotkeys(
             </span>
             <span v-else class="vrow__ic" :class="`vrow__ic--${kindKey(e)}`"><LnIcon :name="fileIcon(e.name, e.isDir)" :size="17" /></span>
             <span class="vrow__name">{{ e.name }}</span>
+            <span v-if="e.libName" class="vrow__lib" :title="`存储库:${e.libName}`">{{ e.libName }}</span>
             <span v-if="scope !== 'dir'" class="vrow__dir">{{ relDir(e.path) }}</span>
             <span class="vrow__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ fmtTime(e.modTime) }}</span>
             <span v-if="reorderable" class="vrow__order" @click.stop>
@@ -1978,7 +1987,7 @@ useHotkeys(
             </div>
             <div class="vcard__label">
               <span class="vcard__name" :title="e.name">{{ e.name }}</span>
-              <span class="vcard__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }}</span>
+              <span class="vcard__meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }}<template v-if="e.libName"> · {{ e.libName }}</template></span>
             </div>
           </div>
         </div>
@@ -2995,6 +3004,15 @@ useHotkeys(
   min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
 }
 .vault__bar-context::-webkit-scrollbar { display: none; }
+.vrow__lib {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  border: var(--stroke) solid var(--l-outline);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  white-space: nowrap;
+}
 .vault__bar-context :deep(.crumbs) { flex: 1 1 auto; min-width: 80px; overflow: hidden; flex-wrap: nowrap; white-space: nowrap; }
 .vault__ops { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: nowrap; flex: none; }
 .vrow__check, .vcard__check, .vser__check {

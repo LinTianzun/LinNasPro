@@ -93,7 +93,7 @@ func (s *Server) handleVaultDupScan(w http.ResponseWriter, r *http.Request) {
 
 	// 后台协程必须拿一份独立的密钥副本(请求返回后原切片会被清零)。
 	vmk := append([]byte(nil), mk...)
-	root := s.vaultDir()
+	roots := s.vaultDirsAll()
 
 	vaultDupes.mu.Lock()
 	vaultDupes.running = true
@@ -110,13 +110,32 @@ func (s *Server) handleVaultDupScan(w http.ResponseWriter, r *http.Request) {
 
 	go func() {
 		defer zeroKeyBytes(vmk)
-		groups, files, err := collectVaultDuplicates(vmk, root, func(scanned, total int, cur string) {
-			vaultDupes.mu.Lock()
-			vaultDupes.scanned = scanned
-			vaultDupes.total = total
-			vaultDupes.current = cur
-			vaultDupes.mu.Unlock()
-		})
+		// 多根:逐个根扫描,进度按已完成根的量做偏移累加。
+		var groups []vaultDupGroup
+		files := 0
+		base, grand := 0, 0
+		var err error
+		for _, root := range roots {
+			if fi, serr := os.Stat(root); serr != nil || !fi.IsDir() {
+				continue
+			}
+			var g []vaultDupGroup
+			var n int
+			g, n, err = collectVaultDuplicates(vmk, root, func(scanned, total int, cur string) {
+				vaultDupes.mu.Lock()
+				vaultDupes.scanned = base + scanned
+				vaultDupes.total = base + total
+				vaultDupes.current = cur
+				vaultDupes.mu.Unlock()
+			})
+			if err != nil {
+				break
+			}
+			groups = append(groups, g...)
+			files += n
+			base += n
+			grand += n
+		}
 		vaultDupes.mu.Lock()
 		vaultDupes.running = false
 		vaultDupes.done = err == nil

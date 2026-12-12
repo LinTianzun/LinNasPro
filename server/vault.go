@@ -119,9 +119,14 @@ func vaultDirForConfig(cfg *Config) string {
 
 func (s *Server) defaultVaultDir() string { return vaultDirForConfig(s.cfg) }
 
-// inVault reports whether abs is the vault dir or inside it.
+// inVault reports whether abs is inside any vault root.
 func (s *Server) inVault(abs string) bool {
-	return withinRoot(s.vaultDir(), abs)
+	for _, dir := range s.vaultDirsAll() {
+		if withinRoot(dir, abs) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) vaultCfgPath() string { return filepath.Join(s.cfg.DataDir, "vault.json") }
@@ -226,14 +231,10 @@ func (s *Server) vaultRequestKey(w http.ResponseWriter, r *http.Request) ([]byte
 }
 
 // vaultAbs 把"相对保险箱根的路径"解析成安全的绝对路径(防穿越)。
+// 多根之后逻辑路径可能带 "lib:<库ID>/" 前缀,解析见 vaultResolve。
 func (s *Server) vaultAbs(rel string) (string, error) {
-	rel = strings.ReplaceAll(rel, "\\", "/")
-	clean := strings.TrimPrefix(path.Clean("/"+rel), "/")
-	abs := filepath.Join(s.vaultDir(), filepath.FromSlash(clean))
-	if !withinRoot(s.vaultDir(), abs) {
-		return "", errBadPath
-	}
-	return abs, nil
+	abs, _, err := s.vaultResolve(rel)
+	return abs, err
 }
 
 func joinRel(dir, name string) string {
@@ -374,7 +375,7 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 	}
 	// 没有配置 / 口令对不上 / 当前密钥解不开保险箱里的旧容器时,
 	// 尝试接管旧版安装留下的 vault.json(旧数据用原口令即可无缝打开)。
-	if vc == nil || uerr != nil || !vaultKeyOpensVault(vmk, s.vaultDir()) {
+	if vc == nil || uerr != nil || !s.vaultKeyOpensAnyRoot(vmk) {
 		if vmk != nil {
 			zeroKeyBytes(vmk)
 			vmk, next, uerr = nil, nil, nil
@@ -397,7 +398,7 @@ func (s *Server) handleVaultUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer zeroKeyBytes(vmk)
-	if !vaultKeyOpensVault(vmk, s.vaultDir()) {
+	if !s.vaultKeyOpensAnyRoot(vmk) {
 		writeErr(w, 409, "保险箱里有来自旧版 LinNAS 的加密数据,当前口令解不开:请改用旧版保险箱口令,或把旧数据目录里的 vault.json 复制到本机数据目录后重试")
 		return
 	}
@@ -443,20 +444,72 @@ type vaultEntry struct {
 	ModTime   int64  `json:"modTime"`
 	IsDir     bool   `json:"isDir"`
 	Encrypted bool   `json:"encrypted,omitempty"` // false = 旧明文文件(未迁移)
+	// Lib/LibName:多根之后该条目属于哪个存储库的保险箱;主根为空。
+	Lib     string `json:"lib,omitempty"`
+	LibName string `json:"libName,omitempty"`
 }
 
 // listVaultDir 列出保险箱单层目录,返回相对根的显示路径。
 // 供 /api/vault/ls 与 /api/vault/flat 共用,保证两条入口的显示名/封面过滤口径一致。
 // 封面专用文件夹返回 os.ErrNotExist,调用方据此回 404。
 func (s *Server) listVaultDir(mk []byte, rel, user string) ([]vaultEntry, error) {
-	abs, err := s.vaultAbs(rel)
-	if err != nil {
-		return nil, errBadPath
-	}
 	if isVaultCoversPath(rel) {
 		return nil, os.ErrNotExist
 	}
-	ents, err := os.ReadDir(abs)
+	if rel == "" {
+		// 根层:把所有存储库的保险箱汇总成一个列表。
+		out := make([]vaultEntry, 0, 16)
+		for _, root := range s.vaultRoots() {
+			prefix := ""
+			if root.ID != "" {
+				prefix = vaultLibRelPrefix + root.ID
+			}
+			ents, err := s.listVaultDirAt(mk, root, prefix, user)
+			if err != nil {
+				continue // 某个库的保险箱还没建 / 暂时读不到,不影响其他库
+			}
+			out = append(out, ents...)
+		}
+		sortVaultEntries(out)
+		return out, nil
+	}
+	abs, root, err := s.vaultResolve(rel)
+	if err != nil {
+		return nil, errBadPath
+	}
+	_ = abs
+	out, err := s.listVaultDirAt(mk, root, strings.TrimSuffix(rel, "/"), user)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func sortVaultEntries(out []vaultEntry) {
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].IsDir != out[j].IsDir {
+			return out[i].IsDir
+		}
+		li, lj := strings.ToLower(out[i].Name), strings.ToLower(out[j].Name)
+		if li != lj {
+			return li < lj
+		}
+		return out[i].Lib < out[j].Lib
+	})
+}
+
+// listVaultDirAt 列出某个根下的一层目录;logicalDir 是该目录的逻辑路径
+// ("" 或 "lib:<库ID>/sub"),用来生成条目的 Path。
+func (s *Server) listVaultDirAt(mk []byte, root vaultRoot, logicalDir, user string) ([]vaultEntry, error) {
+	dirAbs := root.Dir
+	if inner := strings.TrimPrefix(logicalDir, vaultLibRelPrefix+root.ID); strings.TrimPrefix(inner, "/") != "" {
+		clean := strings.TrimPrefix(path.Clean("/"+strings.TrimPrefix(inner, "/")), "/")
+		dirAbs = filepath.Join(root.Dir, filepath.FromSlash(clean))
+	}
+	if !withinRoot(root.Dir, dirAbs) {
+		return nil, errBadPath
+	}
+	ents, err := os.ReadDir(dirAbs)
 	if err != nil {
 		return nil, err
 	}
@@ -483,8 +536,8 @@ func (s *Server) listVaultDir(mk []byte, rel, user string) ([]vaultEntry, error)
 		if strings.HasSuffix(low, ".part") || strings.HasSuffix(low, ".tmp") {
 			continue
 		}
-		// 系列封面专用文件夹只在保险箱根目录,不对用户展示(封面本身仍可按路径读取)。
-		if rel == "" && e.IsDir() && isVaultCoversPath(e.Name()) {
+		// 系列封面专用文件夹只在主根根目录,不对用户展示(封面本身仍可按路径读取)。
+		if root.ID == "" && logicalDir == "" && e.IsDir() && isVaultCoversPath(e.Name()) {
 			continue
 		}
 		info, ierr := e.Info()
@@ -495,12 +548,12 @@ func (s *Server) listVaultDir(mk []byte, rel, user string) ([]vaultEntry, error)
 		if e.IsDir() {
 			it.entry = vaultEntry{Name: e.Name(), ModTime: info.ModTime().Unix(), IsDir: true}
 		} else {
-			full := filepath.Join(abs, e.Name())
+			full := filepath.Join(dirAbs, e.Name())
 			display, size, encrypted := vaultEntryInfo(mk, full, e.Name(), info)
 			it.enc = encrypted
 			it.entry = vaultEntry{Name: display, Size: size, ModTime: info.ModTime().Unix(), Encrypted: encrypted}
 		}
-		if !it.entry.IsDir && coverPaths[joinRel(rel, it.entry.Name)] {
+		if !it.entry.IsDir && coverPaths[joinRel(logicalDir, it.entry.Name)] {
 			continue
 		}
 		displayCount[it.entry.Name]++
@@ -515,15 +568,12 @@ func (s *Server) listVaultDir(mk []byte, rel, user string) ([]vaultEntry, error)
 			display = it.raw
 		}
 		it.entry.Name = display
-		it.entry.Path = joinRel(rel, display)
+		it.entry.Path = joinRel(logicalDir, display)
+		it.entry.Lib = root.ID
+		it.entry.LibName = root.Name
 		out = append(out, it.entry)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].IsDir != out[j].IsDir {
-			return out[i].IsDir
-		}
-		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
-	})
+	sortVaultEntries(out)
 	return out, nil
 }
 
@@ -723,14 +773,19 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "没有选择要导入的文件")
 		return
 	}
-	destAbs, derr := s.vaultAbs(req.Dest)
-	if derr != nil {
-		writeErr(w, 400, "目标文件夹无效")
-		return
-	}
-	if err := os.MkdirAll(destAbs, 0o755); err != nil {
-		writeErr(w, 500, "创建目录失败")
-		return
+	// Dest 为空 = 每个条目落回它来源存储库自己的保险箱根(多根模式)。
+	fixedDest := ""
+	if req.Dest != "" {
+		abs, derr := s.vaultAbs(req.Dest)
+		if derr != nil {
+			writeErr(w, 400, "目标文件夹无效")
+			return
+		}
+		if err := os.MkdirAll(abs, 0o755); err != nil {
+			writeErr(w, 500, "创建目录失败")
+			return
+		}
+		fixedDest = abs
 	}
 	if req.Async && s.vaultTasks != nil {
 		t := s.enqueueVaultImport(req.VPaths, req.Dest)
@@ -753,8 +808,21 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 			errs = append(errs, "源存储库为只读: "+lib.Name)
 			continue
 		}
+		itemDest := fixedDest
+		if itemDest == "" {
+			root, rok := s.vaultRootForLibPath(lib.Path)
+			if !rok {
+				errs = append(errs, "该存储库未启用保险箱: "+lib.Name)
+				continue
+			}
+			if err := os.MkdirAll(root.Dir, 0o755); err != nil {
+				errs = append(errs, "创建目录失败: "+err.Error())
+				continue
+			}
+			itemDest = root.Dir
+		}
 		// 只导入所选条目本身:文件直接进目标目录,文件夹保留自己的名字。
-		if _, err := s.vaultImportOne(vmk, abs, destAbs); err != nil {
+		if _, err := s.vaultImportOne(vmk, abs, itemDest); err != nil {
 			errs = append(errs, "导入失败: "+err.Error())
 			continue
 		}
@@ -762,7 +830,9 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 		count++
 	}
 	s.indexUpdate(indexChanges...)
-	s.hideVaultTree(destAbs)
+	for _, dir := range s.vaultDirsAll() {
+		s.hideVaultTree(dir)
+	}
 	writeJSON(w, 200, map[string]any{"ok": len(errs) == 0, "count": count, "errors": errs})
 }
 

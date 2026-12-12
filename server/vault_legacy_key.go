@@ -223,10 +223,20 @@ func findVaultKeyForVault(dir, password string, candidates []string) (*vaultConf
 // adoptLegacyVaultKey 尝试接管旧版密钥配置;成功后写回 DataDir/vault.json
 // (原配置备份为 vault.json.bak),返回接管到的配置。
 func (s *Server) adoptLegacyVaultKey(password string) (*vaultConfig, bool) {
-	if firstVaultContainer(s.vaultDir()) == "" {
+	if !s.vaultAnyContainer() {
 		return nil, false // 没有加密容器,无从验证,也不需要接管
 	}
-	cfg, from := findVaultKeyForVault(s.vaultDir(), password, s.legacyVaultKeyCandidates())
+	var cfg *vaultConfig
+	from := ""
+	for _, dir := range s.vaultDirsAll() {
+		if firstVaultContainer(dir) == "" {
+			continue
+		}
+		if c, f := findVaultKeyForVault(dir, password, s.legacyVaultKeyCandidates()); c != nil {
+			cfg, from = c, f
+			break
+		}
+	}
 	if cfg == nil {
 		return nil, false
 	}

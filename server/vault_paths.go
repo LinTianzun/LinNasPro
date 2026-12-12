@@ -87,14 +87,16 @@ func vaultContainerDisplay(mk []byte, abs string) (string, lvaultHeader, error) 
 	return vaultDisplayName(filepath.Base(abs)), h, nil
 }
 
-// vaultDirRel 返回 dirAbs 相对保险箱根的路径(正斜杠,根为 "")。
+// vaultDirRel 返回 dirAbs 相对所属保险箱根的路径(正斜杠)。
+// 主根仍返回无前缀路径(旧 token 派生不变);其他存储库的根带 "lib:<库ID>/" 前缀,
+// 保证同一相对路径在不同库里派生出不同 token。
 func (s *Server) vaultDirRel(dirAbs string) string {
-	root := filepath.Clean(s.vaultDir())
-	rel, err := filepath.Rel(root, filepath.Clean(dirAbs))
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return ""
+	for _, r := range s.vaultRoots() {
+		if withinRoot(r.Dir, dirAbs) {
+			return vaultRelForRoot(r, dirAbs)
+		}
 	}
-	return filepath.ToSlash(rel)
+	return ""
 }
 
 // vaultFileToken 由 (VMK, 目录, 显示名) 算出确定性文件名 token。

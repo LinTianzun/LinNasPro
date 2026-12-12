@@ -273,7 +273,7 @@ func (s *Server) handleVaultRename(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "文件不存在")
 		return
 	}
-	if filepath.Clean(abs) == filepath.Clean(s.vaultDir()) {
+	if s.isVaultRootAbs(abs) {
 		writeErr(w, 400, "不能重命名保险箱根目录")
 		return
 	}
@@ -347,7 +347,7 @@ func (s *Server) handleVaultMove(w http.ResponseWriter, r *http.Request) {
 	moved := 0
 	for _, rel := range req.Paths {
 		abs, encrypted, disp, err := s.vaultLookup(rel, vmk)
-		if err != nil || filepath.Clean(abs) == filepath.Clean(s.vaultDir()) {
+		if err != nil || s.isVaultRootAbs(abs) {
 			errs = append(errs, rel+": 文件不存在")
 			continue
 		}
@@ -412,7 +412,7 @@ func (s *Server) handleVaultCopy(w http.ResponseWriter, r *http.Request) {
 	copied := 0
 	for _, rel := range req.Paths {
 		abs, encrypted, disp, err := s.vaultLookup(rel, vmk)
-		if err != nil || filepath.Clean(abs) == filepath.Clean(s.vaultDir()) {
+		if err != nil || s.isVaultRootAbs(abs) {
 			errs = append(errs, rel+": 文件不存在")
 			continue
 		}

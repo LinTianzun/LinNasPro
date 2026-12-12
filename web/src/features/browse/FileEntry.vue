@@ -184,6 +184,18 @@ function allowDrop(e: DragEvent) {
 }
 .fe__check-off { opacity: 0.35; }
 .fe:hover .fe__check-off { opacity: 0.8; }
+/* 选中勾:主色实底 + 主题前景,网格与列表同一套(修掉网格选中只剩一圈白边的观感)。*/
+.feg--selected .feg__check,
+.fe--selected .fe__check {
+  padding: 2px;
+  border-color: var(--l-primary);
+  background: var(--l-primary);
+  color: var(--l-on-primary, #fff);
+}
+.feg--selected .feg__check :deep(.lnicon),
+.fe--selected .fe__check :deep(.lnicon),
+.feg--selected .fe__check-on,
+.fe--selected .fe__check-on { color: inherit; }
 
 .fe__ic {
   display: inline-flex;
@@ -376,7 +388,7 @@ function allowDrop(e: DragEvent) {
 
 <style scoped>
 /* 勾选框保留弱可见性,更多按钮半显;hover/选中后增强。 */
-.feg__check, .fe__check { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.feg__check, .fe__check { opacity: 0.75; transition: opacity var(--dur-fast) var(--ease); }
 .feg__more, .fe__more { opacity: 0.5; transition: opacity var(--dur-fast) var(--ease); }
 .feg:hover .feg__check, .feg--selected .feg__check,
 .fe:hover .fe__check, .fe--selected .fe__check,

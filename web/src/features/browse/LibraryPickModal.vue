@@ -7,7 +7,7 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
-import { ls, type LsEntry } from '@/api/modules/files'
+import { ls, thumbUrl, type LsEntry } from '@/api/modules/files'
 import { useAppStore } from '@/stores/app'
 import { sortByName } from '@/lib/naturalSort'
 
@@ -19,9 +19,16 @@ const props = withDefaults(
     allowFiles?: boolean
     allowFolders?: boolean
     confirmText?: string
+    /** 只看图片:目录照常可进,文件只列图片并显示缩略图网格(选封面 / 插图用)。 */
+    imagesOnly?: boolean
   }>(),
-  { title: '选择文件 / 文件夹', multiple: true, allowFiles: true, allowFolders: true, confirmText: '添加' },
+  { title: '选择文件 / 文件夹', multiple: true, allowFiles: true, allowFolders: true, confirmText: '添加', imagesOnly: false },
 )
+
+const IMAGE_EXT = /\.(jpe?g|png|gif|webp|bmp|avif|heic|heif|jfif|apng)$/i
+function isImageName(name: string): boolean {
+  return IMAGE_EXT.test(name)
+}
 const emit = defineEmits<{ 'update:open': [v: boolean]; confirm: [vpaths: string[]] }>()
 
 const app = useAppStore()
@@ -56,10 +63,8 @@ async function load() {
   loading.value = true
   try {
     const r = await ls(path.value)
-    entries.value = [
-      ...sortByName(r.entries.filter((e) => e.isDir)),
-      ...sortByName(r.entries.filter((e) => !e.isDir)),
-    ]
+    const files = r.entries.filter((e) => !e.isDir && (!props.imagesOnly || isImageName(e.name)))
+    entries.value = [...sortByName(r.entries.filter((e) => e.isDir)), ...sortByName(files)]
   } catch {
     entries.value = []
   } finally {
@@ -84,7 +89,8 @@ function vpathOf(e: LsEntry): string {
 }
 
 function canSelect(e: LsEntry): boolean {
-  return e.isDir ? props.allowFolders : props.allowFiles
+  if (e.isDir) return props.allowFolders
+  return props.allowFiles && (!props.imagesOnly || isImageName(e.name))
 }
 
 function isSelected(vp: string): boolean {
@@ -144,6 +150,23 @@ const currentSelected = computed(() => isSelected(path.value))
 
       <LnSpinner v-if="loading" class="lp__loading" />
       <LnEmptyState v-else-if="entries.length === 0" icon="folder" title="空文件夹" hint="这里没有可选的文件或子文件夹" />
+      <div v-else-if="imagesOnly" class="lp__grid">
+        <div
+          v-for="e in entries"
+          :key="e.name"
+          class="lp__cell"
+          :class="{ 'lp__cell--on': isSelected(vpathOf(e)), 'lp__cell--off': !canSelect(e) }"
+          :title="e.name"
+          @click="e.isDir ? enter(e.name) : toggleEntry(e)"
+        >
+          <div class="lp__shot">
+            <img v-if="!e.isDir" :src="thumbUrl(vpathOf(e), 240)" :alt="e.name" loading="lazy" decoding="async">
+            <LnIcon v-else :name="'folder'" :size="30" />
+            <span v-if="isSelected(vpathOf(e))" class="lp__tick"><LnIcon name="check" :size="13" /></span>
+          </div>
+          <span class="lp__cap">{{ e.name }}</span>
+        </div>
+      </div>
       <div v-else class="lp__list">
         <div
           v-for="e in entries"
@@ -198,5 +221,14 @@ const currentSelected = computed(() => isSelected(path.value))
 .lp__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); height: 34px; text-align: left; color: var(--l-text-dim); }
 .lp__ic--dir { color: var(--l-amber); }
 .lp__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--l-text); }
+.lp__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: var(--sp-2); max-height: 46vh; overflow: auto; align-content: start; }
+.lp__cell { display: flex; flex-direction: column; gap: 4px; padding: var(--sp-1); border-radius: var(--radius-md); border: var(--stroke) solid transparent; cursor: pointer; }
+.lp__cell:hover { background: var(--l-surface-high); }
+.lp__cell--on { border-color: var(--l-primary); background: rgb(40 91 200 / 0.1); background: color-mix(in srgb, var(--l-primary) 12%, transparent); }
+.lp__cell--off { opacity: 0.55; cursor: default; }
+.lp__shot { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--radius-sm); overflow: hidden; background: var(--l-surface-high); color: var(--l-amber); }
+.lp__shot img { width: 100%; height: 100%; object-fit: cover; }
+.lp__tick { position: absolute; top: 5px; right: 5px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--l-primary); color: var(--l-on-primary, #fff); }
+.lp__cap { font-size: var(--fs-xs); color: var(--l-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lp__count { margin-right: auto; font-size: var(--fs-sm); color: var(--l-text-dim); }
 </style>

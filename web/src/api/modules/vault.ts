@@ -11,10 +11,13 @@ export interface VaultStatus {
 
 export interface VaultEntry {
   name: string
-  path: string // 相对保险箱根,/ 分隔
+  path: string // 相对保险箱根,/ 分隔;多根时带 "lib:<库ID>/" 前缀
   size: number
   modTime: number
   isDir: boolean
+  /** 多根:条目所属存储库 ID / 名称(主根为空) */
+  lib?: string
+  libName?: string
   encrypted?: boolean
 }
 

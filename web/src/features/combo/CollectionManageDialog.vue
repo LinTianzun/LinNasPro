@@ -291,6 +291,7 @@ async function save() {
       :multiple="false"
       :allow-files="true"
       :allow-folders="false"
+      images-only
       confirm-text="用作封面"
       @confirm="onCoverPicked"
     />
