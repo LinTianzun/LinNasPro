@@ -245,6 +245,13 @@ function isSelected(row: AggRow): boolean {
   background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
 }
+.agscope__grid--list :deep(.aggcard--sel) {
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+  box-shadow: inset 3px 0 0 var(--l-primary);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 75%, transparent);
+}
+.agscope__grid--list :deep(.aggcard--sel .aggcard__name) { color: var(--l-primary); font-weight: 600; }
 @media (max-width: 1200px) {
   .agscope__grid--shares { grid-template-columns: 1fr; }
 }

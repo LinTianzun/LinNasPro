@@ -151,17 +151,22 @@ function allowDrop(e: DragEvent) {
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
 }
-.fe:hover { background: var(--l-surface-high); transform: translateX(2px); }
-.fe:hover::before { opacity: 0.7; }
+.fe:not(.fe--selected):not(.fe--active):hover { background: var(--l-surface-high); transform: translateX(2px); }
+.fe:not(.fe--selected):not(.fe--active):hover::before { opacity: 0.7; }
 /* 选中态:主色左条 + 14% 主色底 + 名称主色加粗,和悬停(仅浅底)一眼可分。 */
 .fe--selected {
   background: var(--l-surface);
   background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface));
+  outline: var(--stroke) solid var(--l-primary);
+  outline: var(--stroke) solid color-mix(in srgb, var(--l-primary) 55%, transparent);
+  outline-offset: -1px;
 }
 .fe--selected::before { opacity: 1; }
 .fe--selected .fe__nm { color: var(--l-primary); font-weight: 600; }
 /* 扁平约束:当前详情行用内描边标出,不用 inset 阴影。 */
 .fe--active {
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
   outline: var(--stroke) solid rgb(40 91 200 / 0.45);
   outline: var(--stroke) solid color-mix(in srgb, var(--l-primary) 45%, transparent);
   outline-offset: -1px;
@@ -244,19 +249,20 @@ function allowDrop(e: DragEvent) {
   transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 /* 扁平约束:悬停只提亮描边与底色,不再投影。 */
-.feg:hover {
+.feg:not(.feg--selected):not(.feg--active):hover {
   border-color: var(--l-surface); /* fallback */
   border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
 }
 /* 选中:1px 主色描边(outline 内缩,不加阴影)+ 14% 主色底 + 名称主色加粗。 */
+/* 选中:2px 主色内描边(offset -2 完全落在卡片内,不会在圆角外侧露出一圈白)+ 12% 主色底。 */
 .feg--selected {
   border-color: var(--l-primary);
-  outline: 1px solid var(--l-primary);
-  outline-offset: -1px;
+  outline: 2px solid var(--l-primary);
+  outline-offset: -2px;
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface));
+  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
 }
 .feg--selected .feg__name { color: var(--l-primary); font-weight: 600; }
 /* 当前详情光标:边框 + 内描边(outline 1px/-1px,2px 会在圆角外侧露方角)。 */
@@ -264,11 +270,14 @@ function allowDrop(e: DragEvent) {
   border-color: var(--l-primary);
   outline: 1px solid var(--l-primary);
   outline-offset: -1px;
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
 }
 .feg--cut { opacity: 0.55; }
-.feg:focus-visible, .fe:focus-visible {
+/* 已选中的卡片不再叠外圈焦点环(外圈会在白底上留一道白缝,观感像重影)。 */
+.feg:focus-visible:not(.feg--selected), .fe:focus-visible:not(.fe--selected) {
   outline: 2px solid var(--l-primary);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .feg__thumb {

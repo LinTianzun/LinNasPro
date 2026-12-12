@@ -138,7 +138,7 @@ function mediaLabel(l: LibInfo): string {
   transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 /* 扁平约束:悬停只改描边与底色,不再投影。 */
-.libcard:hover {
+.libcard:not(.libcard--on):hover {
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
@@ -149,8 +149,10 @@ function mediaLabel(l: LibInfo): string {
    四个角露出方角(看起来像多了一个小方块)。 */
 .libcard--on {
   border-color: var(--l-primary);
-  outline: 1px solid var(--l-primary);
-  outline-offset: -1px;
+  outline: 2px solid var(--l-primary);
+  outline-offset: -2px;
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
 }
 .libcard--off { opacity: 0.68; }
 

@@ -1,23 +1,23 @@
 {
-    "versionName":  "2.4.65",
-    "versionCode":  276,
-    "file":  "linNasPro-2.4.65-release.apk",
-    "sha256":  "4535419d8dda2a8a8f299b24afb1eefe7fe964ab839a5f42ee0b5c39c78efbcb",
-    "notes":  "**Web 合集拖拽排序**：合集根视图的条目行可拖到另一条目上调整顺序（拖动中显示落点高亮），松手即 `POST /api/collections/entries/reorder` 保存；“合集内所有文件”按新顺序铺开，拖拽失败自动回滚并重载。\n**Web「合集管理」能进了**：此前详情栏按钮点击无任何反应，现进入合集下钻（`?drill=collection:\u003cid\u003e`）。\n**Web 合集统计修正**：页头从“只数顶层条目”改为“N 个文件夹 · M 个文件”，M 含各文件夹里的文件（经 `/api/collections/{id}/media`）。\n**Web 移除确认**：合集内“移除”改为二次确认（`awaitConfirm`），不再一点就消失。\n**Web 单击/勾选分离**：单击文件只在右侧详情栏预览（不选中、不打开），勾选框才进多选；根视图文件夹行整行可点进入，不再只认文件夹名字。\n**Web 面包屑可点**：“我的合集 › 剧集合集”两段都可点返回到合集根 / 列表。\n**Android 上传并行数走服务端策略**：不再写死 2 路，读 `maxUploads`（1–16，缺省 3），设置页加载/保存时缓存到本地。\n**Android 保险箱多选导入逐个隔离**：一个文件失败不再拖垮整批，逐条提示失败原因，最后汇总成功数；取消仍会正确中断。",
+    "versionName":  "2.4.66",
+    "versionCode":  277,
+    "file":  "linNasPro-2.4.66-release.apk",
+    "sha256":  "90ed7e97113a22a78e179f8f483e8dcb1aacfc18a4882f8d137831b4cfb83fce",
+    "notes":  "**Web 管理端**：\n**服务端**：合集新增 `cover` 字段（`json:\"cover,omitempty\"`，只存引用）；`POST /api/collections/update` 支持 `{id, name?, cover?}` 局部更新——封面必须是不存在的目录 / 保险箱 / 回收站之外的可解析图片文件，空串表示清除；新增 `TestCollectionCoverAndPartialUpdate` 覆盖换封面、只改名、非图片 / 不存在 / 目录 / 空 body / 清除 / 越权 404。\n**Android**：合集详情页长按拖拽排序（`CollectionReorder.kt` 纯逻辑 + `detectDragGesturesAfterLongPress` + `Modifier.animateItem()` 实时让位 + 边缘 72dp 自动滚动 + 触感反馈），详情媒体按条目顺序取；失败回滚并提示 `ui_reorder_failed`；854 例单测全绿。",
     "history":  [
+                    {
+                        "version":  "2.4.66",
+                        "notes":  [
+                                      "**Web 管理端**：",
+                                      "**服务端**：合集新增 `cover` 字段（`json:\"cover,omitempty\"`，只存引用）；`POST /api/collections/update` 支持 `{id, name?, cover?}` 局部更新——封面必须是不存在的目录 / 保险箱 / 回收站之外的可解析图片文件，空串表示清除；新增 `TestCollectionCoverAndPartialUpdate` 覆盖换封面、只改名、非图片 / 不存在 / 目录 / 空 body / 清除 / 越权 404。",
+                                      "**Android**：合集详情页长按拖拽排序（`CollectionReorder.kt` 纯逻辑 + `detectDragGesturesAfterLongPress` + `Modifier.animateItem()` 实时让位 + 边缘 72dp 自动滚动 + 触感反馈），详情媒体按条目顺序取；失败回滚并提示 `ui_reorder_failed`；854 例单测全绿。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.65",
                         "notes":  [
-                                      "**Web 合集拖拽排序**：合集根视图的条目行可拖到另一条目上调整顺序（拖动中显示落点高亮），松手即 `POST /api/collections/entries/reorder` 保存；“合集内所有文件”按新顺序铺开，拖拽失败自动回滚并重载。",
-                                      "**Web「合集管理」能进了**：此前详情栏按钮点击无任何反应，现进入合集下钻（`?drill=collection:\u003cid\u003e`）。",
-                                      "**Web 合集统计修正**：页头从“只数顶层条目”改为“N 个文件夹 · M 个文件”，M 含各文件夹里的文件（经 `/api/collections/{id}/media`）。",
-                                      "**Web 移除确认**：合集内“移除”改为二次确认（`awaitConfirm`），不再一点就消失。",
-                                      "**Web 单击/勾选分离**：单击文件只在右侧详情栏预览（不选中、不打开），勾选框才进多选；根视图文件夹行整行可点进入，不再只认文件夹名字。",
-                                      "**Web 面包屑可点**：“我的合集 › 剧集合集”两段都可点返回到合集根 / 列表。",
-                                      "**Android 上传并行数走服务端策略**：不再写死 2 路，读 `maxUploads`（1–16，缺省 3），设置页加载/保存时缓存到本地。",
-                                      "**Android 保险箱多选导入逐个隔离**：一个文件失败不再拖垮整批，逐条提示失败原因，最后汇总成功数；取消仍会正确中断。",
-                                      "**服务端**：新增 `POST /api/collections/entries/reorder`（按 vpath 数组重排合集条目，需登录 + 合集 owner 校验）与 `index.MediaUnderPathsOrdered`（按条目顺序返回文件夹内媒体），附单测。",
-                                      "**测试**：Web 新增 `comboOrder.test.ts` 6 例（移项/排序分组/统计）；Android 新增 `VaultMultiUploadGuardTest` 2 例、`UploadQueuePolicyTest` 改测并发数归一。"
+                                      "**Web 管理端**：新增一组「酷炫但守住规范」的视觉动效（只动颜色 / 描边 / 位移，不加外发光，符合 DESIGN.md 扁平约定），全部由 `web/src/styles/effects.css` 统一承载：",
+                                      "所有动画由 `prefers-reduced-motion` 全局兜底；`css-compat.test.ts` 的 `color-mix` 回退校验通过，vitest 494 例全绿。"
                                   ]
                     },
                     {
@@ -110,17 +110,6 @@
                                       "首个采用者：`TrashScreenTest` 改用 `setContentThemed { }`（从现在起新页面测试请用底座）。",
                                       "文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「Compose 页面级测试底座」一节。",
                                       "回归：Android 全量单测 **800 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.55-release.apk`（vc266）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.54",
-                        "notes":  [
-                                      "**修掉一处真实漂移**：`me.png` 基线已过期（「账号与安全」从 3 行变 4 行、库容量文案变化），`verifyRoborazziDebug` 一直是红的。重录后本地连跑两次 verify 均通过（确定性 OK）。",
-                                      "**基线按 OS 分目录**：像素比对受字体栅格化影响，Windows 与 ubuntu 不可能逐像素一致。`app/build.gradle.kts` 现在按 `os.name` 选 `src/test/snapshots`（Windows）或 `src/test/snapshots-linux`（CI）。",
-                                      "**CI 从「静默红」变「可操作」**：`android-ci.yml` 的 verify 步骤改为 `continue-on-error`，失败时自动 `recordRoborazziDebug` 并把 `snapshots-linux/` 作为 artifact 上传，最后以明确的 `::error::` 说明是缺 Linux 基线还是真回归。",
-                                      "新增护栏 `ScreenshotBaselineGuardTest`（3 例）：基线 ≥40 张且关键页面在、必须按 OS 分目录、CI 必须真的跑 verify 且带可操作提示。",
-                                      "文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「截图回归」一节（录制/比对/看 diff/首次 Linux 基线流程）。",
-                                      "回归：Android 全量单测 **794 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.54-release.apk`（vc265）。"
                                   ]
                     }
                 ]

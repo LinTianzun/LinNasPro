@@ -42,6 +42,8 @@ function showTip(ev: MouseEvent | FocusEvent, text?: string) {
 function hideTip() {
   tip.value = null
 }
+// 展开 / 收起切换时立刻清掉残留的气泡,避免它停在旧坐标上。
+watch(() => props.collapsed, hideTip)
 
 async function loadStorage() {
   try {
@@ -220,7 +222,7 @@ function onAddLib() {
     <RouterLink
       class="sidenav__brand"
       to="/overview"
-      :title="props.collapsed ? 'LinNasPro' : undefined"
+      :aria-label="props.collapsed ? 'LinNasPro 总览' : undefined"
       @mouseenter="showTip($event, 'LinNasPro 总览')"
       @mouseleave="hideTip"
     >
@@ -236,7 +238,7 @@ function onAddLib() {
             class="sidenav__item"
             :class="{ 'sidenav__item--active': isActiveItem(item), 'sidenav__item--child': item.child }"
             :to="item.to"
-            :title="props.collapsed ? item.label : undefined"
+            :aria-label="props.collapsed ? item.label : undefined"
             @mouseenter="showTip($event, item.label)"
             @focus="showTip($event, item.label)"
             @mouseleave="hideTip"
@@ -477,16 +479,22 @@ function onAddLib() {
   position: fixed;
   z-index: 90;
   transform: translateY(-50%);
-  padding: 4px 8px;
-  border-radius: 6px;
+  padding: 7px 12px;
+  border-radius: 10px;
   background: var(--l-surface-high);
   border: var(--stroke) solid var(--l-outline);
   color: var(--l-text);
-  font-size: var(--fs-xs);
-  line-height: 1.2;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.25;
   white-space: nowrap;
   box-shadow: var(--card-shadow);
   pointer-events: none;
+  animation: sidenav-tip-in 140ms var(--ease-out-expo);
+}
+@keyframes sidenav-tip-in {
+  from { opacity: 0; transform: translate(-4px, -50%); }
+  to { opacity: 1; transform: translate(0, -50%); }
 }
 .sidenav__mini {
   flex: none;

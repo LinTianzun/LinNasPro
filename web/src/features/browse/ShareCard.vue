@@ -141,10 +141,23 @@ function onAction(key: string): void {
 <style scoped>
 .aggcard--share { position: relative; padding: 0; min-width: 0; overflow: hidden; text-align: left; cursor: pointer;
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); background: var(--l-surface); color: var(--l-text); }
-.aggcard--share:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
+.aggcard--share:not(.aggcard--sel):not(.aggcard--cur):hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
 /* 选中态:描边 + outline,零 box-shadow(六主题一致)。 */
-.aggcard--sel { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
-.aggcard--cur { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
+.aggcard--sel {
+  border-color: var(--l-primary);
+  outline: 2px solid var(--l-primary);
+  outline-offset: -2px;
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+}
+.aggcard--sel .aggcard__name { color: var(--l-primary); font-weight: 600; }
+.aggcard--cur {
+  border-color: var(--l-primary);
+  outline: 1px solid var(--l-primary);
+  outline-offset: -1px;
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
+}
 
 /* ---------- 网格模式 ---------- */
 .sharecard { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 10px 12px 12px; cursor: pointer; }

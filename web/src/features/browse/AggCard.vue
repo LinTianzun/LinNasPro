@@ -190,11 +190,25 @@ function setRoot(el: unknown): void {
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
-.aggcard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
-/* 选中态:边框 + outline,零 box-shadow(硬约束:扁平无阴影)。 */
-.aggcard--sel { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
+.aggcard:not(.aggcard--sel):not(.aggcard--cur):hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
+/* 选中态:2px 主色内描边 + 12% 主色底 + 名称主色加粗,零 box-shadow(硬约束:扁平无阴影)。
+   刻意比 hover(只换 1px 描边)重一档,松手后一眼能看出「它还选着」。 */
+.aggcard--sel {
+  border-color: var(--l-primary);
+  outline: 2px solid var(--l-primary);
+  outline-offset: -2px;
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+}
+.aggcard--sel .aggcard__name { color: var(--l-primary); font-weight: 600; }
 /* 详情光标:单击选中(看详情)的既有视觉;与批量勾选并存,互不影响。 */
-.aggcard--cur { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
+.aggcard--cur {
+  border-color: var(--l-primary);
+  outline: 1px solid var(--l-primary);
+  outline-offset: -1px;
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
+}
 /* R02 失效降级:整卡降透明度 + 封面灰阶,颜色只走主题 token,不硬编码灰。 */
 .aggcard--missing { opacity: 0.82; }
 .aggcard--missing .aggcard__name { color: var(--l-text-dim); text-decoration: line-through; }

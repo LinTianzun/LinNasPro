@@ -3,6 +3,7 @@
 // 这两个容器都是「按 vpath 归组」,条目可能分散在不同存储库与不同目录,
 // 因此元信息由服务端按 vpath 直接解析(/api/collections/entries、/api/favfolders/entries)。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { captureFlip, playFlip } from './flip'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -523,8 +524,11 @@ function onRowDragOver(e: FolderEntryMeta, ev: DragEvent): void {
   const ti = order.indexOf(e.vpath)
   if (fi < 0 || ti < 0 || fi === ti) return
   const next = moveItem(order, fi, ti)
+  const body = document.querySelector('.combo__body')
+  const before = body ? captureFlip('.combo__body .crow') : null
   const byPath = new Map(entries.value.map((x) => [x.vpath, x]))
   entries.value = next.map((p) => byPath.get(p)!).filter(Boolean)
+  if (before) void nextTick(() => playFlip('.combo__body .crow', before))
 }
 async function onRowDrop(ev: DragEvent): Promise<void> {
   if (!canReorder.value) return
@@ -1078,8 +1082,10 @@ async function deleteCombo() {
             'crow--sel': selected.has(e.vpath),
             'crow--missing': e.missing,
             'crow--current': isCurrentMedia(e.vpath),
+            'crow--dragging': dragVPath === e.vpath,
             'crow--drag': canReorder,
           }"
+          :data-flip-key="e.vpath"
           :draggable="canReorder ? 'true' : 'false'"
           :data-testid="'combo-entry'"
           :data-vpath="e.vpath"
@@ -1505,14 +1511,32 @@ async function deleteCombo() {
   transition: background-color var(--dur-fast) var(--ease);
 }
 .crow:last-child { border-bottom: 0; }
-.crow:hover { background: var(--l-surface-high); }
+.crow:not(.crow--sel):not(.crow--current):hover { background: var(--l-surface-high); }
+/* 选中:12% 主色底 + 1px 主色内描边 + 左侧 3px 主色条,松手后仍然显眼。 */
 .crow--sel {
-  background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+  background: var(--l-surface-high); /* fallback */
+  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+  box-shadow: inset 3px 0 0 var(--l-primary);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 75%, transparent);
 }
+.crow--sel .crow__nm { color: var(--l-primary); font-weight: var(--fw-semibold); }
+/* 被拖起的条目:轻微抬起 + 虚描边,和「让位中的其它条目」区分开。 */
+.crow--dragging {
+  opacity: 0.9;
+  outline: 1px dashed var(--l-primary);
+  outline-offset: -1px;
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
+}
+.crow--dragging .crow__nm { color: var(--l-primary); }
 .crow--missing .crow__nm { color: var(--l-text-dim); text-decoration: line-through; }
 /* 当前在媒体库播放/查看的条目:左侧主色竖条 + 名称着色,扁平无阴影。 */
-.crow--current { box-shadow: inset 3px 0 0 var(--l-primary); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 80%, transparent); }
+.crow--current {
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
+  box-shadow: inset 3px 0 0 var(--l-primary);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 80%, transparent);
+}
 .crow--current .crow__nm { color: var(--l-primary); font-weight: var(--fw-semibold); }
 .combo__body--grid .crow--current { box-shadow: inset 0 3px 0 var(--l-primary); box-shadow: inset 0 3px 0 color-mix(in srgb, var(--l-primary) 80%, transparent); }
 .combo__body--grid .crow__thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -1530,9 +1554,17 @@ async function deleteCombo() {
   border-radius: var(--radius-md);
   min-width: 0;
 }
-.combo__body--grid .crow:hover { border-color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
+.combo__body--grid .crow:not(.crow--sel):not(.crow--current):hover { border-color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
 .combo__body--grid .crow:last-child { border-bottom: var(--stroke) solid var(--l-outline); }
-.combo__body--grid .crow--sel { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
+.combo__body--grid .crow--sel {
+  border-color: var(--l-primary);
+  box-shadow: none;
+  outline: 2px solid var(--l-primary);
+  outline-offset: -2px;
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+}
+.combo__body--grid .crow--sel .crow__nm { color: var(--l-primary); font-weight: var(--fw-semibold); }
 .combo__body--grid .crow__ic { width: 36px; height: 36px; }
 .combo__body--grid .crow__main { width: 100%; flex: 1 1 auto; }
 /* 勾选框:默认隐藏(visibility + opacity 双保险,不占焦点),仅在行 hover / 键盘聚焦 /

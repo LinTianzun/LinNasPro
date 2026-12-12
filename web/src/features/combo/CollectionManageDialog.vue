@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 合集管理弹窗(详情里的「合集管理」入口):改名 / 换封面 / 增删内容 / 拖拽排序。
 // 封面只存图片路径引用,绝不写进 entries —— 合集内容永远只由用户显式添加的条目组成。
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { captureFlip, playFlip } from './flip'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -101,8 +102,10 @@ function onDragStart(i: number, e: DragEvent) {
 function onDragOver(i: number, e: DragEvent) {
   e.preventDefault()
   if (dragFrom.value < 0 || dragFrom.value === i) return
+  const before = captureFlip('.cm__list .cm__row')
   entries.value = moveItem(entries.value, dragFrom.value, i)
   dragFrom.value = i
+  void nextTick(() => playFlip('.cm__list .cm__row', before))
 }
 function onDragEnd() {
   dragFrom.value = -1
@@ -250,6 +253,7 @@ async function save() {
             :key="e.vpath"
             class="cm__row"
             :class="{ 'cm__row--drag': dragFrom === i }"
+            :data-flip-key="e.vpath"
             draggable="true"
             @dragstart="onDragStart(i, $event)"
             @dragover="onDragOver(i, $event)"
@@ -401,7 +405,16 @@ async function save() {
   transition: background .12s, border-color .12s;
 }
 .cm__row:hover { border-color: var(--l-line); }
-.cm__row--drag { border-color: var(--l-accent); background: var(--l-accent-soft); }
+/* 被拖起的行:虚描边 + 轻微抬起(其它行的让位由 FLIP 动画负责)。 */
+.cm__row--drag {
+  border-color: var(--l-accent);
+  border-color: color-mix(in srgb, var(--l-accent) 70%, var(--l-outline));
+  background: var(--l-accent-soft);
+  outline: 1px dashed var(--l-accent);
+  outline-offset: -1px;
+  transform: scale(1.01);
+}
+.cm__row { transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
 .cm__grip { color: var(--l-text-dim); }
 .cm__type { color: var(--l-text-2); }
 .cm__name {
