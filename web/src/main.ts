@@ -7,6 +7,7 @@ import { useUiStore } from './stores/ui'
 import './styles/tokens.css'
 import './styles/base.css'
 import './styles/popover.css'
+import './styles/effects.css'
 
 const app = createApp(App)
 const pinia = createPinia()

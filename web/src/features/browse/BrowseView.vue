@@ -2138,7 +2138,7 @@ const showLoadMore = computed(
     <!-- 内容:左侧列表/网格 + 右侧详情(单击本体时出现) -->
     <div class="browse__body" :class="{ 'browse__body--split': showDetail }">
       <div ref="mainRef" class="browse__main" @scroll.passive="onMainScrollWithTypeLoad">
-    <LnSpinner v-if="store.loading && store.entries.length === 0" class="browse__loading" />
+    <LnSpinner v-if="store.loading && store.entries.length === 0" variant="bars" class="browse__loading" />
     <template v-else>
       <div v-if="aggScope" class="agg">
         <!-- 下钻:收藏夹 / 合集统一由 embedded ComboView 承载(状态在 ?drill=kind:id) -->
@@ -2885,7 +2885,7 @@ const showLoadMore = computed(
         <div class="browse__info-row"><span>修改时间</span><span>{{ fmtDateTime(infoData.modTime) }}</span></div>
         <div class="browse__info-row"><span>路径</span><span class="browse__info-path">{{ infoVPath }}</span></div>
       </div>
-      <LnSpinner v-else class="browse__loading" />
+      <LnSpinner v-else variant="bars" class="browse__loading" />
     </LnModal>
 
     <!-- 移入保险箱:未解锁时输入密码 -->

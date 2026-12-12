@@ -33,6 +33,10 @@ const emit = defineEmits<{ click: [e: MouseEvent] }>()
 
 <style scoped>
 .ln-btn {
+  --btn-sheen: color-mix(in srgb, var(--l-primary) 16%, transparent);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -55,9 +59,27 @@ const emit = defineEmits<{ click: [e: MouseEvent] }>()
 }
 .ln-btn:not(:disabled):active {
   filter: brightness(0.94);
-  transform: translateY(0);
+  transform: translateY(1px);
   box-shadow: none;
 }
+
+/* 悬停扫光:一条斜向高光从左掠到右(纯 transform,不触发布局) */
+.ln-btn::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 22%,
+    var(--btn-sheen) 48%,
+    transparent 74%
+  );
+  transform: translateX(-130%);
+  transition: transform var(--dur-slow) var(--ease-out-expo);
+}
+.ln-btn:not(:disabled):hover::after { transform: translateX(130%); }
 
 .ln-btn--sm { min-height: 36px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
 

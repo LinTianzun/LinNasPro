@@ -23,21 +23,34 @@ withDefaults(defineProps<{ rows?: number; variant?: 'rows' | 'grid' }>(), {
 </script>
 
 <style scoped>
-@keyframes ln-skel-shimmer {
-  from { background-position: 200% 0; }
-  to { background-position: -200% 0; }
+@keyframes ln-skel-band {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(110%); }
 }
 .ln-skel { display: flex; flex-direction: column; gap: 10px; padding: var(--sp-3) 2px; }
 .ln-skel--grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-3); }
 .ln-skel__row {
+  position: relative;
+  overflow: hidden;
   height: 48px;
   border-radius: var(--radius-md);
-  background: linear-gradient(90deg, var(--l-surface-high) 0%, var(--l-surface) 45%, var(--l-surface-high) 90%);
-  background-size: 200% 100%;
-  animation: ln-skel-shimmer 1.3s linear infinite;
+  background: var(--l-surface-high);
+}
+/* 斜向光带用 transform 平移,不重算 background-position,低端 GPU 也稳 */
+.ln-skel__row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--l-surface) 80%, transparent) 50%,
+    transparent 70%
+  );
+  animation: ln-skel-band 1.35s var(--ease) infinite;
 }
 .ln-skel--grid .ln-skel__row { height: 150px; }
 @media (prefers-reduced-motion: reduce) {
-  .ln-skel__row { animation: none; }
+  .ln-skel__row::after { animation: none; opacity: 0; }
 }
 </style>

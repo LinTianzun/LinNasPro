@@ -1,0 +1,121 @@
+/* ============================================================
+   视觉增强层(2026-12-12):复选框描边动画、mesh 背景、spotlight 卡片、3D 悬停。
+   原则:只动「颜色 / 描边 / 位移」,不加外发光阴影,不碰布局,时长走 token。
+   所有动画由 base.css 的 prefers-reduced-motion 全局兜底。
+   ============================================================ */
+
+/* ---- 复选框:勾选时对勾弹出(纯 CSS,保留原生 input 语义) ---- */
+input[type='checkbox']:not([data-native]) {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--l-outline);
+  background: var(--l-surface);
+  display: inline-grid;
+  place-content: center;
+  vertical-align: -3px;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+input[type='checkbox']:not([data-native]):hover {
+  border-color: var(--l-primary);
+  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+}
+input[type='checkbox']:not([data-native])::after {
+  content: '';
+  width: 11px;
+  height: 11px;
+  background: var(--l-on-primary);
+  clip-path: polygon(14% 44%, 0 65%, 38% 100%, 100% 16%, 84% 2%, 37% 66%);
+  transform: scale(0.2) rotate(-25deg);
+  opacity: 0;
+  transition: transform var(--dur) var(--ease-out-expo), opacity var(--dur-fast) var(--ease);
+}
+input[type='checkbox']:not([data-native]):checked {
+  background: var(--l-primary);
+  border-color: var(--l-primary);
+}
+input[type='checkbox']:not([data-native]):checked::after {
+  transform: scale(1) rotate(0deg);
+  opacity: 1;
+}
+input[type='checkbox']:not([data-native]):disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (prefers-reduced-motion: reduce) {
+  input[type='checkbox']:not([data-native])::after { transition: opacity var(--dur-fast) linear; }
+}
+
+/* ---- mesh 渐变背景:静态两层(极光 + 网格),零动画开销 ---- */
+.mesh-bg {
+  position: relative;
+  overflow: hidden;
+  background: var(--l-ink);
+}
+.mesh-bg::before,
+.mesh-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.mesh-bg::before {
+  background:
+    radial-gradient(42% 46% at 16% 18%, color-mix(in srgb, var(--l-primary) 20%, transparent), transparent 72%),
+    radial-gradient(34% 38% at 86% 12%, color-mix(in srgb, var(--l-primary) 13%, transparent), transparent 70%),
+    radial-gradient(52% 54% at 68% 94%, color-mix(in srgb, var(--l-primary) 9%, transparent), transparent 74%);
+}
+.mesh-bg::after {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--l-outline) 55%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--l-outline) 55%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(62% 62% at 50% 42%, #000 18%, transparent 78%);
+}
+.mesh-bg > * { position: relative; z-index: 1; }
+
+/* ---- spotlight:鼠标跟随的柔光,只给 hero 卡 ---- */
+.spot {
+  position: relative;
+  overflow: hidden;
+}
+.spot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+  background: radial-gradient(
+    260px 260px at var(--mx, 50%) var(--my, 0%),
+    color-mix(in srgb, var(--l-primary) 15%, transparent),
+    transparent 72%
+  );
+}
+.spot:hover::before { opacity: 1; }
+
+/* ---- 3D 悬停:只允许用在封面/大卡,不要给密集列表行 ---- */
+.tilt {
+  transition: transform var(--dur) var(--ease-out-expo), border-color var(--dur-fast) var(--ease);
+}
+.tilt:hover {
+  transform: perspective(700px) rotateX(2.5deg) rotateY(-2.5deg) translateY(-3px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tilt:hover { transform: none; }
+}
+
+/* ---- 呼吸指示灯(登录页在线状态) ---- */
+@keyframes ln-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+.ln-breathe { animation: ln-breathe 2.6s var(--ease) infinite; }

@@ -1762,8 +1762,9 @@ const sizeOptions = [
 }
 .media__row > .mcard { min-width: 0; }
 .media__row > .mgroup__expand { min-width: 0; align-self: stretch; }
-.mcard { position: relative; display: flex; flex-direction: column; background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; cursor: pointer; transition: border-color var(--dur-fast) var(--ease); }
-.mcard:hover { border-color: var(--l-primary); }
+.mcard { position: relative; display: flex; flex-direction: column; background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; cursor: pointer; transition: border-color var(--dur-fast) var(--ease), transform var(--dur) var(--ease-out-expo); }
+.mcard:hover { border-color: var(--l-primary); transform: perspective(700px) rotateX(2deg) rotateY(-2deg) translateY(-3px); }
+@media (prefers-reduced-motion: reduce) { .mcard:hover { transform: none; } }
 .mcard__thumb { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
 .mcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--l-surface-high); }
 .mcard__play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, 0.85); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }

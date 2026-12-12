@@ -18,6 +18,19 @@ const app = useAppStore()
 const username = ref('')
 const password = ref('')
 const busy = ref(false)
+
+// spotlight:把鼠标位置写进 CSS 变量,纯 CSS 渲染(不触发布局)
+function onSpot(e: MouseEvent) {
+  const el = e.currentTarget as HTMLElement
+  const r = el.getBoundingClientRect()
+  el.style.setProperty('--mx', `${e.clientX - r.left}px`)
+  el.style.setProperty('--my', `${e.clientY - r.top}px`)
+}
+function onSpotLeave(e: MouseEvent) {
+  const el = e.currentTarget as HTMLElement
+  el.style.removeProperty('--mx')
+  el.style.removeProperty('--my')
+}
 const err = ref('')
 
 const reason = computed(() => (route.query.reason as string) ?? '')
@@ -68,10 +81,10 @@ async function submit() {
 </script>
 
 <template>
-  <div class="login">
-    <div class="login__card">
+  <div class="login mesh-bg">
+    <div class="login__card spot" @mousemove="onSpot" @mouseleave="onSpotLeave">
       <div class="login__brand">
-        <span class="login__led" />
+        <span class="login__led ln-breathe" />
         <span class="login__name">{{ app.serverName }}</span>
       </div>
       <p class="login__sub">局域网本地云盘 · LinNasPro Web</p>
@@ -122,12 +135,16 @@ async function submit() {
   width: min(380px, 100%);
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
+  border-color: var(--l-outline);
+  border-color: color-mix(in srgb, var(--l-primary) 30%, var(--l-outline));
   border-radius: var(--radius-xl);
   padding: var(--sp-6);
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
+  box-shadow: var(--sh-2);
 }
+.login__card > * { position: relative; z-index: 1; }
 .login__brand {
   display: flex;
   align-items: center;
