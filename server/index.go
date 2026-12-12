@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1669,6 +1670,98 @@ func (ix *Index) MediaUnderPaths(kind string, paths []string, sortBy string, off
 	}
 	defer rows.Close()
 	return scanHits(rows)
+}
+
+// MediaUnderPathsOrdered 按 paths 的给定顺序返回媒体:每个路径(文件或文件夹)
+// 自成一组,组内按名称自然序(01/02/10 不会跳序),组间严格按 paths 顺序。
+// offset/limit 在拼接之后切,保证「第一个文件夹的文件排完,再接第二个」。
+func (ix *Index) MediaUnderPathsOrdered(kind string, paths []string, sortBy string, offset, limit int) ([]IndexHit, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	order := "name"
+	if sortBy == "mtime" {
+		order = "mod_time DESC"
+	} else if sortBy == "size" {
+		order = "size DESC"
+	}
+	all := make([]IndexHit, 0, offset+limit)
+	seen := make(map[string]bool, offset+limit)
+	for _, p := range paths {
+		p = strings.TrimSuffix(strings.ReplaceAll(strings.TrimSpace(p), "\\", "/"), "/")
+		if p == "" {
+			continue
+		}
+		rows, err := ix.db.Query(
+			`SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE kind = ? AND (path = ? COLLATE NOCASE OR path LIKE ? ESCAPE '\') ORDER BY `+order,
+			kind, p, likeEscape(p)+"/%")
+		if err != nil {
+			return nil, err
+		}
+		hits, err := scanHits(rows)
+		_ = rows.Close()
+		if err != nil {
+			return nil, err
+		}
+		// 按名称排序时改用自然序:字典序会把 10 排在 2 前面,选集顺序就乱了。
+		if sortBy == "" || sortBy == "name" {
+			sort.SliceStable(hits, func(i, j int) bool { return naturalLess(hits[i].Name, hits[j].Name) })
+		}
+		for _, h := range hits {
+			if seen[h.Path] {
+				continue
+			}
+			seen[h.Path] = true
+			all = append(all, h)
+		}
+		if len(all) >= offset+limit {
+			break
+		}
+	}
+	if offset >= len(all) {
+		return []IndexHit{}, nil
+	}
+	end := offset + limit
+	if end > len(all) {
+		end = len(all)
+	}
+	return all[offset:end], nil
+}
+
+// naturalLess 是「数字段按数值比较」的自然序:第2集 < 第10集。
+func naturalLess(a, b string) bool {
+	i, j := 0, 0
+	for i < len(a) && j < len(b) {
+		ca, cb := a[i], b[j]
+		da, db := ca >= '0' && ca <= '9', cb >= '0' && cb <= '9'
+		if da && db {
+			si, sj := i, j
+			for i < len(a) && a[i] >= '0' && a[i] <= '9' {
+				i++
+			}
+			for j < len(b) && b[j] >= '0' && b[j] <= '9' {
+				j++
+			}
+			na := strings.TrimLeft(a[si:i], "0")
+			nb := strings.TrimLeft(b[sj:j], "0")
+			if len(na) != len(nb) {
+				return len(na) < len(nb)
+			}
+			if na != nb {
+				return na < nb
+			}
+			continue
+		}
+		if ca != cb {
+			return ca < cb
+		}
+		i++
+		j++
+	}
+	return len(a)-i < len(b)-j
 }
 
 func scanHits(rows *sql.Rows) ([]IndexHit, error) {

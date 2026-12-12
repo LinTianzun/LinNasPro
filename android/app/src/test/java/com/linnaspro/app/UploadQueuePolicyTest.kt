@@ -53,8 +53,13 @@ class UploadQueuePolicyTest {
     }
 
     @Test
-    fun `并发上限为 2 路`() {
-        // 并发数属于产品约定:改小成 1 会退化成单文件串行,改大易在弱网下互相抢带宽。
-        assertEquals(2, UploadService.UPLOAD_CONCURRENCY)
+    fun `并行上传数按服务端设置归一`() {
+        // 并行数不再是写死的常量:读服务端 maxUploads(1..16),空/非法回退兜底 3 路。
+        assertEquals(3, UploadQueuePolicy.clampConcurrency(null))
+        assertEquals(3, UploadQueuePolicy.clampConcurrency(""))
+        assertEquals(3, UploadQueuePolicy.clampConcurrency("abc"))
+        assertEquals(8, UploadQueuePolicy.clampConcurrency("8"))
+        assertEquals(1, UploadQueuePolicy.clampConcurrency("0"))
+        assertEquals(16, UploadQueuePolicy.clampConcurrency("99"))
     }
 }

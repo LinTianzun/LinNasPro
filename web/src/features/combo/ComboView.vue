@@ -12,9 +12,10 @@ import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnField from '@/components/ui/LnField.vue'
-import { collectionAddEntries, collectionDelete, collectionEntries, collectionMedia, collectionRename, collectionRemoveEntries } from '@/api/modules/collection'
+import { collectionAddEntries, collectionDelete, collectionEntries, collectionMedia, collectionRename, collectionRemoveEntries, collectionReorder } from '@/api/modules/collection'
 import type { IndexHit, MediaType } from '@/api/modules/media'
 import ComboAddModal from './ComboAddModal.vue'
+import { comboStats, moveItem, rankEntries, sortGrouped } from './comboOrder'
 import { ls, rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import type { FolderEntryMeta } from '@/api/modules/favorites'
 import { useFavFolderStore } from '@/stores/favfolder'
@@ -60,6 +61,8 @@ const emit = defineEmits<{
   (e: 'back'): void
   (e: 'changed'): void
   (e: 'open-media', payload: ComboMediaPayload): void
+  /** 单击文件:把该文件的元信息交给父级填右侧详情栏(不选中、不打开)。 */
+  (e: 'preview-entry', payload: { name: string; isDir: boolean; size: number; modTime: number; path: string; lib: string }): void
   /** 「最近」按钮:弹层由 BrowseView 的 useRecentDirs 负责,这里只抛事件和锚点坐标。 */
   (e: 'recent', ev: MouseEvent): void
 }>()
@@ -182,16 +185,26 @@ function displayOrder<T extends { name: string; isDir: boolean }>(list: T[]): T[
     return compareNatural(a.name, b.name)
   })
 }
-const shown = computed(() =>
-  displayOrder(entries.value.filter((e) => matchCategory(e) && matchKeyword(e.name, e.vpath))),
-)
+/** 条目顺序 → 扁平文件的「第几组」:文件夹取其条目下标,根级文件取自身下标。 */
+const entryRankOf = computed(() => rankEntries(entries.value, flatKey))
+/** 页头统计:文件夹数 + 文件数(合集把文件夹里的文件也算上)。 */
+const entryStats = computed(() => comboStats(entries.value, flatFiles.value.length, kind.value === 'collection'))
+const shown = computed(() => {
+  const base = entries.value.filter((e) => matchCategory(e) && matchKeyword(e.name, e.vpath))
+  // 合集按条目存储顺序展示(拖拽排序的结果就是看到的顺序);收藏夹仍按「文件夹在上 + 名称自然序」。
+  return kind.value === 'collection' ? base : displayOrder(base)
+})
 const shownDir = computed(() =>
   displayOrder(dirEntries.value.filter((e) => matchCategory(e) && matchKeyword(e.name, e.vpath))),
 )
 /** 只有合集根视图才展平;收藏夹保持原有「条目即全部内容」语义。 */
 const showFlat = computed(() => kind.value === 'collection' && !inDir.value)
 /** 展平区与播放列表共用同一套自然序,双击播单不会因为接口返回乱序而跳集。 */
-const sortedFlatFiles = computed(() => displayOrder(flatFiles.value))
+const sortedFlatFiles = computed(() => {
+  // 「合集内所有文件」按合集条目顺序铺开:第一个文件夹的文件排完再接第二个,
+  // 文件夹内部按名称自然序。合集条目拖拽排序后,这里跟着变。
+  return sortGrouped(flatFiles.value, entryRankOf.value, compareNatural)
+})
 const shownFlat = computed(() =>
   sortedFlatFiles.value.filter((f) => matchCategory(f) && matchKeyword(f.name, f.vpath)),
 )
@@ -486,6 +499,50 @@ function toggleSelect(vpath: string) {
 function toggleAll() {
   if (allSelected.value) selected.value = new Set()
   else selected.value = new Set(shown.value.map((e) => e.vpath))
+}
+
+/* ---------- 条目拖拽排序(仅合集根视图、未筛选时) ----------
+ * 拖动的顺序就是「合集内所有文件」的播放顺序:第一个文件夹的文件排完再接第二个。 */
+const canReorder = computed(() => kind.value === 'collection' && !inDir.value && !filter.value.trim())
+const dragVPath = ref('')
+function onRowDragStart(e: FolderEntryMeta, ev: DragEvent): void {
+  if (!canReorder.value) return
+  dragVPath.value = e.vpath
+  if (ev.dataTransfer) {
+    ev.dataTransfer.effectAllowed = 'move'
+    ev.dataTransfer.setData('text/plain', e.vpath)
+  }
+}
+function onRowDragOver(e: FolderEntryMeta, ev: DragEvent): void {
+  if (!canReorder.value || !dragVPath.value || dragVPath.value === e.vpath) return
+  ev.preventDefault()
+  if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'
+}
+async function onRowDrop(e: FolderEntryMeta, ev: DragEvent): Promise<void> {
+  if (!canReorder.value) return
+  ev.preventDefault()
+  const from = dragVPath.value
+  dragVPath.value = ''
+  if (!from || from === e.vpath) return
+  const order = entries.value.map((x) => x.vpath)
+  const fi = order.indexOf(from)
+  const ti = order.indexOf(e.vpath)
+  if (fi < 0 || ti < 0) return
+  const next = moveItem(order, fi, ti)
+  const byPath = new Map(entries.value.map((x) => [x.vpath, x]))
+  entries.value = next.map((p) => byPath.get(p)!).filter(Boolean)
+  try {
+    await collectionReorder(id.value, next)
+    toast('顺序已保存', 'ok')
+    emit('changed')
+  } catch {
+    toast('排序保存失败，已还原', 'err')
+    void load(true)
+  }
+}
+/** 单击文件:只把详情推给右侧面板,不选中也不打开(选中只走勾选框)。 */
+function previewFile(it: { name: string; size: number; modTime: number; vpath: string; lib: string }): void {
+  emit('preview-entry', { name: it.name, isDir: false, size: it.size, modTime: it.modTime, path: it.vpath, lib: it.lib })
 }
 
 function parentPath(vpath: string): { lib: string; path: string } {
@@ -799,21 +856,37 @@ async function deleteCombo() {
             <LnIcon name="chevron-left" :size="16" />
           </button>
           <!-- 面包屑首段只在 embedded 出现:独立 /combo 页的标题就是容器名,不需要「上级 ›」。 -->
-          <span v-if="props.embedded" class="combo__crumb" data-testid="combo-crumb-scope">
+          <span
+            v-if="props.embedded"
+            class="combo__crumb combo__crumb--link"
+            role="button"
+            tabindex="0"
+            data-testid="combo-crumb-scope"
+            :title="`返回我的${scopeKey === 'favorites' ? '收藏' : '合集'}`"
+            @click="goBack"
+            @keydown.enter.prevent="goBack"
+            @keydown.space.prevent="goBack"
+          >
             <LnIcon :name="scopeIcon" :size="15" /><span>{{ scopeLabel }}</span>
           </span>
           <span v-if="props.embedded" class="combo__crumb-sep" aria-hidden="true">›</span>
           <div class="combo__txt">
             <!-- embedded 时页头已经是「我的收藏 / 我的合集」的 h1,这里降成 h2,
                  既不抢标题层级,也不让容器名冒充页面标题。 -->
-            <component :is="props.embedded ? 'h2' : 'h1'" class="combo__title" data-testid="combo-title">{{ name || kindLabel }}</component>
+            <component
+              :is="props.embedded ? 'h2' : 'h1'"
+              class="combo__title"
+              :class="{ 'combo__title--link': inDir }"
+              data-testid="combo-title"
+              @click="inDir && dirRoot()"
+            >{{ name || kindLabel }}</component>
             <!-- 下钻目录时面包屑末段补一级目录名;完整路径仍由第 2 行的 .combo__dirpath 展示。 -->
             <template v-if="inDir">
               <span class="combo__crumb-sep" aria-hidden="true">›</span>
               <span class="combo__title combo__title--leaf" data-testid="combo-title-dir">{{ dirLeaf }}</span>
             </template>
             <p class="combo__sub">
-              {{ kindLabel }} · {{ entries.length }} 项<span v-if="missingCount"> · {{ missingCount }} 项已失效</span>
+              {{ kindLabel }} · {{ entryStats.dirs }} 个文件夹 · {{ entryStats.files }} 个文件<span v-if="missingCount"> · {{ missingCount }} 项已失效</span>
             </p>
           </div>
         </div>
@@ -994,17 +1067,23 @@ async function deleteCombo() {
       />
       <div v-else class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-entry-body">
         <div
-          v-for="e in shown"
+          v-for="(e, ei) in shown"
           :key="e.vpath"
           class="crow"
           :class="{
             'crow--sel': selected.has(e.vpath),
             'crow--missing': e.missing,
             'crow--current': isCurrentMedia(e.vpath),
+            'crow--drag': canReorder,
           }"
+          :draggable="canReorder ? 'true' : 'false'"
           :data-testid="'combo-entry'"
           :data-vpath="e.vpath"
+          :data-order="ei"
           :data-current="isCurrentMedia(e.vpath) ? 'true' : 'false'"
+          @dragstart="onRowDragStart(e, $event)"
+          @dragover="onRowDragOver(e, $event)"
+          @drop="onRowDrop(e, $event)"
           @click="armOpen(e.vpath, () => open(e))"
           @dblclick.stop.prevent="commitOpen(e.vpath, () => open(e))"
         >
@@ -1071,7 +1150,7 @@ async function deleteCombo() {
               :data-vpath="f.vpath"
               :data-current="isCurrentMedia(f.vpath) ? 'true' : 'false'"
               :title="f.vpath"
-              @click="toggleSelect(f.vpath)"
+              @click="previewFile(f)"
               @dblclick.stop.prevent="commitOpen(f.vpath, () => openFlat(f))"
             >
               <label class="crow__check" @click.stop>
@@ -1093,7 +1172,7 @@ async function deleteCombo() {
                 class="crow__main"
                 type="button"
                 :title="f.vpath"
-                @click.stop="toggleSelect(f.vpath)"
+                @click.stop="previewFile(f)"
                 @dblclick.stop.prevent="commitOpen(f.vpath, () => openFlat(f))"
               >
                 <span class="crow__nm">{{ f.name }}</span>
@@ -1195,6 +1274,16 @@ async function deleteCombo() {
   white-space: nowrap;
 }
 .combo__crumb-sep { flex: none; color: var(--l-text-dim); font-size: var(--fs-sm); }
+/* 面包屑首段可点:点击回到「我的收藏 / 我的合集」列表。 */
+.combo__crumb--link {
+  cursor: pointer;
+  border-radius: var(--r-sm, 4px);
+}
+.combo__crumb--link:hover { color: var(--l-accent); }
+.combo__crumb--link:focus-visible {
+  outline: 2px solid var(--l-accent);
+  outline-offset: 2px;
+}
 /* embedded 第 1 行:容器名与副标题排在同一行,不再各占一行。 */
 .combo__toolbar--embedded .combo__txt {
   display: flex;
@@ -1306,6 +1395,9 @@ async function deleteCombo() {
 .combo__back:hover { color: var(--l-text); background: var(--l-surface-high); }
 .combo__txt { min-width: 0; }
 .combo__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 容器名在「已下钻目录」时可点,点回合集根。 */
+.combo__title--link { cursor: pointer; }
+.combo__title--link:hover { color: var(--l-accent); }
 .combo__sub { margin-top: 3px; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .combo__ops { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
 .combo__filter { width: 176px; }
@@ -1393,6 +1485,9 @@ async function deleteCombo() {
   background: none;
   overflow: visible;
 }
+/* 合集条目可拖拽排序:抓手光标 + 拖动时微透明(不额外加阴影)。 */
+.crow--drag { cursor: grab; }
+.crow--drag:active { cursor: grabbing; opacity: 0.72; }
 .crow {
   display: flex;
   align-items: center;

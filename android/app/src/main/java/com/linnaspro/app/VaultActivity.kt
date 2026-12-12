@@ -82,23 +82,30 @@ class VaultActivity : AppCompatActivity() {
         val token = vt ?: return@registerForActivityResult
         if (uris.isEmpty()) return@registerForActivityResult
         lifecycleScope.launch {
+            var ok = 0
             try {
                 for ((i, uri) in uris.withIndex()) {
-                    val name = queryName(uri) ?: "vault_${System.currentTimeMillis()}"
+                    val name = queryName(uri) ?: "vault_${System.currentTimeMillis()}_$i"
                     val size = querySize(uri)
-                    showProgress(getString(R.string.vault_upload_progress, i + 1, uris.size, name), 0, size)
-                    withContext(Dispatchers.IO) {
-                        client.vaultUpload(
-                            token, name,
-                            { contentResolver.openInputStream(uri)!! }, size, vaultPath,
-                        ) { sent -> showProgress(getString(R.string.vault_upload_progress, i + 1, uris.size, name), sent, size) }
+                    try {
+                        showProgress(getString(R.string.vault_upload_progress, i + 1, uris.size, name), 0, size)
+                        withContext(Dispatchers.IO) {
+                            client.vaultUpload(
+                                token, name,
+                                { contentResolver.openInputStream(uri)!! }, size, vaultPath,
+                            ) { sent -> showProgress(getString(R.string.vault_upload_progress, i + 1, uris.size, name), sent, size) }
+                        }
+                        ok++
+                    } catch (e: Exception) {
+                        // 单个文件失败不再拖垮整批:记下原因继续下一个。
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        toast(getString(R.string.vault_upload_failed, "$name: ${e.message ?: ""}"))
+                    } finally {
+                        hideProgress()
                     }
                 }
-                toast(getString(R.string.vault_uploaded_count, uris.size))
-            } catch (e: Exception) {
-                toast(getString(R.string.vault_upload_failed, e.message ?: ""))
+                if (ok > 0) toast(getString(R.string.vault_uploaded_count, ok))
             } finally {
-                hideProgress()
                 loadList()
             }
         }

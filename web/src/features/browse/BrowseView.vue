@@ -981,6 +981,14 @@ async function onComboChanged(): Promise<void> {
   await loadAgg({ force: true })
   scheduleCounts()
 }
+/** 合集/收藏夹里单击文件:只填右侧详情栏,不改选中、不打开(选中只走勾选框)。 */
+const comboPreviewDir = ref('')
+function onComboPreview(p: { name: string; isDir: boolean; size: number; modTime: number; path: string; lib: string }): void {
+  const parts = p.path.split('/').filter(Boolean)
+  comboPreviewDir.value = parts.length > 1 ? '/' + parts.slice(0, -1).join('/') : '/'
+  detailEntry.value = { name: p.name, isDir: false, size: p.size, modTime: p.modTime }
+  if (narrow.value) sheetOpen.value = true
+}
 /** 合集/收藏夹里双击媒体:切到媒体库,用 play/list 深链直接进页内播放/查看态。 */
 function onComboOpenMedia(p: ComboMediaPayload): void {
   void router.push({
@@ -2142,6 +2150,7 @@ const showLoadMore = computed(
             :nameProp="comboDrillName"
             @back="closeComboDrill"
             @changed="onComboChanged"
+            @preview-entry="onComboPreview"
             @open-media="onComboOpenMedia"
             @recent="toggleRecent"
           />
@@ -2573,7 +2582,7 @@ const showLoadMore = computed(
         :type-row="typeRow"
         :agg-row="aggRow"
         :lib="detailLib"
-        :dir-path="store.path"
+        :dir-path="detailTag === 'entry' && comboPreviewDir ? comboPreviewDir : store.path"
         :idle-summary="idleSummary"
         :preview-url="detailPreviewUrl"
         :favorite="detailFavorite"

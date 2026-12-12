@@ -55,6 +55,11 @@ export function collectionRemoveEntries(id: string, vpaths: string[]): Promise<C
   return api('/api/collections/entries/remove', { method: 'POST', body: { id, vpaths } })
 }
 
+/** 按给定顺序重排合集条目(拖拽排序);只调整顺序,不改条目本身。 */
+export function collectionReorder(id: string, vpaths: string[]): Promise<Collection> {
+  return api('/api/collections/entries/reorder', { method: 'POST', body: { id, vpaths } })
+}
+
 export function collectionMedia(
   id: string,
   type: MediaType,

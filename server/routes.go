@@ -72,6 +72,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/favfolders/entries", accessUser, (*Server).handleFavFoldersEntriesGet},
 	{http.MethodPost, "/api/collections/entries", accessUser, (*Server).handleCollectionsEntriesAdd},
 	{http.MethodPost, "/api/collections/entries/remove", accessUser, (*Server).handleCollectionsEntriesRemove},
+	{http.MethodPost, "/api/collections/entries/reorder", accessUser, (*Server).handleCollectionsEntriesReorder},
 	{http.MethodGet, "/api/collections/entries", accessUser, (*Server).handleCollectionEntries},
 	{http.MethodGet, "/api/collections/media", accessUser, (*Server).handleCollectionsMedia},
 	// 存储空间分析:汇总 / 大文件 / 重复文件候选

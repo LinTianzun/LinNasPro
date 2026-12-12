@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| **M140** · 2026-12-12 · 合集可用性第二轮（服务端 1.18.72 / Android 2.4.65 vc276 / Web 2.5.40） | Web 合集条目拖拽排序（`POST /api/collections/entries/reorder` + `index.MediaUnderPathsOrdered`）、「合集管理」进下钻、统计含文件夹内文件、移除二次确认、单击只推详情/勾选才选中、面包屑可点；Android 上传并行数读服务端 `maxUploads`（1–16、缺省 3）、保险箱多选导入逐文件隔离；`comboOrder.test.ts` 6 例 + `VaultMultiUploadGuardTest` 2 例 |
 | **M139** · 2026-12-11 · 图片查看器回归三段式版式（Android 2.4.62 / vc273） | 大图区改用 `ImagePageHost(Modifier.weight(1f).fillMaxWidth())` 夹在顶栏与底部缩略图条之间；chrome 隐藏时自动伸展；`ImageComposeGuardTest` 增加版式断言 |
 | **M138** · 2026-12-11 · 图片查看器大图适屏 + 截图策略收窄（Android 2.4.61 / vc272） | `ZoomableImageView` 改在 `onLayout` 兜底 `resetToFit`；`FLAG_SECURE` 按 `EXTRA_SECURE` 条件生效，仅保险箱图片禁截屏；新增 `ZoomableImageFitTest` 2 例，835 例 0 失败 |
 | **M137** · 2026-12-11 · 三屏渲染测试 + Baseline Profile 骨架（Android 2.4.60 / vc271） | `MediaScreenRenderTest`/`TransferScreenRenderTest`/`HomeScreenRenderTest` 各 2 例；`docs/BASELINE_PROFILE.md` 与 `tools/baselineprofile-template/`（不接入构建）；833 例 0 失败 |

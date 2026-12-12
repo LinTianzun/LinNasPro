@@ -347,6 +347,46 @@ func (cs *collectionStore) removeEntries(user, id string, vpaths []string) (coll
 	return cloneCollection(*col), nil
 }
 
+// reorderEntries 按给定顺序重排合集条目:order 里出现的条目按其在 order 中的位置排,
+// order 未列出的条目保持原相对顺序追加到末尾(只调整顺序,不改条目本身)。
+// 用于前端拖拽文件夹 / 文件调整「合集内所有文件」的播放与展示顺序。
+func (cs *collectionStore) reorderEntries(user, id string, order []string) (collection, error) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	i := cs.idxLocked(user, id)
+	if i < 0 {
+		return collection{}, errNotFound("合集不存在")
+	}
+	col := &cs.users[user][i]
+	pos := make(map[string]int, len(order))
+	for idx, p := range order {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if _, dup := pos[p]; !dup {
+			pos[p] = idx
+		}
+	}
+	listed := make([]collectionEntry, 0, len(col.Entries))
+	rest := make([]collectionEntry, 0, len(col.Entries))
+	for _, e := range col.Entries {
+		if _, has := pos[e.VPath]; has {
+			listed = append(listed, e)
+			continue
+		}
+		rest = append(rest, e)
+	}
+	sort.SliceStable(listed, func(a, b int) bool { return pos[listed[a].VPath] < pos[listed[b].VPath] })
+	next := append(listed, rest...)
+	col.Entries = next
+	col.UpdatedAt = time.Now().Unix()
+	if err := cs.saveLocked(); err != nil {
+		return collection{}, err
+	}
+	return cloneCollection(*col), nil
+}
+
 // entryVPaths 返回某合集所有条目的 vpath(用于媒体解析)。
 func (cs *collectionStore) entryVPaths(user, id string) ([]string, bool) {
 	cs.mu.Lock()
@@ -533,6 +573,29 @@ func (s *Server) handleCollectionsEntriesRemove(w http.ResponseWriter, r *http.R
 	writeJSON(w, 200, c)
 }
 
+// POST /api/collections/entries/reorder {id, vpaths:[...]}
+// 按 vpaths 的顺序重排合集条目(拖拽文件夹 / 文件调整「合集内所有文件」的顺序)。
+func (s *Server) handleCollectionsEntriesReorder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		ID     string   `json:"id"`
+		VPaths []string `json:"vpaths"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, 400, "请求格式错误")
+		return
+	}
+	if strings.TrimSpace(req.ID) == "" {
+		writeErr(w, 400, "缺少 id")
+		return
+	}
+	c, err := s.collections.reorderEntries(collectionUserKey(r), req.ID, req.VPaths)
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	writeJSON(w, 200, c)
+}
+
 // GET /api/collections/media?id=...&type=video&sort=&offset=&limit=
 // 解析合集条目为可观看媒体列表(绕过 MediaHide)。
 func (s *Server) handleCollectionsMedia(w http.ResponseWriter, r *http.Request) {
@@ -550,6 +613,7 @@ func (s *Server) handleCollectionsMedia(w http.ResponseWriter, r *http.Request) 
 		kind = "video"
 	}
 	sortBy := r.URL.Query().Get("sort")
+	orderByEntry := r.URL.Query().Get("order") == "entry"
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	vpaths, ok := s.collections.entryVPaths(collectionUserKey(r), id)
@@ -557,7 +621,15 @@ func (s *Server) handleCollectionsMedia(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, 404, "合集不存在")
 		return
 	}
-	hits, err := s.index.MediaUnderPaths(kind, vpaths, sortBy, offset, limit)
+	var hits []IndexHit
+	var err error
+	if orderByEntry {
+		// 合集详情「合集内所有文件」按条目顺序铺开:第一个文件夹的文件排完,
+		// 再接第二个文件夹(每个文件夹内部按名称自然序),直接排在最后的文件条目保持原位。
+		hits, err = s.index.MediaUnderPathsOrdered(kind, vpaths, sortBy, offset, limit)
+	} else {
+		hits, err = s.index.MediaUnderPaths(kind, vpaths, sortBy, offset, limit)
+	}
 	if err != nil {
 		writeErr(w, 500, "查询失败: "+err.Error())
 		return

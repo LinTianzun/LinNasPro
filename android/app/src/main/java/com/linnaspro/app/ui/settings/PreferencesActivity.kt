@@ -266,7 +266,10 @@ class PreferencesActivity : ComponentActivity() {
                 Prefs.setServerName(ServerConfig.baseUrl, serverName)
             }
             runCatching { withContext(Dispatchers.IO) { repo.settingsInfo() } }.getOrNull()?.let { j ->
-                state.serverTransfer.apply(serverTransferValues(j))
+                val transfer = serverTransferValues(j)
+                state.serverTransfer.apply(transfer)
+                // 缓存并行上传数:上传服务直接读服务端 maxUploads(缺省 3 路)。
+                Prefs.set(UploadService.PREF_MAX_UPLOADS, transfer.maxUploads.toString())
             }
             val name = Prefs.serverNameFor(ServerConfig.baseUrl)
             val view = SettingsState.view(
@@ -420,6 +423,7 @@ class PreferencesActivity : ComponentActivity() {
                     )
                 }
                 state.serverTransfer.apply(v)
+                Prefs.set(UploadService.PREF_MAX_UPLOADS, v.maxUploads.toString())
                 toast(getString(R.string.settings_transfer_saved))
             } catch (e: Exception) {
                 toast(getString(R.string.settings_token_failed, e.message ?: ""))

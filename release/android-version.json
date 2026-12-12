@@ -1,10 +1,25 @@
 {
-    "versionName":  "2.4.64",
-    "versionCode":  275,
-    "file":  "linNasPro-2.4.64-release.apk",
-    "sha256":  "1e91bf72b2ca3c01276fc1df71ba23f51c9bffa1545f1a930efdedcd305da265",
-    "notes":  "**Web 合集**：空合集点「合集管理」不再只弹「这个合集还没有内容」，直接进入合集空态（带「添加内容」CTA）；「加入合集」弹窗在「组件挂载时就已经打开」的情况下`watch` 不触发、永远显示「还没有合集」——补 `{ immediate: true }` 后一打开就列出现有合集。\n**Web 回收站**：批量删除的动作名 / 确认标题 / 结果提示统一为「彻底删除」（原「永久删除」与行内文案不一致）；存储库 / 删除时间两个筛选由原生 `\u003cselect\u003e` 换成主题化 `LnSelect`（自定义浮层、键盘可达），聚合排序下拉同步替换。\n**Android 保险箱**：退出保险箱页面会取消在飞的导入协程，`catch (Exception)` 把 `CancellationException` 当失败弹「导入失败」——已在 `VaultTransferOps` 全部相关 catch 前显式重抛取消异常，取消不再报错。\n**Android 提示框**：Compose 页面直接用 Material3 `AlertDialog`，容器与文字色取的是 MaterialTheme 默认色板，深色主题下「浅底白字」看不清——新增 `LinAlertDialog`（容器 / 标题 / 正文 / 图标统一绑 `LocalLinNasColors`），替换 5 个页面共 10 处调用。\n**测试**：新增 `web/e2e/qa-coll-empty-entry.spec.ts` 3 例（空合集可进入、弹窗即时加载、回收站自定义下拉）；`DialogsAndInputGuardTest` 增 2 例（`ui/` 不得直接 import Material3 `AlertDialog`、`VaultTransferOps` 必须重抛 `CancellationException`）。",
+    "versionName":  "2.4.65",
+    "versionCode":  276,
+    "file":  "linNasPro-2.4.65-release.apk",
+    "sha256":  "4535419d8dda2a8a8f299b24afb1eefe7fe964ab839a5f42ee0b5c39c78efbcb",
+    "notes":  "**Web 合集拖拽排序**：合集根视图的条目行可拖到另一条目上调整顺序（拖动中显示落点高亮），松手即 `POST /api/collections/entries/reorder` 保存；“合集内所有文件”按新顺序铺开，拖拽失败自动回滚并重载。\n**Web「合集管理」能进了**：此前详情栏按钮点击无任何反应，现进入合集下钻（`?drill=collection:\u003cid\u003e`）。\n**Web 合集统计修正**：页头从“只数顶层条目”改为“N 个文件夹 · M 个文件”，M 含各文件夹里的文件（经 `/api/collections/{id}/media`）。\n**Web 移除确认**：合集内“移除”改为二次确认（`awaitConfirm`），不再一点就消失。\n**Web 单击/勾选分离**：单击文件只在右侧详情栏预览（不选中、不打开），勾选框才进多选；根视图文件夹行整行可点进入，不再只认文件夹名字。\n**Web 面包屑可点**：“我的合集 › 剧集合集”两段都可点返回到合集根 / 列表。\n**Android 上传并行数走服务端策略**：不再写死 2 路，读 `maxUploads`（1–16，缺省 3），设置页加载/保存时缓存到本地。\n**Android 保险箱多选导入逐个隔离**：一个文件失败不再拖垮整批，逐条提示失败原因，最后汇总成功数；取消仍会正确中断。",
     "history":  [
+                    {
+                        "version":  "2.4.65",
+                        "notes":  [
+                                      "**Web 合集拖拽排序**：合集根视图的条目行可拖到另一条目上调整顺序（拖动中显示落点高亮），松手即 `POST /api/collections/entries/reorder` 保存；“合集内所有文件”按新顺序铺开，拖拽失败自动回滚并重载。",
+                                      "**Web「合集管理」能进了**：此前详情栏按钮点击无任何反应，现进入合集下钻（`?drill=collection:\u003cid\u003e`）。",
+                                      "**Web 合集统计修正**：页头从“只数顶层条目”改为“N 个文件夹 · M 个文件”，M 含各文件夹里的文件（经 `/api/collections/{id}/media`）。",
+                                      "**Web 移除确认**：合集内“移除”改为二次确认（`awaitConfirm`），不再一点就消失。",
+                                      "**Web 单击/勾选分离**：单击文件只在右侧详情栏预览（不选中、不打开），勾选框才进多选；根视图文件夹行整行可点进入，不再只认文件夹名字。",
+                                      "**Web 面包屑可点**：“我的合集 › 剧集合集”两段都可点返回到合集根 / 列表。",
+                                      "**Android 上传并行数走服务端策略**：不再写死 2 路，读 `maxUploads`（1–16，缺省 3），设置页加载/保存时缓存到本地。",
+                                      "**Android 保险箱多选导入逐个隔离**：一个文件失败不再拖垮整批，逐条提示失败原因，最后汇总成功数；取消仍会正确中断。",
+                                      "**服务端**：新增 `POST /api/collections/entries/reorder`（按 vpath 数组重排合集条目，需登录 + 合集 owner 校验）与 `index.MediaUnderPathsOrdered`（按条目顺序返回文件夹内媒体），附单测。",
+                                      "**测试**：Web 新增 `comboOrder.test.ts` 6 例（移项/排序分组/统计）；Android 新增 `VaultMultiUploadGuardTest` 2 例、`UploadQueuePolicyTest` 改测并发数归一。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.64",
                         "notes":  [
@@ -106,16 +121,6 @@
                                       "新增护栏 `ScreenshotBaselineGuardTest`（3 例）：基线 ≥40 张且关键页面在、必须按 OS 分目录、CI 必须真的跑 verify 且带可操作提示。",
                                       "文档：[ANDROID_TESTING.md](../ANDROID_TESTING.md) 增「截图回归」一节（录制/比对/看 diff/首次 Linux 基线流程）。",
                                       "回归：Android 全量单测 **794 例 0 失败**、`verifyRoborazziDebug` 通过、`lintDebug` 通过。产物 `release/linNasPro-2.4.54-release.apk`（vc265）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.53",
-                        "notes":  [
-                                      "**扫码配对失败不再一律说「配对码已过期」**：`ApiException` 现在带 `code`（`ApiTypes.kt`，默认 0 保持兼容），`LinNasClient` 的 401/`apiFailure` 都传真实状态码；`MainActivity` 的 claim 分支按 5xx → 「服务器出错了」、403 → 「没有权限」、其余才说码失效；兜底 `catch (Exception)` 也不再谎报过期。新增中英文案 `ui_server_error` / `ui_no_permission`。",
-                                      "**`LinNasClient.kt` 重复 KDoc 清理**：同一段「非 2xx 响应统一转异常」注释连写 4 遍（坏合并残留），删至 1 遍。",
-                                      "**字号棘轮修好（TypographyGuardTest）**：原基线写「ui/ 下 425 处」，实际 ui/ 只有 8 处、`ui/` 外 57 处从未被扫描。改为扫描整个 `app/`（排除 token 定义文件 `compose/LinNasDesign.kt`），基线按实测重设为 **86**，并保留「只减不增」方向。",
-                                      "**新增护栏** `PairErrorMessageGuardTest`（3 例）：`ApiException` 必须带 code、claim 分支必须区分 5xx/403、两条新文案必须中英双份。",
-                                      "回归：Android 全量单测 **791 例 0 失败**、`lintDebug` 通过。产物 `release/linNasPro-2.4.53-release.apk`（vc264）。"
                                   ]
                     }
                 ]

@@ -47,11 +47,14 @@ class UploadService : Service() {
          */
         const val ST_FAILED = "失败"
 
-        /**
-         * 文件之间并行上传数;单文件分片仍串行,保证服务端 offset 续传。
-         * 2 路:小文件不再被大文件堵死,同时避免弱网下多路抢带宽导致单路超时。
-         */
-        const val UPLOAD_CONCURRENCY = 2
+        /** 兜底并行数(真值定义在纯逻辑 [UploadQueuePolicy.DEFAULT_UPLOAD_CONCURRENCY])。 */
+        const val UPLOAD_CONCURRENCY_FALLBACK = UploadQueuePolicy.DEFAULT_UPLOAD_CONCURRENCY
+
+        /** 服务端 maxUploads 的本地缓存键(设置页加载/保存时写入)。 */
+        const val PREF_MAX_UPLOADS = "max_uploads"
+
+        /** 当前并行上传数:读服务端设置缓存,缺省 3 路。 */
+        fun concurrency(): Int = UploadQueuePolicy.clampConcurrency(Prefs.get(PREF_MAX_UPLOADS, ""))
 
         /** 设置页「上传限速」的两个偏好键。 */
         const val PREF_LIMIT_ON = "upload_limit_enabled"
@@ -337,7 +340,7 @@ class UploadService : Service() {
 
     private suspend fun runQueue() = supervisorScope {
         val client = LinNasProClient()
-        val slots = kotlinx.coroutines.sync.Semaphore(UPLOAD_CONCURRENCY)
+        val slots = kotlinx.coroutines.sync.Semaphore(concurrency())
         while (true) {
             val task = queue.poll()
             if (task == null) {

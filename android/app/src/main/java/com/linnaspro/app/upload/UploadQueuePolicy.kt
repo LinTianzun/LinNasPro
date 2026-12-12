@@ -16,4 +16,14 @@ object UploadQueuePolicy {
     /** 失败任务数:驱动聚合条显示与批量重试。 */
     fun failedCount(states: Collection<String>, failedPrefix: String): Int =
         states.count { isFailed(it, failedPrefix) }
+
+    /** 并行上传数的兜底值(用户没打开过设置页时用它)。 */
+    const val DEFAULT_UPLOAD_CONCURRENCY = 3
+
+    /**
+     * 把服务端传输策略的 maxUploads(可能是空串 / 非法值)归一成 1..16 的并行数。
+     * 必须保持纯函数:上传服务启动时读 Prefs 得字符串,这里只做字符串→整数。
+     */
+    fun clampConcurrency(raw: String?): Int =
+        (raw?.toIntOrNull() ?: DEFAULT_UPLOAD_CONCURRENCY).coerceIn(1, 16)
 }

@@ -392,3 +392,138 @@ func TestCollectionMutationResponsesDoNotExposeViewFields(t *testing.T) {
 		}
 	}
 }
+
+// TestCollectionStoreReorderEntries 覆盖「拖拽排序」的语义:order 列出的条目按 order 位置,
+// 未列出的条目保持原相对顺序追加,重复/空串忽略,跨账号拒绝。
+func TestCollectionStoreReorderEntries(t *testing.T) {
+	cs := newCollectionStore(t.TempDir())
+	c, err := cs.create("id:u1", "剧集")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = cs.addEntries("id:u1", c.ID, []collectionEntry{
+		{VPath: "/lib1/s1", Name: "第一季"},
+		{VPath: "/lib1/s2", Name: "第二季"},
+		{VPath: "/lib1/s3", Name: "第三季"},
+		{VPath: "/lib1/trailer.mp4", Name: "trailer.mp4"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// s3 → s1 → s2;trailer 没列出,应留在末尾。
+	got, err := cs.reorderEntries("id:u1", c.ID, []string{"/lib1/s3", "/lib1/s1", "/lib1/s1", "", "/lib1/s2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"/lib1/s3", "/lib1/s1", "/lib1/s2", "/lib1/trailer.mp4"}
+	if len(got.Entries) != len(want) {
+		t.Fatalf("reorder must not drop entries, got %#v", got.Entries)
+	}
+	for i, p := range want {
+		if got.Entries[i].VPath != p {
+			t.Fatalf("position %d want %s got %s (%#v)", i, p, got.Entries[i].VPath, got.Entries)
+		}
+	}
+
+	// 只列出部分条目时,其余保持相对顺序。
+	got, err = cs.reorderEntries("id:u1", c.ID, []string{"/lib1/trailer.mp4"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want2 := []string{"/lib1/trailer.mp4", "/lib1/s3", "/lib1/s1", "/lib1/s2"}
+	for i, p := range want2 {
+		if got.Entries[i].VPath != p {
+			t.Fatalf("partial order position %d want %s got %s", i, p, got.Entries[i].VPath)
+		}
+	}
+
+	// 跨账号拒绝 + 不存在的合集报错。
+	if _, err := cs.reorderEntries("id:u2", c.ID, []string{"/lib1/s1"}); err == nil {
+		t.Fatal("reorder must be isolated by user")
+	}
+	if _, err := cs.reorderEntries("id:u1", "nope", nil); err == nil {
+		t.Fatal("reorder missing collection should error")
+	}
+}
+
+// TestIndexMediaUnderPathsOrdered 覆盖「合集内所有文件」按条目顺序铺开:
+// 第一个文件夹的文件排完再接第二个,文件夹内部自然序(第2集在第10集前),跨组去重与分页。
+func TestIndexMediaUnderPathsOrdered(t *testing.T) {
+	ix, err := OpenIndex(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ix.Close()
+	const ins = `INSERT INTO files (lib_id,path,parent,name,is_dir,size,mod_time,kind)
+		VALUES (?,?,?,?,0,?,1,?)`
+	paths := []string{
+		"/lib1/s2/e10.mp4", "/lib1/s2/e2.mp4", "/lib1/s2/e1.mp4",
+		"/lib1/s1/e3.mp4", "/lib1/s1/e1.mp4",
+		"/lib1/loose.mp4",
+	}
+	for _, p := range paths {
+		name := filepath.Base(p)
+		if _, e := ix.db.Exec(ins, "lib1", p, DirVirtual(p), name, int64(10), "video"); e != nil {
+			t.Fatal(e)
+		}
+	}
+
+	// 顺序:s2 文件夹 → s1 文件夹 → 最后的散文件。
+	hits, err := ix.MediaUnderPathsOrdered("video", []string{"/lib1/s2", "/lib1/s1", "/lib1/loose.mp4"}, "", 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(hits))
+	for _, h := range hits {
+		got = append(got, h.Name)
+	}
+	want := []string{"e1.mp4", "e2.mp4", "e10.mp4", "e1.mp4", "e3.mp4", "loose.mp4"}
+	if len(got) != len(want) {
+		t.Fatalf("want %v got %v", want, got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("order mismatch at %d: want %v got %v", i, want, got)
+		}
+	}
+
+	// 分页:offset/limit 在拼接之后切,不能把第二个文件夹的文件提前。
+	page, err := ix.MediaUnderPathsOrdered("video", []string{"/lib1/s2", "/lib1/s1", "/lib1/loose.mp4"}, "", 2, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page) != 2 || page[0].Name != "e10.mp4" || page[1].Name != "e1.mp4" {
+		t.Fatalf("pagination should slice concatenated list, got %#v", page)
+	}
+
+	// 同一路径重复出现只返回一次。
+	dedup, err := ix.MediaUnderPathsOrdered("video", []string{"/lib1/s1", "/lib1/s1"}, "", 0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dedup) != 2 {
+		t.Fatalf("duplicate paths must be deduped, got %d", len(dedup))
+	}
+}
+
+// TestNaturalLess 锁住自然序:数字段按数值比较,前导零与不同长度都要正确。
+func TestNaturalLess(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"e2.mp4", "e10.mp4", true},
+		{"e10.mp4", "e2.mp4", false},
+		{"第2集", "第10集", true},
+		{"a007", "a7", false},
+		{"a7", "a007", false},
+		{"abc", "abd", true},
+		{"ab", "abc", true},
+	}
+	for _, c := range cases {
+		if got := naturalLess(c.a, c.b); got != c.want {
+			t.Errorf("naturalLess(%q,%q)=%v want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
