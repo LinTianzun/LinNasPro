@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.settings
+import com.linnaspro.app.ui.compose.LinAlertDialog
 import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.layout.Column
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,7 +41,7 @@ fun TokenDialog(
     var second by remember { mutableStateOf("") }
     var errorRes by remember { mutableStateOf<Int?>(null) }
 
-    AlertDialog(
+    LinAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
         title = { Text(stringResource(R.string.settings_token_change), fontSize = LinNasType.SUBTITLE.sp, color = colors.text) },
@@ -102,7 +102,7 @@ fun TokenDialog(
 @Composable
 fun SysInfoDialog(groups: List<SettingsLogic.SysInfoGroup>, onDismiss: () -> Unit) {
     val colors = LocalLinNasColors.current
-    AlertDialog(
+    LinAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
         title = {

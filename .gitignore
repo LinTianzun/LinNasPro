@@ -111,3 +111,7 @@ qa-data*/
 qa-shots/
 server/_qa_server*.exe
 web/_serve.cjs
+# 本地 QA 复现数据(临时库/保险箱/令牌),勿提交
+qa-fix/
+qa-data*/
+qa-*/

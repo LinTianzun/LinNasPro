@@ -1,5 +1,6 @@
 package com.linnaspro.app.ui.backup
 
+import com.linnaspro.app.ui.compose.LinAlertDialog
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,7 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -349,7 +349,7 @@ class BackupActivity : ComponentActivity() {
 @androidx.compose.runtime.Composable
 private fun DirDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initial) }
-    AlertDialog(
+    LinAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(androidx.compose.ui.res.stringResource(R.string.backup_dir)) },
         text = {
@@ -375,7 +375,7 @@ private fun DirDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -
 
 @androidx.compose.runtime.Composable
 private fun RecordsDialog(names: List<String>, onDismiss: () -> Unit) {
-    AlertDialog(
+    LinAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(androidx.compose.ui.res.stringResource(R.string.backup_records)) },
         text = {
@@ -410,7 +410,7 @@ private fun DeviceNameDialog(
     onSave: (String) -> Unit,
 ) {
     var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initial) }
-    AlertDialog(
+    LinAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(androidx.compose.ui.res.stringResource(R.string.backup_device_name)) },
         text = {

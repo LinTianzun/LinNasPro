@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
@@ -131,5 +132,40 @@ fun InfoDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(closeText, color = lin.primary) }
         },
+    )
+}
+
+/**
+ * 统一主题化的确认/提示弹窗。
+ *
+ * 直接用 Material3 `AlertDialog` 时,容器色与文字色取的是 MaterialTheme 的默认 ColorScheme
+ * (并非本 App 的十套主题色),在深色主题下会出现「浅底白字」看不清。这里把容器、标题、正文、
+ * 图标色一次性绑到 [LocalLinNasColors],各页面不再各写一份 containerColor/textContentColor。
+ */
+@Composable
+fun LinAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    containerColor: Color? = null,
+) {
+    val c = LocalLinNasColors.current
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        modifier = modifier,
+        dismissButton = dismissButton,
+        icon = icon,
+        title = title,
+        text = text,
+        containerColor = containerColor ?: c.surfaceHigh,
+        titleContentColor = c.text,
+        textContentColor = c.textDim,
+        iconContentColor = c.primary,
+        shape = RoundedCornerShape(20.dp),
     )
 }

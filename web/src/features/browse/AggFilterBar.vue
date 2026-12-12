@@ -5,6 +5,7 @@
 // showSort=false 时只留类型/搜索/全选,避免与 BrowseView 既有 FileToolbar 出现两套排序与视图切换。
 import { ref, watch } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnSelect from '@/components/ui/LnSelect.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import type { AggFilterKind, AggScope } from './aggRows'
 import type { AggSortDir, AggSortKey } from './aggRows'
@@ -116,14 +117,17 @@ function pickKind(k: AggFilterKind): void {
     <span v-if="props.count" class="agfilter__count">{{ props.count }} 项</span>
     <label v-if="props.showSort" class="agfilter__sort">
       <span>排序</span>
-      <select
-        :value="props.sortKey"
-        @change="emit('update:sort-key', ($event.target as HTMLSelectElement).value as AggSortKey)"
-      >
-        <option value="name">名称</option>
-        <option value="size">大小</option>
-        <option value="time">时间</option>
-      </select>
+      <LnSelect
+        class="agfilter__sortsel"
+        :model-value="props.sortKey"
+        title="排序方式"
+        :options="[
+          { value: 'name', label: '名称' },
+          { value: 'size', label: '大小' },
+          { value: 'time', label: '时间' },
+        ]"
+        @update:model-value="emit('update:sort-key', $event as AggSortKey)"
+      />
       <button type="button" :title="props.sortDir === 'asc' ? '当前升序' : '当前降序'" @click="emit('update:sort-dir', props.sortDir === 'asc' ? 'desc' : 'asc')">
         <LnIcon :name="props.sortDir === 'asc' ? 'arrow-up' : 'arrow-down'" :size="14" />
       </button>

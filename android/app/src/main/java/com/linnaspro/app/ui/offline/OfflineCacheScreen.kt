@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.offline
+import com.linnaspro.app.ui.compose.LinAlertDialog
 import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.clickable
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -204,7 +204,7 @@ fun OfflineCacheScreen(
                 options.add(RowAction(stringResource(R.string.action_delete), true) { onDelete(action) })
             }
         }
-        AlertDialog(
+        LinAlertDialog(
             onDismissRequest = { state.actionRow = null },
             title = { Text(action.title, fontSize = LinNasType.SUBTITLE.sp, fontWeight = FontWeight.SemiBold, color = c.text) },
             text = {
@@ -237,7 +237,7 @@ fun OfflineCacheScreen(
 
     val pending = state.pendingDelete
     if (pending != null) {
-        AlertDialog(
+        LinAlertDialog(
             onDismissRequest = { state.pendingDelete = null },
             title = {
                 Text(
@@ -272,7 +272,7 @@ fun OfflineCacheScreen(
     }
 
     if (state.editingLimit) {
-        AlertDialog(
+        LinAlertDialog(
             onDismissRequest = { state.editingLimit = false },
             title = {
                 Text(

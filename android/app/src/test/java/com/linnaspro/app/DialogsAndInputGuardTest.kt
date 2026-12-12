@@ -59,4 +59,34 @@ class DialogsAndInputGuardTest {
         assertTrue(backup.contains("\"Download%\""))
         assertTrue(backup.contains("MediaStore.MediaColumns.RELATIVE_PATH"))
     }
+
+    /**
+     * Compose 弹窗必须走主题化包装 `LinAlertDialog`。
+     *
+     * 直接用 Material3 `AlertDialog` 时容器/文字色取 MaterialTheme 默认色板,深色主题下会出现
+     * 「浅底白字」看不清(用户反馈「提示框里的字看不见」)。唯一允许 import 原生 AlertDialog 的
+     * 是包装本身 `ui/compose/LinNasComponents.kt`。
+     */
+    @Test
+    fun composeDialogsUseThemedWrapper() {
+        val root = mainRoot().resolve("com/linnaspro/app/ui")
+        val offenders = mutableListOf<String>()
+        root.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
+            if (f.name == "LinNasComponents.kt") return@forEach
+            if (f.readText().contains("import androidx.compose.material3.AlertDialog")) {
+                offenders += f.relativeTo(mainRoot()).invariantSeparatorsPath
+            }
+        }
+        assertTrue("以下 Compose 页面直接用了 Material3 AlertDialog,请改用 LinAlertDialog: $offenders", offenders.isEmpty())
+    }
+
+    /** 退出保险箱时取消导入不能被当成失败(否则会弹「导入失败」)。 */
+    @Test
+    fun vaultImportCancellationIsNotReportedAsFailure() {
+        val txt = source("src/main/java/com/linnaspro/app/VaultTransferOps.kt")
+        assertTrue("VaultTransferOps 必须显式重抛 CancellationException", txt.contains("CancellationException"))
+        val cancelAt = txt.indexOf("CancellationException")
+        val failAt = txt.indexOf("R.string.vault_import_failed")
+        assertTrue("vault_import_failed 提示必须出现在 CancellationException 分支之后", failAt > cancelAt)
+    }
 }

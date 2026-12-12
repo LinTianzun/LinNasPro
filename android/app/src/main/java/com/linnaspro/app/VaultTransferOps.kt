@@ -83,6 +83,8 @@ import java.io.File
                     toast(getString(R.string.saved_to_named, saved.label))
                     openSaved(saved)
                 }
+            } catch (ex: kotlinx.coroutines.CancellationException) {
+                throw ex
             } catch (ex: Exception) {
                 toast(getString(R.string.vault_zip_failed, ex.message ?: ""))
             } finally {
@@ -111,7 +113,9 @@ import java.io.File
                                     withContext(Dispatchers.IO) { client.vaultRename(token, rel, name) }
                                     toast(getString(R.string.vault_renamed, name))
                                     loadList()
-                                } catch (ex: Exception) {
+                                } catch (ex: kotlinx.coroutines.CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
                                     toast(getString(R.string.vault_rename_failed, ex.message ?: ""))
                                 }
                             }
@@ -129,6 +133,8 @@ import java.io.File
             try {
                 val resp = withContext(Dispatchers.IO) { client.vaultExportAsync(token, rels, dest) }
                 watchVaultTask(token, resp.optString("taskId"))
+            } catch (ex: kotlinx.coroutines.CancellationException) {
+                throw ex
             } catch (ex: Exception) {
                 hideProgress()
                 toast(getString(R.string.vault_export_failed, ex.message ?: ""))
@@ -191,6 +197,8 @@ import java.io.File
                     toast(getString(R.string.saved_to_named, saved.label))
                     openSaved(saved)
                 }
+            } catch (ex: kotlinx.coroutines.CancellationException) {
+                throw ex
             } catch (ex: Exception) {
                 hideProgress()
                 toast(getString(R.string.vault_zip_failed, ex.message ?: ""))
@@ -217,7 +225,9 @@ import java.io.File
                                 applyVaultSelectionBar()
                                 toast(getString(R.string.vault_deleted_count, rels.size))
                                 loadList()
-                            } catch (ex: Exception) { toast(getString(R.string.vault_delete_failed, ex.message ?: "")) }
+                            } catch (ex: kotlinx.coroutines.CancellationException) {
+                throw ex
+            } catch (ex: Exception) { toast(getString(R.string.vault_delete_failed, ex.message ?: "")) }
                         }
                     },
                 ),
@@ -277,7 +287,9 @@ import java.io.File
                                     vaultSelected.clear()
                                     applyVaultSelectionBar()
                                     loadList()
-                                } catch (ex: Exception) {
+                                } catch (ex: kotlinx.coroutines.CancellationException) {
+                throw ex
+            } catch (ex: Exception) {
                                     toast(getString(R.string.vault_op_failed, ex.message ?: ""))
                                 }
                             }
@@ -321,6 +333,8 @@ import java.io.File
                     toast(getString(R.string.saved_to_named, saved.label))
                     openSaved(saved)
                 }
+            } catch (ex: kotlinx.coroutines.CancellationException) {
+                throw ex
             } catch (ex: Exception) {
                 toast(getString(R.string.vault_download_failed) + ": " + (ex.message ?: ""))
             } finally {
@@ -359,7 +373,9 @@ import java.io.File
                             try {
                                 withContext(Dispatchers.IO) { client.vaultDelete(token, listOf(rel)) }
                                 loadList()
-                            } catch (ex: Exception) { toast(getString(R.string.vault_failed_generic, ex.message ?: "")) }
+                            } catch (ex: kotlinx.coroutines.CancellationException) {
+                throw ex
+            } catch (ex: Exception) { toast(getString(R.string.vault_failed_generic, ex.message ?: "")) }
                         }
                     },
                 ),
@@ -389,6 +405,8 @@ import java.io.File
                 } else {
                     watchVaultTask(token, taskId)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 hideProgress()
                 toast(getString(R.string.vault_import_failed, e.message ?: ""))
@@ -455,7 +473,9 @@ import java.io.File
                     } else {
                         watchVaultTask(token, id)
                     }
-                } catch (ex: Exception) { hideProgress(); toast(getString(R.string.vault_export_failed, ex.message ?: "")) }
+                } catch (ex: kotlinx.coroutines.CancellationException) {
+                throw ex
+            } catch (ex: Exception) { hideProgress(); toast(getString(R.string.vault_export_failed, ex.message ?: "")) }
             }
         }
     }

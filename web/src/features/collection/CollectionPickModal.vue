@@ -22,6 +22,7 @@ watch(
   (v) => {
     if (v && !store.items.length) void store.load()
   },
+  { immediate: true },
 )
 
 function close() {

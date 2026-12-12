@@ -4,6 +4,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnSelect from '@/components/ui/LnSelect.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
@@ -524,8 +525,7 @@ function openAggRow(r: AggRow) {
   }
   if (aggScope.value === 'trash') { toast('用行内「⋯」恢复或彻底删除', 'info'); return }
   if (aggScope.value === 'collections') {
-    if (!(r.collEntries?.length ?? 0)) { toast('这个合集还没有内容', 'info'); return }
-    // 下钻交给 embedded ComboView:它自带筛选/批量/失效计数/空态 CTA。
+    // 空合集同样进入:ComboView 的空态里带「添加内容」CTA,比只弹一句提示更有出路。
     enterComboDrill('collection', r.key)
     return
   }
@@ -877,9 +877,9 @@ async function batchPurgeTrash(): Promise<void> {
   const rows = selectedAggRows()
   if (!rows.length) return
   const ok = await askConfirm({
-    title: `永久删除 ${rows.length} 项`,
+    title: `彻底删除 ${rows.length} 项`,
     text: '这些内容会从磁盘上删除,无法再恢复;未选中的条目不受影响。',
-    confirmText: '永久删除',
+    confirmText: '彻底删除',
   })
   if (!ok) return
   let done = 0
@@ -893,7 +893,7 @@ async function batchPurgeTrash(): Promise<void> {
     }
   }
   aggSel.clear()
-  toast(summarizeBatchResult({ ok: done, fail }, '永久删除'), fail ? 'err' : 'ok')
+  toast(summarizeBatchResult({ ok: done, fail }, '彻底删除'), fail ? 'err' : 'ok')
   await refreshAggAfterChange()
   scheduleCounts()
 }
@@ -921,7 +921,7 @@ const aggSelActions = computed<SelBarAction[]>(() => {
     case 'trash':
       return [
         { key: 'restore', label: '恢复', icon: 'rotate', testid: 'trash-restore-selected' },
-        { key: 'purge', label: '永久删除', icon: 'trash', variant: 'danger', testid: 'agg-batch-purge' },
+        { key: 'purge', label: '彻底删除', icon: 'trash', variant: 'danger', testid: 'agg-batch-purge' },
       ]
     default:
       return []
@@ -2285,16 +2285,21 @@ const showLoadMore = computed(
               <div class="trash__filters" data-testid="trash-filters">
                 <label class="trash__filter">
                   <span>存储库</span>
-                  <select v-model="trashLib" data-testid="trash-lib-filter">
-                    <option value="">全部库</option>
-                    <option v-for="l in trashLibOptions" :key="l.id" :value="l.id">{{ l.name }}</option>
-                  </select>
+                  <LnSelect
+                    v-model="trashLib"
+                    data-testid="trash-lib-filter"
+                    title="按存储库筛选"
+                    :options="[{ value: '', label: '全部库' }, ...trashLibOptions.map((l) => ({ value: l.id, label: l.name }))]"
+                  />
                 </label>
                 <label class="trash__filter">
                   <span>删除时间</span>
-                  <select v-model="trashTime" data-testid="trash-time-filter">
-                    <option v-for="o in TRASH_TIME_OPTIONS" :key="o.key" :value="o.key">{{ o.label }}</option>
-                  </select>
+                  <LnSelect
+                    v-model="trashTime"
+                    data-testid="trash-time-filter"
+                    title="按删除时间筛选"
+                    :options="TRASH_TIME_OPTIONS.map((o) => ({ value: o.key, label: o.label }))"
+                  />
                 </label>
                 <LnBtn
                   v-if="hasTrashFilter"
@@ -3560,6 +3565,7 @@ const showLoadMore = computed(
 .trash__filter { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--l-text-dim); }
 .trash__filter select { min-height: 28px; padding: 0 var(--sp-2); border-radius: var(--radius-md);
   border: var(--stroke) solid var(--l-outline); background: var(--l-surface); color: var(--l-text); }
+.trash__filter :deep(.ln-select) { min-width: 108px; }
 .trash__filter-count { margin-left: auto; font-size: var(--fs-xs); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .trash :deep(.agscope__grid),
 .trash :deep(.agscope__grid--list) {

@@ -1,3 +1,12 @@
+## 服务端 1.18.71 / Android 2.4.64 / Web 2.5.39（2026-12-12）
+
+合集与回收站的一轮可用性修复（用户 7 条反馈）：
+- **Web 合集**：空合集点「合集管理」不再只弹「这个合集还没有内容」，直接进入合集空态（带「添加内容」CTA）；「加入合集」弹窗在「组件挂载时就已经打开」的情况下`watch` 不触发、永远显示「还没有合集」——补 `{ immediate: true }` 后一打开就列出现有合集。
+- **Web 回收站**：批量删除的动作名 / 确认标题 / 结果提示统一为「彻底删除」（原「永久删除」与行内文案不一致）；存储库 / 删除时间两个筛选由原生 `<select>` 换成主题化 `LnSelect`（自定义浮层、键盘可达），聚合排序下拉同步替换。
+- **Android 保险箱**：退出保险箱页面会取消在飞的导入协程，`catch (Exception)` 把 `CancellationException` 当失败弹「导入失败」——已在 `VaultTransferOps` 全部相关 catch 前显式重抛取消异常，取消不再报错。
+- **Android 提示框**：Compose 页面直接用 Material3 `AlertDialog`，容器与文字色取的是 MaterialTheme 默认色板，深色主题下「浅底白字」看不清——新增 `LinAlertDialog`（容器 / 标题 / 正文 / 图标统一绑 `LocalLinNasColors`），替换 5 个页面共 10 处调用。
+- **测试**：新增 `web/e2e/qa-coll-empty-entry.spec.ts` 3 例（空合集可进入、弹窗即时加载、回收站自定义下拉）；`DialogsAndInputGuardTest` 增 2 例（`ui/` 不得直接 import Material3 `AlertDialog`、`VaultTransferOps` 必须重抛 `CancellationException`）。
+
 ## 服务端 1.18.70 / Android 2.4.63 / Web 2.5.38（2026-12-12）
 
 传输限速与并发（双端同一个功能、改的是同一份 `config.json`）：

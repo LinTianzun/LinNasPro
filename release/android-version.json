@@ -1,10 +1,20 @@
 {
-    "versionName":  "2.4.63",
-    "versionCode":  274,
-    "file":  "linNasPro-2.4.63-release.apk",
-    "sha256":  "1eb97fde11ebfa68c4417c260800cc750802a0b15ef3e7827b611e8a4e0a6106",
-    "notes":  "服务端：新增 `throttle.go` —— 令牌桶限速（上传/下载各一）+ 动态并发闸门 + 播放活动计数；`GET/POST /api/settings` 增加 `maxUploads`（1–16）、`maxDownloads`（1–16）、`uploadLimitKBps`、`downloadLimitKBps`（0–1GB/s，0 = 不限）、`throttleDuringPlayback`。默认并发 3/3、不限速、开播自动降速；老配置缺字段按默认迁移。\n播放时自动降速：限速值压到 30%；没设限速时按 2MB/s 兜底；播放流本身（`/api/stream`）永不限速、也不占并发名额，避免「看视频把自己卡住」。\n覆盖范围：原始文件/下载走下载限速与下载并发，上传分片走上行限速与上传并发，转码/缩略图等非传输接口不受影响。\nWeb：设置 → 存储 → 「传输与限速」，四个数字 + 一个开关，保存后立即生效（显示「已同步」）。\nAndroid：设置 → 传输 → 「服务器传输策略」卡片，与 Web 同一份值；非管理员只读。\n测试：服务端 `throttle_test.go`（限速节奏、播放 30%、闸门上限、默认值迁移、播放流不包装等）；Android 新增 `ServerTransferGuardTest`（取值归一化、双语文案、设置页接线，能读到服务端源码时校验字段名与实现不被改回）。\n取消：为兼容测试里直接构造的 `Server{}`，限速/闸门在缺省时自动跳过（等价不限并发、不限速）。",
+    "versionName":  "2.4.64",
+    "versionCode":  275,
+    "file":  "linNasPro-2.4.64-release.apk",
+    "sha256":  "1e91bf72b2ca3c01276fc1df71ba23f51c9bffa1545f1a930efdedcd305da265",
+    "notes":  "**Web 合集**：空合集点「合集管理」不再只弹「这个合集还没有内容」，直接进入合集空态（带「添加内容」CTA）；「加入合集」弹窗在「组件挂载时就已经打开」的情况下`watch` 不触发、永远显示「还没有合集」——补 `{ immediate: true }` 后一打开就列出现有合集。\n**Web 回收站**：批量删除的动作名 / 确认标题 / 结果提示统一为「彻底删除」（原「永久删除」与行内文案不一致）；存储库 / 删除时间两个筛选由原生 `\u003cselect\u003e` 换成主题化 `LnSelect`（自定义浮层、键盘可达），聚合排序下拉同步替换。\n**Android 保险箱**：退出保险箱页面会取消在飞的导入协程，`catch (Exception)` 把 `CancellationException` 当失败弹「导入失败」——已在 `VaultTransferOps` 全部相关 catch 前显式重抛取消异常，取消不再报错。\n**Android 提示框**：Compose 页面直接用 Material3 `AlertDialog`，容器与文字色取的是 MaterialTheme 默认色板，深色主题下「浅底白字」看不清——新增 `LinAlertDialog`（容器 / 标题 / 正文 / 图标统一绑 `LocalLinNasColors`），替换 5 个页面共 10 处调用。\n**测试**：新增 `web/e2e/qa-coll-empty-entry.spec.ts` 3 例（空合集可进入、弹窗即时加载、回收站自定义下拉）；`DialogsAndInputGuardTest` 增 2 例（`ui/` 不得直接 import Material3 `AlertDialog`、`VaultTransferOps` 必须重抛 `CancellationException`）。",
     "history":  [
+                    {
+                        "version":  "2.4.64",
+                        "notes":  [
+                                      "**Web 合集**：空合集点「合集管理」不再只弹「这个合集还没有内容」，直接进入合集空态（带「添加内容」CTA）；「加入合集」弹窗在「组件挂载时就已经打开」的情况下`watch` 不触发、永远显示「还没有合集」——补 `{ immediate: true }` 后一打开就列出现有合集。",
+                                      "**Web 回收站**：批量删除的动作名 / 确认标题 / 结果提示统一为「彻底删除」（原「永久删除」与行内文案不一致）；存储库 / 删除时间两个筛选由原生 `\u003cselect\u003e` 换成主题化 `LnSelect`（自定义浮层、键盘可达），聚合排序下拉同步替换。",
+                                      "**Android 保险箱**：退出保险箱页面会取消在飞的导入协程，`catch (Exception)` 把 `CancellationException` 当失败弹「导入失败」——已在 `VaultTransferOps` 全部相关 catch 前显式重抛取消异常，取消不再报错。",
+                                      "**Android 提示框**：Compose 页面直接用 Material3 `AlertDialog`，容器与文字色取的是 MaterialTheme 默认色板，深色主题下「浅底白字」看不清——新增 `LinAlertDialog`（容器 / 标题 / 正文 / 图标统一绑 `LocalLinNasColors`），替换 5 个页面共 10 处调用。",
+                                      "**测试**：新增 `web/e2e/qa-coll-empty-entry.spec.ts` 3 例（空合集可进入、弹窗即时加载、回收站自定义下拉）；`DialogsAndInputGuardTest` 增 2 例（`ui/` 不得直接 import Material3 `AlertDialog`、`VaultTransferOps` 必须重抛 `CancellationException`）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.63",
                         "notes":  [
@@ -106,15 +116,6 @@
                                       "**字号棘轮修好（TypographyGuardTest）**：原基线写「ui/ 下 425 处」，实际 ui/ 只有 8 处、`ui/` 外 57 处从未被扫描。改为扫描整个 `app/`（排除 token 定义文件 `compose/LinNasDesign.kt`），基线按实测重设为 **86**，并保留「只减不增」方向。",
                                       "**新增护栏** `PairErrorMessageGuardTest`（3 例）：`ApiException` 必须带 code、claim 分支必须区分 5xx/403、两条新文案必须中英双份。",
                                       "回归：Android 全量单测 **791 例 0 失败**、`lintDebug` 通过。产物 `release/linNasPro-2.4.53-release.apk`（vc264）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.52",
-                        "notes":  [
-                                      "**`VaultActivity.kt` 1593 → 438 行**，拆出四个同包扩展文件（`internal fun VaultActivity.xxx()` 挂回，调用点零改动）：",
-                                      "细节：`watchVaultTask` 保持 `suspend`；`tag` 常量改 `VaultActivity.TAG`；`vaultPwKey`/`showLocked`/`showUnlocked`/`toast`/`dp` 放宽为 `internal`。",
-                                      "**护栏**：新增 `VaultSplitGuardTest`（主文件 ≤520 行 + 关键函数在位 + 不得复制回主文件）；`BiometricKeyHardeningTest` / `P1RegressionTest` / `P2RegressionTest` / `SheetMigrationTest` 改为合并读取五文件并归一化可见性。",
-                                      "回归：Android 全量单测 **788 例 0 失败**、`lintDebug` 通过。产物 `release/linNasPro-2.4.52-release.apk`（vc263）。"
                                   ]
                     }
                 ]

@@ -1,4 +1,5 @@
 package com.linnaspro.app.ui.share
+import com.linnaspro.app.ui.compose.LinAlertDialog
 import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -889,7 +889,7 @@ private fun ErrorBody(state: ShareReceiverState, actions: ShareReceiverActions, 
 @Composable
 private fun CancelUploadDialog(state: ShareReceiverState, actions: ShareReceiverActions) {
     val c = LocalLinNasColors.current
-    AlertDialog(
+    LinAlertDialog(
         onDismissRequest = { state.dismissCancel() },
         title = {
             Text(
@@ -931,7 +931,7 @@ private fun CancelUploadDialog(state: ShareReceiverState, actions: ShareReceiver
 /** 未连接 / 未登录:与旧 `promptLogin()` 的两按钮语义一致(去登录 / 取消)。 */
 @Composable
 private fun LoginRequiredDialog(actions: ShareReceiverActions) {
-    AlertDialog(
+    LinAlertDialog(
         onDismissRequest = actions.close,
         title = { Text(stringResource(R.string.ui_sign_in_and_connect_to)) },
         text = { Text(stringResource(R.string.ui_sharing_to_linnaspro_requires_connecting)) },
