@@ -143,7 +143,7 @@ const whereText = computed(() => props.dir || '—')
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 42px;
+  min-height: var(--touch-target);
   padding: 0 var(--sp-3);
 }
 .vrd__hd-t { font-size: var(--fs-caption); font-weight: 600; letter-spacing: 0.04em; color: var(--l-text-dim); }
@@ -161,7 +161,7 @@ const whereText = computed(() => props.dir || '—')
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   color: var(--l-primary);
   background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 12%, transparent);
@@ -229,11 +229,11 @@ const whereText = computed(() => props.dir || '—')
 .vrd__bar {
   margin: var(--sp-2) var(--sp-4) 0;
   height: 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--l-outline);
   overflow: hidden;
 }
-.vrd__bar > span { display: block; height: 100%; border-radius: 999px; background: var(--l-primary); }
+.vrd__bar > span { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--l-primary); }
 .vrd__grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
 .vrd__sum { padding-top: var(--sp-2); }
 .vrd__sum-h {

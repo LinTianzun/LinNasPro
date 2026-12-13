@@ -651,7 +651,7 @@ function close() {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 34px;
+  min-height: var(--icon-hit-sm);
   padding: 0 6px;
   border-radius: var(--radius-sm);
 }
@@ -727,7 +727,7 @@ function close() {
   background: var(--l-surface-high);
   color: var(--l-text);
   font-size: var(--fs-sm);
-  min-height: 34px;
+  min-height: var(--icon-hit-sm);
   padding: 0 var(--sp-2);
   text-align: left;
   overflow: hidden;
@@ -746,7 +746,7 @@ function close() {
   background: var(--l-surface);
   color: var(--l-text);
   font-size: var(--fs-sm);
-  min-height: 34px;
+  min-height: var(--icon-hit-sm);
   padding: 0 var(--sp-2);
 }
 .zp__subdir:disabled {

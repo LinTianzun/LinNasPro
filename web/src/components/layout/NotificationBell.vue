@@ -104,7 +104,7 @@ function levelIcon(level: string): string {
   padding: 0;
   display: grid;
   place-items: center;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   color: var(--l-text-dim);
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
@@ -120,7 +120,7 @@ function levelIcon(level: string): string {
   border-radius: var(--radius-pill);
   background: var(--l-danger);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 15px;
   text-align: center;

@@ -122,7 +122,7 @@ const sumBytes = computed(() => props.summary?.bytes ?? 0)
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 42px;
+  min-height: var(--touch-target);
   padding: 0 var(--sp-3);
 }
 .vdpanel__hd-t { font-size: var(--fs-caption); font-weight: 600; letter-spacing: 0.04em; color: var(--l-text-dim); }

@@ -96,7 +96,7 @@ const toastStore = useToastStore()
   font-weight: 600;
   cursor: pointer;
 }
-.ln-toast__act:hover { background: var(--l-primary-weak, var(--l-surface)); }
+.ln-toast__act:hover { background: var(--l-surface-high)); }
 .ln-toast--ok svg { color: var(--l-success); }
 .ln-toast--err { border-color: var(--l-danger); color: var(--l-danger); }
 .ln-toast--info svg { color: var(--l-primary); }

@@ -68,8 +68,31 @@ function genColorsXml() {
 }
 
 // ---- 2) Web tokens.css -----------------------------------------------------
-function cssVars(obj, indent) {
-  return Object.entries(obj).filter(([k]) => !k.startsWith('$')).map(([k, v]) => `${indent}--${k}: ${v};`).join('\n');
+function cssVars(obj, indent, prefix = '') {
+  return Object.entries(obj).filter(([k]) => !k.startsWith('$')).map(([k, v]) => `${indent}--${prefix}${k}: ${v};`).join('\n');
+}
+// 把 #RRGGBB 转成带透明度的 rgb() 形式,便于生成固定几何 + 主题色的阴影。
+function rgba(hex, alpha) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
+  if (!m) return String(hex);
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgb(${r} ${g} ${b} / ${Math.round(alpha * 100)}%)`;
+}
+// themeShadow 里每项是 { box, color, alpha }:几何里的 {c} 换成该主题对应的 rgba 颜色。
+function themeShadowVars(t, indent) {
+  const spec = tokens.webStatic.themeShadow;
+  const shadowColor = tokens.webStatic.shadowColor;
+  const out = [];
+  for (const [k, v] of Object.entries(spec)) {
+    if (k.startsWith('$') || !v || typeof v !== 'object') continue;
+    const base = v.color === 'shadow' ? shadowColor : (t.colors[v.color] || shadowColor);
+    const color = rgba(base, v.alpha);
+    out.push(`${indent}--sh-${k}: ${v.box.replace('{c}', color)};`);
+  }
+  return out.join('\n');
 }
 function themeBlock(t) {
   const c = t.colors;
@@ -82,6 +105,8 @@ function themeBlock(t) {
   const elev = tokens.webStatic.elevation[t.isDark ? 'dark' : 'light'];
   if (!t.isDark && t.cardShadow) lines.push(`  --card-shadow: ${t.cardShadow};`);
   lines.push(cssVars(elev, '  '));
+  const ts = themeShadowVars(t, '  ');
+  if (ts) lines.push(ts);
   lines.push(`  color-scheme: ${t.isDark ? 'dark' : 'light'};`);
   return lines.join('\n');
 }
@@ -105,8 +130,9 @@ function genTokensCss() {
   L.push(''); L.push('  /* ---- 动效(DESIGN.md 1.6:扁平无阴影,150~250ms ease-out) ---- */'); L.push(cssVars(ws.motion, '  '));
   L.push(''); L.push('  /* ---- 卡片浮起阴影:深色扁平无阴影,浅色轻微浮起 ---- */'); L.push('  --card-shadow: none;');
   L.push(''); L.push('  /* ---- 三级纵深(默认深色;浅色主题在各自 data-theme 块覆盖) ---- */'); L.push(cssVars(ws.elevation.dark, '  '));
-  L.push(''); L.push('  /* ---- 布局 ---- */'); L.push(`  --page-max: ${ws.pageMax};`);
-  L.push(`  --page-max-fluid: clamp(1120px, 84vw, 2160px);`);
+  L.push(''); L.push('  /* ---- 阴影与内高光尺度(固定暗色,不随主题 ink 走) ---- */'); L.push(cssVars(ws.shadow, '  ', 'sh-'));
+  L.push(''); L.push('  /* ---- 布局 ---- */');
+  L.push(`  --page-max-fluid: ${ws.pageMaxFluid};`);
   L.push(''); L.push('  /* ---- 品牌点缀色(跨主题不变) ---- */');
   L.push(`  --l-mint: ${tokens.semanticDefaults.mint};`);
   L.push(`  --l-amber: ${tokens.semanticDefaults.amber};`);
@@ -119,7 +145,6 @@ function genTokensCss() {
     L.push(`/* ---- 界面尺寸档位:设置里的「大小」切换,只影响排版与控件,不影响主题 ---- */`);
     L.push(`[data-ui-size='${size}'] {`);
     L.push(cssVars(o.type, '  ')); L.push(cssVars(o.sizes, '  ')); L.push(cssVars(o.space, '  '));
-    if (o.pageMax) L.push(`  --page-max: ${o.pageMax};`);
     L.push('}');
   }
   themes.filter((t) => t.webKey).forEach((t, i) => {

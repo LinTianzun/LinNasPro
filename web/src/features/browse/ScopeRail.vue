@@ -231,7 +231,7 @@ function onDrop(key: string, e: DragEvent) {
 .rail__title {
   margin: 0 0 4px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--l-text-dim);
@@ -272,7 +272,7 @@ function onDrop(key: string, e: DragEvent) {
 }
 .rail__nm small {
   margin-left: 4px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--l-text-dim);
 }
 /* 盘符做成小标:等宽数字,和库名之间留一点气口,不再是「本地 · 名称」那种拼串。 */
@@ -280,10 +280,10 @@ function onDrop(key: string, e: DragEvent) {
   display: inline-block;
   margin-right: 5px;
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--l-surface-high);
   color: var(--l-text-dim);
-  font-size: 10px;
+  font-size: var(--fs-micro);
   line-height: 15px;
   vertical-align: 1px;
   font-variant-numeric: tabular-nums;
@@ -299,7 +299,7 @@ function onDrop(key: string, e: DragEvent) {
   flex: none;
   margin-left: auto;
   color: var(--l-text-dim);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -307,7 +307,7 @@ function onDrop(key: string, e: DragEvent) {
 .rail__item--on .rail__count { color: var(--l-primary); }
 .rail__meta {
   flex: none;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--l-text-dim);
   font-variant-numeric: tabular-nums;
 }
@@ -317,11 +317,11 @@ function onDrop(key: string, e: DragEvent) {
   flex: none;
   width: 20px;
   height: 20px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
   color: var(--l-primary);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 .rail__letter--off {

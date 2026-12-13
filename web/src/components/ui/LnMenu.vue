@@ -85,7 +85,7 @@ function pick(item: MenuItem) {
   align-items: center;
   gap: var(--sp-2);
   width: 100%;
-  min-height: 34px;
+  min-height: var(--icon-hit-sm);
   padding: 0 var(--sp-3);
   border-radius: var(--radius-sm);
   font-size: var(--fs-sm);

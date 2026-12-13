@@ -341,7 +341,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
 .stv__ops :deep(.ln-btn) {
   width: 26px;
   height: 26px;
-  min-height: 26px;
+  min-height: var(--icon-hit-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;

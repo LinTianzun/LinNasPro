@@ -122,7 +122,7 @@ const thumbW = computed(() => (props.mode === 'grid' ? 320 : 96))
 .tvrow__thumb {
   position: relative; overflow: hidden; flex: none;
   display: flex; align-items: center; justify-content: center;
-  width: 34px; height: 34px; border-radius: 9px;
+  width: 34px; height: 34px; border-radius: var(--radius-sm);
   background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
   color: var(--l-primary);
@@ -149,14 +149,14 @@ const thumbW = computed(() => (props.mode === 'grid' ? 320 : 96))
   padding: 0; overflow: hidden;
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg);
   background: var(--l-surface); min-height: 0;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+  box-shadow: var(--sh-ink-1);
   transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
 }
 .tv__list--grid .tvrow:last-child { border-bottom: var(--stroke) solid var(--l-outline); }
 .tv__list--grid .tvrow:hover {
   border-color: var(--l-outline);
   border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
-  box-shadow: 0 12px 26px -16px rgb(15 23 42 / 42%);
+  box-shadow: var(--sh-ink-wide);
   transform: translateY(-1px);
 }
 .tv__list--grid .tvrow.is-cur {
@@ -183,12 +183,12 @@ const thumbW = computed(() => (props.mode === 'grid' ? 320 : 96))
 .tv__list--grid .tvrow:hover .tvrow__play, .tv__list--grid .tvrow.is-cur .tvrow__play { opacity: 1; }
 .tv__list--grid .tvrow__kbd {
   display: inline-flex; position: absolute; left: 8px; bottom: 8px; padding: 1px 8px;
-  border-radius: 999px; font-size: 11px; line-height: 18px; color: #fff;
+  border-radius: var(--radius-pill); font-size: var(--fs-xs); line-height: 18px; color: #fff;
   background: rgb(15 23 42 / 55%);
 }
 .tv__list--grid .tvrow__main { width: auto; padding: 10px 12px 0; gap: 3px; }
 .tv__list--grid .tvrow__name { font-size: var(--fs-sm); font-weight: 600; }
-.tv__list--grid .tvrow__dir { font-size: 11px; }
+.tv__list--grid .tvrow__dir { font-size: var(--fs-xs); }
 .tv__list--grid .tvrow__size,
 .tv__list--grid .tvrow__time { display: none; }
 

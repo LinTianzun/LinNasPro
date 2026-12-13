@@ -12,7 +12,7 @@ input[type='checkbox']:not([data-native]) {
   height: 18px;
   flex: none;
   margin: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1.5px solid var(--l-outline);
   background: var(--l-surface);
   display: inline-grid;

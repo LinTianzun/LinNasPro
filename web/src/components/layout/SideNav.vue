@@ -343,11 +343,11 @@ function onAddLib() {
   background: var(--l-primary);
   background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, var(--l-ink)));
   color: var(--l-on-primary);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%);
-  font-size: 13px;
+  box-shadow: var(--sh-hl-top);
+  font-size: var(--fs-sm);
   font-weight: var(--fw-bold);
 }
-.sidenav__bn { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; }
+.sidenav__bn { font-size: var(--fs-md); font-weight: 700; letter-spacing: 0.01em; }
 .sidenav--collapsed .sidenav__brand { justify-content: center; padding-left: 0; padding-right: 0; }
 .sidenav {
   display: flex;
@@ -458,9 +458,9 @@ function onAddLib() {
   /* 收起后不再整条 76px 铺满:缩成居中的 44×40 圆角图标块,悬停只亮这一块。 */
   width: 44px;
   height: 40px;
-  min-height: 40px;
+  min-height: var(--icon-hit);
   margin: 0 auto;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
 }
 .sidenav--collapsed .sidenav__item:hover,
 .sidenav--collapsed .sidenav__add:hover {
@@ -481,7 +481,7 @@ function onAddLib() {
   z-index: 90;
   transform: translateY(-50%);
   padding: 5px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--l-surface-high);
   border: var(--stroke) solid var(--l-outline);
   color: var(--l-text);
@@ -519,7 +519,7 @@ function onAddLib() {
 .sidenav__mini-pct {
   position: absolute;
   bottom: var(--sp-5);
-  font-size: 10px;
+  font-size: var(--fs-micro);
   font-weight: 700;
   color: var(--l-primary);
 }
@@ -561,7 +561,7 @@ function onAddLib() {
 .sidenav__bar {
   display: flex;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   overflow: hidden;
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 18%, transparent);

@@ -116,7 +116,7 @@ const trail = computed(() => path.value.split('/').slice(2).join(' / '))
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 46px;
+  min-height: var(--touch-target);
   padding: 0 var(--sp-3);
   border-radius: var(--radius-md);
   background: var(--l-surface-high);
@@ -158,7 +158,7 @@ const trail = computed(() => path.value.split('/').slice(2).join(' / '))
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 42px;
+  min-height: var(--touch-target);
   padding: 0 var(--sp-3);
   border-radius: var(--radius-md);
   color: var(--l-text);

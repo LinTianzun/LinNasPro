@@ -165,7 +165,7 @@ function escapeXml(s: string): string {
   const h = opts.h ?? 56
   const color = opts.color ?? 'var(--l-primary)'
   if (points.length === 0) {
-    return `<svg viewBox="0 0 ${w} ${h}" class="spark" preserveAspectRatio="none"><text x="${w / 2}" y="${h / 2}" text-anchor="middle" class="chart-empty" style="font-size:11px">暂无趋势数据</text></svg>`
+    return `<svg viewBox="0 0 ${w} ${h}" class="spark" preserveAspectRatio="none"><text x="${w / 2}" y="${h / 2}" text-anchor="middle" class="chart-empty" style="font-size: var(--fs-xs)">暂无趋势数据</text></svg>`
   }
   const pad = 3
   const iw = w - pad * 2

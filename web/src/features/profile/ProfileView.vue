@@ -170,8 +170,8 @@ async function logout() {
 .profile__sub { margin: 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .profile__card { display: flex; gap: var(--sp-5); padding: var(--sp-5); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); background: var(--l-surface); }
 .profile__avatar-wrap { flex: 0 0 auto; }
-.profile__avatar { width: 104px; height: 104px; border-radius: var(--radius-lg); object-fit: cover; background: var(--l-muted); border: var(--stroke) solid var(--l-outline); }
-.profile__avatar--initial { display: flex; align-items: center; justify-content: center; font-size: var(--fs-2xl); font-weight: 700; color: var(--l-accent); }
+.profile__avatar { width: 104px; height: 104px; border-radius: var(--radius-lg); object-fit: cover; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }
+.profile__avatar--initial { display: flex; align-items: center; justify-content: center; font-size: var(--fs-2xl); font-weight: 700; color: var(--l-primary); }
 .profile__who { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .profile__name { font-size: var(--fs-xl); font-weight: 600; overflow-wrap: anywhere; }
 .profile__login, .profile__role { font-size: var(--fs-sm); color: var(--l-text-dim); }

@@ -21,7 +21,7 @@
     <color name="ic_bg">#95B2D4</color>
     <color name="ic_accent">#F5A524</color>
 
-    <!-- 组件专用色(非主题化):对话空间输入框描边等 -->
+    <!-- 组件专用色(非主题化):输入框描边、固定强调色、遮罩等,来源 androidComponentColors -->
     <color name="space_input_stroke">#4DFFFFFF</color>
     <color name="accent_blue">#6EA8FE</color>
     <color name="accent_green">#59D3A6</color>

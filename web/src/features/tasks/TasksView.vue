@@ -231,7 +231,7 @@ async function run(key: string) {
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 14%, transparent);
   color: var(--l-text-dim);
@@ -253,7 +253,7 @@ async function run(key: string) {
   font-variant-numeric: tabular-nums;
 }
 .tk__stat-tx small {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--l-text-dim);
 }
 .tk__acts {
@@ -277,7 +277,7 @@ async function run(key: string) {
 .tk__act:hover:not(:disabled) {
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
-  box-shadow: 0 8px 20px rgb(15 23 42 / 10%);
+  box-shadow: var(--sh-ink-3);
 }
 .tk__act:disabled {
   opacity: 0.55;
@@ -289,7 +289,7 @@ async function run(key: string) {
   width: 32px;
   height: 32px;
   flex: none;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 12%, transparent);
   color: var(--l-text-dim);
@@ -309,7 +309,7 @@ async function run(key: string) {
   color: var(--l-text);
 }
 .tk__act-tx small {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--l-text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -372,8 +372,8 @@ async function run(key: string) {
 .tk__pack-badge {
   flex: none;
   padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 11px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 .tk__pack-badge--ok {
@@ -400,15 +400,15 @@ async function run(key: string) {
 }
 .tk__pack-k {
   flex: none;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--l-text-dim);
   letter-spacing: 0.04em;
 }
 .tk__pack-sha {
   flex: 1;
   min-width: 0;
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--fs-xs);
   color: var(--l-text-dim);
   overflow: hidden;
   text-overflow: ellipsis;

@@ -220,7 +220,7 @@ watch(() => props.previewUrl, () => { previewFailed.value = false })
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 42px;
+  min-height: var(--touch-target);
   padding: 0 var(--sp-3);
 }
 .dpanel__hd-t { font-size: var(--fs-caption); font-weight: 600; letter-spacing: .04em; color: var(--l-text-dim); }
@@ -318,6 +318,6 @@ watch(() => props.previewUrl, () => { previewFailed.value = false })
 .dpanel__idle-tip { padding: 0 2px; font-size: var(--fs-xs); line-height: 1.7; color: var(--l-text-dim); }
 @media (max-width: 900px) {
   /* 触控目标不小于 44px */
-  .dpanel__chip { min-height: 44px; }
+  .dpanel__chip { min-height: var(--touch-target); }
 }
 </style>

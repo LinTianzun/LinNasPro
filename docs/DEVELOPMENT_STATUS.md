@@ -1,6 +1,6 @@
 # 开发状态（DEVELOPMENT STATUS）
 
-> 快照时间：2026-12-13（Asia/Shanghai）。
+> 快照时间：2026-12-14（Asia/Shanghai）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 > 本文件是**当前状态**快照；任务流水见 [TASK_HISTORY.md](TASK_HISTORY.md)，正在做的事见 [CURRENT_TASK.md](CURRENT_TASK.md)。
 
@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.88 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.18.89 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 2.4.79（versionCode 290，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.55（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Web 管理端 | 2.5.56（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -25,12 +25,26 @@
 
 - 服务端：`go vet ./...`、`go test ./... -count=1` 与 `go build -trimpath -ldflags "-s -w -H windowsgui"` 均通过；对话空间已读游标、配额（含未知大小上传）、保留期 / 账号隔离清理、viewer 权限、引用 / 消息搜索 / SSE broker 与 PDF 正文抽取均有新增用例；本轮新增 EXIF 解析、索引 `taken_time` 迁移、媒体日期 / 相册 / 大小筛选、自动相册统计与重复照片 `kind` 过滤用例，以及多设备照片备份状态的上报 / 非法输入 / 删除 / 上限淘汰、重复结果按路径剔除、回收站同名同大小命中的用例。
 - Android：`:app:testDebugUnitTest` 通过（含连接 / 文件路径 / 媒体文件夹 / 设置页 / 底部 Tab 状态机、UA 构造、传输格式化、Compose 六主题映射、对话空间未读角标与聊天纯逻辑、系统分享 Intake 纯逻辑、收藏 / 最近访问分库键、归档扩展名识别）；`:app:assembleDebug` BUILD SUCCESSFUL，`release.ps1` 已产出 2.4.5（versionCode 216）APK、SHA-256 与更新清单。
-- Web 管理端：`npm run test`（Vitest）通过（当前 **375 例 / 53 个测试文件**，含统一任务中心 SSE 解析与 store 编排、对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑、媒体时间轴分组与日期范围、照片备份健康度与数量摘要）；Playwright e2e **26 个 spec / 175 例**全绿；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
+- Web 管理端：`npm run test`（Vitest）通过（当前 **638 例 / 83 个测试文件**，含统一任务中心 SSE 解析与 store 编排、对话空间未读角标、SSE 解析、最近搜索、命中高亮、容量预测、库健康、建议操作（含长期未访问）、归档扩展名与默认解压目录纯逻辑、媒体时间轴分组与日期范围、照片备份健康度与数量摘要、样式 token 棘轮护栏 `styleTokenGuard.test.ts`）；Playwright e2e **42 个 spec / 265 例**（257 passed / 8 failed，8 例为干净基线复现的既有失败）；`npm run build`（vue-tsc 类型检查 + Vite 构建）与 `npm run build:embed` 通过，新 UI 已输出到 `server/ui/dist` 并重新内嵌服务端 exe。
 - 统一任务中心（M65，2026-12-01）：服务端新增 `tasks.json` 落盘的 `TaskManager` + `taskBroker`（SSE），`/api/tasks`（列表 / get / pause / resume / cancel / remove / stream）与 `/api/downloads`（zip 打包 + Range 下发 / 单文件登记）、`/api/backup/command`（远程控制指令）；上传 init/chunk/complete/abort 与照片备份 report 投影为任务，zip 生成后台协程可取消。Web 右下角合并为**唯一**「任务中心」入口（原上传面板 `UploadPanel.vue` 已移除，上传执行协程由 `setLocalTaskDriver` 桥驱动）。三端契约护栏 `api_contract_test.go` 通过。
 - 任务中心验证补充：Playwright e2e 新增 `web/e2e/tasks.spec.ts`（4 例：唯一入口 + 过滤 Tab / 暂停恢复 / 移除 / 打包下载触发浏览器下载），全量 e2e 14 例通过；进程级烟测 `scripts/e2e/tasks-smoke.sh`（11 项断言全过）——真实 exe 造任务 → `kill -9` 模拟崩溃 → 重启后任务数一致、无残留 running（`running→pending` 崩溃恢复）、done 保持，且同账号两个设备标识看到相同任务、未登录 401。
 - CI：`.github/workflows/ci.yml` **六个任务** —— `go-windows`（测试 / 55% 覆盖门禁 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`design-tokens`（`design/tokens.json` → `tokens.css` / `colors.xml` 漂移门禁）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）、`vuln-scan`（`govulncheck`）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；另有 `android-ci.yml`（仅 `android/**` 改动触发：单测 / lint / debug 打包）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
+
+### 2026-12-14 P1 样式批量：字号/阴影/圆角/命中区归并 token · 断点收敛三档 · 样式棘轮护栏（服务端 1.18.89 / Android 2.4.79 / Web 2.5.56）
+
+- **字号归并到 `--fs-*`**：写死 `font-size: Npx` 90 处全部改用令牌（11→`--fs-xs`、12→`--fs-caption`、13→`--fs-sm`、15→`--fs-md`、17/18→`--fs-lg`、24→`--fs-2xl`、36/40→`--fs-display`、10→`--fs-micro`）。`design/tokens.json` 的 `webStatic.type` 新增 `fs-micro`（10px），compact/large 两档同步。`grep -rn "font-size:\s*[0-9]+px" web/src` 现在 **0 命中**。
+- **阴影归并到 `--sh-*`**：写死 `rgba()` 的 `box-shadow` / `text-shadow` 82 处全部令牌化。新增两组令牌：**几何型** `webStatic.shadow`（`ink-1…ink-5`、`ink-hair/lift/tight/up/float/wide/panel/drop/deep/stack`、`hl-top/soft/strong/ring/ring-soft`、`ring-neutral/mint/amber`、`text-strong/soft`、`disc`）与**主题型** `webStatic.themeShadow`（`ring-primary` / `ring-primary-strong` / `ring-primary-inset` / `ring-success` / `glow-soft/mid/strong/spot`）。**关键取舍：阴影色固定为暗色 `#0B1220`、不随主题 ink 走**——浅色主题同样需要可见投影，跟主题走会让浅色界面丢投影；`themeShadow` 用「几何 + 主题色 + 固定 alpha」而不是 `color-mix()`，这样旧浏览器也拿得到正确的焦点环。生成器 `scripts/gen-tokens.mjs` 新增 `rgba(hex, alpha)` 与 `themeShadowVars()`，逐主题写进各自的 `[data-theme]` 块。**顺带修掉 7 处把 `--l-ink` 当阴影色用的错误**（`--l-ink` 在浅色主题是浅底色，当阴影色等于阴影看不见）：MiniPlayer / SelectionBar / ComboView / MusicView / PairView / VaultView×2。**保留不动**：AggScopeView 与 ComboView 的 `inset 3px 0 0 …` 选中侧条（语义用法，不是投影）。
+- **圆角归并到 `--radius-*`**：离格 112 处归并 92 处（6~10px→`--radius-sm`、11/12px→`--radius-md`、14/16/18px→`--radius-lg`、20px→`--radius-xl`、999px→`--radius-pill`，新增 `radius-xs` 4px）。**刻意保留 ≤5px 的语义小圆角**：进度条 2px、圆点 2px、EQ 条 1/2px、搜索高亮 mark 3px、徽标 5px、主题条 2px——这些是「形状」而不是「容器圆角」，归并后会变成胶囊。
+- **幽灵 token 清零**：31 个从未定义的变量（用了就回退成无效值）全部映射到既有语义 token——`--l-accent`→`--l-primary`、`--surface-2`→`--l-surface-high`、`--text-2`/`--text-3`→`--l-text-dim`、`--l-muted`→`--l-surface-high`、`--l-rose`/`--l-red`→`--l-danger`、`--l-warning`→`--l-amber`、`--ln-border`→`--l-outline`、`--r-md`/`--r-sm`→`--radius-md`/`--radius-sm` 等，涉及 17 个文件。审计复核后**未定义变量剩 0 个**（`--mx` / `--my` 是登录页运行时注入的鼠标跟随光晕，已进护栏白名单）。
+- **断点收敛到三档**：原先散落的 760 / 860 / 1180 / 1199 / 420 / 520 / 640 / 719 等 9 个离格视口断点，全部收敛到 **720 / 900 / 1200**；唯一例外是 `VaultView.vue` 的 `min-width:1440px` 宽屏增强档，容器查询另算（唯一保留 `559px`，因为容器宽度 ≠ 视口宽度）。现状：**720px×46、900px×21、1200px×9、min-width:1440px×1**。注意 `SelectionBar.vue` 原先的 640px（收紧间距）与 719px（隐藏按钮文字）语义不同，合并后按 720px 档执行。
+- **命中区三档化**：约 40 处写死的 28~50px 可点击控件尺寸改用 `--touch-target`(44) / `--icon-hit`(40) / `--icon-hit-sm`(32)（现引用量分别 48 / 45 处）；`sizes` 新增 `btn-h-sm`(36px，compact 32 / large 40)。紧凑内联小按钮（22~26px）与纯布局尺寸（菜单宽 168px、面板高 300px 等）**刻意不动**。
+- **修「大」档对密集工具条失效（N-37）**：`LnBtn.vue` 的 `.ln-btn--sm` 写死 `min-height: 36px`，不跟随 `--btn-h-sm` 档位走——large 档下小按钮仍是 36px，compact 档反而比默认矮。改为 `min-height: var(--btn-h-sm)`。
+- **宽屏上限改为流体**：`pageMax` 固定 1280px 改为 `clamp(1120px, 84vw, 1600px)`，1920 宽屏下内容不再被压在 1280px 留出大片空白；`AppLayout.vue` 与 `web/e2e/layout.spec.ts` 同步（1920 断言上限改 1601）。
+- **新增样式棘轮护栏 `web/src/styleTokenGuard.test.ts`（7 例）**：字号不写死、阴影不写死颜色、控件级圆角不写死像素、`var()` 引用的变量都有定义、命中区存量只减不增（按文件白名单）、视口断点只用三档、容器断点在白名单内。机械迁移一次就会回退的面必须有棘轮锁住，否则下一轮新增又会漂移。
+- **测试**：Web Vitest **83 文件 / 638 例**全绿（新增 `styleTokenGuard.test.ts` 7 例）+ `vue-tsc` 类型检查通过 + `npm run build` 通过；Playwright e2e 全量 **257 passed / 8 failed**，8 例经 `git stash` 在干净基线（`91626e20`）上复现为**同样的 8 例失败**，属既有失败、与本轮改动无关。Android 本轮无功能改动（`colors.xml` 仅注释文案同步，`ComposeTheme` 零 diff），不递增 `versionCode`。
+- **产物**：`release/linNasPro-server-1.18.89-windows-amd64.exe`（18,034,176 字节，subsystem=2，sha256 `71d6f99b628a9449a96021f1ce03807a9719007b82ac821551b5ef97e3571f00`）。
 
 ### 2026-12-14 P0 安全收口：账号失效即拒 · 设备门禁白名单 · 配对码限时 · 全局口令有寿命 · 上传水位不静默放行 · 单文件上限默认值 · 向导跳过不吞错（服务端 1.18.88 / Android 2.4.79 / Web 2.5.55）
 

@@ -236,18 +236,18 @@ function confirm() {
 <style scoped>
 .pick { display: flex; flex-direction: column; gap: var(--sp-3); }
 .pick__filters { display: flex; gap: var(--sp-2); }
-.pick__select { min-height: 34px; padding: 0 var(--sp-2); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); background: var(--l-surface); color: var(--l-text); }
+.pick__select { min-height: var(--icon-hit-sm); padding: 0 var(--sp-2); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); background: var(--l-surface); color: var(--l-text); }
 .pick__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--sp-2); max-height: 360px; overflow-y: auto; }
 .pick__cell { display: flex; min-height: auto; padding: 4px; border: var(--stroke) solid transparent; border-radius: var(--radius-md); background: var(--l-surface); color: var(--l-text); text-align: left; }
 .pick__cell :deep(.ln-btn__text) { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-.pick__cell:hover, .pick__cell:focus-visible { border-color: var(--l-accent); outline: none; }
-.pick__cell img { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--l-muted); }
+.pick__cell:hover, .pick__cell:focus-visible { border-color: var(--l-primary); outline: none; }
+.pick__cell img { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--l-surface-high); }
 .pick__name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-xs); }
 .pick__empty { margin: 0; padding: var(--sp-5) 0; text-align: center; color: var(--l-text-dim); }
 .pick__foot { display: flex; align-items: center; justify-content: space-between; }
 .pick__count { font-size: var(--fs-xs); color: var(--l-text-dim); }
 .crop { display: flex; gap: var(--sp-4); align-items: flex-start; }
-.crop__canvas { width: 256px; height: 256px; background: var(--l-muted); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); }
+.crop__canvas { width: 256px; height: 256px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); }
 .crop__side { flex: 1; display: flex; flex-direction: column; gap: var(--sp-3); }
 .crop__name { margin: 0; font-weight: var(--fw-medium); overflow-wrap: anywhere; }
 .crop__hint { margin: 0; font-size: var(--fs-sm); color: var(--l-text-dim); line-height: 1.6; }

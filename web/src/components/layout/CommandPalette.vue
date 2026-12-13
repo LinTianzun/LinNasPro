@@ -341,7 +341,7 @@ onBeforeUnmount(() => { if (timer !== null) window.clearTimeout(timer) })
   padding: 1px 4px;
   margin-right: 3px;
   border: var(--stroke) solid var(--l-outline);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--l-surface-high);
   text-align: center;
 }

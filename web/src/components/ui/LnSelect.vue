@@ -163,7 +163,7 @@ watch(open, (v) => {
   padding: 0 10px 0 var(--sp-3);
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   color: var(--l-text);
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -182,8 +182,7 @@ watch(open, (v) => {
 .ln-select__btn:focus-visible {
   outline: none;
   border-color: var(--l-primary);
-  box-shadow: 0 0 0 3px rgb(40 91 200 / 0.14);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent);
+  box-shadow: var(--sh-ring-primary);
 }
 .ln-select__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ln-select__caret { flex: none; color: var(--l-text-dim); transition: transform var(--dur-fast) var(--ease); }

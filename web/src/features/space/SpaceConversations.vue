@@ -439,7 +439,7 @@ function toggleMenu(id: string): void {
 .spc__group { display: flex; flex-direction: column; gap: 2px; }
 .spc__group-hd {
   padding: 6px 8px 2px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--l-text-dim);
@@ -453,7 +453,7 @@ function toggleMenu(id: string): void {
   width: 100%;
   min-width: 0;
   padding: 7px 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   color: var(--l-text);
   border: var(--stroke) solid transparent;
@@ -471,7 +471,7 @@ function toggleMenu(id: string): void {
   flex: none;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   color: #fff;
@@ -501,7 +501,7 @@ function toggleMenu(id: string): void {
   border-radius: var(--radius-pill);
   background: var(--l-danger);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   display: grid;
   place-items: center;

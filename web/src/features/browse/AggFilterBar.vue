@@ -162,7 +162,7 @@ function pickKind(k: AggFilterKind): void {
 .agfilter__count { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .agfilter__sort { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .agfilter__sort select {
-  min-height: 28px;
+  min-height: var(--icon-hit-sm);
   padding: 0 6px;
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-sm);

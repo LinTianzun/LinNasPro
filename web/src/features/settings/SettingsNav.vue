@@ -113,8 +113,7 @@ const groups = computed(() =>
   border-radius: var(--radius-lg);
   background: var(--l-surface);
   /* 顶边一道内阴影高光,让导航卡从页面底色上"浮"起来 */
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 6%);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--l-text) 7%, transparent);
+  box-shadow: var(--sh-hl-soft);
   scrollbar-width: thin;
 }
 .settings-nav__search {
@@ -134,7 +133,7 @@ const groups = computed(() =>
   height: 34px;
   padding: 0 var(--sp-2) 0 28px;
   border: var(--stroke) solid var(--l-outline);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--l-surface-high);
   color: var(--l-text);
   font: inherit;
@@ -144,14 +143,13 @@ const groups = computed(() =>
 .settings-nav__input:focus {
   outline: none;
   border-color: var(--l-primary);
-  box-shadow: 0 0 0 3px rgb(40 91 200 / 14%);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent);
+  box-shadow: var(--sh-ring-primary);
 }
 /* 分组标题:11px / 字距 0.08em 的小号大写风格,只做节奏不抢内容 */
 .settings-nav__group {
   margin: var(--sp-3) 0 4px;
   padding: 0 10px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 650;
   color: var(--l-text-dim);
   letter-spacing: 0.08em;
@@ -164,9 +162,9 @@ const groups = computed(() =>
   align-items: center;
   gap: var(--sp-2);
   width: 100%;
-  min-height: 38px;
+  min-height: var(--icon-hit);
   padding: 0 10px 0 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   color: var(--l-text);
   font-size: var(--fs-sm);
   text-align: left;
@@ -187,8 +185,7 @@ const groups = computed(() =>
   color: #fff;
   font-weight: 600;
   /* 旧 WebView 回退:不支持 color-mix 时用固定深色投影 */
-  box-shadow: 0 6px 16px -10px rgb(0 0 0 / 32%);
-  box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--l-primary) 70%, transparent);
+  box-shadow: var(--sh-ink-lift);
 }
 .settings-nav__item--on:hover { background: var(--l-primary); color: #fff; }
 .settings-nav__item--on .settings-nav__ic { color: #fff; }
@@ -221,7 +218,7 @@ const groups = computed(() =>
     padding: 0 var(--sp-3);
     border: var(--stroke) solid var(--l-outline);
     border: var(--stroke) solid color-mix(in srgb, var(--l-text) 20%, transparent);
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     background: var(--l-surface);
     color: var(--l-text);
     font-size: var(--fs-sm);

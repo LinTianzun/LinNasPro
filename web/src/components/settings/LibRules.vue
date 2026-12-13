@@ -317,7 +317,7 @@ defineExpose({ reload: load })
 }
 .librule {
   border: 1px solid var(--l-border);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   background: var(--l-surface);
   padding: 14px 16px 12px;
   display: flex;
@@ -335,20 +335,20 @@ defineExpose({ reload: load })
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 12%, transparent);
   color: var(--l-primary);
 }
 .librule__name {
-  font-size: var(--fs-body);
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--l-text);
 }
 .librule__badge {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   padding: 1px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--l-border);
   color: var(--l-text-dim);
 }
@@ -361,11 +361,11 @@ defineExpose({ reload: load })
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--l-text-dim);
 }
 .librule__count {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--l-text-dim);
 }
 .librule__group {
@@ -387,7 +387,7 @@ defineExpose({ reload: load })
   color: var(--l-text);
 }
 .librule__group-desc {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--l-text-dim);
 }
 .librule__chips {
@@ -400,10 +400,10 @@ defineExpose({ reload: load })
   align-items: center;
   gap: 5px;
   padding: 3px 4px 3px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--l-border);
   background: var(--l-surface-high);
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--l-text);
   max-width: 100%;
 }
@@ -418,11 +418,11 @@ defineExpose({ reload: load })
   width: 18px;
   height: 18px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--l-text-dim);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1;
 }
 .librule__chip-x:hover {
@@ -432,7 +432,7 @@ defineExpose({ reload: load })
 }
 .librule__empty {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--l-text-dim);
 }
 .librule__add {
@@ -447,12 +447,12 @@ defineExpose({ reload: load })
 }
 .librule__hint {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--l-text-dim);
 }
 .librule__err {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--l-danger, #d33);
 }
 .librule__foot {
@@ -467,11 +467,11 @@ defineExpose({ reload: load })
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
-  color: var(--l-warning, #b45309);
+  font-size: var(--fs-caption);
+  color: var(--l-amber);
 }
 .librule__saved {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   color: var(--l-text-dim);
 }
 .librule__actions {

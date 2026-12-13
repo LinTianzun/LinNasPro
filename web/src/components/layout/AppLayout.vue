@@ -254,7 +254,7 @@ onBeforeUnmount(() => {
    既不让 1920 下的行长失控,也不在 2K/4K 上留出大片空白 */
 .shell__main > :deep(*) {
   width: 100%;
-  max-width: var(--page-max-fluid, var(--page-max));
+  max-width: var(--page-max-fluid);
   margin-inline: auto;
 }
 /* 页面入场:淡入 + 8px 上移,与 reduced-motion 全局开关兼容 */
@@ -273,7 +273,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  min-height: 30px;
+  min-height: var(--icon-hit-sm);
   font-size: var(--fs-sm);
 }
 .hk__keys {
@@ -288,7 +288,7 @@ onBeforeUnmount(() => {
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-sm);
   background: var(--l-surface-high);
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: ui-monospace, monospace);
   font-size: var(--fs-xs);
   color: var(--l-text);
   line-height: 1.4;

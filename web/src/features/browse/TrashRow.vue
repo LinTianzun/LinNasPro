@@ -108,7 +108,7 @@ const emit = defineEmits<{
 @media (hover: none) { .trash__check { opacity: 1; } }
 .trash__name { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .trash__ic { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none;
-  border-radius: 8px; background: var(--l-surface-high); color: var(--l-primary); }
+  border-radius: var(--radius-sm); background: var(--l-surface-high); color: var(--l-primary); }
 .trash__ic[data-kind='video'] { color: #7c3aed; }
 .trash__ic[data-kind='image'] { color: #3b5bdb; }
 .trash__ic[data-kind='doc'] { color: #16a34a; }
@@ -119,7 +119,7 @@ const emit = defineEmits<{
 .trash__size, .trash__time, .trash__remain { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 /* 紧迫度配色/图标/删除线统一由 AggStatusTag 提供,外层只保留栅格里的位置。 */
 .trash__remain { display: inline-flex; align-items: center; min-width: 0; }
-.trash__path { font-size: var(--fs-caption); color: var(--l-text-dim); font-family: var(--font-mono, ui-monospace, monospace);
+.trash__path { font-size: var(--fs-caption); color: var(--l-text-dim); font-family: ui-monospace, monospace);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trash__ops { display: flex; gap: 6px; justify-content: flex-end; }
 /* 网格模式:紧凑卡片(与原表格行同一份内容/事件,只换排布)。 */

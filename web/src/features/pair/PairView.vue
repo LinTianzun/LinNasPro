@@ -250,8 +250,7 @@ const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : '
   padding: var(--sp-3);
   border-radius: var(--radius-lg);
   background: #fff;
-  box-shadow: 0 10px 30px rgb(15 23 42 / 0.22);
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--l-ink) 22%, transparent);
+  box-shadow: var(--sh-ink-panel);
 }
 .pair__qr img { width: 200px; height: 200px; display: block; border-radius: var(--radius-sm); }
 .pair__steps { display: flex; flex-direction: column; gap: var(--sp-1); list-style: none; counter-reset: step; text-align: left; width: 100%; }

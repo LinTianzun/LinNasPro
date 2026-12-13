@@ -272,7 +272,7 @@ function toggleDir() {
 .ftb__ops { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; flex-wrap: nowrap; }
 .ftb__search { flex: 0 1 190px; width: 190px; min-width: 120px; }
 /* 工具条内输入框与筛选胶囊/分段控件同高,避免一条栏里两种高度。 */
-.ftb__search :deep(.ln-input__el) { min-height: 32px; }
+.ftb__search :deep(.ln-input__el) { min-height: var(--icon-hit-sm); }
 .ftb__sort { width: auto; min-width: 92px; }
 .ftb__dir {
   width: 32px;
@@ -301,7 +301,7 @@ function toggleDir() {
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--l-surface-high);
 }
 .ftb__vt {
@@ -310,7 +310,7 @@ function toggleDir() {
   justify-content: center;
   width: 28px;
   height: 26px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--l-text-dim);
 }
 /* 扁平约束:选中段用底色 + 内描边区分,不投影(投影会让分段控件看起来浮起来)。 */

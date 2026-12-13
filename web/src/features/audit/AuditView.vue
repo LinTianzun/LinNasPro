@@ -131,7 +131,7 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
 }
 .au__stat-ic {
   display: grid; place-items: center; flex: none;
-  width: 30px; height: 30px; border-radius: 9px;
+  width: 30px; height: 30px; border-radius: var(--radius-sm);
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 12%, transparent); color: var(--l-text-dim);
 }
@@ -140,7 +140,7 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
 .au__stat-ic--bad { background: rgb(220 38 38 / 0.14); background: color-mix(in srgb, var(--l-danger) 14%, transparent); color: var(--l-danger); }
 .au__stat-tx { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
 .au__stat-tx b { font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
-.au__stat-tx small { font-size: 11px; color: var(--l-text-dim); }
+.au__stat-tx small { font-size: var(--fs-xs); color: var(--l-text-dim); }
 @media (max-width: 900px) { .au__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .au__bar { display: flex; gap: var(--sp-2); align-items: center; padding: var(--sp-3) var(--sp-4); border-bottom: var(--stroke) solid var(--l-outline); }
@@ -190,7 +190,7 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
 .au__tr:not(.au__tr--head):hover { background: var(--l-surface-high); }
 .au__time { font-size: var(--fs-caption); }
 .au__target { font-size: var(--fs-caption); }
-.au__status { display: inline-block; min-width: 44px; text-align: center; padding: 2px 8px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 600; }
+.au__status { display: inline-block; min-width: 44px; text-align: center; padding: 2px 8px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 600; }
 .au__pager {
   display: flex;
   justify-content: center;

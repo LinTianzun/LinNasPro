@@ -218,7 +218,7 @@ async function doReset() {
   padding: var(--sp-1) var(--sp-3);
 }
 .up__thead {
-  min-height: 34px;
+  min-height: var(--icon-hit-sm);
   font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--l-text-dim);

@@ -605,7 +605,7 @@ const currentSize = computed(() => {
   display: grid;
   place-items: center;
   background: radial-gradient(circle at 50% 38%, #2c2c31, #101014 60%, #050506);
-  box-shadow: 0 20px 44px rgb(0 0 0 / 45%), inset 0 0 0 1px rgb(255 255 255 / 8%), inset 0 0 30px rgb(0 0 0 / 70%);
+  box-shadow: var(--sh-disc);
 }
 /* 真实封面贴在黑胶上:留一圈黑边,跟着唱片一起转;找不到封面时仍显示原标签。 */
 .player-card__cover {
@@ -628,8 +628,7 @@ const currentSize = computed(() => {
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 52%, #fff));
   color: var(--l-on-primary);
-  box-shadow: 0 0 0 5px rgb(0 0 0 / 55%), 0 0 18px rgb(40 91 200 / 0.55);
-  box-shadow: 0 0 0 5px rgb(0 0 0 / 55%), 0 0 18px color-mix(in srgb, var(--l-primary) 55%, transparent);
+  box-shadow: var(--sh-glow-spot);
 }
 .player-card__disc--spin { animation: disc-spin 12s linear infinite; }
 @keyframes disc-spin { to { transform: rotate(360deg); } }
@@ -656,13 +655,12 @@ const currentSize = computed(() => {
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(145deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #000));
   color: var(--l-on-primary);
-  box-shadow: 0 10px 26px rgb(40 91 200 / 0.42);
-  box-shadow: 0 10px 26px color-mix(in srgb, var(--l-primary) 42%, transparent);
+  box-shadow: var(--sh-glow-strong);
 }
 .player-card__ctl--main:hover { color: var(--l-on-primary); background: var(--l-primary); filter: brightness(1.06); transform: scale(1.03); }
 .player-card__loop { display: inline-flex; }
 .player-card__sleep-wrap { position: relative; }
-.player-card__sleep { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 140px; padding: var(--sp-1); background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); box-shadow: 0 8px 24px rgb(15 23 42 / 0.35); box-shadow: 0 8px 24px color-mix(in srgb, var(--l-ink) 35%, transparent); z-index: 300; }
+.player-card__sleep { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); min-width: 140px; padding: var(--sp-1); background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); box-shadow: var(--sh-ink-4); z-index: 300; }
 .player-card__sleep-custom { display: flex; gap: var(--sp-1); padding: var(--sp-1); }
 .player-card__sleep-custom input { width: 64px; padding: 2px 6px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
 .player-card__volume { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--sp-2); width: 88%; padding-top: var(--sp-2); border-top: var(--stroke) solid rgb(15 23 42 / 0.08); border-top: var(--stroke) solid color-mix(in srgb, var(--l-text) 8%, transparent); }
@@ -704,7 +702,7 @@ const currentSize = computed(() => {
   background: var(--l-ink); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-ink) 38%, transparent);
 }
-.trow { display: flex; align-items: center; gap: var(--sp-2); min-height: 42px; padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); border-left: 2px solid transparent; cursor: pointer; }
+.trow { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--touch-target); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); border-left: 2px solid transparent; cursor: pointer; }
 .trow:hover { background: var(--l-surface-high); }
 .trow--playing { background: rgb(40 91 200 / 0.10); background: color-mix(in srgb, var(--l-primary) 10%, transparent); border-left-color: var(--l-primary); }
 .trow__idx { width: 24px; flex: none; text-align: center; font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }

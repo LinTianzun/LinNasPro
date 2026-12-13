@@ -45,7 +45,7 @@ const emit = defineEmits<{ (e: 'update:mode', v: ViewMode): void }>()
   flex: none;
   gap: 2px;
   padding: 2px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--l-surface-high);
 }
 .vseg__btn {
@@ -54,7 +54,7 @@ const emit = defineEmits<{ (e: 'update:mode', v: ViewMode): void }>()
   justify-content: center;
   width: 28px;
   height: 26px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--l-text-dim);
 }
 .vseg__btn:hover { color: var(--l-primary); }

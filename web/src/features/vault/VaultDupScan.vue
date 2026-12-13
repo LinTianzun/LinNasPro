@@ -160,9 +160,9 @@ function extras(g: { files: { path: string }[] }) {
 
 <style scoped>
 .vdup {
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--surface);
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
   padding: var(--sp-3);
   margin-bottom: var(--sp-3);
   display: flex;
@@ -179,7 +179,7 @@ function extras(g: { files: { path: string }[] }) {
   font-size: var(--fs-md);
 }
 .vdup__sub {
-  color: var(--text-3);
+  color: var(--l-text-dim);
   font-size: var(--fs-xs);
 }
 .vdup__x {
@@ -187,49 +187,49 @@ function extras(g: { files: { path: string }[] }) {
   margin-left: auto;
   border: 0;
   background: none;
-  color: var(--text-3);
-  font-size: 18px;
+  color: var(--l-text-dim);
+  font-size: var(--fs-lg);
   line-height: 1;
   cursor: pointer;
 }
 .vdup__err {
-  color: var(--danger);
+  color: var(--l-danger);
   font-size: var(--fs-sm);
   margin: 0;
 }
 .vdup__bar {
   height: 6px;
   border-radius: 3px;
-  background: var(--surface-2);
+  background: var(--l-surface-high);
   overflow: hidden;
 }
 .vdup__bar i {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--l-primary);
   transition: width 0.3s ease;
 }
 .vdup__run-t {
-  color: var(--text-2);
+  color: var(--l-text-dim);
   font-size: var(--fs-sm);
   margin-top: 6px;
 }
 .vdup__empty {
-  color: var(--text-2);
+  color: var(--l-text-dim);
   font-size: var(--fs-sm);
   display: flex;
   align-items: center;
   gap: var(--sp-2);
 }
 .vdup__sum {
-  color: var(--text-2);
+  color: var(--l-text-dim);
   font-size: var(--fs-sm);
   display: flex;
   align-items: center;
   gap: var(--sp-2);
 }
 .vdup__sum b {
-  color: var(--text);
+  color: var(--l-text);
 }
 .vdup__list {
   list-style: none;
@@ -242,10 +242,10 @@ function extras(g: { files: { path: string }[] }) {
   overflow: auto;
 }
 .vdup__g {
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-sm);
   padding: var(--sp-2);
-  background: var(--surface-2);
+  background: var(--l-surface-high);
 }
 .vdup__g-hd {
   display: flex;
@@ -258,7 +258,7 @@ function extras(g: { files: { path: string }[] }) {
   font-size: var(--fs-sm);
 }
 .vdup__g-waste {
-  color: var(--warn, #b45309);
+  color: var(--l-amber);
   font-size: var(--fs-xs);
 }
 .vdup__g-hd :deep(.ln-btn) {
@@ -282,14 +282,14 @@ function extras(g: { files: { path: string }[] }) {
 }
 .vdup__f-tag {
   flex: none;
-  color: var(--text-3);
-  border: 1px solid var(--line);
+  color: var(--l-text-dim);
+  border: 1px solid var(--l-outline);
   border-radius: 3px;
   padding: 0 4px;
 }
 .vdup__f-name {
   flex: none;
-  color: var(--text);
+  color: var(--l-text);
   max-width: 40%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -298,7 +298,7 @@ function extras(g: { files: { path: string }[] }) {
 .vdup__f-path {
   flex: 1 1 auto;
   min-width: 0;
-  color: var(--text-3);
+  color: var(--l-text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -308,7 +308,7 @@ function extras(g: { files: { path: string }[] }) {
   flex: none;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--l-primary);
   cursor: pointer;
   font-size: var(--fs-xs);
   padding: 0;
@@ -356,14 +356,14 @@ function extras(g: { files: { path: string }[] }) {
   align-items: baseline;
 }
 .vdup--compact .vdup__f-name {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .vdup--compact .vdup__f-path {
   grid-column: 2;
-  font-size: 10px;
+  font-size: var(--fs-micro);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -372,6 +372,6 @@ function extras(g: { files: { path: string }[] }) {
   grid-column: 2;
   justify-self: start;
   padding: 0;
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 </style>

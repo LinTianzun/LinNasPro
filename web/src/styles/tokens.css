@@ -16,6 +16,7 @@
   --fs-sm: 13px;
   --fs-caption: 12px;
   --fs-xs: 11px;
+  --fs-micro: 10px;
 
   /* ---- 字重:只保留 400/500/600/700 四级 ---- */
   --fw-regular: 400;
@@ -35,6 +36,7 @@
   --sp-10: 40px;
 
   /* ---- 圆角(DESIGN.md 1.4) ---- */
+  --radius-xs: 4px;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -45,7 +47,10 @@
   --header-h: 56px;
   --sidebar-w: 236px;
   --btn-h: 44px;
+  --btn-h-sm: 36px;
   --touch-target: 44px;
+  --icon-hit: 40px;
+  --icon-hit-sm: 32px;
   --stroke: 1px;
 
   /* ---- 动效(DESIGN.md 1.6:扁平无阴影,150~250ms ease-out) ---- */
@@ -64,9 +69,36 @@
   --sh-2: inset 0 1px 0 rgba(255,255,255,.07), 0 8px 24px rgba(0,0,0,.24);
   --sh-3: 0 16px 48px rgba(0,0,0,.48);
 
+  /* ---- 阴影与内高光尺度(固定暗色,不随主题 ink 走) ---- */
+  --sh-ink-1: 0 1px 2px rgb(11 18 32 / 8%);
+  --sh-ink-2: 0 1px 3px rgb(11 18 32 / 30%);
+  --sh-ink-3: 0 4px 12px rgb(11 18 32 / 12%);
+  --sh-ink-4: 0 8px 24px rgb(11 18 32 / 22%);
+  --sh-ink-5: 0 18px 44px rgb(11 18 32 / 30%);
+  --sh-ink-hair: 0 6px 18px -6px rgb(11 18 32 / 40%);
+  --sh-ink-lift: 0 6px 16px -10px rgb(11 18 32 / 32%);
+  --sh-ink-tight: 0 1px 4px rgb(11 18 32 / 30%);
+  --sh-ink-up: 0 -8px 24px -16px rgb(11 18 32 / 45%);
+  --sh-ink-float: 0 6px 24px rgb(11 18 32 / 35%);
+  --sh-ink-wide: 0 12px 26px -16px rgb(11 18 32 / 42%);
+  --sh-ink-panel: 0 10px 30px rgb(11 18 32 / 22%);
+  --sh-ink-drop: 0 8px 28px rgb(11 18 32 / 40%);
+  --sh-ink-deep: 0 18px 48px rgb(11 18 32 / 10%), 0 2px 6px rgb(11 18 32 / 4%);
+  --sh-ink-stack: 0 20px 44px -24px rgb(11 18 32 / 48%), 0 2px 10px -8px rgb(11 18 32 / 30%);
+  --sh-hl-top: inset 0 1px 0 rgb(255 255 255 / 18%);
+  --sh-hl-soft: inset 0 1px 0 rgb(255 255 255 / 6%);
+  --sh-hl-strong: inset 0 1px 0 rgb(255 255 255 / 20%);
+  --sh-hl-ring: inset 0 0 0 1px rgb(255 255 255 / 18%);
+  --sh-hl-ring-soft: inset 0 0 0 1px rgb(255 255 255 / 8%);
+  --sh-ring-neutral: inset 0 0 0 1px rgb(128 128 128 / 28%);
+  --sh-ring-mint: 0 0 0 3px rgb(121 226 182 / 28%);
+  --sh-ring-amber: 0 0 0 3px rgb(242 200 121 / 18%);
+  --sh-text-strong: 0 2px 8px rgb(11 18 32 / 60%);
+  --sh-text-soft: 0 1px 2px rgb(11 18 32 / 55%);
+  --sh-disc: 0 20px 44px rgb(11 18 32 / 45%), inset 0 0 0 1px rgb(255 255 255 / 8%), inset 0 0 30px rgb(11 18 32 / 70%);
+
   /* ---- 布局 ---- */
-  --page-max: 1280px;
-  --page-max-fluid: clamp(1120px, 92vw, 2400px);
+  --page-max-fluid: clamp(1120px, 84vw, 1600px);
 
   /* ---- 品牌点缀色(跨主题不变) ---- */
   --l-mint: #79E2B6;
@@ -86,6 +118,14 @@
   --sh-1: inset 0 1px 0 rgba(255,255,255,.04);
   --sh-2: inset 0 1px 0 rgba(255,255,255,.07), 0 8px 24px rgba(0,0,0,.24);
   --sh-3: 0 16px 48px rgba(0,0,0,.48);
+  --sh-ring-primary: 0 0 0 3px rgb(110 168 254 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(110 168 254 / 25%);
+  --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
+  --sh-ring-success: 0 0 0 3px rgb(121 226 182 / 22%);
+  --sh-glow-soft: 0 4px 14px rgb(110 168 254 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(110 168 254 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(110 168 254 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(110 168 254 / 55%);
   color-scheme: dark;
 }
 
@@ -98,10 +138,14 @@
   --fs-sm: 12px;
   --fs-caption: 11px;
   --fs-xs: 10px;
+  --fs-micro: 10px;
   --header-h: 52px;
   --sidebar-w: 220px;
   --btn-h: 38px;
+  --btn-h-sm: 32px;
   --touch-target: 38px;
+  --icon-hit: 36px;
+  --icon-hit-sm: 28px;
   --sp-5: 18px;
   --sp-6: 20px;
   --sp-8: 26px;
@@ -116,14 +160,17 @@
   --fs-sm: 15px;
   --fs-caption: 13px;
   --fs-xs: 12px;
+  --fs-micro: 11px;
   --header-h: 62px;
   --sidebar-w: 258px;
   --btn-h: 50px;
+  --btn-h-sm: 40px;
   --touch-target: 50px;
+  --icon-hit: 44px;
+  --icon-hit-sm: 36px;
   --sp-5: 24px;
   --sp-6: 28px;
   --sp-8: 38px;
-  --page-max: 1440px;
 }
 
 /* ---- 主题 2:墨绿(深色) ---- */
@@ -141,6 +188,14 @@
   --sh-1: inset 0 1px 0 rgba(255,255,255,.04);
   --sh-2: inset 0 1px 0 rgba(255,255,255,.07), 0 8px 24px rgba(0,0,0,.24);
   --sh-3: 0 16px 48px rgba(0,0,0,.48);
+  --sh-ring-primary: 0 0 0 3px rgb(89 211 166 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(89 211 166 / 25%);
+  --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
+  --sh-ring-success: 0 0 0 3px rgb(121 226 182 / 22%);
+  --sh-glow-soft: 0 4px 14px rgb(89 211 166 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(89 211 166 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(89 211 166 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(89 211 166 / 55%);
   color-scheme: dark;
 }
 
@@ -159,6 +214,14 @@
   --sh-1: inset 0 1px 0 rgba(255,255,255,.04);
   --sh-2: inset 0 1px 0 rgba(255,255,255,.07), 0 8px 24px rgba(0,0,0,.24);
   --sh-3: 0 16px 48px rgba(0,0,0,.48);
+  --sh-ring-primary: 0 0 0 3px rgb(231 179 104 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(231 179 104 / 25%);
+  --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
+  --sh-ring-success: 0 0 0 3px rgb(121 226 182 / 22%);
+  --sh-glow-soft: 0 4px 14px rgb(231 179 104 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(231 179 104 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(231 179 104 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(231 179 104 / 55%);
   color-scheme: dark;
 }
 
@@ -178,6 +241,14 @@
   --sh-1: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.03);
   --sh-2: 0 4px 12px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.05);
   --sh-3: 0 12px 32px rgba(0,0,0,.14);
+  --sh-ring-primary: 0 0 0 3px rgb(46 125 107 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(46 125 107 / 25%);
+  --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
+  --sh-ring-success: 0 0 0 3px rgb(27 125 90 / 22%);
+  --sh-glow-soft: 0 4px 14px rgb(46 125 107 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(46 125 107 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(46 125 107 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(46 125 107 / 55%);
   color-scheme: light;
 }
 
@@ -197,6 +268,14 @@
   --sh-1: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.03);
   --sh-2: 0 4px 12px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.05);
   --sh-3: 0 12px 32px rgba(0,0,0,.14);
+  --sh-ring-primary: 0 0 0 3px rgb(40 91 200 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(40 91 200 / 25%);
+  --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
+  --sh-ring-success: 0 0 0 3px rgb(27 125 90 / 22%);
+  --sh-glow-soft: 0 4px 14px rgb(40 91 200 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(40 91 200 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(40 91 200 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(40 91 200 / 55%);
   color-scheme: light;
 }
 
@@ -216,6 +295,14 @@
   --sh-1: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.03);
   --sh-2: 0 4px 12px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.05);
   --sh-3: 0 12px 32px rgba(0,0,0,.14);
+  --sh-ring-primary: 0 0 0 3px rgb(160 82 27 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(160 82 27 / 25%);
+  --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
+  --sh-ring-success: 0 0 0 3px rgb(27 125 90 / 22%);
+  --sh-glow-soft: 0 4px 14px rgb(160 82 27 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(160 82 27 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(160 82 27 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(160 82 27 / 55%);
   color-scheme: light;
 }
 
@@ -234,6 +321,14 @@
   --sh-1: inset 0 1px 0 rgba(255,255,255,.04);
   --sh-2: inset 0 1px 0 rgba(255,255,255,.07), 0 8px 24px rgba(0,0,0,.24);
   --sh-3: 0 16px 48px rgba(0,0,0,.48);
+  --sh-ring-primary: 0 0 0 3px rgb(192 139 217 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(192 139 217 / 25%);
+  --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
+  --sh-ring-success: 0 0 0 3px rgb(121 226 182 / 22%);
+  --sh-glow-soft: 0 4px 14px rgb(192 139 217 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(192 139 217 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(192 139 217 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(192 139 217 / 55%);
   color-scheme: dark;
 }
 
@@ -252,6 +347,14 @@
   --sh-1: inset 0 1px 0 rgba(255,255,255,.04);
   --sh-2: inset 0 1px 0 rgba(255,255,255,.07), 0 8px 24px rgba(0,0,0,.24);
   --sh-3: 0 16px 48px rgba(0,0,0,.48);
+  --sh-ring-primary: 0 0 0 3px rgb(79 184 201 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(79 184 201 / 25%);
+  --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
+  --sh-ring-success: 0 0 0 3px rgb(121 226 182 / 22%);
+  --sh-glow-soft: 0 4px 14px rgb(79 184 201 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(79 184 201 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(79 184 201 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(79 184 201 / 55%);
   color-scheme: dark;
 }
 
@@ -271,6 +374,14 @@
   --sh-1: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.03);
   --sh-2: 0 4px 12px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.05);
   --sh-3: 0 12px 32px rgba(0,0,0,.14);
+  --sh-ring-primary: 0 0 0 3px rgb(108 92 231 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(108 92 231 / 25%);
+  --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
+  --sh-ring-success: 0 0 0 3px rgb(27 125 90 / 22%);
+  --sh-glow-soft: 0 4px 14px rgb(108 92 231 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(108 92 231 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(108 92 231 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(108 92 231 / 55%);
   color-scheme: light;
 }
 
@@ -290,5 +401,13 @@
   --sh-1: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.03);
   --sh-2: 0 4px 12px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.05);
   --sh-3: 0 12px 32px rgba(0,0,0,.14);
+  --sh-ring-primary: 0 0 0 3px rgb(194 94 117 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(194 94 117 / 25%);
+  --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
+  --sh-ring-success: 0 0 0 3px rgb(27 125 90 / 22%);
+  --sh-glow-soft: 0 4px 14px rgb(194 94 117 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(194 94 117 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(194 94 117 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(194 94 117 / 55%);
   color-scheme: light;
 }

@@ -200,26 +200,26 @@ watch(open, async (v) => {
 .cadd__libs { display: flex; flex-direction: column; gap: 2px; border-right: var(--stroke) solid var(--l-outline); padding-right: var(--sp-3); }
 .cadd__lib {
   display: flex; align-items: center; gap: 8px; min-width: 0;
-  padding: 8px 10px; border-radius: 9px; border: 0; background: transparent;
+  padding: 8px 10px; border-radius: var(--radius-sm); border: 0; background: transparent;
   color: var(--l-text); font-size: var(--fs-sm); text-align: left; cursor: pointer;
 }
 .cadd__lib:hover { background: var(--l-surface-high); }
 .cadd__lib--on { background: var(--l-primary); color: #fff; }
 .cadd__lib--on .cadd__lib-nm { color: #fff; }
 .cadd__lib-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cadd__tag { flex: none; font-size: 11px; padding: 1px 5px; border-radius: 5px; background: rgb(0 0 0 / 6%); color: var(--l-text-dim); }
+.cadd__tag { flex: none; font-size: var(--fs-xs); padding: 1px 5px; border-radius: 5px; background: rgb(0 0 0 / 6%); color: var(--l-text-dim); }
 .cadd__lib--on .cadd__tag { background: rgb(255 255 255 / 22%); color: #fff; }
 .cadd__browse { display: flex; flex-direction: column; min-width: 0; }
 .cadd__path { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cadd__up {
   flex: none; width: 30px; height: 30px; display: grid; place-items: center;
-  border: var(--stroke) solid var(--l-outline); border-radius: 8px; background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); background: var(--l-surface);
   color: var(--l-text); cursor: pointer;
 }
 .cadd__up:disabled { opacity: .45; cursor: default; }
 .cadd__vpath { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--l-text-dim); }
 .cadd__list { list-style: none; margin: var(--sp-2) 0 0; padding: 0; overflow: auto; max-height: 300px; }
-.cadd__row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 8px; }
+.cadd__row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: var(--radius-sm); }
 .cadd__row:hover { background: var(--l-surface-high); }
 .cadd__row--added { opacity: .55; }
 .cadd__check { flex: none; display: grid; place-items: center; }

@@ -1131,8 +1131,7 @@ onUnmounted(() => {
 .set__theme:hover { border-color: var(--l-primary); transform: translateY(-1px); }
 .set__theme--on {
   border-color: var(--l-primary);
-  box-shadow: 0 0 0 3px rgb(40 91 200 / 0.16);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 16%, transparent);
+  box-shadow: var(--sh-ring-primary);
 }
 .set__theme-sw {
   display: block;
@@ -1234,7 +1233,7 @@ onUnmounted(() => {
 }
 .set__seg-btn {
   min-width: 64px;
-  min-height: 34px;
+  min-height: var(--icon-hit-sm);
   padding: 0 var(--sp-3);
   border-radius: var(--radius-pill);
   font-size: var(--fs-sm);
@@ -1271,7 +1270,7 @@ onUnmounted(() => {
 }
 .set__kv > span:first-child {
   flex: none;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--l-text-dim);
 }
@@ -1281,7 +1280,7 @@ onUnmounted(() => {
 .set__dirs { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .set__dir { display: flex; flex-direction: column; align-items: flex-end; }
 .set__dir-name { font-size: var(--fs-caption); color: var(--l-text-dim); }
-.set__dir-path { font-family: var(--font-mono, monospace); font-size: var(--fs-caption); }
+.set__dir-path { font-family: monospace); font-size: var(--fs-caption); }
 
 .set__wol { display: flex; flex-direction: column; gap: var(--sp-2); }
 .set__wol-row {
@@ -1340,7 +1339,7 @@ onUnmounted(() => {
   height: 15px;
   border-radius: 50%;
   background: var(--l-text-dim);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 28%);
+  box-shadow: var(--sh-ink-2);
   transition: transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 .set__check input[role='switch']:checked {
@@ -1384,7 +1383,7 @@ onUnmounted(() => {
 }
 .set__panel :deep(.ln-field__label) {
   order: 0;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   letter-spacing: 0.005em;
   color: var(--l-text);
@@ -1399,17 +1398,16 @@ onUnmounted(() => {
   order: 2;
   margin-top: 2px;
 }
-/* 设置页输入控件统一 34px 高 / 10px 圆角,聚焦用主色描边 + 3px 光环 */
+/* 设置页输入控件统一 --icon-hit-sm 高 / 10px 圆角,聚焦用主色描边 + 3px 光环 */
 .set__panel :deep(.ln-input__el) {
-  min-height: 34px;
+  min-height: var(--icon-hit-sm);
   padding-top: 0;
   padding-bottom: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
 .set__panel :deep(.ln-input__el:focus) {
-  box-shadow: 0 0 0 3px rgb(40 91 200 / 14%);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent);
+  box-shadow: var(--sh-ring-primary);
 }
 
 @media (max-width: 900px) {

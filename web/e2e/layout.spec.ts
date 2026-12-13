@@ -16,9 +16,9 @@ test('1920 下正文宽度随视口放宽且左右居中', async ({ page }) => {
   await expect(page.getByTestId('hero-title')).toBeVisible()
   const box = (await page.locator('.shell__main > *').first().boundingBox())!
   expect(box).not.toBeNull()
-  // 内容宽度 = clamp(1120px, 84vw, 2160px):1920 视口下约 1612px,不再两侧大片空白
+  // 内容宽度 = clamp(1120px, 84vw, 1600px):1920 视口下封顶 1600px,不再两侧大片空白
   expect(box.width).toBeGreaterThan(1280)
-  expect(box.width).toBeLessThanOrEqual(2161)
+  expect(box.width).toBeLessThanOrEqual(1601)
   // 在内容区(侧栏右侧)里居中:左右留白基本相等(允许 3px 误差)
   const host = (await page.locator('.shell__main').boundingBox())!
   const leftGap = box.x - host.x

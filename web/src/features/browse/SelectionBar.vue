@@ -152,7 +152,7 @@ const barStyle = computed(() => {
 .selbar {
   position: fixed;
   left: 50%;
-  bottom: var(--selbar-gap, var(--sp-4));
+  bottom: var(--sp-4);
   transform: translateX(-50%);
   z-index: 500;
   display: flex;
@@ -162,8 +162,7 @@ const barStyle = computed(() => {
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
-  box-shadow: 0 6px 24px rgb(15 23 42 / 0.35);
-  box-shadow: 0 6px 24px color-mix(in srgb, var(--l-ink) 35%, transparent);
+  box-shadow: var(--sh-ink-float);
   /* 固定定位且 left:50% 时,auto 宽度只会按「屏幕右半边」做 shrink-to-fit,
      会把最后几个按钮挤到横向滚动区里 —— 显式用 max-content 才能真正按内容撑开 */
   width: max-content;
@@ -203,7 +202,7 @@ const barStyle = computed(() => {
 }
 .selbar__actions::-webkit-scrollbar { display: none; }
 /* 窄屏(手机/缩小的窗口)收紧间距与按钮内边距,保证六个操作仍在同一行 */
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   .selbar { gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); max-width: calc(100vw - 16px); }
   .selbar__actions { gap: 4px; }
   .selbar__actions :deep(.ln-btn) { padding-inline: 8px; }
@@ -248,7 +247,7 @@ const barStyle = computed(() => {
    注意这里仍然**不换行**:390px 下内容列只有 ~148px(左侧范围栏 140 + 右侧详情栏 208 挤的),
    七个图标分两行都放不下,一旦 wrap 就会变成 3~4 行(实测 118px 高),把内容区彻底挤没。
    保持单行 + 横向滚动,至少底部只有 34px,且按钮都在、都能滚到。 */
-@media (max-width: 719px) {
+@media (max-width: 720px) {
   .selbar--inline .selbar__actions :deep(.ln-btn__text) { display: none; }
 }
 </style>

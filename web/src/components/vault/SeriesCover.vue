@@ -44,15 +44,15 @@ const showImg = computed(() => (plan.value.kind === 'url' || plan.value.kind ===
   display: grid;
   place-items: center;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--l-surface-high);
   color: var(--l-on-primary);
   font-weight: 650;
   user-select: none;
 }
-.scov--sm { width: 40px; height: 40px; border-radius: 8px; font-size: 15px; }
-.scov--md { width: 72px; height: 72px; font-size: 24px; }
-.scov--lg { width: 112px; height: 112px; font-size: 36px; border-radius: 14px; }
+.scov--sm { width: 40px; height: 40px; border-radius: var(--radius-sm); font-size: var(--fs-md); }
+.scov--md { width: 72px; height: 72px; font-size: var(--fs-2xl); }
+.scov--lg { width: 112px; height: 112px; font-size: var(--fs-display); border-radius: var(--radius-lg); }
 .scov__img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .scov__initial { line-height: 1; }
 .scov--tone-primary { background: var(--l-primary); }

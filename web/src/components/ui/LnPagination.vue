@@ -76,14 +76,14 @@ function doJump() {
 .ln-page { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .ln-page__total { font-variant-numeric: tabular-nums; }
 .ln-page__nav { display: flex; align-items: center; gap: 2px; }
-.ln-page__btn { min-width: 30px; height: 30px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.ln-page__btn { min-width: var(--icon-hit-sm); height: var(--icon-hit-sm); padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .ln-page__btn:hover:not(:disabled) { background: var(--l-surface-high); color: var(--l-text); }
 .ln-page__btn:disabled { opacity: 0.4; }
 .ln-page__btn--on { background: var(--l-primary); color: var(--l-on-primary); }
 .ln-page__btn--on:hover { background: var(--l-primary); color: var(--l-on-primary); }
 .ln-page__gap { padding: 0 2px; }
 .ln-page__jump { display: flex; align-items: center; gap: var(--sp-1); }
-.ln-page__jump input { width: 56px; min-height: 28px; padding: 0 6px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
+.ln-page__jump input { width: 56px; min-height: var(--icon-hit-sm); padding: 0 6px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
 .ln-page__size { display: inline-flex; align-items: center; gap: var(--sp-1); }
-.ln-page__size select { min-height: 28px; padding: 0 4px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
+.ln-page__size select { min-height: var(--icon-hit-sm); padding: 0 4px; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm); color: var(--l-text); }
 </style>

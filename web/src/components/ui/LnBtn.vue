@@ -81,13 +81,17 @@ const emit = defineEmits<{ click: [e: MouseEvent] }>()
 }
 .ln-btn:not(:disabled):hover::after { transform: translateX(130%); }
 
-.ln-btn--sm { min-height: 36px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+.ln-btn--sm {
+  min-height: var(--btn-h-sm);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-sm);
+}
 
 .ln-btn--primary {
   background: var(--l-primary);
   background: linear-gradient(180deg, color-mix(in srgb, var(--l-primary) 88%, white), var(--l-primary));
   color: var(--l-on-primary);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 20%);
+  box-shadow: var(--sh-hl-strong);
 }
 .ln-btn--tonal {
   background: var(--l-surface-high);

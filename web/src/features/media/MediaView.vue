@@ -1767,7 +1767,7 @@ const sizeOptions = [
 @media (prefers-reduced-motion: reduce) { .mcard:hover { transform: none; } }
 .mcard__thumb { position: relative; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
 .mcard__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--l-surface-high); }
-.mcard__play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, 0.85); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
+.mcard__play { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgba(255, 255, 255, 0.85); text-shadow: var(--sh-text-strong); }
 .mcard__label { padding: var(--sp-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mcard__name { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mcard__meta { font-size: var(--fs-xs); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1814,7 +1814,7 @@ const sizeOptions = [
 /* 内嵌音乐播放条:贴在内容底部,替代原来的独立音乐页播放器卡 */
 .nowbar { position: sticky; bottom: var(--sp-2); margin-top: auto; z-index: 20; display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-4);
   padding: var(--sp-2) var(--sp-3); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
-  background: var(--l-surface); box-shadow: 0 -8px 24px -16px rgb(15 23 42 / 45%); box-shadow: 0 -8px 24px -16px color-mix(in srgb, #0f172a 45%, transparent); }
+  background: var(--l-surface); box-shadow: var(--sh-ink-up); }
 .nowbar__disc { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--l-primary);
   background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface-high)); }
 .nowbar__disc--spin { animation: nowspin 8s linear infinite; }
@@ -1916,7 +1916,7 @@ const sizeOptions = [
   height: 26px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
@@ -1977,7 +1977,7 @@ const sizeOptions = [
   align-items: center;
   flex-wrap: wrap;
   gap: var(--sp-2);
-  min-height: 34px;
+  min-height: var(--icon-hit-sm);
 }
 .med__player-hint { font-size: var(--fs-xs); color: var(--l-text-dim); letter-spacing: 0.02em; }
 .med__player-count {
@@ -2275,7 +2275,7 @@ const sizeOptions = [
 .med__sub-delay-label b { color: var(--l-text); font-weight: var(--fw-semibold); }
 .med__sub-delay-btns { display: flex; gap: 2px; }
 /* 与 .med__rate-menu button 同为 30px:同一弹层里两段按钮高度不一致会看出来。 */
-.med__sub-delay-btns button { flex: 1 1 0; min-height: 30px; padding: 0 4px; }
+.med__sub-delay-btns button { flex: 1 1 0; min-height: var(--icon-hit-sm); padding: 0 4px; }
 /* 半透明胶囊控制条:不投影,靠描边与主色高亮表达层次。
    原播放/循环一行 + 音量/画中画/全屏一行已合并为同一行;窄屏才允许换行。 */
 .med__controls {
@@ -2326,7 +2326,7 @@ const sizeOptions = [
   background: linear-gradient(145deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 76%, var(--l-ink)));
   color: var(--l-on-primary);
   box-shadow: none;
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--l-primary) 30%, transparent);
+  box-shadow: var(--sh-glow-mid);
 }
 .med__ctl--main:hover { color: var(--l-on-primary); background: var(--l-primary); filter: brightness(1.06); transform: scale(1.03); }
 .med__ctl--text {
@@ -2356,10 +2356,10 @@ const sizeOptions = [
   border-radius: var(--radius-md);
   border: var(--stroke) solid var(--l-outline);
   background: var(--l-surface);
-  box-shadow: 0 8px 24px rgb(15 23 42 / 0.22);
+  box-shadow: var(--sh-ink-4);
 }
 .med__rate-menu button {
-  min-height: 30px;
+  min-height: var(--icon-hit-sm);
   padding: 0 var(--sp-2);
   border-radius: var(--radius-sm);
   font-size: var(--fs-caption);
@@ -2465,7 +2465,7 @@ const sizeOptions = [
   gap: var(--sp-2);
   /* 单行紧凑行:文件名、父目录、大小同排,目录名不再单独占一行。 */
   height: 32px;
-  min-height: 32px;
+  min-height: var(--icon-hit-sm);
   padding: 0 var(--sp-2);
   border-radius: var(--radius-md);
   border-left: 2px solid transparent;
@@ -2542,7 +2542,7 @@ const sizeOptions = [
   .med__stage--imgwide img { max-height: none; }
   .med__thumbstrip-item { width: 46px; height: 46px; }
 }
-@media (max-width: 420px) {
+@media (max-width: 720px) {
   .med__player-hint, .med__vol-pct { display: none; }
   .med__controls { gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); }
   .med__vol { flex: 1 1 56px; }
@@ -2552,12 +2552,12 @@ const sizeOptions = [
 .media__input {
   width: 100%;
   padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--ln-border, #e5e7eb);
-  background: var(--ln-surface, #fff);
-  color: var(--ln-text, #111);
-  font-size: 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--l-outline);
+  background: var(--l-surface);
+  color: var(--l-text);
+  font-size: var(--fs-sm);
   outline: none;
 }
-.media__input:focus { border-color: var(--ln-primary, #4f46e5); box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12); }
+.media__input:focus { border-color: var(--l-primary); box-shadow: var(--sh-ring-primary); }
 </style>

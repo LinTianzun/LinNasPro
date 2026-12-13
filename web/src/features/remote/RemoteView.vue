@@ -311,7 +311,7 @@ const stateText = (s: string) =>
   border-radius: 50%;
   background: #fff;
   transition: transform var(--dur) var(--ease);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--sh-ink-tight);
 }
 .rm__switch--on { background: var(--l-primary); }
 .rm__switch--on i { transform: translateX(20px); }

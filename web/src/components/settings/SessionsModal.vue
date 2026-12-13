@@ -64,7 +64,7 @@ async function revoke(s: SessionItem) {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  min-height: 50px;
+  min-height: var(--touch-target);
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--radius-md);
 }

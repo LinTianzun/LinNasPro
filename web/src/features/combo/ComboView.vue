@@ -1236,7 +1236,7 @@ async function deleteCombo() {
   align-items: center;
   gap: var(--sp-2);
   min-width: 0;
-  min-height: 38px;
+  min-height: var(--icon-hit);
   overflow: hidden;
 }
 .combo__bar-l2 {
@@ -1288,11 +1288,11 @@ async function deleteCombo() {
 /* 面包屑首段可点:点击回到「我的收藏 / 我的合集」列表。 */
 .combo__crumb--link {
   cursor: pointer;
-  border-radius: var(--r-sm, 4px);
+  border-radius: var(--radius-sm);
 }
-.combo__crumb--link:hover { color: var(--l-accent); }
+.combo__crumb--link:hover { color: var(--l-primary); }
 .combo__crumb--link:focus-visible {
-  outline: 2px solid var(--l-accent);
+  outline: 2px solid var(--l-primary);
   outline-offset: 2px;
 }
 /* embedded 第 1 行:容器名与副标题排在同一行,不再各占一行。 */
@@ -1378,7 +1378,7 @@ async function deleteCombo() {
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 32px;
+  min-height: var(--icon-hit-sm);
   padding: 0 10px;
   border-radius: var(--radius-sm);
   color: var(--l-text);
@@ -1408,7 +1408,7 @@ async function deleteCombo() {
 .combo__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 容器名在「已下钻目录」时可点,点回合集根。 */
 .combo__title--link { cursor: pointer; }
-.combo__title--link:hover { color: var(--l-accent); }
+.combo__title--link:hover { color: var(--l-primary); }
 .combo__sub { margin-top: 3px; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .combo__ops { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
 .combo__filter { width: 176px; }
@@ -1465,13 +1465,13 @@ async function deleteCombo() {
 .combo__all input { accent-color: var(--l-primary); width: 15px; height: 15px; margin: 0; }
 .combo__sel { color: var(--l-primary); font-weight: 600; }
 /* 工具条里的 label / 计数与 LnBtn、输入框统一 32px,不再靠文字自然行高。 */
-.combo__tbtn { display: inline-flex; align-items: center; min-height: 32px; }
+.combo__tbtn { display: inline-flex; align-items: center; min-height: var(--icon-hit-sm); }
 .combo__hint { color: var(--l-text-dim); }
 /* 输入框与按钮同高,避免一条工具条里出现 44px 与 32px 两种控件。 */
-.combo__toolbar--embedded .combo__filter :deep(.ln-input__el) { min-height: 32px; }
+.combo__toolbar--embedded .combo__filter :deep(.ln-input__el) { min-height: var(--icon-hit-sm); }
 .combo__toolbar--embedded .combo__seg button { height: 26px; }
 .combo__loading { margin: var(--sp-6) auto; }
-.combo__error { color: var(--l-red); font-size: var(--fs-sm); padding: var(--sp-3); }
+.combo__error { color: var(--l-danger); font-size: var(--fs-sm); padding: var(--sp-3); }
 /* 合集根视图展平区:紧跟在文件夹列表下方,标题与小提示都用静态 token 回退。 */
 .combo__flat { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); }
 .combo__flat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
@@ -1504,7 +1504,7 @@ async function deleteCombo() {
   align-items: center;
   gap: var(--sp-2);
   padding: 4px var(--sp-3);
-  min-height: 40px;
+  min-height: var(--touch-target);
   border-bottom: 1px solid var(--l-outline);
   border-bottom-color: color-mix(in srgb, var(--l-outline) 60%, transparent);
   background: var(--l-surface);
@@ -1531,8 +1531,7 @@ async function deleteCombo() {
   outline-offset: -1px;
   background: var(--l-surface);
   background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
-  box-shadow: 0 8px 22px color-mix(in srgb, var(--l-ink) 16%, transparent);
+  box-shadow: var(--sh-ink-3);
   transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease),
     box-shadow var(--dur) var(--ease);
 }
@@ -1604,7 +1603,7 @@ async function deleteCombo() {
   color: var(--l-primary);
 }
 .crow__ic[data-kind='image'] { color: var(--l-green); }
-.crow__ic[data-kind='video'] { color: var(--l-rose); }
+.crow__ic[data-kind='video'] { color: var(--l-danger); }
 .crow__ic[data-kind='audio'] { color: var(--l-amber); }
 .crow__main {
   flex: 1 1 auto;
@@ -1651,7 +1650,7 @@ async function deleteCombo() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: ui-monospace, monospace);
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
 }

@@ -397,8 +397,8 @@ function clearAllFinished(): void {
   touch-action: none;
   transition: box-shadow var(--dur-fast) var(--ease);
 }
-.tcfab:hover { box-shadow: 0 8px 22px rgb(15 23 42 / 18%); }
-.tcfab--drag { cursor: grabbing; box-shadow: 0 14px 30px rgb(15 23 42 / 26%); transition: none; }
+.tcfab:hover { box-shadow: var(--sh-ink-3); }
+.tcfab--drag { cursor: grabbing; box-shadow: var(--sh-ink-4); transition: none; }
 .tcfab__badge {
   position: absolute;
   top: -4px;
@@ -460,7 +460,7 @@ function clearAllFinished(): void {
   font-size: var(--fs-md);
 }
 .tcpanel__pct { color: var(--l-primary); font-size: var(--fs-sm); }
-.tcpanel__conn { font-size: 11px; color: var(--l-text-dim); margin-left: 2px; }
+.tcpanel__conn { font-size: var(--fs-xs); color: var(--l-text-dim); margin-left: 2px; }
 .tcpanel__conn--on { color: var(--l-success); }
 .tcpanel__head-actions { display: flex; gap: var(--sp-1); }
 .tcpanel__op {
@@ -528,7 +528,7 @@ function clearAllFinished(): void {
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -612,7 +612,7 @@ function clearAllFinished(): void {
 .tctask__ops :deep(.ln-btn) {
   min-height: 22px;
   padding: 0 2px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--l-text-dim);
   font-size: var(--fs-xs);
@@ -621,7 +621,7 @@ function clearAllFinished(): void {
   color: var(--l-primary);
   background: transparent;
 }
-@media (max-width: 520px) {
+@media (max-width: 720px) {
   .tctask__badge { display: none; }
 }
 

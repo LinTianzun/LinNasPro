@@ -320,10 +320,10 @@ async function save() {
   width: 208px;
   aspect-ratio: 16 / 9;
   flex: none;
-  border-radius: var(--r-md);
+  border-radius: var(--radius-md);
   overflow: hidden;
-  border: 1px solid var(--l-line);
-  background: var(--l-bg-soft);
+  border: 1px solid var(--l-outline);
+  background: var(--l-surface-high);
 }
 .cm__cover-img {
   width: 100%;
@@ -336,18 +336,18 @@ async function save() {
   height: 100%;
   display: grid;
   place-items: center;
-  font-size: 40px;
+  font-size: var(--fs-display);
   font-weight: 600;
-  color: var(--l-accent);
-  background: linear-gradient(135deg, var(--l-accent-soft), transparent);
+  color: var(--l-primary);
+  background: linear-gradient(135deg, var(--l-surface-high), transparent);
 }
 .cm__cover-busy {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  background: var(--l-bg-soft); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-bg) 70%, transparent);
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-surface) 70%, transparent);
 }
 .cm__meta {
   flex: 1;
@@ -382,7 +382,7 @@ async function save() {
 .cm__section-title {
   font-size: var(--fs-sm);
   font-weight: 600;
-  color: var(--l-text-2);
+  color: var(--l-text-dim);
 }
 .cm__list {
   list-style: none;
@@ -399,25 +399,25 @@ async function save() {
   align-items: center;
   gap: var(--sp-2);
   padding: 7px 8px;
-  border-radius: var(--r-sm);
+  border-radius: var(--radius-sm);
   border: 1px solid transparent;
-  background: var(--l-bg-soft);
+  background: var(--l-surface-high);
   cursor: grab;
   transition: background .12s, border-color .12s;
 }
-.cm__row:hover { border-color: var(--l-line); }
+.cm__row:hover { border-color: var(--l-outline); }
 /* 被拖起的行:虚描边 + 轻微抬起(其它行的让位由 FLIP 动画负责)。 */
 .cm__row--drag {
-  border-color: var(--l-accent);
-  border-color: color-mix(in srgb, var(--l-accent) 70%, var(--l-outline));
-  background: var(--l-accent-soft);
-  outline: 1px dashed var(--l-accent);
+  border-color: var(--l-primary);
+  border-color: color-mix(in srgb, var(--l-primary) 70%, var(--l-outline));
+  background: var(--l-surface-high);
+  outline: 1px dashed var(--l-primary);
   outline-offset: -1px;
   transform: scale(1.01);
 }
 .cm__row { transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
 .cm__grip { color: var(--l-text-dim); }
-.cm__type { color: var(--l-text-2); }
+.cm__type { color: var(--l-text-dim); }
 .cm__name {
   flex: 1;
   min-width: 0;
@@ -430,8 +430,8 @@ async function save() {
   flex: none;
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
-  border: 1px solid var(--l-line);
-  border-radius: 999px;
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-pill);
   padding: 0 6px;
 }
 .cm__del { flex: none; color: var(--l-text-dim); }

@@ -233,7 +233,7 @@ onMounted(() => emit('api-ready', { load }))
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 .stv__legend i {
   width: 8px;
@@ -344,7 +344,7 @@ onMounted(() => emit('api-ready', { load }))
 }
 .stv__chart :deep(.chart-tick) {
   fill: var(--l-text-dim);
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 .stv__chart :deep(.chart-hover):hover {
   fill: rgb(40 91 200 / 0.2);
@@ -352,7 +352,7 @@ onMounted(() => emit('api-ready', { load }))
 }
 .stv__chart :deep(.chart-empty) {
   fill: var(--l-text-dim);
-  font-size: 13px;
+  font-size: var(--fs-sm);
 }
 .stv__table {
   display: flex;

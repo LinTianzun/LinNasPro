@@ -2834,7 +2834,7 @@ useHotkeys(
   padding: 10px 14px;
   border-radius: var(--radius-md);
 }
-.vroots--list .vroot__icon { width: 34px; height: 34px; border-radius: 9px; }
+.vroots--list .vroot__icon { width: 34px; height: 34px; border-radius: var(--radius-sm); }
 .vroots--list .vroot__usage { margin-top: 1px; }
 .vroots--list .vroot__bar { margin-top: 6px; max-width: 360px; }
 .vroots--list .vroot__meta { justify-content: flex-start; gap: 14px; margin-top: 4px; }
@@ -2884,7 +2884,7 @@ useHotkeys(
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: 11px;
+  border-radius: var(--radius-md);
   color: var(--l-primary);
   background: rgb(40 91 200 / .12);
   background: color-mix(in srgb, var(--l-primary) 12%, transparent);
@@ -2910,11 +2910,11 @@ useHotkeys(
 .vroot__bar {
   margin-top: 8px;
   height: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--l-outline);
   overflow: hidden;
 }
-.vroot__bar > span { display: block; height: 100%; border-radius: 999px; background: var(--l-primary); }
+.vroot__bar > span { display: block; height: 100%; border-radius: var(--radius-pill); background: var(--l-primary); }
 .vroot__meta {
   display: flex;
   justify-content: space-between;
@@ -2925,12 +2925,12 @@ useHotkeys(
 .vroot__badge {
   align-self: center;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   font-size: var(--fs-xs, 12px);
   color: var(--l-text-dim);
   background: var(--l-surface-high);
 }
-.vroot__chev { align-self: center; color: var(--l-text-3, var(--l-text-dim)); }
+.vroot__chev { align-self: center; color: var(--l-text-dim)); }
 .vroot__state {
   align-self: center;
   flex: none;
@@ -2964,12 +2964,12 @@ useHotkeys(
 }
 .vl__card {
   position: relative; width: 100%; max-width: 412px;
-  background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: 20px;
+  background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-xl);
   padding: 30px 28px 22px; text-align: center;
-  box-shadow: 0 18px 48px rgb(15 23 42 / 10%), 0 2px 6px rgb(15 23 42 / 4%);
+  box-shadow: var(--sh-ink-deep);
 }
 .vl__badge {
-  width: 62px; height: 62px; margin: 0 auto 16px; border-radius: 20px;
+  width: 62px; height: 62px; margin: 0 auto 16px; border-radius: var(--radius-xl);
   display: grid; place-items: center; color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(140deg, color-mix(in srgb, var(--l-primary) 20%, transparent), color-mix(in srgb, var(--l-primary) 7%, transparent));
@@ -2986,12 +2986,11 @@ useHotkeys(
 }
 .vl__field:focus-within {
   background: var(--l-surface); border-color: var(--l-primary);
-  box-shadow: 0 0 0 3px rgb(40 91 200 / 0.15);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 15%, transparent);
+  box-shadow: var(--sh-ring-primary);
 }
 .vl__input {
   flex: 1; min-width: 0; border: none; background: none; outline: none;
-  font-family: inherit; font-size: 13px; color: var(--l-text); letter-spacing: 0.22em;
+  font-family: inherit; font-size: var(--fs-sm); color: var(--l-text); letter-spacing: 0.22em;
 }
 .vl__err { margin: 10px 0 0; text-align: left; font-size: var(--fs-xs); color: var(--l-danger); }
 .vl__hint { margin: 10px 0 0; text-align: left; font-size: var(--fs-xs); line-height: 1.5; color: var(--l-text-dim); }
@@ -3001,24 +3000,23 @@ useHotkeys(
   font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--l-on-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #8b5cf6));
-  box-shadow: 0 8px 20px rgb(40 91 200 / 0.30);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--l-primary) 30%, transparent);
+  box-shadow: var(--sh-glow-mid);
 }
 .vl__submit:hover { filter: brightness(1.06); }
 .vl__submit:disabled { opacity: 0.6; cursor: not-allowed; filter: none; }
 .vl__foot {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   margin-top: 16px; padding-top: 14px; border-top: var(--stroke) solid var(--l-outline);
-  font-size: 11px; color: var(--l-text-dim);
+  font-size: var(--fs-xs); color: var(--l-text-dim);
 }
-.vl__muted { font-size: 11px; color: var(--l-text-dim); text-align: right; }
+.vl__muted { font-size: var(--fs-xs); color: var(--l-text-dim); text-align: right; }
 .vl__tips {
   display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px;
   margin: 16px auto 0; padding-top: 14px;
   border-top: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border-top: 1px dashed color-mix(in srgb, var(--l-outline) 80%, transparent);
 }
-.vl__tips span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--l-text-dim); white-space: nowrap; }
+.vl__tips span { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); color: var(--l-text-dim); white-space: nowrap; }
 
 .vault__panel {
   display: grid;
@@ -3039,7 +3037,7 @@ useHotkeys(
 .vault__importlist { max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
 .vault__importitem {
   display: flex; align-items: center; gap: var(--sp-2);
-  min-height: 34px; padding: 0 var(--sp-2);
+  min-height: var(--icon-hit-sm); padding: 0 var(--sp-2);
   border-radius: var(--radius-sm); cursor: pointer;
   font-size: var(--fs-sm); color: var(--l-text);
 }
@@ -3114,7 +3112,7 @@ useHotkeys(
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-sm);
   font-size: var(--fs-xs);
-  color: var(--l-ink-2);
+  color: var(--l-text-dim);
   white-space: nowrap;
 }
 .vseries {
@@ -3171,7 +3169,7 @@ useHotkeys(
   border-radius: var(--radius-pill);
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 18px;
 }
@@ -3280,7 +3278,7 @@ useHotkeys(
   border-radius: var(--radius-pill);
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 18px;
 }
@@ -3296,7 +3294,7 @@ useHotkeys(
   border-radius: 50%;
   border: 2px solid transparent;
   cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  box-shadow: var(--sh-hl-ring);
 }
 .cpm__swatch:hover { border-color: var(--l-text); }
 .cpm__swatch--primary { background: var(--l-primary); }
@@ -3393,7 +3391,7 @@ useHotkeys(
   padding-top: 2px;
 }
 .vault__dupes-entry {
-  min-height: 34px;
+  min-height: var(--icon-hit-sm);
   justify-content: flex-start;
   padding: 0 10px;
   background: var(--l-surface);
@@ -3498,7 +3496,7 @@ useHotkeys(
 .vrow__check, .vcard__check, .vser__check {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: 15px; height: 15px; border: var(--stroke) solid var(--l-outline);
-  border-radius: 4px; background: var(--l-surface); color: var(--l-on-primary);
+  border-radius: var(--radius-xs); background: var(--l-surface); color: var(--l-on-primary);
   cursor: pointer;
 }
 .vrow__check:focus-visible, .vcard__check:focus-visible, .vser__check:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
@@ -3519,7 +3517,7 @@ useHotkeys(
 .vser__check:not(.vser__check--on) {
   background: rgb(255 255 255 / 0.92);
   border-color: rgb(0 0 0 / 0.25);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  box-shadow: var(--sh-ink-2);
 }
 .vser__check--on { border-color: var(--l-primary); }
 .vault__seg { display: inline-flex; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; }
@@ -3561,7 +3559,7 @@ useHotkeys(
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  min-height: 46px;
+  min-height: var(--touch-target);
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -3610,8 +3608,7 @@ useHotkeys(
 }
 .vcard:hover {
   border-color: var(--l-primary);
-  box-shadow: 0 6px 18px -6px rgb(15 23 42 / 0.40);
-  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--l-ink) 40%, transparent);
+  box-shadow: var(--sh-ink-hair);
 }
 .vcard__thumb { position: relative; aspect-ratio: 16 / 10; display: flex; align-items: center; justify-content: center; background: var(--l-surface-high); color: var(--l-text-dim); overflow: hidden; }
 .vcard__thumb--dir {
@@ -3650,7 +3647,7 @@ useHotkeys(
   width: 26px;
   height: 26px;
   padding: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 82%, transparent);
   color: var(--l-text-dim);
@@ -3667,15 +3664,14 @@ useHotkeys(
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-md);
-  box-shadow: 0 8px 28px rgb(15 23 42 / 0.40);
-  box-shadow: 0 8px 28px color-mix(in srgb, var(--l-ink) 40%, transparent);
+  box-shadow: var(--sh-ink-drop);
 }
 .vault__menu-item {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   width: 100%;
-  min-height: 36px;
+  min-height: var(--icon-hit);
   padding: 0 var(--sp-3);
   border-radius: var(--radius-sm);
   font-size: var(--fs-sm);
@@ -3712,7 +3708,7 @@ useHotkeys(
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 38px;
+  min-height: var(--icon-hit);
   padding: 0 var(--sp-2);
   border-radius: var(--radius-sm);
   font-size: var(--fs-sm);
@@ -3738,7 +3734,7 @@ useHotkeys(
 .vsr__title {
   margin: 6px 0 4px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--l-text-dim);
@@ -3768,7 +3764,7 @@ useHotkeys(
 }
 .vsr__item--sub { padding-left: 22px; }
 .vsr__nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vsr__count { flex: none; font-size: 11px; color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.vsr__count { flex: none; font-size: var(--fs-xs); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .vsr__divider { height: var(--stroke); background: var(--l-outline); margin: 6px; }
 
 /* 系列行：类型列与选中/双击语义 */
@@ -3784,7 +3780,7 @@ useHotkeys(
   border-radius: var(--radius-pill);
   background: var(--l-surface-high);
   color: var(--l-text-dim);
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
@@ -3833,7 +3829,7 @@ useHotkeys(
   border-radius: var(--radius-pill);
   background: var(--l-surface);
   color: var(--l-text-dim);
-  font-size: 10px;
+  font-size: var(--fs-micro);
   font-variant-numeric: tabular-nums;
 }
 .vkind__chip--on .vkind__n { background: rgb(255 255 255 / 18%); color: var(--l-on-primary); }

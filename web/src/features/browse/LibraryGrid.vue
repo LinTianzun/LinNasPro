@@ -348,7 +348,7 @@ function mediaLabel(l: LibInfo): string {
 .librow__go.is-on { color: var(--l-primary); opacity: 1; }
 
 /* 窄屏:省掉路径与指标列,只留库标 + 名称 + 容量。 */
-@media (max-width: 760px) {
+@media (max-width: 720px) {
   .libcard--list {
     grid-template-columns: 36px minmax(0, 1fr) 88px;
     gap: var(--sp-2);

@@ -337,7 +337,7 @@ function onProfile() {
 
 .theme-btn {
   display: inline-flex; align-items: center; gap: 8px; height: var(--touch-target); padding: 0 10px 0 9px;
-  border: var(--stroke) solid var(--l-outline); border-radius: 10px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-sm);
   background: var(--l-surface-high); color: var(--l-text); font-size: var(--fs-caption); font-weight: 500;
   cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
   white-space: nowrap;
@@ -345,11 +345,10 @@ function onProfile() {
 .theme-btn:hover { border-color: var(--l-primary); background: var(--l-surface-high); }
 .theme-btn--on, .theme-btn:focus-visible {
   border-color: var(--l-primary);
-  box-shadow: 0 0 0 3px var(--l-outline);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 14%, transparent);
+  box-shadow: var(--sh-ring-primary);
   outline: none;
 }
-.theme-btn__dot { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%); }
+.theme-btn__dot { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: var(--sh-hl-ring); }
 .theme-btn__dot--blue { background: linear-gradient(135deg, #0B0D11 50%, #6EA8FE 50%); }
 .theme-btn__dot--green { background: linear-gradient(135deg, #06100C 50%, #59D3A6 50%); }
 .theme-btn__dot--amber { background: linear-gradient(135deg, #100D08 50%, #E7B368 50%); }
@@ -385,8 +384,8 @@ function onProfile() {
 }
 .theme-opt__preview {
   position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px;
-  width: 34px; height: 22px; padding: 4px; border-radius: 6px; flex: none; overflow: hidden;
-  box-shadow: inset 0 0 0 1px rgb(128 128 128 / 28%);
+  width: 34px; height: 22px; padding: 4px; border-radius: var(--radius-sm); flex: none; overflow: hidden;
+  box-shadow: var(--sh-ring-neutral);
 }
 .theme-opt__preview--blue { background: #0B0D11; }
 .theme-opt__preview--green { background: #06100C; }
@@ -411,7 +410,7 @@ function onProfile() {
 .theme-opt__preview--lilac { color: #6C5CE7; }
 .theme-opt__preview--blush { color: #C25E75; }
 .theme-opt__label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.theme-opt__check { flex: none; color: var(--l-primary); font-size: 12px; }
+.theme-opt__check { flex: none; color: var(--l-primary); font-size: var(--fs-caption); }
 .theme-pop__sys { width: 100%; margin-top: 6px; border-top: 1px solid var(--l-outline); border-radius: 0 0 var(--pop-item-radius) var(--pop-item-radius); }
 .theme-pop__sys .ln-pop__hint { margin-left: auto; }
 
@@ -425,7 +424,7 @@ function onProfile() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--l-surface-high);
   color: var(--l-text-dim);
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
@@ -442,7 +441,7 @@ function onProfile() {
   height: var(--touch-target);
   margin-left: var(--sp-2);
   padding: 0 var(--sp-3);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--l-surface-high);
   color: var(--l-text-dim);
   text-align: left;
@@ -462,7 +461,7 @@ function onProfile() {
   border-radius: 5px;
   border: var(--stroke) solid var(--l-outline);
   background: var(--l-surface);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--l-text-dim);
 }
 
@@ -483,7 +482,7 @@ function onProfile() {
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .topbar__seg button:hover { color: var(--l-text); }
-.topbar__seg button.on { background: var(--l-surface); color: var(--l-primary); box-shadow: 0 1px 2px rgb(15 23 42 / 8%); }
+.topbar__seg button.on { background: var(--l-surface); color: var(--l-primary); box-shadow: var(--sh-ink-1); }
 
 .topbar__avatar {
   width: var(--touch-target);
@@ -504,7 +503,7 @@ function onProfile() {
 .topbar__avatar:hover {
   filter: brightness(1.06);
   box-shadow: 0 0 0 3px var(--l-outline);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 22%, transparent);
+  box-shadow: var(--sh-ring-primary);
 }
 /* 用户浮层:底色/描边/阴影沿用 ln-pop,这里只补定位与用户块头部 */
 .topbar__pop {

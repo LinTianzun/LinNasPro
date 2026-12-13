@@ -1072,7 +1072,7 @@ onBeforeUnmount(() => {
   gap: var(--sp-2);
   width: 100%;
   min-width: 84px;
-  min-height: 34px;
+  min-height: var(--icon-hit-sm);
   padding: 0 var(--sp-3);
   border-radius: var(--radius-sm);
   color: #ddd;
@@ -1096,8 +1096,8 @@ onBeforeUnmount(() => {
   min-width: 74px;
   padding: 2px 5px;
   border: 1px solid #2a323e;
-  border-radius: 4px;
-  font-family: var(--font-mono, ui-monospace, monospace);
+  border-radius: var(--radius-xs);
+  font-family: ui-monospace, monospace);
   color: #9ecbff;
   text-align: center;
 }
@@ -1146,7 +1146,7 @@ onBeforeUnmount(() => {
   .pl__btn--close { margin-left: 0; }
   .pl__bar { gap: 5px; padding: var(--sp-1) var(--sp-2) var(--sp-2); }
   .pl__vol { display: none; }
-  .pl__time { min-width: 38px; font-size: 11px; }
+  .pl__time { min-width: 38px; font-size: var(--fs-xs); }
   .pl__bar-sep { margin: 0 2px; }
   .pl__menu { right: var(--sp-2); bottom: 48px; }
 }

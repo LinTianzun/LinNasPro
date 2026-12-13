@@ -335,7 +335,7 @@ function allowDrop(e: DragEvent) {
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--l-text-dim);
   color: color-mix(in srgb, var(--l-ink) 42%, transparent);
@@ -355,7 +355,7 @@ function allowDrop(e: DragEvent) {
   align-items: center;
   justify-content: center;
   padding: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 82%, transparent);
   color: var(--l-text-dim);

@@ -27,7 +27,7 @@
 .ln-pop::-webkit-scrollbar-track { background: transparent; }
 .ln-pop::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--l-outline);
   background-clip: content-box;
 }
@@ -90,7 +90,7 @@
   place-items: center;
   width: 18px;
   height: 18px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--l-primary);
   color: #fff;
 }

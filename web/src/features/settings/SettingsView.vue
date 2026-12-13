@@ -156,7 +156,7 @@ watch(
   width: 30px;
   height: 30px;
   flex: none;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: rgb(40 91 200 / 10%);
   background: color-mix(in srgb, var(--l-primary) 12%, transparent);
   color: var(--l-primary);
@@ -193,7 +193,7 @@ watch(
   background: color-mix(in srgb, var(--l-surface) 90%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(140%);
   backdrop-filter: blur(14px) saturate(140%);
-  box-shadow: 0 20px 44px -24px rgb(0 0 0 / 48%), 0 2px 10px -8px rgb(0 0 0 / 30%);
+  box-shadow: var(--sh-ink-stack);
   animation: savebar-in var(--dur) var(--ease);
 }
 @keyframes savebar-in {
@@ -214,7 +214,7 @@ watch(
   flex: none;
   border-radius: 50%;
   background: var(--l-amber, #f2c879);
-  box-shadow: 0 0 0 3px rgb(242 200 121 / 18%);
+  box-shadow: var(--sh-ring-amber);
   animation: savedot-pulse 1.8s var(--ease) infinite;
 }
 @keyframes savedot-pulse {
@@ -237,7 +237,7 @@ watch(
   .settings-page__body { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
   .settings-page__nav { position: static; }
   .settings-page__title { font-size: var(--fs-lg); }
-  .settings-page__titleic { width: 26px; height: 26px; border-radius: 8px; }
+  .settings-page__titleic { width: 26px; height: 26px; border-radius: var(--radius-sm); }
   .settings-page__savebar {
     bottom: var(--sp-2);
     /* 给右下角的全局任务悬浮球让位,否则保存按钮会被压住 */

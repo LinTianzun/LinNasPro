@@ -152,7 +152,7 @@ function driveFree(d: FsDrive): string {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-height: 42px;
+  min-height: var(--touch-target);
   padding: 0 var(--sp-3);
   border-radius: var(--radius-md);
   color: var(--l-text);

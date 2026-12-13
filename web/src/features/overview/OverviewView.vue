@@ -683,8 +683,7 @@ function actAgo(sec: number): string {
   height: 7px;
   border-radius: 50%;
   background: var(--l-mint);
-  box-shadow: 0 0 0 3px rgb(121 226 182 / 0.28);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-mint) 28%, transparent);
+  box-shadow: var(--sh-ring-mint);
 }
 .ovhero__title {
   margin: 8px 0 4px;
@@ -779,7 +778,7 @@ function actAgo(sec: number): string {
   color: color-mix(in srgb, var(--l-text) 58%, transparent);
 }
 .ovring__c b {
-  font-size: 24px;
+  font-size: var(--fs-2xl);
   font-weight: 700;
   color: var(--l-text);
 }
@@ -828,8 +827,7 @@ function actAgo(sec: number): string {
   height: 7px;
   border-radius: 50%;
   background: var(--l-success);
-  box-shadow: 0 0 0 3px rgb(22 163 74 / 0.22);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-success) 22%, transparent);
+  box-shadow: var(--sh-ring-success);
 }
 .ovk__lbl {
   font-weight: 500;
@@ -956,7 +954,7 @@ function actAgo(sec: number): string {
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
@@ -991,8 +989,8 @@ function actAgo(sec: number): string {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
-  font-size: 13px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
   font-weight: 700;
   color: #fff;
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
@@ -1097,8 +1095,7 @@ function actAgo(sec: number): string {
   background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
   transform: translateY(-2px);
-  box-shadow: 0 4px 14px rgb(40 91 200 / 0.16);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--l-primary) 16%, transparent);
+  box-shadow: var(--sh-glow-soft);
 }
 .ovquick__t:active { transform: translateY(0); }
 .ovquick__ic {
@@ -1106,7 +1103,7 @@ function actAgo(sec: number): string {
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
@@ -1146,7 +1143,7 @@ function actAgo(sec: number): string {
   place-items: center;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
@@ -1185,7 +1182,7 @@ function actAgo(sec: number): string {
 .ovpanel__act {
   margin-top: var(--sp-3);
   width: 100%;
-  min-height: 32px;
+  min-height: var(--icon-hit-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1229,7 +1226,7 @@ function actAgo(sec: number): string {
   place-items: center;
   width: 54px;
   height: 34px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   flex: none;
   color: #fff;
   background: linear-gradient(135deg, #1e293b, var(--l-primary));
@@ -1286,7 +1283,7 @@ function actAgo(sec: number): string {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   border: 1px solid transparent;
 }
 .ovact__ic.tone-blue { color: #2f6bd8; background: rgb(47 107 216 / 10%); border-color: rgb(47 107 216 / 18%); }

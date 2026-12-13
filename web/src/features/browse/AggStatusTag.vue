@@ -33,7 +33,7 @@ withDefaults(
   border-radius: var(--radius-pill);
   background: var(--l-surface-high);
   color: var(--l-text-dim);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 16px;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

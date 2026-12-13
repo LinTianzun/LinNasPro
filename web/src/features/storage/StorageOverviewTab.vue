@@ -1340,7 +1340,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: rgb(255 255 255 / 52%);
   font-variant-numeric: tabular-nums;
 }
@@ -1352,7 +1352,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--l-text);
@@ -1392,18 +1392,18 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: var(--ring, rgb(255 255 255 / 14%));
+  background: rgb(255 255 255 / 14%));
   -webkit-mask: radial-gradient(circle at 50% 50%, transparent 0 24px, #000 24.5px);
   mask: radial-gradient(circle at 50% 50%, transparent 0 24px, #000 24.5px);
 }
 .stv__hero-ring-inner {
   position: relative;
   z-index: 1;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: #fff;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
+  text-shadow: var(--sh-text-soft);
 }
 .stv__hero-detail {
   display: flex;
@@ -1419,7 +1419,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   color: rgb(255 255 255 / 65%);
 }
 .stv__hero-label {
-  font-size: 12px;
+  font-size: var(--fs-caption);
   font-weight: 500;
   letter-spacing: 0.01em;
 }
@@ -1434,7 +1434,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   color: var(--l-text-dim);
   padding: 0 2px 4px;
@@ -1443,7 +1443,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 .stv__legend i {
   width: 8px;
@@ -1472,7 +1472,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   width: 62%;
 }
 .stv__chart-wait-tip {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1.2;
   color: var(--l-text-dim);
 }
@@ -1865,7 +1865,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   height: 18px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--l-text-dim);
   cursor: pointer;

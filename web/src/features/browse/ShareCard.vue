@@ -186,8 +186,8 @@ function onAction(key: string): void {
 /* 操作行:与信息区用一条淡线隔开;复制保留文字(主操作),其余纯图标,五个按钮才排得下。 */
 .sharecard__ops { display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 10px; padding-top: 9px;
   border-top: var(--stroke) solid var(--l-outline); }
-.sharecard__copy { flex: 0 0 auto; min-height: 28px; padding: 0 8px; font-size: var(--fs-xs); }
-.sharecard__iconbtn { flex: 0 0 auto; width: 28px; min-height: 28px; padding: 0; color: var(--l-text-dim); }
+.sharecard__copy { flex: 0 0 auto; min-height: var(--icon-hit-sm); padding: 0 8px; font-size: var(--fs-xs); }
+.sharecard__iconbtn { flex: 0 0 auto; width: var(--icon-hit-sm); min-height: var(--icon-hit-sm); padding: 0; color: var(--l-text-dim); }
 .sharecard__iconbtn:hover:not(:disabled) { color: var(--l-text); }
 /* 撤销只把图标染成危险色:四张卡同时挂红框会把整页衬得像告警面板。 */
 .sharecard__iconbtn--danger:hover:not(:disabled) { color: var(--l-danger); }
@@ -210,7 +210,7 @@ function onAction(key: string): void {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface-high));
   color: var(--l-primary);
@@ -286,7 +286,7 @@ function onAction(key: string): void {
 }
 .sharelist__fact b.is-link {
   color: var(--l-primary);
-  font-family: var(--font-mono, ui-monospace, monospace);
+  font-family: ui-monospace, monospace);
   font-weight: 500;
 }
 .sharelist__ops {
@@ -298,10 +298,10 @@ function onAction(key: string): void {
   margin-left: auto;
 }
 /* 窄屏:先丢字段,再丢 chip,名称永远留最宽的那一段。 */
-@media (max-width: 1180px) {
+@media (max-width: 1200px) {
   .sharelist__facts { display: none; }
 }
-@media (max-width: 860px) {
+@media (max-width: 900px) {
   .sharelist__chips { display: none; }
 }
 </style>

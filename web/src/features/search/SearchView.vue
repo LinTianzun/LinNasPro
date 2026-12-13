@@ -445,7 +445,7 @@ onMounted(() => {
   flex: none;
   margin-left: var(--sp-2);
   color: var(--l-text-dim);
-  font-size: 17px;
+  font-size: var(--fs-lg);
   line-height: 1;
 }
 .srow:hover { background: var(--l-surface-high); }
@@ -475,8 +475,7 @@ onMounted(() => {
 }
 .src-bar:focus-within {
   border-color: var(--l-primary);
-  box-shadow: 0 0 0 3px rgb(40 91 200 / 0.12);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--l-primary) 12%, transparent);
+  box-shadow: var(--sh-ring-primary);
 }
 .src-bar__ic { flex: none; color: var(--l-text-dim); }
 .src-bar__in {
@@ -486,7 +485,7 @@ onMounted(() => {
 .src-bar__in::placeholder { color: var(--l-text-dim); }
 .src-bar__clear {
   flex: none; width: 26px; height: 26px; border-radius: var(--radius-pill);
-  color: var(--l-text-dim); font-size: 12px;
+  color: var(--l-text-dim); font-size: var(--fs-caption);
 }
 .src-bar__clear:hover { background: var(--l-surface-high); color: var(--l-text); }
 
@@ -585,7 +584,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  min-height: 46px;
+  min-height: var(--touch-target);
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-md);
   cursor: pointer;
@@ -666,7 +665,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   color: rgba(255, 255, 255, 0.85);
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  text-shadow: var(--sh-text-strong);
 }
 .mcard__label { padding: var(--sp-2); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .mcard__name {
@@ -734,7 +733,7 @@ onMounted(() => {
 /* 搜索卡:圆角 16、柔和描边,聚焦时主色描边 */
 .search .src-bar {
   padding: 8px 10px 8px 16px;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--card-shadow);
 }
 .src-bar__in { height: 40px; font-size: var(--fs-md); }
@@ -765,7 +764,7 @@ onMounted(() => {
 /* 结果卡片 */
 .search__sec {
   padding: 18px 20px 12px;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--card-shadow);
 }
 .search__sec-title { margin: 0 0 6px; font-size: var(--fs-md); }
@@ -778,10 +777,10 @@ onMounted(() => {
   align-items: center;
   gap: 12px;
   padding: 9px 8px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
-.srow::after { content: "›"; margin-left: 2px; color: var(--l-text-dim); font-size: 17px; line-height: 1; }
+.srow::after { content: "›"; margin-left: 2px; color: var(--l-text-dim); font-size: var(--fs-lg); line-height: 1; }
 .srow:hover { background: var(--l-surface-high); }
 .srow__ic, .srow__thumb {
   display: grid;
@@ -789,7 +788,7 @@ onMounted(() => {
   width: 40px;
   height: 40px;
   flex: none;
-  border-radius: 11px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--l-surface-high);
   color: var(--l-primary);
@@ -805,7 +804,7 @@ onMounted(() => {
 .srow__txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .srow__nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 500; color: var(--l-text); }
 .srow__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); color: var(--l-text-dim); }
-.srow__dl { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: var(--l-text-dim); }
+.srow__dl { display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--radius-sm); color: var(--l-text-dim); }
 .srow__dl:hover { background: var(--l-surface); color: var(--l-primary); }
 mark.search__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 21 / 30%); color: inherit; }
 
@@ -814,7 +813,7 @@ mark.search__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 2
 .scard__head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; text-align: left; }
 .scard__head:hover { background: var(--l-surface-high); }
 .scard__snips { padding: 0 12px 10px; }
-.scard__snip { margin: 0 0 6px; padding: 8px 10px; border-radius: 8px; background: var(--l-surface-high);
+.scard__snip { margin: 0 0 6px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--l-surface-high);
   font-size: var(--fs-caption); line-height: 1.6; color: var(--l-text-dim); }
 .scard__snip:last-child { margin-bottom: 0; }
 mark.scard__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 21 / 30%); color: var(--l-text); font-weight: 600; }
