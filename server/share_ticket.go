@@ -172,9 +172,11 @@ func (s *Server) handleShareTicketDownload(w http.ResponseWriter, r *http.Reques
 	}
 	ok2, remain := s.shares.ConsumeDownload(sh.ID)
 	if !ok2 {
+		s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionDownload, shareResultBlocked)
 		writeErr(w, 403, "下载次数已用完，链接已失效")
 		return
 	}
+	s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionDownload, shareResultOK)
 	f, err := os.Open(full)
 	if err != nil {
 		writeErr(w, 500, "打开失败")

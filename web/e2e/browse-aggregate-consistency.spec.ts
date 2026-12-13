@@ -214,6 +214,14 @@ test.describe('聚合范围一致性', () => {
   })
 
   test('详情面板主操作置顶且分享可见访问设备', async ({ page }) => {
+    await page.route('**/api/shares/access*', (route) =>
+      route.fulfill({
+        json: {
+          cap: 50,
+          items: [{ at: 1_760_000_000, ip: '192.168.1.20', ua: 'Mozilla/5.0 (iPhone)', action: 'download', result: 'ok' }],
+        },
+      }),
+    )
     await page.route(/\/api\/shares(?:\?|$)/, (route) => {
       const base = [{
         id: 's1', name: '家庭照片分享', vpath: '/lib1/家庭照片', isDir: true, createdBy: 'admin',
@@ -229,6 +237,7 @@ test.describe('聚合范围一致性', () => {
     await page.getByTestId('share-card-stats').first().click()
     const rows = page.getByTestId('agg-stats').locator('div')
     await expect(rows.filter({ hasText: '访问设备' })).toContainText('iPhone')
+    await expect(rows.filter({ hasText: '最近访问明细' }).first()).toContainText('最多 50 条')
     await page.keyboard.press('Escape')
 
     // 详情面板:主操作(打开/分享管理)排在第一个

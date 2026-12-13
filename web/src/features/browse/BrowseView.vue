@@ -32,7 +32,8 @@ import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import { collectionCreate, collectionDelete } from '@/api/modules/collection'
 import { favFoldersAdd, favFoldersCreate, type FavFolder } from '@/api/modules/favorites'
-import { sharesDelete, sharesUpdate, shareQrUrl } from '@/api/modules/shares'
+import { sharesDelete, sharesUpdate, shareQrUrl, shareAccessLog } from '@/api/modules/shares'
+import { shareAccessSection } from '@/lib/shareAccess'
 import { trashDelete, trashEmpty, trashRestore } from '@/api/modules/trash'
 import SelectionBar from './SelectionBar.vue'
 import { defineAsyncComponent } from 'vue'
@@ -692,10 +693,26 @@ async function copyAggText(r: AggRow) {
   }
 }
 
-function openAggStats(r: AggRow) {
+async function openAggStats(r: AggRow) {
+  const base = r.stats || []
   aggStats.value = {
     title: `${r.name} · ${aggScope.value === 'shares' ? '访问统计' : '统计'}`,
-    rows: r.stats || [],
+    rows: base,
+  }
+  // 分享详情:补一段「最近访问明细」(服务端只给管理员/创建者,普通用户保持汇总即可)。
+  if (aggScope.value !== 'shares') return
+  try {
+    const log = await shareAccessLog(r.key)
+    const items = Array.isArray(log?.items) ? log.items : []
+    aggStats.value = {
+      title: `${r.name} · 访问统计`,
+      rows: [...base, ...shareAccessSection(items, log?.cap ?? 50)],
+    }
+  } catch {
+    aggStats.value = {
+      title: `${r.name} · 访问统计`,
+      rows: [...base, { label: '最近访问明细', value: '无权限或读取失败' }],
+    }
   }
 }
 

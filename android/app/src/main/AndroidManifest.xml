@@ -90,6 +90,12 @@
             android:exported="false"
             android:theme="@style/Theme.LinNasPro.Child"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- 上传收集箱:匿名访客只上传不浏览,本机用户审核归档 -->
+        <activity
+            android:name=".InboxActivity"
+            android:exported="false"
+            android:theme="@style/Theme.LinNasPro.Child"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- M27 合集:按账号保存的媒体收藏集 -->
         <activity
             android:name=".CollectionsActivity"

@@ -1,10 +1,19 @@
 {
-    "versionName":  "2.4.74",
-    "versionCode":  285,
-    "file":  "linNasPro-2.4.74-release.apk",
-    "sha256":  "5bbf8a9d9f50c62f2e94a81195c5fbfe9fbb23510687ce881af071824b0a3009",
-    "notes":  "**Android 合集在搜索/筛选状态下也能拖拽排序**：此前一旦有筛选就整列禁用拖拽（`draggable = ui.query.isBlank()`），用户只能清空筛选才能调顺序。现在按「当前可见的块」拖：`CollectionDetailList` 用 `canDrag = block.reorderable`，松手后由新纯函数 `entryOrderFromBlocks(blocks, entries)` 只重排可见且可拖的条目，**被筛掉的条目保持原槽位**，不会被挤到末尾。\n**Web 保险箱根层（存储库总览）详情补全**：右侧详情栏现在显示名称、绝对路径、文件数、保险箱已占用 / 总容量、占用百分比与占用条、是否可写、可用状态；不可用的存储库「打开保险箱」按钮置灰并给出原因。根卡选中态与文件卡统一（主色 14% 底 + 55% 主色内描边、无 box-shadow）；键盘 ↑↓ 移动、Home/End 首尾、Enter 进入、空格选中。\n**服务端 `/api/vault/roots` 补两个字段**：每根新增 `dir`（该保险箱根的绝对路径）与 `writable`（主根恒 true；库根 = 该库已启用且非只读），前端不再靠 `/api/settings` 二次合并才能拿到路径。\n**Android 保险箱「我的系列」**：系列详情根层新增「选择 / 完成」，勾选后批量「移除」（二次确认，走已有 `POST /api/vault/series/entries/remove`）；「播放全部」改为递归展开文件夹（最多 5 层，只收音视频，文件夹本身不入队，按系列条目顺序原位展开）；详情行也递归展开子目录（缩进、子行不可拖、不带序号与更多按钮）。\n测试：服务端 `go vet` + `go test ./...` 全绿；Android 全量单测 **899 例**绿（含新增 `entryOrderFromBlocks_*`、`planSeriesRows_*`、`seriesQueueFlat_*`）；Web Vitest **516 例** + `vue-tsc` + Playwright 13 例绿。",
+    "versionName":  "2.4.75",
+    "versionCode":  286,
+    "file":  "linNasPro-2.4.75-release.apk",
+    "sha256":  "15299db2e497257a2ceb3c98a181fae434e756d49a9b441b89ca35217cc214a6",
+    "notes":  "**Android「上传收集箱」补齐完整管理**（服务端 M56 起就有接口，Android 端此前完全没有页面）：「我的」页安全组新增入口 → 收集箱列表（名称、目标目录、有效期剩余、已接收数、待审核文件数与体积、是否设密码）；新建表单走 `DirBrowserSheet` 选目标目录，可设有效期（1–8760 小时）、最多文件数（1–200）、单文件上限（1–10240 MB）、允许的扩展名、可选密码，创建后直接给出链接与二维码；卡片可复制链接、查看二维码、删除（二次确认）；「待审核」列表支持多选，归档到目标目录或丢弃（均二次确认）。页面按现有拆分习惯：`InboxActivity` 只留状态机与骨架（≤420 行），逻辑在 `ui/inbox/InboxLogic.kt`（`inboxExpiry/inboxSizeText/inboxParseExts/inboxToggleAllVisible/inboxValidateCreate`），另有 `InboxCreate.kt`、`InboxActions.kt`、`InboxScreen.kt`、`InboxPendingScreen.kt`；新增 `InboxSplitGuardTest`、`InboxLogicTest`、`InboxScreenTest`。文案中英各一份、FLAG_SECURE、颜色走主题 token。\n**服务端分享链接访问明细（最多 50 条）**：`Share` 新增 `recent` 环形缓冲（时间 / IP / 截断到 120 字节的 UA / 动作 visit|download / 结果 ok|password-fail|expired|blocked），在分享页 API（`handleShareInfo`）、预览（`handleShareRaw`）与票据下载（`/api/sl/{ticket}`）处逐次记录；`GET /api/shares` 列表对**非管理员且非创建者**抹掉逐条明细（汇总数字仍保留），新增 `GET /api/shares/access?id=` 只给管理员/创建者（单机形态视为本机所有者）。明细随 shares.json 合并窗口落盘。新增 `share_audit_test.go` 6 例（环形上限/UA 截断/未知分享忽略/Close 落盘/权限/接口形状+脱敏）。\n**Web 分享「访问统计」弹窗新增「最近访问明细」**：打开时按 `row.key` 拉 `/api/shares/access`，逐条显示「时间 · 浏览/下载 · 成功/密码错误/链接过期/已拦截」与「IP · 短 UA」，空态给「暂无记录」，无权限/失败只给一行提示、不影响原有汇总。纯逻辑在 `web/src/lib/shareAccess.ts`（`shareAccessSection/shareAccessRows/shortUa`）并补 `shareAccess.test.ts` 5 例；`aggregate.spec.ts` 与 `browse-aggregate-consistency.spec.ts` 补 mock 与断言。\n测试：`go vet` + `go test ./...` 全绿；Android 全量单测 **909 例**绿；Web Vitest **520 例** + `vue-tsc` 无错 + Playwright（aggregate / browse-aggregate-consistency）**42 例**通过。",
     "history":  [
+                    {
+                        "version":  "2.4.75",
+                        "notes":  [
+                                      "**Android「上传收集箱」补齐完整管理**（服务端 M56 起就有接口，Android 端此前完全没有页面）：「我的」页安全组新增入口 → 收集箱列表（名称、目标目录、有效期剩余、已接收数、待审核文件数与体积、是否设密码）；新建表单走 `DirBrowserSheet` 选目标目录，可设有效期（1–8760 小时）、最多文件数（1–200）、单文件上限（1–10240 MB）、允许的扩展名、可选密码，创建后直接给出链接与二维码；卡片可复制链接、查看二维码、删除（二次确认）；「待审核」列表支持多选，归档到目标目录或丢弃（均二次确认）。页面按现有拆分习惯：`InboxActivity` 只留状态机与骨架（≤420 行），逻辑在 `ui/inbox/InboxLogic.kt`（`inboxExpiry/inboxSizeText/inboxParseExts/inboxToggleAllVisible/inboxValidateCreate`），另有 `InboxCreate.kt`、`InboxActions.kt`、`InboxScreen.kt`、`InboxPendingScreen.kt`；新增 `InboxSplitGuardTest`、`InboxLogicTest`、`InboxScreenTest`。文案中英各一份、FLAG_SECURE、颜色走主题 token。",
+                                      "**服务端分享链接访问明细（最多 50 条）**：`Share` 新增 `recent` 环形缓冲（时间 / IP / 截断到 120 字节的 UA / 动作 visit|download / 结果 ok|password-fail|expired|blocked），在分享页 API（`handleShareInfo`）、预览（`handleShareRaw`）与票据下载（`/api/sl/{ticket}`）处逐次记录；`GET /api/shares` 列表对**非管理员且非创建者**抹掉逐条明细（汇总数字仍保留），新增 `GET /api/shares/access?id=` 只给管理员/创建者（单机形态视为本机所有者）。明细随 shares.json 合并窗口落盘。新增 `share_audit_test.go` 6 例（环形上限/UA 截断/未知分享忽略/Close 落盘/权限/接口形状+脱敏）。",
+                                      "**Web 分享「访问统计」弹窗新增「最近访问明细」**：打开时按 `row.key` 拉 `/api/shares/access`，逐条显示「时间 · 浏览/下载 · 成功/密码错误/链接过期/已拦截」与「IP · 短 UA」，空态给「暂无记录」，无权限/失败只给一行提示、不影响原有汇总。纯逻辑在 `web/src/lib/shareAccess.ts`（`shareAccessSection/shareAccessRows/shortUa`）并补 `shareAccess.test.ts` 5 例；`aggregate.spec.ts` 与 `browse-aggregate-consistency.spec.ts` 补 mock 与断言。",
+                                      "测试：`go vet` + `go test ./...` 全绿；Android 全量单测 **909 例**绿；Web Vitest **520 例** + `vue-tsc` 无错 + Playwright（aggregate / browse-aggregate-consistency）**42 例**通过。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.74",
                         "notes":  [
@@ -107,18 +116,6 @@
                                       "**Android 保险箱**：退出保险箱页面会取消在飞的导入协程，`catch (Exception)` 把 `CancellationException` 当失败弹「导入失败」——已在 `VaultTransferOps` 全部相关 catch 前显式重抛取消异常，取消不再报错。",
                                       "**Android 提示框**：Compose 页面直接用 Material3 `AlertDialog`，容器与文字色取的是 MaterialTheme 默认色板，深色主题下「浅底白字」看不清——新增 `LinAlertDialog`（容器 / 标题 / 正文 / 图标统一绑 `LocalLinNasColors`），替换 5 个页面共 10 处调用。",
                                       "**测试**：新增 `web/e2e/qa-coll-empty-entry.spec.ts` 3 例（空合集可进入、弹窗即时加载、回收站自定义下拉）；`DialogsAndInputGuardTest` 增 2 例（`ui/` 不得直接 import Material3 `AlertDialog`、`VaultTransferOps` 必须重抛 `CancellationException`）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.63",
-                        "notes":  [
-                                      "服务端：新增 `throttle.go` —— 令牌桶限速（上传/下载各一）+ 动态并发闸门 + 播放活动计数；`GET/POST /api/settings` 增加 `maxUploads`（1–16）、`maxDownloads`（1–16）、`uploadLimitKBps`、`downloadLimitKBps`（0–1GB/s，0 = 不限）、`throttleDuringPlayback`。默认并发 3/3、不限速、开播自动降速；老配置缺字段按默认迁移。",
-                                      "播放时自动降速：限速值压到 30%；没设限速时按 2MB/s 兜底；播放流本身（`/api/stream`）永不限速、也不占并发名额，避免「看视频把自己卡住」。",
-                                      "覆盖范围：原始文件/下载走下载限速与下载并发，上传分片走上行限速与上传并发，转码/缩略图等非传输接口不受影响。",
-                                      "Web：设置 → 存储 → 「传输与限速」，四个数字 + 一个开关，保存后立即生效（显示「已同步」）。",
-                                      "Android：设置 → 传输 → 「服务器传输策略」卡片，与 Web 同一份值；非管理员只读。",
-                                      "测试：服务端 `throttle_test.go`（限速节奏、播放 30%、闸门上限、默认值迁移、播放流不包装等）；Android 新增 `ServerTransferGuardTest`（取值归一化、双语文案、设置页接线，能读到服务端源码时校验字段名与实现不被改回）。",
-                                      "取消：为兼容测试里直接构造的 `Server{}`，限速/闸门在缺省时自动跳过（等价不限并发、不限速）。"
                                   ]
                     }
                 ]

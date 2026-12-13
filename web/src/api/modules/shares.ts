@@ -2,6 +2,7 @@
 import { api } from '../client'
 import type { PageOpts, Paged } from './paging'
 import { pageSuffix } from './paging'
+import type { ShareAccessItem } from '../../lib/shareAccess'
 
 export interface ShareItem {
   id: string
@@ -74,4 +75,9 @@ export function sharesDeleteBatch(ids: string[]): Promise<unknown> {
 /** 修改分享链接的分享码(`/s/<code>`);传空字符串恢复默认(用 id)。 */
 export function sharesUpdate(id: string, code: string): Promise<{ id: string; code: string; url: string }> {
   return api('/api/shares/update', { method: 'POST', body: { id, code } })
+}
+
+/** 某个分享的最近访问明细(仅管理员/创建者可见,服务端最多保留 50 条)。 */
+export function shareAccessLog(id: string): Promise<{ items: ShareAccessItem[]; cap: number }> {
+  return api(`/api/shares/access?id=${encodeURIComponent(id)}`)
 }

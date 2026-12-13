@@ -56,7 +56,7 @@ import com.linnaspro.app.ui.common.AvatarImage
 /** 「我的」里的可点入口;值即 MainActivity 的路由 key。 */
 enum class MeItem(val adminOnly: Boolean = false) {
     Space, Vault, Connection,
-    Backup, BackupDevices, Shares,
+    Backup, BackupDevices, Shares, Inbox,
     LibraryAdmin(true), Storage, Maintenance, Tasks,
     Password, Security, Sessions, Devices, Biometric, NewDeviceAlert, Trash,
     Appearance, Theme, DarkMode, Language,
@@ -88,6 +88,7 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.Security, R.string.me_item_security),
         MeRow(MeItem.Backup, R.string.me_item_backup),
         MeRow(MeItem.Shares, R.string.me_item_shares),
+        MeRow(MeItem.Inbox, R.string.me_item_inbox),
         MeRow(MeItem.Trash, R.string.me_item_trash),
     )),
     MeGroup(R.string.me_group_storage, listOf(
@@ -121,6 +122,7 @@ private fun iconOf(item: MeItem): Int = when (item) {
     MeItem.Connection -> R.drawable.ic_server
     MeItem.Backup, MeItem.BackupPrefs, MeItem.BackupDevices -> R.drawable.ic_cloud
     MeItem.Shares -> R.drawable.ic_link
+    MeItem.Inbox -> R.drawable.ic_upload
     MeItem.LibraryAdmin -> R.drawable.ic_library
     MeItem.Storage -> R.drawable.ic_grid
     MeItem.Maintenance -> R.drawable.ic_wrench

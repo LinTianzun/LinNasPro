@@ -1174,6 +1174,8 @@ type Share struct {
 	Visits         int64  `json:"visits"`
 	LastVisitAt    int64  `json:"lastVisitAt,omitempty"`
 	LastVisitIP    string `json:"lastVisitIp,omitempty"`
+	// Recent 最近访问明细(新的在前,最多 shareAccessLogCap 条),见 share_audit.go。
+	Recent []ShareAccess `json:"recent,omitempty"`
 	// LastVisitUA 最近一次访问的设备标识(截断,避免 UA 全文落盘)。与访问次数一样只记最后一次。
 	LastVisitUA string `json:"lastVisitUa,omitempty"`
 }
@@ -1824,16 +1826,32 @@ func (s *Server) handleSharesList(w http.ResponseWriter, r *http.Request) {
 	p := parsePageSpec(q)
 	f := parseAggFilter(q)
 	if !p.paged && !f.active() {
-		writeJSON(w, 200, s.shares.List())
+		writeJSON(w, 200, s.hideForeignShareDetail(s.shares.List(), r))
 		return
 	}
 	if !p.paged {
 		items, total := s.shares.ListPage(0, 0, f)
-		writePageJSON(w, items, total, p, true)
+		writePageJSON(w, s.hideForeignShareDetail(items, r), total, p, true)
 		return
 	}
 	items, total := s.shares.ListPage(p.offset, p.limit, f)
-	writePageJSON(w, items, total, p, f.active())
+	writePageJSON(w, s.hideForeignShareDetail(items, r), total, p, f.active())
+}
+
+// hideForeignShareDetail 把「别人创建的分享」的最近访问明细抹掉:
+// 汇总数字(访问次数/下载次数)仍可展示,逐条 IP/UA 只给管理员或创建者。
+func (s *Server) hideForeignShareDetail(items []map[string]any, r *http.Request) []map[string]any {
+	u := userFrom(r)
+	if u != nil && u.Role == "admin" {
+		return items
+	}
+	for _, it := range items {
+		owner, _ := it["createdBy"].(string)
+		if u == nil || owner != u.Username {
+			delete(it, "recent")
+		}
+	}
+	return items
 }
 
 // GET /api/shares/qr?id=xxx&size=... —— 按分享 id 出图。
@@ -2028,10 +2046,14 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	sh, state := s.shares.Resolve(id)
 	if sh == nil || state == "expired" {
+		if sh != nil {
+			s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionVisit, shareResultExpired)
+		}
 		writeErr(w, 404, "分享不存在或已过期")
 		return
 	}
 	if state == "disabled" {
+		s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionVisit, shareResultBlocked)
 		msg := "分享链接已失效"
 		if sh.DisabledReason != "" {
 			msg = "分享链接已失效：" + sh.DisabledReason
@@ -2041,11 +2063,13 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	pw := r.URL.Query().Get("pw")
 	if !sh.checkPw(pw) {
+		s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionVisit, shareResultPassword)
 		writeJSON(w, 200, map[string]any{"needPassword": true, "name": sh.Name, "isDir": sh.IsDir})
 		return
 	}
 	// 访问统计:密码校验通过后记一次(含 IP 与截断 UA,供分享详情判断设备)。
 	s.shares.RecordVisitUA(sh.ID, clientIP(r), r.UserAgent())
+	s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionVisit, shareResultOK)
 	resp := map[string]any{
 		"name": sh.Name, "isDir": sh.IsDir, "allowDownload": sh.AllowDownload,
 		"expiresAt": sh.ExpiresAt, "password": sh.PasswordHash != "",
@@ -2116,10 +2140,12 @@ func (s *Server) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if state == "expired" {
+		s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionVisit, shareResultExpired)
 		writeErr(w, 404, "分享不存在或已过期")
 		return
 	}
 	if state == "disabled" {
+		s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionVisit, shareResultBlocked)
 		msg := "分享链接已失效"
 		if sh.DisabledReason != "" {
 			msg = "分享链接已失效：" + sh.DisabledReason
@@ -2128,6 +2154,7 @@ func (s *Server) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !sh.checkPw(r.URL.Query().Get("pw")) {
+		s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionVisit, shareResultPassword)
 		writeErr(w, 403, "需要密码")
 		return
 	}

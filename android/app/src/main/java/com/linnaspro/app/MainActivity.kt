@@ -633,6 +633,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.Vault -> startActivity(Intent(this, VaultActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Trash -> startActivity(Intent(this, TrashActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Shares -> startActivity(Intent(this, SharesActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Inbox -> startActivity(Intent(this, InboxActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.LibraryAdmin -> startActivity(Intent(this, LibraryAdminActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Storage -> startActivity(Intent(this, StorageActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Maintenance -> startActivity(Intent(this, MaintenanceActivity::class.java))

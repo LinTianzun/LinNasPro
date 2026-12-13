@@ -439,7 +439,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
 	"/api/zip/list": true, "/api/zip/extract/status": true,
 	"/api/app/version": true, "/api/app/apk": true, "/api/wol": true,
-	"/api/hotspot": true, "/api/qr": true, "/api/shares": true, "/api/shares/qr": true, "/api/shares/update": true,
+	"/api/hotspot": true, "/api/qr": true, "/api/shares": true, "/api/shares/qr": true, "/api/shares/access": true, "/api/shares/update": true,
 	"/api/inbox": true, "/api/tasks": true, "/api/favorites": true, "/api/favfolders": true,
 }
 

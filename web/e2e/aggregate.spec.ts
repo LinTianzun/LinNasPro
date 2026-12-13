@@ -130,6 +130,14 @@ test.describe('聚合范围', () => {
       if (req.url().includes('/api/shares') && req.method() === 'DELETE') revoked += 1
     })
     await page.route('**/api/shares?id=*', (r) => r.fulfill({ json: { ok: true } }))
+    await page.route('**/api/shares/access*', (r) =>
+      r.fulfill({
+        json: {
+          cap: 50,
+          items: [{ at: 1_760_000_000, ip: '192.168.1.20', ua: 'Mozilla/5.0 (iPhone)', action: 'visit', result: 'ok' }],
+        },
+      }),
+    )
     await page.goto('/#/browse?scope=shares')
     await expect(page.getByTestId('share-card-copy')).toHaveCount(1)
     await expect(page.getByTestId('share-card-edit').first()).toBeVisible()
@@ -143,6 +151,8 @@ test.describe('聚合范围', () => {
     await expect(stats).toContainText('访问次数')
     await expect(stats).toContainText('3 次')
     await expect(stats).toContainText('192.168.1.20')
+    await expect(stats).toContainText('最近访问明细')
+    await expect(stats).toContainText('浏览 · 成功')
     await page.locator('.ln-modal__foot').getByRole('button', { name: '关闭' }).click()
 
     await page.getByTestId('share-card-revoke').first().click()

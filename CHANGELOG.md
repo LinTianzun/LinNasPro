@@ -1,3 +1,9 @@
+## 服务端 1.18.83 / Android 2.4.75 / Web 2.5.51（2026-12-13）Android 上传收集箱 · 分享访问明细审计
+
+- **Android「上传收集箱」补齐完整管理**（服务端 M56 起就有接口，Android 端此前完全没有页面）：「我的」页安全组新增入口 → 收集箱列表（名称、目标目录、有效期剩余、已接收数、待审核文件数与体积、是否设密码）；新建表单走 `DirBrowserSheet` 选目标目录，可设有效期（1–8760 小时）、最多文件数（1–200）、单文件上限（1–10240 MB）、允许的扩展名、可选密码，创建后直接给出链接与二维码；卡片可复制链接、查看二维码、删除（二次确认）；「待审核」列表支持多选，归档到目标目录或丢弃（均二次确认）。页面按现有拆分习惯：`InboxActivity` 只留状态机与骨架（≤420 行），逻辑在 `ui/inbox/InboxLogic.kt`（`inboxExpiry/inboxSizeText/inboxParseExts/inboxToggleAllVisible/inboxValidateCreate`），另有 `InboxCreate.kt`、`InboxActions.kt`、`InboxScreen.kt`、`InboxPendingScreen.kt`；新增 `InboxSplitGuardTest`、`InboxLogicTest`、`InboxScreenTest`。文案中英各一份、FLAG_SECURE、颜色走主题 token。
+- **服务端分享链接访问明细（最多 50 条）**：`Share` 新增 `recent` 环形缓冲（时间 / IP / 截断到 120 字节的 UA / 动作 visit|download / 结果 ok|password-fail|expired|blocked），在分享页 API（`handleShareInfo`）、预览（`handleShareRaw`）与票据下载（`/api/sl/{ticket}`）处逐次记录；`GET /api/shares` 列表对**非管理员且非创建者**抹掉逐条明细（汇总数字仍保留），新增 `GET /api/shares/access?id=` 只给管理员/创建者（单机形态视为本机所有者）。明细随 shares.json 合并窗口落盘。新增 `share_audit_test.go` 6 例（环形上限/UA 截断/未知分享忽略/Close 落盘/权限/接口形状+脱敏）。
+- **Web 分享「访问统计」弹窗新增「最近访问明细」**：打开时按 `row.key` 拉 `/api/shares/access`，逐条显示「时间 · 浏览/下载 · 成功/密码错误/链接过期/已拦截」与「IP · 短 UA」，空态给「暂无记录」，无权限/失败只给一行提示、不影响原有汇总。纯逻辑在 `web/src/lib/shareAccess.ts`（`shareAccessSection/shareAccessRows/shortUa`）并补 `shareAccess.test.ts` 5 例；`aggregate.spec.ts` 与 `browse-aggregate-consistency.spec.ts` 补 mock 与断言。
+- 测试：`go vet` + `go test ./...` 全绿；Android 全量单测 **909 例**绿；Web Vitest **520 例** + `vue-tsc` 无错 + Playwright（aggregate / browse-aggregate-consistency）**42 例**通过。
 ## 服务端 1.18.82 / Android 2.4.74 / Web 2.5.50（2026-12-13）合集筛选下仍可拖拽 · 保险箱根层详情补全 · 系列多选与递归播放
 
 - **Android 合集在搜索/筛选状态下也能拖拽排序**：此前一旦有筛选就整列禁用拖拽（`draggable = ui.query.isBlank()`），用户只能清空筛选才能调顺序。现在按「当前可见的块」拖：`CollectionDetailList` 用 `canDrag = block.reorderable`，松手后由新纯函数 `entryOrderFromBlocks(blocks, entries)` 只重排可见且可拖的条目，**被筛掉的条目保持原槽位**，不会被挤到末尾。
