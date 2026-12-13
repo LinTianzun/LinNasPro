@@ -7,10 +7,11 @@ import com.linnaspro.app.ui.collections.naturalCompare
 /**
  * 合集详情的排序 / 封面兜底 / 拖拽落库翻译(纯逻辑,无 Compose / Android 依赖,便于 JVM 单测)。
  *
- * 目标对齐 Web 端 `comboOrder.ts` 的 rankEntries / sortGrouped:
- * - 文件夹条目在前,每个文件夹条目下紧跟它内部的媒体文件(按 vpath 前缀按自然序);
- * - 未归入任何文件夹的根文件排在文件夹之后;
- * - colMedia 里其余没被任何条目覆盖的文件兜底追加在最后,保持自然序。
+ * 展示分两段(用户要求):
+ * 1. 上段:合集里的**全部文件夹条目**按条目顺序平铺;
+ * 2. 下段:**全部文件**——先「文件夹 1 的所有文件」、再「文件夹 2 的所有文件」……,
+ *    最后是未归入任何文件夹的根文件;
+ * 3. colMedia 里其余没被任何条目覆盖的文件兜底追加在最后,保持自然序。
  */
 
 /** 上传封面统一落到该目录(与 Web `coverUpload.ts` 一致:每个库下 `合集封面/`)。用转义避免源码硬编码中文。 */
@@ -67,28 +68,38 @@ fun collectionDisplayOrder(
     val out = ArrayList<CollectionRowNode>()
     val usedMedia = HashSet<String>()
 
-    // 1) 文件夹条目 + 紧跟其内部文件。
+    // 每个文件夹可见的内部文件(按自然序);文件夹名命中时列出全部内部文件。
+    val childrenOf = LinkedHashMap<String, List<Entry>>()
     for (folder in folders) {
         val children = mediaByVpath.values
             .filter { isUnder(it.vpath ?: "", folder.vpath) }
             .sortedWith { a, b -> naturalCompare(a.vpath ?: a.name, b.vpath ?: b.name) }
         val folderHit = match(folder.name)
-        val visibleChildren = if (folderHit) children else children.filter { match(it.name) }
-        if (!folderHit && visibleChildren.isEmpty()) continue
+        val visible = if (folderHit) children else children.filter { match(it.name) }
+        if (folderHit || visible.isNotEmpty()) childrenOf[norm(folder.vpath)] = visible
+    }
+
+    // 1) 上段:所有文件夹条目平铺(不挂内部文件)。
+    for (folder in folders) {
+        if (!childrenOf.containsKey(norm(folder.vpath))) continue
         out += nodeOf(folder, depth = 0, owner = folder.vpath)
-        for (child in visibleChildren) {
+    }
+
+    // 2) 下段:按文件夹顺序排列各自的全部文件。
+    for (folder in folders) {
+        for (child in childrenOf[norm(folder.vpath)].orEmpty()) {
             usedMedia += norm(child.vpath ?: child.name)
             out += nodeOfMedia(child, depth = 1, owner = folder.vpath)
         }
     }
 
-    // 2) 未归入文件夹的根文件条目。
+    // 3) 未归入文件夹的根文件条目。
     for (file in rootFiles) {
         if (!match(file.name)) continue
         out += nodeOf(file, depth = 0, owner = file.vpath)
     }
 
-    // 3) colMedia 里其余文件兜底追加(排除已作条目出现 / 已被文件夹收录的),自然序。
+    // 4) colMedia 里其余文件兜底追加(排除已作条目出现 / 已被文件夹收录的),自然序。
     val entryKeys = entries.map { norm(it.vpath) }.toHashSet()
     val leftovers = mediaByVpath.values
         .filter { m ->
@@ -104,9 +115,17 @@ fun collectionDisplayOrder(
     return out
 }
 
+/** 文件夹条目的展示名(给「文件段」的分组标题用);找不到时退回路径最后一段。 */
+fun folderLabelOf(nodes: List<CollectionRowNode>, folderVpath: String): String {
+    val key = norm(folderVpath)
+    return nodes.firstOrNull { it.isDir && norm(it.vpath) == key }?.name
+        ?: key.substringAfterLast('/')
+}
+
 /**
- * 把显示行切成「拖拽块」:文件夹头 + 其内部文件为一个块、根文件各自一块、
- * 兜底文件合并成一个不可拖拽的块。这样拖动文件夹时内部文件跟着一起走。
+ * 把显示行切成「拖拽块」:文件夹条目各自一块(可拖)、根文件各自一块(可拖);
+ * 文件夹内部的文件按所属文件夹合成一块(带分组标题,不可拖——它们跟随文件夹顺序),
+ * 兜底文件合成一块(不可拖)。
  */
 data class CollectionBlock(
     val ownerVpath: String,
@@ -114,6 +133,8 @@ data class CollectionBlock(
     val reorderable: Boolean,
     val header: CollectionRowNode?,
     val children: List<CollectionRowNode>,
+    /** 文件段的分组标题(所属文件夹名);为空表示不画标题。 */
+    val label: String? = null,
 )
 
 fun collectionBlocks(nodes: List<CollectionRowNode>): List<CollectionBlock> {
@@ -122,24 +143,31 @@ fun collectionBlocks(nodes: List<CollectionRowNode>): List<CollectionBlock> {
     while (i < nodes.size) {
         val n = nodes[i]
         when {
+            // 文件夹条目:单独一块,内部文件已在下段单独成组。
+            n.isDir -> {
+                out += CollectionBlock(n.vpath, true, true, n, emptyList())
+                i++
+            }
+            // 文件夹内部文件:同一文件夹的连续行合成一块,带标题。
+            n.depth > 0 && n.ownerVpath.isNotEmpty() -> {
+                val owner = n.ownerVpath
+                val group = ArrayList<CollectionRowNode>()
+                while (i < nodes.size && nodes[i].depth > 0 &&
+                    norm(nodes[i].ownerVpath) == norm(owner)
+                ) {
+                    group += nodes[i]; i++
+                }
+                out += CollectionBlock(owner, false, false, null, group, folderLabelOf(nodes, owner))
+            }
+            // 兜底文件(不属于任何条目):合成不可拖的一块。
             n.ownerVpath.isEmpty() -> {
                 val group = ArrayList<CollectionRowNode>()
-                while (i < nodes.size && nodes[i].ownerVpath.isEmpty()) {
+                while (i < nodes.size && nodes[i].ownerVpath.isEmpty() && !nodes[i].isDir) {
                     group += nodes[i]; i++
                 }
                 out += CollectionBlock("", false, false, null, group)
             }
-            n.isDir -> {
-                val children = ArrayList<CollectionRowNode>()
-                val header = n
-                i++
-                while (i < nodes.size && nodes[i].depth > 0 &&
-                    norm(nodes[i].ownerVpath) == norm(header.ownerVpath)
-                ) {
-                    children += nodes[i]; i++
-                }
-                out += CollectionBlock(header.ownerVpath, true, true, header, children)
-            }
+            // 根文件条目:各自一块,可拖。
             else -> {
                 out += CollectionBlock(n.ownerVpath, false, true, n, emptyList())
                 i++

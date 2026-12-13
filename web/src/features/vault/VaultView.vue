@@ -15,6 +15,7 @@ import SelectionBar from '@/features/browse/SelectionBar.vue'
 import type { SelBarAction } from '@/features/browse/selBar'
 import SeriesCover from '@/components/vault/SeriesCover.vue'
 import VaultDetail from './VaultDetail.vue'
+import VaultRootDetail from './VaultRootDetail.vue'
 import VaultDupScan from './VaultDupScan.vue'
 // 系列的权威数据在服务端;这里只保留「旧版本地数据迁移」用到的解析函数
 import { parseSeries, planSeriesMigration, SERIES_KEY } from '@/lib/vaultSeries'
@@ -63,11 +64,13 @@ import {
   type VaultSeriesItem,
 } from '@/api/modules/vault'
 import { vaultImportAsync } from '@/api/modules/vault'
+import { settingsInfo } from '@/api/modules/admin'
 import * as filesApi from '@/api/modules/files'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { useHotkeys } from '@/lib/hotkeys'
 import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
 import { shouldOpenOnClick } from './vaultClick'
+import { dirMapOf, findRootByKey, isRootSelected, moveRootCursor, rootKey } from './vaultRootSelect'
 
 const vault = useVaultStore()
 const auth = useAuthStore()
@@ -91,6 +94,11 @@ const entries = ref<VaultEntry[]>([])
 const roots = ref<VaultRootStat[]>([])
 const rootsLoading = ref(false)
 const rootFocus = ref<'all' | 'primary'>('all')
+// 根卡选中态:单击选中某存储库并在右侧详情显示;rootCursor 供方向键在根卡间移动。
+const selectedRoot = ref<VaultRootStat | null>(null)
+const rootCursor = ref(-1)
+// 库目录绝对路径映射(id/primary → dir),由 /api/settings 的 vaultRoots 补齐。
+const rootDirMap = ref<Record<string, string>>({})
 // 只有服务端确认有多根信息时才显示总览;老服务端 / 不含该接口的 mock 回落到传统根列表,
 // 这样旧数据、旧客户端与既有 e2e 都不受影响。
 const isRootOverview = computed(
@@ -1124,6 +1132,19 @@ async function loadRoots() {
   try {
     const r = await vaultRoots(vault.vt)
     roots.value = r.roots ?? []
+    // /api/vault/roots 只给用量,不含物理路径;库目录绝对路径从 /api/settings 的 vaultRoots 补齐。
+    // 旧服务端 / 接口不可用时就留空,不影响总览与进入。
+    try {
+      const s = await settingsInfo()
+      rootDirMap.value = dirMapOf(s.vaultRoots)
+    } catch {
+      rootDirMap.value = {}
+    }
+    // 刷新后按 key 把选中对象换成最新一条(用量/可用状态跟着更新)。
+    if (selectedRoot.value) {
+      selectedRoot.value = findRootByKey(roots.value, rootKey(selectedRoot.value))
+      if (!selectedRoot.value) rootCursor.value = -1
+    }
   } catch {
     roots.value = []
   } finally {
@@ -1131,8 +1152,52 @@ async function loadRoots() {
   }
 }
 
+/** 该存储库保险箱目录的绝对路径(拿不到时为空串)。 */
+function rootDir(r: VaultRootStat): string {
+  return rootDirMap.value[rootKey(r)] ?? ''
+}
+
+/** 选中一张根卡(单击 / 空格 / 方向键都走这里),右侧详情随之切换。 */
+function selectRoot(r: VaultRootStat) {
+  selectedRoot.value = r
+  rootCursor.value = roots.value.findIndex((x) => rootKey(x) === rootKey(r))
+}
+
+/**
+ * 根卡点击:单击 = 选中并显示右侧详情;触摸屏无双击手势,单击直接进入(与内部条目同口径)。
+ */
+function pickRoot(r: VaultRootStat, ev?: MouseEvent) {
+  selectRoot(r)
+  if (!ev) return
+  const pointerType = (ev as PointerEvent).pointerType
+  if (shouldOpenOnClick(pointerType, isCoarsePointer())) enterRoot(r)
+}
+
+/** 键盘方向键移动根卡光标 = 选中,方向键不会再落到内部文件列表上。 */
+function moveRootSelection(delta: number) {
+  const list = roots.value
+  if (!list.length) return
+  rootCursor.value = moveRootCursor(rootCursor.value, delta, list.length)
+  const cur = list[rootCursor.value]
+  if (cur) selectedRoot.value = cur
+  void nextTick(() => {
+    document.querySelector('.vroot.is-cursor')?.scrollIntoView({ block: 'nearest' })
+  })
+}
+
+function rootCursorObj(): VaultRootStat | null {
+  return roots.value[rootCursor.value] ?? null
+}
+
+/** 该根卡是否是当前键盘光标(方向键移动的高亮)。 */
+function rootIsCursor(r: VaultRootStat): boolean {
+  const c = rootCursorObj()
+  return !!c && rootKey(c) === rootKey(r)
+}
+
 /** 从总览进入某个存储库的保险箱根。 */
 function enterRoot(r: VaultRootStat) {
+  if (!r.available) return
   rootFocus.value = r.id ? 'all' : 'primary'
   path.value = r.id ? `lib:${r.id}` : ''
   scope.value = 'dir'
@@ -1140,6 +1205,8 @@ function enterRoot(r: VaultRootStat) {
   cursor.value = -1
   selection.clear()
   vaultQuery.value = ''
+  selectedRoot.value = null
+  rootCursor.value = -1
   void load()
 }
 
@@ -1151,6 +1218,8 @@ function backToRoots() {
   sel.value = ''
   cursor.value = -1
   selection.clear()
+  selectedRoot.value = null
+  rootCursor.value = -1
   void load()
 }
 
@@ -1644,6 +1713,7 @@ const navEntries = computed(() => (scope.value === 'dir' ? entries.value : displ
 const vaultNavEnabled = computed(
   () =>
     vault.unlocked && !loading.value && navEntries.value.length > 0 &&
+    !isRootOverview.value &&
     !mkdirOpen.value && !renameOpen.value && !infoOpen.value && !pickOpenVault.value &&
     !chpwOpen.value && !migrateOpen.value && !seriesOpen.value && delConfirm.value === null && !menuOpen.value &&
     !player.open && !viewer.open,
@@ -1730,6 +1800,45 @@ useHotkeys(
     },
   }),
   { enabled: () => vaultNavEnabled.value },
+)
+
+// 根层(存储库总览)键盘:方向键在根卡间移动选中、Enter 进入、空格选中、Esc 取消选中。
+// 与内部条目互斥(vaultNavEnabled 已排除 isRootOverview),同一按键不会同时动两处光标。
+const rootNavEnabled = computed(
+  () =>
+    isRootOverview.value && vault.unlocked && !loading.value &&
+    !mkdirOpen.value && !renameOpen.value && !infoOpen.value && !pickOpenVault.value &&
+    !chpwOpen.value && !migrateOpen.value && !seriesOpen.value && delConfirm.value === null && !menuOpen.value &&
+    !player.open && !viewer.open,
+)
+
+useHotkeys(
+  () => ({
+    ArrowDown: () => moveRootSelection(1),
+    ArrowUp: () => moveRootSelection(-1),
+    Home: () => {
+      rootCursor.value = 0
+      selectedRoot.value = roots.value[0] ?? null
+    },
+    End: () => {
+      rootCursor.value = roots.value.length - 1
+      selectedRoot.value = roots.value[roots.value.length - 1] ?? null
+    },
+    Enter: () => {
+      const r = rootCursorObj()
+      if (r) enterRoot(r)
+    },
+    space: () => {
+      // 空格 = 选中(显示右侧详情),不进入。
+      const r = rootCursorObj() ?? roots.value[0]
+      if (r) selectRoot(r)
+    },
+    Escape: () => {
+      selectedRoot.value = null
+      rootCursor.value = -1
+    },
+  }),
+  { enabled: () => rootNavEnabled.value },
 )
 </script>
 
@@ -2039,13 +2148,19 @@ useHotkeys(
             v-for="r in roots"
             :key="r.id || 'primary'"
             class="vroot"
-            :class="{ 'vroot--off': !r.available }"
+            :class="{
+              'vroot--off': !r.available,
+              'is-sel': isRootSelected(selectedRoot, r),
+              'is-cursor': rootIsCursor(r),
+            }"
             tabindex="0"
             role="button"
+            :aria-pressed="isRootSelected(selectedRoot, r)"
             :data-testid="'vault-root-' + (r.id || 'primary')"
-            :aria-label="`打开 ${r.name} 的保险箱`"
-            @click="enterRoot(r)"
-            @keydown.enter.prevent="enterRoot(r)"
+            :aria-label="`${r.id ? r.name : '默认保险箱'}:单击查看详情,双击打开保险箱`"
+            @click="pickRoot(r, $event)"
+            @dblclick="enterRoot(r)"
+            @focus="selectRoot(r)"
           >
             <div class="vroot__icon" :class="{ 'vroot__icon--primary': !r.id }">
               <LnIcon name="folder" :size="26" />
@@ -2267,34 +2382,49 @@ useHotkeys(
         </div>
         </div>
         <div class="vault__aside">
-          <VaultDetail
+          <!-- 根层:右侧显示选中的存储库详情(与内部条目详情互斥) -->
+          <VaultRootDetail
+            v-if="isRootOverview"
             class="vault__detail"
-            :entry="selEntry"
-            :dir-path="scope === 'dir' ? path : ''"
-            :thumb="selThumb"
-            :extra="detailExtra"
-            :summary="detailSummary"
-            @close="sel = ''"
-            @action="onDetailAction"
+            :root="selectedRoot"
+            :dir="selectedRoot ? rootDir(selectedRoot) : ''"
+            :usage-text="selectedRoot ? rootUsageText(selectedRoot) : ''"
+            :pct="selectedRoot ? rootPct(selectedRoot) : 0"
+            :total="roots.length"
+            @open="selectedRoot && enterRoot(selectedRoot)"
+            @refresh="loadRoots()"
+            @close="selectedRoot = null; rootCursor = -1"
           />
-          <!-- 重复文件扫描:按用户要求放在详情栏靠下,不挤占文件列表 -->
-          <div class="vault__dupes">
-            <LnBtn
-              variant="ghost"
-              class="vault__dupes-entry"
-              data-testid="vault-dupes-open"
-              :class="{ 'vault__dupes-entry--on': dupOpen }"
-              @click="dupOpen = !dupOpen"
-            >重复文件扫描</LnBtn>
-            <VaultDupScan
-              compact
-              :vt="vault.vt"
-              :open="dupOpen"
-              @close="dupOpen = false"
-              @reveal="revealDup"
-              @dedupe="dedupePaths"
+          <template v-else>
+            <VaultDetail
+              class="vault__detail"
+              :entry="selEntry"
+              :dir-path="scope === 'dir' ? path : ''"
+              :thumb="selThumb"
+              :extra="detailExtra"
+              :summary="detailSummary"
+              @close="sel = ''"
+              @action="onDetailAction"
             />
-          </div>
+            <!-- 重复文件扫描:按用户要求放在详情栏靠下,不挤占文件列表 -->
+            <div class="vault__dupes">
+              <LnBtn
+                variant="ghost"
+                class="vault__dupes-entry"
+                data-testid="vault-dupes-open"
+                :class="{ 'vault__dupes-entry--on': dupOpen }"
+                @click="dupOpen = !dupOpen"
+              >重复文件扫描</LnBtn>
+              <VaultDupScan
+                compact
+                :vt="vault.vt"
+                :open="dupOpen"
+                @close="dupOpen = false"
+                @reveal="revealDup"
+                @dedupe="dedupePaths"
+              />
+            </div>
+          </template>
         </div>
       </div>
 
@@ -2729,6 +2859,14 @@ useHotkeys(
   outline-offset: 1px;
 }
 .vroots--grid .vroot:hover { transform: translateY(-1px); }
+/* 选中态:描边 + 底色(扁平,与内部条目 .vrow--sel 同口径,不加 box-shadow) */
+.vroot.is-sel {
+  border-color: var(--l-primary);
+  background: var(--l-surface-high);
+  outline: 1px solid var(--l-primary);
+  outline-offset: -1px;
+}
+.vroot.is-cursor { outline: 2px solid var(--l-primary); outline-offset: -2px; }
 .vroot--off { cursor: not-allowed; opacity: .55; }
 .vroot__icon {
   flex: none;

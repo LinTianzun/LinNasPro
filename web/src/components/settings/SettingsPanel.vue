@@ -426,15 +426,21 @@ function fmtTime(ts: number): string {
 }
 
 /** 把版本 / 平台 / 目录拼成一段可粘贴的文本,反馈缺陷时直接附上。 */
-const diagnostics = computed(() => {
-  const s = info.value
+/** 保险箱可能有多根(主根 + 各存储库的 .linNasVault),诊断信息里逐个列出。 */
+const vaultDirsText = computed(() => {
+  const roots = info.value?.vaultRoots
+  if (!roots?.length) return ''
+  return roots.map(r => `${r.id ? r.name : '默认保险箱'}:${r.dir}`).join(' / ')
+})
+
+const diagnostics = computed(() => {  const s = info.value
   if (!s) return ''
   return [
     `LinNasPro ${s.version}`,
     `平台 ${s.goos}/${s.goarch}`,
     `端口 ${s.port}`,
     `数据目录 ${s.dataDir}`,
-    `保险箱目录 ${s.vaultDir}`,
+    `保险箱目录 ${vaultDirsText.value || s.vaultDir}`,
     `ffmpeg ${s.ffmpeg ? '可用' : '未安装'}`,
     `多用户 ${s.multiUser ? `是(${s.userCount})` : '否'}`,
   ].join('\n')
@@ -997,7 +1003,18 @@ onUnmounted(() => {
           <div class="set__kv"><span>版本</span><span>{{ info.version }}</span></div>
           <div class="set__kv"><span>运行平台</span><span>{{ info.goos }}/{{ info.goarch }}</span></div>
           <div class="set__kv"><span>数据目录</span><span>{{ info.dataDir }}</span></div>
-          <div class="set__kv"><span>保险箱目录</span><span>{{ info.vaultDir }}</span></div>
+          <div class="set__kv set__kv--stack">
+            <span>保险箱目录</span>
+            <span class="set__dirs">
+              <template v-if="info.vaultRoots?.length">
+                <span v-for="r in info.vaultRoots" :key="r.id || 'root'" class="set__dir">
+                  <span class="set__dir-name">{{ r.id ? r.name : '默认保险箱' }}</span>
+                  <span class="set__dir-path">{{ r.dir }}</span>
+                </span>
+              </template>
+              <span v-else class="set__dir-path">{{ info.vaultDir }}</span>
+            </span>
+          </div>
           <div class="set__kv"><span>服务端口</span><span>{{ info.port }}</span></div>
           <div class="set__kv"><span>ffmpeg</span><span>{{ info.ffmpeg ? '可用(转码已启用)' : '未安装(老格式无法转码)' }}</span></div>
           <div class="set__kv"><span>索引文件数</span><span>{{ info.index?.fileCount == null ? '—' : fmtInt(info.index.fileCount) }}</span></div>
@@ -1237,6 +1254,12 @@ onUnmounted(() => {
   color: var(--l-text-dim);
 }
 .set__kv > span:last-child { text-align: right; word-break: break-all; }
+/* 值是多行列表时(如保险箱多根目录)顶部对齐,名称与路径分两行显示 */
+.set__kv--stack { align-items: flex-start; }
+.set__dirs { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.set__dir { display: flex; flex-direction: column; align-items: flex-end; }
+.set__dir-name { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.set__dir-path { font-family: var(--font-mono, monospace); font-size: var(--fs-caption); }
 
 .set__wol { display: flex; flex-direction: column; gap: var(--sp-2); }
 .set__wol-row {

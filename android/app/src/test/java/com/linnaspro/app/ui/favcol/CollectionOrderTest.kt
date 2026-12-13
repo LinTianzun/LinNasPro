@@ -24,9 +24,9 @@ class CollectionOrderTest {
         n.endsWith(".jpg", true) || n.endsWith(".png", true) || n.endsWith(".mp4", true)
     }
 
-    // 1) 文件夹条目在前,每个文件夹下紧跟其内部文件(自然序),根文件随后,兜底文件最后。
+    // 1) 上段平铺全部文件夹;下段按文件夹顺序排列各自文件,根文件随后,兜底文件最后。
     @Test
-    fun displayOrder_groupsFoldersThenRootThenLeftovers() {
+    fun displayOrder_foldersFirstThenFilesGroupedByFolder() {
         val entries = listOf(
             dir("/lib/Movies"),
             file("/lib/loose.png"),
@@ -43,18 +43,23 @@ class CollectionOrderTest {
 
         assertEquals(
             listOf(
-                "/lib/Movies", "/lib/Movies/2.mp4", "/lib/Movies/10.mp4",
-                "/lib/Photos", "/lib/Photos/a.jpg", "/lib/Photos/b.jpg",
+                "/lib/Movies", "/lib/Photos",
+                "/lib/Movies/2.mp4", "/lib/Movies/10.mp4",
+                "/lib/Photos/a.jpg", "/lib/Photos/b.jpg",
                 "/lib/loose.png",
                 "/lib/stray.png",
             ),
             nodes.map { it.vpath },
         )
-        // 深度:文件夹头 0,内部文件 1,根文件与兜底 0。
-        assertEquals(listOf(0, 1, 1, 0, 1, 1, 0, 0), nodes.map { it.depth })
+        // 深度:文件夹 0,内部文件 1,根文件与兜底 0。
+        assertEquals(listOf(0, 0, 1, 1, 1, 1, 0, 0), nodes.map { it.depth })
         // ownerVpath:内部文件属于其文件夹,兜底为空串。
-        assertEquals("/lib/Movies", nodes[1].ownerVpath)
+        assertEquals("/lib/Movies", nodes[2].ownerVpath)
         assertEquals("", nodes.last().ownerVpath)
+        // 拖拽块:文件夹与根文件可拖,内部文件按文件夹合成不可拖的块并带标题。
+        val blocks = collectionBlocks(nodes)
+        assertEquals(listOf("/lib/Movies", "/lib/Photos", "/lib/loose.png"), entryOrderFromBlocks(blocks, entries))
+        assertEquals("Movies", blocks.first { it.label != null }.label)
     }
 
     // 2) 搜索过滤:文件夹名命中时列出它的全部内部文件;不命中则只留命中的内部文件。

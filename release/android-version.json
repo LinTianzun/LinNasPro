@@ -1,10 +1,19 @@
 {
-    "versionName":  "2.4.71",
-    "versionCode":  282,
-    "file":  "linNasPro-2.4.71-release.apk",
-    "sha256":  "81013bfc812c2f0e14dee1adfe91424a8c3ce27c4ed7469072383624bb976b15",
-    "notes":  "**Android「我的收藏 / 合集」这次改的是真正在用的页面**（此前改成了没人进入的旧页，用户看不到变化）：现在对应 `FavColActivity` 体系——合集卡 / 文件夹卡 / 收藏条目都显示缩略图（合集封面优先，其次取条目录里第一个图片或视频的缩略图，再退回占位图标）；详情按合集条目的手动顺序渲染，**每个文件夹条目后紧跟它内部的文件**，未归档的根文件排最后（与 Web `comboOrder.ts` 同语义）；「更多」从只有重命名升级为完整管理：改名、设置封面（存储库选图，仅图片、可进子目录）、**从手机本地选图上传为封面**（落到该库 `合集封面/`，文件名带合集名与时间戳）、清除封面、添加内容、移除条目（二次确认）；合集内支持长按拖拽条目排序，松手落 `POST /api/collections/entries/reorder`，失败回滚。\n**Web 保险箱单击详情、双击打开**：单击选中条目并在右侧详情栏显示（类型 / 是否文件夹 / 存储库 / 大小 / 修改时间 / 相对路径），双击才打开（文件夹进入、视频播放器、图片查看器、其它下载）；触摸设备没有双击，单击即打开；键盘方向键移动选中、Enter 打开、空格选中；勾选框与 Ctrl/Shift 多选不受影响。\n**Android 保险箱「我的系列」拖拽排序**：长按系列条目拖动调整顺序，落 `POST /api/vault/series/reorder`（文件夹保留结尾 `/`），失败回滚；展示顺序改为按系列顺序逐条展开——先文件夹 A 的文件，再文件夹 B 的文件，依次；无自定义顺序时按服务端自然序。\n测试：Android 全量单测全绿（新增 `CollectionOrderTest` 7 例、`VaultSeriesOrderTest` 5 例）；Web Vitest 498 例全绿（新增 `vaultClick.test.ts` 4 例）、`vue-tsc` 无错；Playwright `vault.spec.ts` 10 例通过（含新增单击/双击、触摸两条）。",
+    "versionName":  "2.4.72",
+    "versionCode":  283,
+    "file":  "linNasPro-2.4.72-release.apk",
+    "sha256":  "5878be8bfab1fc930b6fd4a6414f31b5ea4ce6d79dbd5c354a5373b90e37b7ae",
+    "notes":  "**Web 保险箱最外层（存储库总览）补上单击/双击语义**：单击只选中该存储库并在右侧显示它的详情（名称、可用状态、保险箱已占用 / 共多少、文件数、占用百分比、该保险箱根目录的绝对路径），**双击才进入**该库的保险箱；触摸设备没有双击，单击即进入；键盘 ↑↓ 在根卡间移动并同步选中、Home/End 跳首尾、Enter 进入、空格选中、Esc 取消，且总览下内部文件列表的快捷键自动让位，不会互相串。\n**Android 合集详情改为两段式排列**：上段平铺列出合集里的**全部文件夹条目**；下段列出**全部文件**，顺序为「文件夹 1 的所有文件 → 文件夹 2 的所有文件 → …… → 未归入文件夹的根文件」，每段带文件夹名小标题（列表模式）。拖拽排序仍以「每个文件夹条目一块 + 每个根文件一块」为单位落 `POST /api/collections/entries/reorder`，内部文件跟随其文件夹顺序。\n**系统信息里的「保险箱目录」列出全部根**：保险箱是多根的（默认主根 + 每个存储库自己的 `.linNasVault`），设置页不再只显示主根一个路径，而是一个根一行（名称 + 绝对路径，不可用标灰）；「复制诊断信息」里也逐个列出，方便反馈问题时对上实际目录。\n测试：Web Vitest **509 例全绿**（新增 `vaultRootSelect.test.ts` 5 例）、`vue-tsc` 无错、Playwright `vault-roots.spec.ts` 2 例 + `vault.spec.ts` 10 例通过；Android 全量单测全绿（`CollectionOrderTest` 更新为两段式断言）；服务端无代码改动，仅为内嵌 UI 重新打包。",
     "history":  [
+                    {
+                        "version":  "2.4.72",
+                        "notes":  [
+                                      "**Web 保险箱最外层（存储库总览）补上单击/双击语义**：单击只选中该存储库并在右侧显示它的详情（名称、可用状态、保险箱已占用 / 共多少、文件数、占用百分比、该保险箱根目录的绝对路径），**双击才进入**该库的保险箱；触摸设备没有双击，单击即进入；键盘 ↑↓ 在根卡间移动并同步选中、Home/End 跳首尾、Enter 进入、空格选中、Esc 取消，且总览下内部文件列表的快捷键自动让位，不会互相串。",
+                                      "**Android 合集详情改为两段式排列**：上段平铺列出合集里的**全部文件夹条目**；下段列出**全部文件**，顺序为「文件夹 1 的所有文件 → 文件夹 2 的所有文件 → …… → 未归入文件夹的根文件」，每段带文件夹名小标题（列表模式）。拖拽排序仍以「每个文件夹条目一块 + 每个根文件一块」为单位落 `POST /api/collections/entries/reorder`，内部文件跟随其文件夹顺序。",
+                                      "**系统信息里的「保险箱目录」列出全部根**：保险箱是多根的（默认主根 + 每个存储库自己的 `.linNasVault`），设置页不再只显示主根一个路径，而是一个根一行（名称 + 绝对路径，不可用标灰）；「复制诊断信息」里也逐个列出，方便反馈问题时对上实际目录。",
+                                      "测试：Web Vitest **509 例全绿**（新增 `vaultRootSelect.test.ts` 5 例）、`vue-tsc` 无错、Playwright `vault-roots.spec.ts` 2 例 + `vault.spec.ts` 10 例通过；Android 全量单测全绿（`CollectionOrderTest` 更新为两段式断言）；服务端无代码改动，仅为内嵌 UI 重新打包。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.71",
                         "notes":  [
@@ -107,14 +116,6 @@
                                       "修复：大图进入查看器时按 1:1 原尺寸绘制、看起来「铺满整个屏幕」（`ZoomableImageView` 在 drawable 先于布局设好时矩阵留成单位阵）。适屏计算改在 `onLayout` 兜底，不再依赖 `post` 的执行时机。",
                                       "修复：图片查看器**不再无条件禁止截屏**。`FLAG_SECURE` 改为只对保险箱来源生效（`ImageActivity.start(..., secure = true)`），普通相册 / 文件图片恢复可截图；保险箱图片仍禁止截屏 / 录屏。",
                                       "测试：新增 `ZoomableImageFitTest` 2 例（4000×3000 大图适屏、小图等比放大居中）；`P2RegressionTest` 补断言「FLAG_SECURE 必须按 EXTRA_SECURE 条件生效、保险箱调用必须 secure = true」。全量 **835 例 0 失败**。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.60",
-                        "notes":  [
-                                      "测试：补齐三屏屏级渲染契约 —— `MediaScreenRenderTest` 2 例（空态占位、条目名渲染）、`TransferScreenRenderTest` 2 例（页头、暂停横幅+备份副标题）、`HomeScreenRenderTest` 2 例（问候语、传输中心分区）。首页/媒体/传输此前只有逻辑层测试，现在有 `setContentThemed` 真实主题渲染断言。",
-                                      "基础设施：新增 `docs/BASELINE_PROFILE.md`（生成/测量/验收口径 + 未完成项登记）与 `tools/baselineprofile-template/`（`com.android.test` + macrobenchmark 生成器模板，**不接入 settings.gradle**，避免无真机环境破坏构建）。",
-                                      "回归：全量单测 **833 例 0 失败**；产物 `release/linNasPro-2.4.60-release.apk`（vc271）。"
                                   ]
                     }
                 ]

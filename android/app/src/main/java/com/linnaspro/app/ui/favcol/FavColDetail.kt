@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -224,6 +225,14 @@ private fun FavColActivity.CollectionBlockView(
 ) {
     Column(modifier) {
         val header = block.header
+        if (block.label != null) {
+            Text(
+                block.label,
+                style = LinNasType.caption,
+                color = LocalLinNasColors.current.textDim,
+                modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+            )
+        }
         if (header != null) {
             val e = nodeEntry(header)
             val isEntry = header.ownerVpath.isNotEmpty() && header.ownerVpath == header.vpath
@@ -240,9 +249,6 @@ private fun FavColActivity.CollectionBlockView(
                 e,
                 onClick = { openEntry(e) },
                 onMore = if (isEntry && !child.isDir) ({ collectionItemActions(col, e) }) else null,
-                modifier = Modifier.padding(
-                    start = if (child.depth > 0) 20.dp else 0.dp,
-                ),
             )
         }
     }

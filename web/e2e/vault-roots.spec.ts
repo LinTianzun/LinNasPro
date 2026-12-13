@@ -1,43 +1,56 @@
-// E2E:保险箱根层「存储库总览」——先选存储库,再进该库的保险箱。
+// E2E:保险箱根层「存储库总览」——单击选中看详情、双击进入该库保险箱。
 import { test, expect } from './fixtures'
 
-test.describe('保险箱存储库总览', () => {
-  test('根层显示存储库卡片,点库进入后再看文件', async ({ page, setupMock }) => {
-    await setupMock(page, {
-      scenario: 'normal-user',
-      extraRoutes: [
-        async (p) => {
-          await p.route('**/api/vault/roots*', async (r) => {
-            await r.fulfill({
-              status: 200,
-              contentType: 'application/json',
-              body: JSON.stringify({
-                roots: [
-                  { id: '', libId: '', name: '保险箱', libName: '保险箱', usedBytes: 0, totalBytes: 0, freeBytes: 0, files: 0, available: false },
-                  { id: 'lib1', libId: 'lib1', name: '家庭影音', libName: '家庭影音', usedBytes: 2048 * 1024 * 1024, totalBytes: 10 * 1024 * 1024 * 1024, freeBytes: 8 * 1024 * 1024 * 1024, files: 3, available: true },
-                ],
-              }),
-            })
-          })
-          await p.route('**/api/vault/ls*', async (r) => {
-            const u = new URL(r.request().url())
-            const pth = u.searchParams.get('path') ?? ''
-            const body = pth.startsWith('lib:lib1')
-              ? [{ name: '加密视频.mp4', path: 'lib:lib1/加密视频.mp4', size: 1024, modTime: 1735689600, isDir: false, lib: 'lib1', libName: '家庭影音' }]
-              : []
-            await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
-          })
-        },
-      ],
-    })
+/** 根层通用 mock:两张库卡(主根不可用)+ 设置接口给出库目录绝对路径 + ls 只有 lib1 有内容。 */
+async function mockRoots(page: any) {
+  await page.route('**/api/settings*', (r: any) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        vaultRoots: [
+          { id: '', name: '保险箱', dir: 'D:/vault/default', exists: true },
+          { id: 'lib1', name: '家庭影音', dir: 'E:/media/.linNasVault', exists: true },
+        ],
+      }),
+    }),
+  )
+  await page.route('**/api/vault/roots*', (r: any) =>
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        roots: [
+          { id: '', libId: '', name: '保险箱', libName: '保险箱', usedBytes: 0, totalBytes: 0, freeBytes: 0, files: 0, available: false },
+          { id: 'lib1', libId: 'lib1', name: '家庭影音', libName: '家庭影音', usedBytes: 2048 * 1024 * 1024, totalBytes: 10 * 1024 * 1024 * 1024, freeBytes: 8 * 1024 * 1024 * 1024, files: 3, available: true },
+        ],
+      }),
+    }),
+  )
+  await page.route('**/api/vault/ls*', (r: any) => {
+    const pth = new URL(r.request().url()).searchParams.get('path') ?? ''
+    const body = pth.startsWith('lib:lib1')
+      ? [{ name: '加密视频.mp4', path: 'lib:lib1/加密视频.mp4', size: 1024, modTime: 1735689600, isDir: false, lib: 'lib1', libName: '家庭影音' }]
+      : []
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+  })
+}
 
-    await page.goto('/')
-    await page.getByPlaceholder('输入用户名').fill('admin')
-    await page.getByPlaceholder('输入密码').fill('admin')
-    await page.getByRole('button', { name: '登录' }).click()
-    await page.getByRole('link', { name: '隐私保险箱' }).click()
-    await page.getByLabel('保险箱密码').fill('test-password-123')
-    await page.getByRole('button', { name: '解锁' }).click()
+async function unlockVault(page: any) {
+  await page.goto('/')
+  await page.getByPlaceholder('输入用户名').fill('admin')
+  await page.getByPlaceholder('输入密码').fill('admin')
+  await page.getByRole('button', { name: '登录' }).click()
+  await page.getByRole('link', { name: '隐私保险箱' }).click()
+  await page.getByLabel('保险箱密码').fill('test-password-123')
+  await page.getByRole('button', { name: '解锁' }).click()
+}
+
+test.describe('保险箱存储库总览', () => {
+  test('单击选中看详情、双击进入该库保险箱', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user', extraRoutes: [(p) => mockRoots(p)] })
+
+    await unlockVault(page)
 
     // 根层:两张库卡片,容量文案是「保险箱已占用 X / 共 Y」
     const card = page.getByTestId('vault-root-lib1')
@@ -47,8 +60,32 @@ test.describe('保险箱存储库总览', () => {
     await expect(card).toContainText('3 个文件')
     await expect(page.getByTestId('vault-root-primary')).toBeVisible()
 
-    // 总览支持列表 / 网格切换:两种模式都保留 vault-roots 容器,列表模式右侧显示可用状态
     const roots = page.getByTestId('vault-roots')
+    const detail = page.getByTestId('vault-root-detail')
+
+    // 单击「默认保险箱」:右侧详情出现,但仍停留在总览(不入库)
+    await page.getByTestId('vault-root-primary').click()
+    await expect(detail).toBeVisible()
+    await expect(roots).toBeVisible()
+    await expect(detail).toContainText('默认保险箱')
+    await expect(page.getByTestId('vault-root-detail-status')).toContainText('不可用')
+    await expect(page.getByTestId('vault-root-detail-dir')).toContainText('D:/vault/default')
+    // 不可用存储库的「打开保险箱」禁用
+    await expect(page.getByTestId('vault-root-open')).toBeDisabled()
+
+    // 单击「家庭影音」:详情更新为它的用量 / 文件数 / 目录,仍在总览
+    await card.click()
+    await expect(roots).toBeVisible()
+    await expect(detail).toContainText('家庭影音')
+    await expect(page.getByTestId('vault-root-detail-status')).toContainText('可用')
+    await expect(page.getByTestId('vault-root-detail-files')).toContainText('3 个文件')
+    await expect(page.getByTestId('vault-root-detail-usage')).toContainText('保险箱已占用')
+    await expect(page.getByTestId('vault-root-detail-dir')).toContainText('E:/media/.linNasVault')
+    await expect(page.getByTestId('vault-root-open')).toBeEnabled()
+    // 单击选中时卡片带 is-sel 描边态
+    await expect(card).toHaveClass(/is-sel/)
+
+    // 总览支持列表 / 网格切换:两种模式都保留 vault-roots 容器,列表模式右侧显示可用状态
     await page.getByTestId('vault-view-list').click()
     await expect(roots).toHaveClass(/vroots--list/)
     await expect(card).toContainText('可用')
@@ -57,8 +94,8 @@ test.describe('保险箱存储库总览', () => {
     // 切回列表,便于按行操作「更多」菜单
     await page.getByTestId('vault-view-list').click()
 
-    // 点进该库 → 只列这个库的保险箱内容
-    await card.click()
+    // 双击该库 → 进入,只列这个库的保险箱内容
+    await card.dblclick()
     await expect(page.getByTestId('vault-primary-head')).toHaveCount(0)
     await expect(page.getByText('加密视频.mp4')).toBeVisible({ timeout: 5_000 })
 
@@ -76,5 +113,21 @@ test.describe('保险箱存储库总览', () => {
     await expect(crumbs).toContainText('家庭影音')
     await crumbs.getByRole('button', { name: '保险箱' }).click()
     await expect(page.getByTestId('vault-roots')).toBeVisible()
+  })
+})
+
+test.describe('保险箱存储库总览:触摸单击即进入', () => {
+  test.use({ hasTouch: true })
+
+  test('触摸屏上单击存储库卡直接进入(无双击手势)', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user', extraRoutes: [(p) => mockRoots(p)] })
+    await unlockVault(page)
+
+    const card = page.getByTestId('vault-root-lib1')
+    await expect(card).toBeVisible({ timeout: 5_000 })
+    // 触摸 tap(pointerType=touch)应直接进入该库保险箱,而不是只选中
+    await card.tap()
+    await expect(page.getByText('加密视频.mp4')).toBeVisible({ timeout: 5_000 })
+    await expect(page.getByTestId('vault-roots')).toHaveCount(0)
   })
 })

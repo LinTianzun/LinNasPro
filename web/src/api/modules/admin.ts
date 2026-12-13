@@ -13,6 +13,8 @@ export interface SettingsInfo {
   goarch: string
   ffmpeg: boolean
   vaultDir: string
+  /** 每个参与保险箱的根(主根 + 各存储库的 .linNasVault);老服务端没有该字段。 */
+  vaultRoots?: { id: string; name: string; dir: string; exists?: boolean }[]
   serverNow: number
   idleLockMinutes: number
   multiUser: boolean
