@@ -2,10 +2,10 @@
 // 与菜单动作分发(打开/下载/zip/改名/移动/复制/导出/加入系列/移出/排序/详情/删除)。
 // 删除确认(delConfirm)与系列动作函数由调用方注入。
 import { ref } from 'vue'
-import { vaultCopy, vaultInfo, vaultLs, vaultMove, vaultRename } from '@/api/modules/vault'
+import { vaultCopy, vaultInfo, vaultLs, vaultMove, vaultRename, vaultRoots } from '@/api/modules/vault'
 import { vaultZipUrl } from '@/api/modules/vault'
 import { toast } from '@/stores/toast'
-import type { VaultEntry, VaultInfo } from '@/api/modules/vault'
+import type { VaultEntry, VaultInfo, VaultRootStat } from '@/api/modules/vault'
 
 export function useVaultEntryMenu(deps: {
   vault: { vt: string | null }
@@ -73,14 +73,25 @@ export function useVaultEntryMenu(deps: {
   const pickPaths = ref<string[]>([])
   const pickDir = ref('')
   const pickDirs = ref<VaultEntry[]>([])
+  const pickRoots = ref<VaultRootStat[]>([])
   const pickLoading = ref(false)
   const pickOpenVault = ref(false)
+
+  async function loadPickRoots() {
+    if (!deps.vault.vt) return
+    try {
+      pickRoots.value = (await vaultRoots(deps.vault.vt)).roots
+    } catch {
+      pickRoots.value = []
+    }
+  }
 
   async function openPickerPaths(mode: 'move' | 'copy', paths: string[]) {
     pickMode.value = mode
     pickPaths.value = [...paths]
     pickDir.value = ''
     pickOpenVault.value = true
+    void loadPickRoots()
     await loadPickDirs()
   }
 
@@ -100,6 +111,11 @@ export function useVaultEntryMenu(deps: {
   }
   function pickEnter(d: VaultEntry) {
     pickDir.value = d.path
+    void loadPickDirs()
+  }
+  /** 跨存储库快捷入口:直接把目标设为某个存储库保险箱的根。 */
+  function pickRootTarget(r: VaultRootStat) {
+    pickDir.value = r.id ? `lib:${r.id}` : ''
     void loadPickDirs()
   }
   function pickUp() {
@@ -172,8 +188,8 @@ export function useVaultEntryMenu(deps: {
     menuFor, menuOpen, menuPos, openMenu,
     renameOpen, renameValue, renameBusy, doRename,
     infoOpen, infoData, openInfo,
-    pickMode, pickPaths, pickDir, pickDirs, pickLoading, pickOpenVault,
-    openPicker, openPickerPaths, loadPickDirs, pickEnter, pickUp, confirmPick,
+    pickMode, pickPaths, pickDir, pickDirs, pickRoots, pickLoading, pickOpenVault,
+    openPicker, openPickerPaths, loadPickDirs, pickEnter, pickRootTarget, pickUp, confirmPick,
     menuSelect,
   }
 }

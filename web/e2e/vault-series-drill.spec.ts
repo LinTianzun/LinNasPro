@@ -145,6 +145,12 @@ test.describe('保险箱:系列内下钻', () => {
     await expect(page.getByTestId('series-flat-files')).toContainText('系列内所有文件')
     await expect(page.locator('[data-testid="series-flat-file"]')).toHaveCount(2)
 
+    // 切到网格:系列内所有文件也按网格卡渲染(视图切换不再只影响目录区)
+    await page.getByTestId('vault-view-grid').click()
+    await expect(page.locator('.sflat__grid [data-testid="series-flat-file"]')).toHaveCount(2)
+    await expect(page.locator('.sflat__grid .vcard').first()).toBeVisible()
+    await page.getByTestId('vault-view-list').click()
+
     // 下钻到目录里,平铺区依然在(合集下钻同款)
     await page.locator('.vrow', { hasText: '影片' }).first().dblclick()
     await expect(page.locator('.vrow', { hasText: '第一集.mp4' })).toBeVisible()

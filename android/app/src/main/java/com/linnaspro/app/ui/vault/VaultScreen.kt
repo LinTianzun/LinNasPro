@@ -248,12 +248,14 @@ fun VaultScreen(
                     overview = true,
                     onOverview = onOverview,
                 )
-            } else if (path.isNotBlank()) {
+            } else {
+                // 库根 / 主根 / 子目录都渲染面包屑:保险箱 › 库名 › 子目录…
                 VaultBreadcrumb(
                     path = path,
                     libNames = ui.libNames,
                     onNavigate = onNavigatePath,
                     onOverview = onOverview,
+                    rootName = ui.rootName,
                 )
             }
         }
@@ -379,30 +381,42 @@ private fun VaultBreadcrumb(
     onNavigate: (String) -> Unit,
     overview: Boolean = false,
     onOverview: () -> Unit = {},
+    rootName: String = "",
 ) {
     val colors = LocalLinNasColors.current
     val segs = if (overview) emptyList() else path.trim('/').split('/').filter { it.isNotBlank() }
-    if (!overview && segs.isEmpty()) return
     Row(
         Modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // 第一级恒为「保险箱」:在总览时是当前层,在库内时点击回到总览。
+        // 第一级恒为「保险箱」:总览时是当前层,库内时点击回到存储库总览。
         CrumbChip(stringResource(R.string.vault_title), overview) { onOverview() }
-        segs.forEachIndexed { i, name ->
-            Icon(
-                painterResource(R.drawable.ic_chevron), null,
-                tint = colors.textDim.copy(alpha = 0.7f),
-                modifier = Modifier.size(12.dp),
-            )
-            val target = segs.take(i + 1).joinToString("/")
-            // `lib:<id>` 段显示成库名,但点击仍导航到原始 `lib:<id>`(不拆前缀)。
-            CrumbChip(vaultPathLabel(name, libNames), i == segs.lastIndex) { onNavigate(target) }
+        if (!overview && segs.isEmpty()) {
+            // 主根(默认保险箱)没有 `lib:<id>` 锚点,补一级显示名,维持「保险箱 › X」两级结构。
+            CrumbChevron(colors.textDim)
+            CrumbChip(rootName.ifBlank { stringResource(R.string.vault_default_root) }, true) {}
+        } else {
+            segs.forEachIndexed { i, name ->
+                CrumbChevron(colors.textDim)
+                val target = segs.take(i + 1).joinToString("/")
+                // `lib:<id>` 段显示成库名,但点击仍导航到原始 `lib:<id>`(库根,不拆前缀)。
+                CrumbChip(vaultPathLabel(name, libNames), i == segs.lastIndex) { onNavigate(target) }
+            }
         }
     }
+}
+
+@Composable
+private fun CrumbChevron(tint: androidx.compose.ui.graphics.Color) {
+    Icon(
+        painterResource(R.drawable.ic_chevron), null,
+        tint = tint.copy(alpha = 0.7f),
+        modifier = Modifier.size(12.dp),
+    )
 }
 
 /** 系列内的面包屑:系列名 › 子目录…;点某一段回到那层(空串 = 系列根)。 */
@@ -443,6 +457,7 @@ private fun CrumbChip(label: String, current: Boolean, onClick: () -> Unit) {
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
+            .widthIn(max = 200.dp)
             .clip(RoundedCornerShape(9.dp))
             .background(
                 if (current) colors.primary.copy(alpha = 0.14f)

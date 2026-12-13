@@ -83,6 +83,32 @@
         <item name="android:textColor">?attr/lOnPrimary</item>
         <item name="android:background">@drawable/bg_button_primary</item>
     </style>
+    <!--
+      系统 / Material3 原生 AlertDialog 的全局主题:显式钉死正文与次要文字颜色,
+      避免深色主题下容器是深色、文字仍是默认黑 (`android:textColorPrimary` 缺省)。
+      Compose 侧的颜色由 LinNasTheme 的 LocalContentColor 提供,这里兜住原生弹窗。
+    -->
+    <style name="Theme.LinNasPro.Dialog.Alert" parent="Theme.Material3.Dark.Dialog.Alert">
+        <item name="android:textColorPrimary">@color/t_blue_text</item>
+        <item name="android:textColorSecondary">@color/t_blue_text_dim</item>
+        <item name="android:colorBackground">@color/t_blue_surface_high</item>
+        <item name="android:background">@color/t_blue_surface_high</item>
+        <item name="android:windowBackground">@color/t_blue_surface_high</item>
+        <item name="colorSurface">@color/t_blue_surface_high</item>
+        <item name="colorOnSurface">@color/t_blue_text</item>
+        <item name="colorOnSurfaceVariant">@color/t_blue_text_dim</item>
+    </style>
+    <style name="Theme.LinNasPro.Dialog.Alert.Light" parent="Theme.Material3.Light.Dialog.Alert">
+        <item name="android:textColorPrimary">@color/t_light_text</item>
+        <item name="android:textColorSecondary">@color/t_light_text_dim</item>
+        <item name="android:colorBackground">@color/t_light_surface_high</item>
+        <item name="android:background">@color/t_light_surface_high</item>
+        <item name="android:windowBackground">@color/t_light_surface_high</item>
+        <item name="colorSurface">@color/t_light_surface_high</item>
+        <item name="colorOnSurface">@color/t_light_text</item>
+        <item name="colorOnSurfaceVariant">@color/t_light_text_dim</item>
+    </style>
+
     <style name="BtnTonal">
         <item name="android:layout_height">@dimen/button_height</item>
         <item name="android:minHeight">0dp</item>

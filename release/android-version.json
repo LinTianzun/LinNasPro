@@ -1,10 +1,22 @@
 {
-    "versionName":  "2.4.68",
-    "versionCode":  279,
-    "file":  "linNasPro-2.4.68-release.apk",
-    "sha256":  "d47b4f5a6d31d204a9c693f567be7cd96a859253dfcc43ddac1d1ae35eabc2ec",
-    "notes":  "**保险箱先看「存储库」，再看库内保险箱**：Web / Android 进入保险箱的第一层现在是存储库总览卡片（每张卡显示该库保险箱的「保险箱已占用 X / 共 Y」、文件数、占用条、不可用徽标）；点进去才列该库保险箱里的文件。导入到保险箱默认落在**源文件所在存储库自己的**保险箱根（主根卡片点进去是「默认保险箱」）。新增 `GET /api/vault/roots`（未解锁 401；用量 20 秒缓存）。回归上保留旧路径：接口拿不到数据时前端回落到原来的根列表，不会出现打不开保险箱 / 打不开文件。\n**修掉全站容量偏小约 4.9%**：服务端一直用 `÷ 1e6` 却声称单位是 MB，而 Web（`fmtSize`）与 Android（`size`）都按 1024 还原。`disks.go` / `fsops.go` / `overview.go` 统一改为 `÷ (1 \u003c\u003c 20)`，磁盘用量、存储分析、概览统计与客户端显示现在一致。\n**勾选改为悬停显现**：「我的合集」条目、「文件分享」卡片、回收站行默认隐藏勾选框，鼠标移上去 / 选中 / 键盘聚焦才显现（触摸设备常显）。\n**侧栏收起时的悬浮标题变小**：气泡字号从 `--fs-md` 降到 `--fs-sm`，内边距与圆角收紧，不再压过标题。\n**合集拖拽更耐看**：其他卡片让位的 FLIP 动画 180ms→260ms、缓动改为先快后稳，被拖起的卡片轻微放大 + 阴影 + 半透明，拖起来不再「一闪而过」。\n**Android 弹窗文字看得清了**：确认 / 提示弹窗、头像裁剪、会话卡片统一走 `LinNasTheme` 的 surfaceHigh / text / textDim 配色，不再出现「字与背景太接近」。\n新增 `server/vault_roots_api.go`、`TestVaultRootsOverview`、`TestOverviewCapacityIsBinaryMB`、`web/e2e/vault-roots.spec.ts`、Android `VaultOverviewTest`（5 例）。",
+    "versionName":  "2.4.69",
+    "versionCode":  280,
+    "file":  "linNasPro-2.4.69-release.apk",
+    "sha256":  "4be23f8b3b3c4d46b7e3a99d4d1a0db0235d9e04c94347c665ecd5a36b0cac98",
+    "notes":  "**面包屑把存储库纳入（双端）**：保险箱现在是 `保险箱 › 库名 › 子目录…`，每一级都能点（「保险箱」回总览、库名回该库根）；主根显示「默认保险箱」。Android 端此前没有面包屑，这次新增。\n**A 库保险箱的文件可以移到 B 库保险箱**：`/api/vault/move|copy` 现在支持跨存储库目标；不同物理盘时自动走「复制 → 校验大小 → 删源」（EXDEV 兜底），目录递归复制后按目标路径重新加密命名；目标是只读库返回 403、库被禁用/移除返回 400「目标存储库不可用」。Web 移动/复制弹窗与 Android 目录选择器顶部都加了「各存储库保险箱」快捷入口。\n**系列自动跟随**：保险箱「系列」只存路径，过去文件被移动/重命名后系列会「文件不存在」；现在移动/重命名（含跨库移动、目录前缀移动）会同步改写系列里的路径、排序与 `@` 封面，复制不影响。\n**Web 根层存储库支持列表/网格切换**：总览页的视图按钮现在也作用于存储库总览（列表：一行一库 + 用量条 + 可用状态；网格卡重做，图标/标题/用量分层、悬停微抬）。「系列」里所有文件也跟随网格/列表切换，不再固定成行。\n**Android 修「一进保险箱就弹 该存储库不可用」误报**：只有真正进入某个具体库、且该库确认不可用时才提示；总览与主根不再误报；401/403 转为「请重新解锁」。\n**Android 弹窗对比度全局修复**：深色下弹窗正文此前是纯黑（≈1.3:1，不可读），根因是 Dialog/Sheet 是独立窗口、Material3 默认 `LocalContentColor` 回退黑色。现在主题根统一 `LocalContentColor = LinNasColors.text`，并新增 `Theme.LinNasPro.Dialog.Alert(.Light)` 挂 `android:alertDialogTheme`（正文 ≈13.6:1、次要 ≈6.2:1）。\n新增 `server/vault_crossdevice.go`、`vault_move_crossroot_test.go`(5)、`vault_series_move_test.go`(5)、Android `DialogContrastTest`(3)、Web 两个 spec 的列表/跨库断言。",
     "history":  [
+                    {
+                        "version":  "2.4.69",
+                        "notes":  [
+                                      "**面包屑把存储库纳入（双端）**：保险箱现在是 `保险箱 › 库名 › 子目录…`，每一级都能点（「保险箱」回总览、库名回该库根）；主根显示「默认保险箱」。Android 端此前没有面包屑，这次新增。",
+                                      "**A 库保险箱的文件可以移到 B 库保险箱**：`/api/vault/move|copy` 现在支持跨存储库目标；不同物理盘时自动走「复制 → 校验大小 → 删源」（EXDEV 兜底），目录递归复制后按目标路径重新加密命名；目标是只读库返回 403、库被禁用/移除返回 400「目标存储库不可用」。Web 移动/复制弹窗与 Android 目录选择器顶部都加了「各存储库保险箱」快捷入口。",
+                                      "**系列自动跟随**：保险箱「系列」只存路径，过去文件被移动/重命名后系列会「文件不存在」；现在移动/重命名（含跨库移动、目录前缀移动）会同步改写系列里的路径、排序与 `@` 封面，复制不影响。",
+                                      "**Web 根层存储库支持列表/网格切换**：总览页的视图按钮现在也作用于存储库总览（列表：一行一库 + 用量条 + 可用状态；网格卡重做，图标/标题/用量分层、悬停微抬）。「系列」里所有文件也跟随网格/列表切换，不再固定成行。",
+                                      "**Android 修「一进保险箱就弹 该存储库不可用」误报**：只有真正进入某个具体库、且该库确认不可用时才提示；总览与主根不再误报；401/403 转为「请重新解锁」。",
+                                      "**Android 弹窗对比度全局修复**：深色下弹窗正文此前是纯黑（≈1.3:1，不可读），根因是 Dialog/Sheet 是独立窗口、Material3 默认 `LocalContentColor` 回退黑色。现在主题根统一 `LocalContentColor = LinNasColors.text`，并新增 `Theme.LinNasPro.Dialog.Alert(.Light)` 挂 `android:alertDialogTheme`（正文 ≈13.6:1、次要 ≈6.2:1）。",
+                                      "新增 `server/vault_crossdevice.go`、`vault_move_crossroot_test.go`(5)、`vault_series_move_test.go`(5)、Android `DialogContrastTest`(3)、Web 两个 spec 的列表/跨库断言。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.68",
                         "notes":  [
@@ -101,15 +113,6 @@
                                       "测试：新增 `VersionScreenTest` 5 例（本地/服务端版本、待装卡片与下载回调、已最新、错误态、要点解析回退历史）+ `VersionScreenSplitGuardTest` 3 例（Activity ≤620 行且不得抄回 composable、Screen 文件必须承载入口与状态、状态类不得引用生命周期）。",
                                       "顺带修正 `UpdateIntegrityTest` 的降级断言到新字段名（`expected.code \u003c= ui.localCode`）。",
                                       "回归：全量单测 **831 例 0 失败**；产物 `release/linNasPro-2.4.58-release.apk`（vc269）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.57",
-                        "notes":  [
-                                      "图片查看器（C1-b）整页 Compose 化：删除 `activity_image.xml` 与 `findViewById` 顶栏/底栏，改由 `ui/image/ImageScreen.kt`",
-                                      "「减少动画」开启时 chrome 直接切终态，不再淡入淡出；顶栏/底栏内边距改用 Compose `WindowInsets` 处理系统栏。",
-                                      "新增 `ImageScreenTest` 4 例（名称/计数、保存可用性、四个动作回调）、`ImageComposeGuardTest` 4 例（禁回退 View、布局文件不得复活、行数上限、主题与字号）。",
-                                      "回归：Android 全量单测 **815 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.57-release.apk`（vc268）。"
                                   ]
                     }
                 ]

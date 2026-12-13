@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"io"
 	"io/fs"
+	"log"
 	"net/http"
 	"os"
 	"path"
@@ -19,6 +20,52 @@ import (
 //  内部再经 vaultLookup 解析到真实磁盘容器;写操作一律用 v2 的
 //  token 文件名 + 加密显示名,绝不泄露明文。
 // ============================================================
+
+// vaultEntryRel 返回某个磁盘条目的逻辑路径(目录返回其自身;文件按容器 header / 磁盘名
+// 取显示名),用于移动 / 重命名后把系列里的旧路径改写到新位置。
+func (s *Server) vaultEntryRel(mk []byte, abs string) string {
+	info, err := os.Lstat(abs)
+	if err != nil {
+		return ""
+	}
+	if info.IsDir() {
+		return s.vaultDirRel(abs)
+	}
+	dir := filepath.Dir(abs)
+	name := ""
+	if isEncryptedContainer(abs) {
+		if d, _, derr := vaultContainerDisplay(mk, abs); derr == nil {
+			name = d
+		}
+	}
+	if name == "" {
+		name = vaultDisplayName(filepath.Base(abs))
+	}
+	return joinRel(s.vaultDirRel(dir), name)
+}
+
+// rewriteSeriesAfterMove 尽力把当前用户的系列路径从 oldRel 前缀改写到 newRel 前缀。
+// 任何失败只记日志,绝不影响移动 / 重命名主操作;系列功能未初始化时直接跳过。
+func (s *Server) rewriteSeriesAfterMove(r *http.Request, oldRel, newRel string) {
+	if s.vaultSeries == nil {
+		return
+	}
+	oldRel = seriesPathForm(oldRel)
+	newRel = seriesPathForm(newRel)
+	if oldRel == "" || newRel == "" || oldRel == newRel {
+		return
+	}
+	user := strings.TrimSpace(r.Header.Get("X-Series-User"))
+	if user == "" {
+		user = currentUserName(r)
+	}
+	if user == "" {
+		return
+	}
+	if _, err := s.vaultSeries.rewritePaths(user, oldRel, newRel); err != nil {
+		log.Printf("保险箱系列路径跟随失败(%s -> %s): %v", oldRel, newRel, err)
+	}
+}
 
 // rewriteVaultNameInPlace 只改写容器 header 里的显示名,数据区原样保留。
 // 返回 false 表示该容器头部区放不下新显示名(例如旧版 512 字节头部区遇上
@@ -218,13 +265,33 @@ func (s *Server) moveVaultFile(mk []byte, abs, destDir, display string, encrypte
 		if filepath.Clean(target) == filepath.Clean(abs) {
 			return target, nil
 		}
-		return target, os.Rename(abs, target)
+		if err := vaultRenameFn(abs, target); err != nil {
+			if isCrossDeviceErr(err) {
+				// 跨盘:在目标目录按目标 token 重新生成容器后删源。
+				return s.rewriteVaultFileAs(mk, abs, destDir, display)
+			}
+			return "", err
+		}
+		return target, nil
 	}
 	target := filepath.Join(destDir, display)
 	if filepath.Clean(target) == filepath.Clean(abs) {
 		return target, nil
 	}
-	return target, os.Rename(abs, target)
+	if err := vaultRenameFn(abs, target); err != nil {
+		if isCrossDeviceErr(err) {
+			// 明文文件跨盘:复制 + 校验大小 + 删源。
+			if cerr := copyFileVerified(abs, target, 0o644); cerr != nil {
+				return "", cerr
+			}
+			if rerr := os.Remove(abs); rerr != nil {
+				return "", rerr
+			}
+			return target, nil
+		}
+		return "", err
+	}
+	return target, nil
 }
 
 // renameVaultDirWithRetry 重命名目录,遇 Windows「被其他进程占用」类错误时
@@ -313,9 +380,11 @@ func (s *Server) handleVaultRename(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	newRel := joinRel(s.vaultDirRel(parent), req.NewName)
+	s.rewriteSeriesAfterMove(r, req.Path, newRel)
 	writeJSON(w, 200, map[string]string{
 		"name": req.NewName,
-		"path": joinRel(s.vaultDirRel(parent), req.NewName),
+		"path": newRel,
 	})
 }
 
@@ -338,9 +407,9 @@ func (s *Server) handleVaultMove(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "没有选中文件")
 		return
 	}
-	destAbs, derr := s.vaultAbs(req.Dest)
+	destAbs, derr := s.vaultDestAbs(req.Dest)
 	if derr != nil {
-		writeErr(w, 400, "目标文件夹无效")
+		writeErr(w, destErrStatus(derr), derr.Error())
 		return
 	}
 	if werr := s.vaultWritable(destAbs); werr != nil {
@@ -348,8 +417,10 @@ func (s *Server) handleVaultMove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if info, err := os.Stat(destAbs); err != nil || !info.IsDir() {
-		writeErr(w, 404, "目标文件夹不存在")
-		return
+		if eerr := s.ensureVaultDestDir(destAbs); eerr != nil {
+			writeErr(w, 404, "目标文件夹不存在")
+			return
+		}
 	}
 	errs := []string{}
 	moved := 0
@@ -368,21 +439,14 @@ func (s *Server) handleVaultMove(w http.ResponseWriter, r *http.Request) {
 			errs = append(errs, disp+": 文件不存在")
 			continue
 		}
-		if info.IsDir() {
-			dst := filepath.Join(destAbs, vaultUniqueDirName(destAbs, filepath.Base(abs)))
-			if rerr := os.Rename(abs, dst); rerr != nil {
-				errs = append(errs, disp+": 移动失败: "+rerr.Error())
-				continue
-			}
-			_ = s.vaultRekeyTree(vmk, dst)
-			_ = hideVaultPath(dst)
-		} else {
-			newDisp := s.vaultUniqueDisplay(destAbs, vmk, disp)
-			if _, rerr := s.moveVaultFile(vmk, abs, destAbs, newDisp, encrypted); rerr != nil {
-				errs = append(errs, disp+": 移动失败: "+rerr.Error())
-				continue
-			}
+		// 跨物理盘(不同存储库)时 os.Rename 会 EXDEV,由 movePathCrossDevice
+		// 自动退化成「复制 + 校验 + 删源」;同盘仍是 rename。
+		newAbs, merr := s.movePathCrossDevice(vmk, abs, destAbs, encrypted, info.IsDir())
+		if merr != nil {
+			errs = append(errs, disp+": 移动失败: "+merr.Error())
+			continue
 		}
+		s.rewriteSeriesAfterMove(r, rel, s.vaultEntryRel(vmk, newAbs))
 		moved++
 	}
 	writeJSON(w, 200, map[string]any{"ok": len(errs) == 0, "count": moved, "errors": errs})
@@ -407,9 +471,9 @@ func (s *Server) handleVaultCopy(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "没有选中文件")
 		return
 	}
-	destAbs, derr := s.vaultAbs(req.Dest)
+	destAbs, derr := s.vaultDestAbs(req.Dest)
 	if derr != nil {
-		writeErr(w, 400, "目标文件夹无效")
+		writeErr(w, destErrStatus(derr), derr.Error())
 		return
 	}
 	if werr := s.vaultWritable(destAbs); werr != nil {
@@ -417,8 +481,10 @@ func (s *Server) handleVaultCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if info, err := os.Stat(destAbs); err != nil || !info.IsDir() {
-		writeErr(w, 404, "目标文件夹不存在")
-		return
+		if eerr := s.ensureVaultDestDir(destAbs); eerr != nil {
+			writeErr(w, 404, "目标文件夹不存在")
+			return
+		}
 	}
 	errs := []string{}
 	copied := 0
@@ -438,10 +504,13 @@ func (s *Server) handleVaultCopy(w http.ResponseWriter, r *http.Request) {
 				errs = append(errs, disp+": 不能复制到自身内部")
 				continue
 			}
-			if _, rerr := s.copyVaultTree(vmk, abs, destAbs); rerr != nil {
+			newDir, rerr := s.copyVaultTree(vmk, abs, destAbs)
+			if rerr != nil {
 				errs = append(errs, disp+": 复制失败: "+rerr.Error())
 				continue
 			}
+			// 跨根复制后按目标路径重算容器名/token,确保在新库按自己的根派生。
+			_ = s.vaultRekeyTree(vmk, newDir)
 		} else if _, rerr := s.copyVaultFileAs(vmk, abs, destAbs, disp, encrypted); rerr != nil {
 			errs = append(errs, disp+": 复制失败: "+rerr.Error())
 			continue

@@ -13,6 +13,8 @@
         <item name="lDanger">@color/danger</item>
         <item name="lSuccess">@color/mint</item>
         <item name="lIsLight">false</item>
+        <!-- 原生 AlertDialog 走主题色,正文/次要文字与深色底有足够对比(见 styles.xml) -->
+        <item name="android:alertDialogTheme">@style/Theme.LinNasPro.Dialog.Alert</item>
         <item name="colorPrimary">@color/t_blue_primary</item>
         <item name="colorOnPrimary">@color/t_blue_on_primary</item>
         <item name="colorSecondary">@color/t_blue_primary</item>
@@ -189,6 +191,7 @@
         <item name="lDanger">@color/danger_light</item>
         <item name="lSuccess">@color/mint_light</item>
         <item name="lIsLight">true</item>
+        <item name="android:alertDialogTheme">@style/Theme.LinNasPro.Dialog.Alert.Light</item>
         <item name="colorPrimary">@color/t_light_primary</item>
         <item name="colorOnPrimary">@color/t_light_on_primary</item>
         <item name="colorSecondary">@color/t_light_primary</item>
@@ -298,6 +301,7 @@
         <item name="colorOnPrimary">#000000</item>
         <item name="colorSurface">#000000</item>
         <item name="colorOnSurface">#FFFFFF</item>
+        <item name="android:alertDialogTheme">@style/Theme.LinNasPro.Dialog.Alert</item>
         <!-- 主题语义属性:播放页固定纯黑,避免 ThemeColors / Compose 取到兜底灰;切主题不影响这里 -->
         <item name="lInk">#000000</item>
         <item name="lSurface">#000000</item>

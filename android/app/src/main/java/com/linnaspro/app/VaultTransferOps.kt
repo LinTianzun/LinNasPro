@@ -237,6 +237,16 @@ import java.io.File
     }
 
     internal fun VaultActivity.showVaultDirPicker(token: String, rels: List<String>, move: Boolean) {
+        lifecycleScope.launch {
+        // 先取存储库列表,在目录选择器顶部给「存储库」快捷区,支持跨库移动/复制;
+        // 取不到(旧服务端 404 等)就降级为只在当前库内浏览。
+        val roots = try {
+            withContext(Dispatchers.IO) { client.vaultRoots(token) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val quick = roots.filter { !it.isMain && it.available && it.entryPath.isNotBlank() }
+            .map { DirEntry(label = (it.libName.ifBlank { it.name }) + " /", path = it.entryPath) }
         sheets.show {
             DirBrowserSheet(
                 state = DirBrowserState(
@@ -257,6 +267,8 @@ import java.io.File
                     },
                     // 根目录永远可选:即使当前在深层目录也能一键回到根
                     rootEntry = DirEntry(label = getString(R.string.vault_root), path = ""),
+                    // 顶部「存储库」快捷区:点一下定位到该库的保险箱根(lib:<id>),即可跨库移动/复制。
+                    quickEntries = quick,
                     upEntry = { dir ->
                         if (dir.isBlank()) null
                         else DirEntry(
@@ -306,6 +318,7 @@ import java.io.File
                 ),
                 onDismiss = { sheets.dismiss() },
             )
+        }
         }
     }
 

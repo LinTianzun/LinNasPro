@@ -473,6 +473,105 @@ func (vs *vaultSeriesStore) removePaths(user, id string, paths []string) (vaultS
 	return vaultSeries{}, errNotFound("系列不存在")
 }
 
+// ---------- 路径跟随(移动/重命名后自动改写系列路径) ----------
+
+// seriesPathForm 把任意形式的相对路径归一成系列里存储的形状:以 / 开头、\ 转 /。
+func seriesPathForm(p string) string {
+	p = strings.TrimSpace(strings.ReplaceAll(p, "\\", "/"))
+	p = "/" + strings.TrimPrefix(p, "/")
+	if p == "/" {
+		return ""
+	}
+	return p
+}
+
+// rewriteSeriesPath 把单条路径按前缀改写:等于 oldPrefix,或位于 oldPrefix 目录之下
+// (oldPrefix + "/")时替换前缀;其余原样返回 ok=false。
+func rewriteSeriesPath(p, oldPrefix, newPrefix string) (string, bool) {
+	if p == oldPrefix {
+		return newPrefix, true
+	}
+	if strings.HasPrefix(p, oldPrefix+"/") {
+		return newPrefix + p[len(oldPrefix):], true
+	}
+	return p, false
+}
+
+// rewriteSeriesSlice 批量改写并去重(保留首次出现顺序),返回改写后的切片与被改写的条目数。
+func rewriteSeriesSlice(paths []string, oldPrefix, newPrefix string) ([]string, int) {
+	if len(paths) == 0 {
+		return paths, 0
+	}
+	out := make([]string, 0, len(paths))
+	seen := make(map[string]bool, len(paths))
+	n := 0
+	for _, p := range paths {
+		np, ok := rewriteSeriesPath(p, oldPrefix, newPrefix)
+		if ok {
+			n++
+		}
+		if seen[np] {
+			continue
+		}
+		seen[np] = true
+		out = append(out, np)
+	}
+	return out, n
+}
+
+// rewritePaths 把一个用户所有系列里以 oldPrefix 开头的路径改写为 newPrefix,
+// 覆盖 Paths、Order 与「@/路径」形式的 Cover;仅在有变化时落盘,返回改写的条目数。
+// 目录移动时 oldPrefix 之下所有子路径会一并改前缀;新旧路径同时存在时自动去重。
+func (vs *vaultSeriesStore) rewritePaths(user, oldPrefix, newPrefix string) (int, error) {
+	oldPrefix = seriesPathForm(oldPrefix)
+	newPrefix = seriesPathForm(newPrefix)
+	if oldPrefix == "" || newPrefix == "" || oldPrefix == newPrefix {
+		return 0, nil
+	}
+	vs.mu.Lock()
+	defer vs.mu.Unlock()
+	list := vs.users[user]
+	changed := 0
+	dirty := false
+	for i := range list {
+		seriesChanged := false
+		if len(list[i].Paths) > 0 {
+			if np, n := rewriteSeriesSlice(list[i].Paths, oldPrefix, newPrefix); n > 0 {
+				list[i].Paths = np
+				changed += n
+				seriesChanged = true
+			}
+		}
+		if len(list[i].Order) > 0 {
+			if np, n := rewriteSeriesSlice(list[i].Order, oldPrefix, newPrefix); n > 0 {
+				list[i].Order = np
+				changed += n
+				seriesChanged = true
+			}
+		}
+		if strings.HasPrefix(list[i].Cover, vaultSeriesCoverVaultPrefix) {
+			raw := strings.TrimPrefix(list[i].Cover, vaultSeriesCoverVaultPrefix)
+			if np, ok := rewriteSeriesPath(raw, oldPrefix, newPrefix); ok {
+				list[i].Cover = vaultSeriesCoverVaultPrefix + np
+				changed++
+				seriesChanged = true
+			}
+		}
+		if seriesChanged {
+			list[i].UpdatedAt = time.Now().Unix()
+			dirty = true
+		}
+	}
+	if !dirty {
+		return changed, nil
+	}
+	vs.users[user] = list
+	if err := vs.saveLocked(); err != nil {
+		return changed, err
+	}
+	return changed, nil
+}
+
 // ---------- HTTP ----------
 
 /** seriesOwner 校验解锁状态并返回用户名;失败时已经写过响应。 */

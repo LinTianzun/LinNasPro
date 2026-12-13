@@ -85,6 +85,8 @@ class DirBrowserState(
     val multiSelect: Boolean = false,
     /** 固定置顶的动作行,例如保险箱的「根目录」。 */
     val rootEntry: DirEntry? = null,
+    /** 置顶「存储库」快捷区:每个库一行,点击即定位到 `lib:<id>` 根(跨存储库移动/复制)。 */
+    val quickEntries: List<DirEntry> = emptyList(),
     /** 按当前路径算出的「上一级」行;返回 null 表示已在顶层。 */
     val upEntry: ((path: String) -> DirEntry?)? = null,
     /** 多选模式下的「导入当前文件夹」行。 */
@@ -126,6 +128,8 @@ fun DirBrowserSheet(state: DirBrowserState, onDismiss: () -> Unit) {
     }
 
     val actionRows = buildList {
+        // 存储库快捷区放最上面,方便跨库选择目标。
+        addAll(state.quickEntries)
         state.rootEntry?.let { add(it) }
         state.upEntry?.invoke(path)?.let { add(it) }
         state.currentFolderEntry?.invoke(path)?.let { add(it) }

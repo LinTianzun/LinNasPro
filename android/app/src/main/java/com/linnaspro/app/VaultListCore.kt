@@ -111,12 +111,34 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
                     VaultSession.lock()
                     toast(getString(R.string.vault_session_expired))
                     promptUnlock()
+                } else if (e is ApiException && e.code in 401..403) {
+                    // 票据失效 / 无权限:这是「需要重新解锁」,不是「某存储库不可用」。
+                    // 之前会落进下面的 4xx 分支误报「该存储库不可用」,现统一走会话失效退回解锁。
+                    vt = null
+                    VaultSession.lock()
+                    toast(getString(R.string.vault_session_expired))
+                    promptUnlock()
                 } else if (vaultPath.startsWith("lib:") && e is ApiException && e.code in 400..499) {
-                    // 多根协议:某存储库被禁用 / 移除后,`lib:<id>/...` 请求会返回 4xx。
-                    // 友好提示并退回上一层(库根 → 合并根),而不是白屏或停在空列表。
-                    toast(getString(R.string.vault_lib_unavailable))
-                    vaultPath = vaultParentPath(vaultPath)
-                    loadList()
+                    // 多根协议:某存储库被禁用 / 移除后,`lib:<id>/...` 请求才会返回 4xx。
+                    // 只有「确实确认该库不可用」(roots 里 available=false,或 roots 非空但查不到该库)
+                    // 才提示并退回上一层;拿不到 roots、或该库仍可用时按普通读取失败处理,
+                    // 避免一进保险箱 / 网络抖动就把正常库误报成「该存储库不可用」。
+                    val libId = vaultPath.removePrefix("lib:").substringBefore('/')
+                    val roots = ui.roots.takeIf { it.isNotEmpty() }
+                        ?: try {
+                            withContext(Dispatchers.IO) { client.vaultRoots(token) }
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    val hit = roots.firstOrNull { it.libId == libId }
+                    val confirmedUnavailable = roots.isNotEmpty() && (hit == null || !hit.available)
+                    if (confirmedUnavailable) {
+                        toast(getString(R.string.vault_lib_unavailable))
+                        vaultPath = vaultParentPath(vaultPath)
+                        loadList()
+                    } else {
+                        toast(getString(R.string.vault_read_failed, e.message ?: ""))
+                    }
                 } else {
                     toast(getString(R.string.vault_read_failed, e.message ?: ""))
                 }
@@ -178,6 +200,12 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
             } catch (e: Exception) {
                 if (resumedFromSession) {
                     resumedFromSession = false
+                    vt = null
+                    VaultSession.lock()
+                    toast(getString(R.string.vault_session_expired))
+                    promptUnlock()
+                } else if (e is ApiException && e.code in 401..403) {
+                    // 未解锁 / 票据失效:直接退回解锁,不再叠一条「读取失败」二次弹错。
                     vt = null
                     VaultSession.lock()
                     toast(getString(R.string.vault_session_expired))

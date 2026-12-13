@@ -17,8 +17,10 @@ const props = withDefaults(
     listDirs?: (vpath: string) => Promise<CrumbDir[]>
     /** 原始分段 → 展示名(如保险箱多根时的 "lib:lib2" → 存储库名) */
     segmentLabels?: Record<string, string>
+    /** 追加在路径末尾的虚拟层级(如保险箱「系列」层),点击同样 emit navigate */
+    trailing?: { label: string; vpath: string }[]
   }>(),
-  { listDirs: undefined, segmentLabels: undefined },
+  { listDirs: undefined, segmentLabels: undefined, trailing: undefined },
 )
 const emit = defineEmits<{ navigate: [vpath: string]; dropOn: [e: DragEvent, vpath: string] }>()
 
@@ -36,6 +38,8 @@ const crumbs = computed<Crumb[]>(() => {
     acc += `/${s}`
     out.push({ label: props.segmentLabels?.[s] ?? s, vpath: acc })
   }
+  // 追加虚拟层级(不参与路径拼接,仅用于展示与点击回调)。
+  for (const t of props.trailing ?? []) out.push({ label: t.label, vpath: t.vpath })
   return out
 })
 

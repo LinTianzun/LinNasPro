@@ -1068,7 +1068,22 @@ const app = useAppStore()
 const crumbLabels = computed<Record<string, string>>(() => {
   const out: Record<string, string> = {}
   for (const l of app.enabledLibs) out[`lib:${l.id}`] = l.name
+  // 根层接口返回的存储库名优先(可能与文件库显示名不同),保证「保险箱 › 库名」准确。
+  for (const r of roots.value) if (r.id) out[`lib:${r.id}`] = r.name
   return out
+})
+
+/** 系列视图的面包屑虚拟层级:保险箱 › 系列 › 系列名,都可点回。 */
+const seriesTrail = computed<{ label: string; vpath: string }[]>(() => {
+  if (scope.value === 'series') return [{ label: '系列', vpath: '/v/__series' }]
+  if (inSeries.value) {
+    const name = currentSeries.value?.name ?? '系列'
+    return [
+      { label: '系列', vpath: '/v/__series' },
+      { label: name, vpath: `/v/__series/${seriesId.value}` },
+    ]
+  }
+  return []
 })
 
 async function load() {
@@ -1238,6 +1253,13 @@ async function onDropFolder(target: VaultEntry, ev: DragEvent) {
 }
 
 function goSeg(seg: string) {
+  // 系列层虚拟面包屑:不进目录,回到系列列表 / 打开对应系列。
+  if (seg.startsWith('/v/__series')) {
+    const rest = seg.slice('/v/__series'.length).replace(/^\//, '')
+    setScope('series')
+    if (rest) openSeries(rest)
+    return
+  }
   // 面包屑给的是 /v/... 虚拟路径;保险箱接口要的是相对根路径。
   path.value = vaultRelFromCrumb(seg)
   // 面包屑是「回到目录浏览」的动作:必须同时退出系列 / 聚合 scope。
@@ -1583,12 +1605,23 @@ const {
   menuFor, menuOpen, menuPos, openMenu,
   renameOpen, renameValue, renameBusy, doRename,
   infoOpen, infoData, openInfo,
-  pickMode, pickDir, pickDirs, pickLoading, pickOpenVault,
-  openPicker, openPickerPaths, pickEnter, pickUp, confirmPick,
+  pickMode, pickDir, pickDirs, pickRoots, pickLoading, pickOpenVault,
+  openPicker, openPickerPaths, pickEnter, pickRootTarget, pickUp, confirmPick,
   menuSelect,
 } = useVaultEntryMenu({
   vault, enter, exportEntry, openAddSeries, removeFromSeries, moveSeriesEntry,
   delConfirm, load, rawUrl: vaultRawUrl,
+})
+
+/** 移动/复制弹窗当前目标路径的可读标签(跨存储库时显示库名,而不是 lib:<id>)。 */
+const pickDirLabel = computed(() => {
+  if (!pickDir.value) return '/ (保险箱根目录)'
+  if (/^lib:[^/]+$/.test(pickDir.value)) {
+    const id = pickDir.value.slice(4)
+    const r = pickRoots.value.find((x) => x.id === id)
+    return `/${r?.name ?? id}（存储库根目录）`
+  }
+  return `/${pickDir.value}`
 })
 
 
@@ -1843,7 +1876,7 @@ useHotkeys(
           data-testid="dir-back"
           @click="backFromDir"
         >上一级</LnBtn>
-        <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" :segment-labels="crumbLabels" @navigate="goSeg" />
+        <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" :segment-labels="crumbLabels" :trailing="seriesTrail" @navigate="goSeg" />
         <div v-if="rootFocus === 'primary' && path === ''" class="vault__scopechip" data-testid="vault-primary-head">
           <LnIcon name="folder" :size="14" />默认保险箱
         </div>
@@ -1981,7 +2014,7 @@ useHotkeys(
           <LnBtn variant="tonal" size="sm" data-testid="series-drill-retry" @click="loadSeriesDrill(seriesDrill?.path ?? '')">重试</LnBtn>
         </div>
         <!-- 最外层:存储库总览(与「我的文件」一致:先选库,再进库里的保险箱) -->
-        <div v-else-if="isRootOverview" class="vroots" data-testid="vault-roots">
+        <div v-else-if="isRootOverview" class="vroots" :class="view === 'list' ? 'vroots--list' : 'vroots--grid'" data-testid="vault-roots">
           <LnSpinner v-if="rootsLoading && !roots.length" />
           <p v-if="!rootsLoading && !roots.length" class="vroots__hint">
             还没有可用的存储库保险箱。先在「我的文件」里添加存储库,再回到这里。
@@ -2010,8 +2043,11 @@ useHotkeys(
                 <span>{{ rootPct(r) }}%</span>
               </div>
             </div>
-            <span v-if="!r.available" class="vroot__badge">不可用</span>
-            <LnIcon v-else name="next" :size="18" class="vroot__chev" />
+            <span v-if="view === 'list'" class="vroot__state" :class="{ 'vroot__state--off': !r.available }">{{ r.available ? '可用' : '不可用' }}</span>
+            <template v-else>
+              <span v-if="!r.available" class="vroot__badge">不可用</span>
+              <LnIcon v-else name="next" :size="18" class="vroot__chev" />
+            </template>
           </article>
         </div>
         <LnEmptyState v-else-if="displayEntries.length === 0" icon="lock" :title="String(scope).startsWith('s:') ? '这个系列还是空的' : '这里还没有内容'" hint="上传文件,或切换到「目录浏览」新建文件夹" />
@@ -2134,7 +2170,7 @@ useHotkeys(
               <span class="sflat__title">系列内所有文件 <small>{{ shownSeriesFlat.length }} 项</small></span>
               <span class="sflat__hint">双击直接播放 / 查看</span>
             </div>
-            <div class="vault__list">
+            <div v-if="view === 'list'" class="vault__list">
               <div
                 v-for="f in shownSeriesFlat"
                 :key="f.path"
@@ -2152,6 +2188,27 @@ useHotkeys(
                 <span class="vrow__name">{{ f.name }}</span>
                 <span class="vrow__dir">{{ relDir(f.path) }}</span>
                 <span class="vrow__meta">{{ fmtSize(f.size) }} · {{ fmtTime(f.modTime) }}</span>
+              </div>
+            </div>
+            <div v-else class="vault__grid sflat__grid">
+              <div
+                v-for="f in shownSeriesFlat"
+                :key="f.path"
+                class="vcard"
+                :class="{ 'vcard--on': sel === f.path }"
+                data-testid="series-flat-file"
+                :title="f.path"
+                @click="pickRow(f, $event)"
+                @dblclick="enter(f)"
+              >
+                <div class="vcard__thumb" :class="`vcard__thumb--${kindKey(f)}`">
+                  <img v-if="thumbable(f)" :src="entryThumb(f)" loading="lazy" decoding="async" alt="" @error="markThumbFailed(f.path)">
+                  <LnIcon v-else :name="fileIcon(f.name, false)" :size="32" />
+                </div>
+                <div class="vcard__label">
+                  <span class="vcard__name" :title="f.name">{{ f.name }}</span>
+                  <span class="vcard__meta">{{ relDir(f.path) }} · {{ fmtSize(f.size) }}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -2488,9 +2545,24 @@ useHotkeys(
 
     <!-- 移动 / 复制到保险箱内的文件夹 -->
     <LnModal v-if="pickOpenVault" v-model="pickOpenVault" :title="pickMode === 'move' ? '移动到…' : '复制到…'" width="440px">
+      <div v-if="pickRoots.length" class="vault__pickroots" data-testid="vault-pick-roots">
+        <p class="vault__pickroots-h">各存储库保险箱</p>
+        <div class="vault__pickroots-grid">
+          <LnBtn
+            v-for="r in pickRoots"
+            :key="r.id || 'primary'"
+            variant="tonal"
+            size="sm"
+            icon="folder"
+            :disabled="!r.available"
+            :data-testid="'vault-pick-root-' + (r.id || 'primary')"
+            @click="pickRootTarget(r)"
+          >{{ r.id ? r.name : '默认保险箱' }}</LnBtn>
+        </div>
+      </div>
       <div class="vault__pickbar">
         <LnBtn variant="ghost" size="sm" icon="prev" :disabled="!pickDir" @click="pickUp">上一级</LnBtn>
-        <span class="vault__pickpath">{{ pickDir ? `/${pickDir}` : '/ (保险箱根目录)' }}</span>
+        <span class="vault__pickpath">{{ pickDirLabel }}</span>
       </div>
       <div class="vault__picklist">
         <LnSpinner v-if="pickLoading" />
@@ -2600,6 +2672,21 @@ useHotkeys(
   padding: 16px;
   align-content: start;
 }
+/* 列表模式:一行一个存储库,信息横向铺开,右侧显示可用状态。 */
+.vroots--list {
+  grid-template-columns: 1fr;
+  gap: 6px;
+  padding: 12px;
+}
+.vroots--list .vroot {
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+}
+.vroots--list .vroot__icon { width: 34px; height: 34px; border-radius: 9px; }
+.vroots--list .vroot__usage { margin-top: 1px; }
+.vroots--list .vroot__bar { margin-top: 6px; max-width: 360px; }
+.vroots--list .vroot__meta { justify-content: flex-start; gap: 14px; margin-top: 4px; }
 .vroots__hint {
   grid-column: 1 / -1;
   margin: 8px 4px;
@@ -2615,25 +2702,28 @@ useHotkeys(
   border-radius: var(--radius-lg);
   background: var(--l-surface);
   cursor: pointer;
-  transition: border-color .15s ease, background-color .15s ease;
+  transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
 }
 .vroot:hover,
 .vroot:focus-visible {
   border-color: var(--l-primary);
   background: var(--l-surface-high);
-  outline: 2px solid var(--l-primary-weak, rgb(40 91 200 / .18));
+  outline: 2px solid rgb(40 91 200 / .18);
+  outline: 2px solid color-mix(in srgb, var(--l-primary) 18%, transparent);
   outline-offset: 1px;
 }
+.vroots--grid .vroot:hover { transform: translateY(-1px); }
 .vroot--off { cursor: not-allowed; opacity: .55; }
 .vroot__icon {
   flex: none;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
   color: var(--l-primary);
-  background: var(--l-primary-weak, rgb(40 91 200 / .12));
+  background: rgb(40 91 200 / .12);
+  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
 }
 .vroot__icon--primary { color: var(--l-text-dim); background: var(--l-surface-high); }
 .vroot__main { flex: 1; min-width: 0; }
@@ -2677,6 +2767,17 @@ useHotkeys(
   background: var(--l-surface-high);
 }
 .vroot__chev { align-self: center; color: var(--l-text-3, var(--l-text-dim)); }
+.vroot__state {
+  align-self: center;
+  flex: none;
+  padding: 2px 10px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+  background: var(--l-surface-high);
+}
+.vroot__state--off { opacity: .85; }
 /* 键盘光标 */
 .is-cursor {
   outline: 2px solid var(--l-primary);
@@ -3289,6 +3390,9 @@ useHotkeys(
 .sflat__title small { color: var(--l-text-dim); font-weight: 400; }
 .sflat__hint { margin-left: auto; font-size: var(--fs-xs); color: var(--l-text-dim); }
 .sflat__box .vault__list { padding: var(--sp-1); }
+.sflat__box .vault__grid { padding: var(--sp-2); }
+.sflat__grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.sflat__grid .vcard__label { padding: var(--sp-1) var(--sp-1) var(--sp-2); }
 .vrow, .sfrow {
   display: flex;
   align-items: center;
@@ -3436,6 +3540,9 @@ useHotkeys(
 /* 移动到 / 复制到 文件夹选择 */
 .vault__pickbar { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 .vault__pickpath { font-size: var(--fs-sm); color: var(--l-text-dim); word-break: break-all; }
+.vault__pickroots { margin-bottom: var(--sp-3); }
+.vault__pickroots-h { margin: 0 0 var(--sp-2); font-size: var(--fs-xs); color: var(--l-text-dim); }
+.vault__pickroots-grid { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .vault__picklist { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
 .vault__pickitem {
   display: flex;

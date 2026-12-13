@@ -1,5 +1,6 @@
 package com.linnaspro.app.compose
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -75,7 +76,13 @@ fun LinNasTheme(content: @Composable () -> Unit) {
         errorContainer = lin.danger,
         onError = lin.ink,
     )
-    CompositionLocalProvider(LocalLinNasColors provides lin) {
+    CompositionLocalProvider(
+        LocalLinNasColors provides lin,
+        // 弹层(Dialog / Sheet)是独立窗口,不在 Scaffold/Surface 之下,Material3 的
+        // LocalContentColor 会退回默认纯黑——深色主题下正文黑字配深底,「看不清」。
+        // 在主题根一次性钉死为 ink 上的前景色,所有未显式写色的 Text 自动跟随主题。
+        LocalContentColor provides lin.text,
+    ) {
         MaterialTheme(colorScheme = scheme, typography = LinNasType.material, shapes = LinNasShapes, content = content)
     }
 }

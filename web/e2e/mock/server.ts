@@ -394,6 +394,13 @@ export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> 
     status: 200, body: { name: 'encrypted.bin', path: 'encrypted.bin', size: 1024 },
   }))
   await mock(page, '/api/vault/delete*', () => ({ status: 200, body: { ok: true } }))
+  // 移动 / 复制:真实 dest 可能是跨库根(`lib:<库ID>`)或 `lib:<库ID>/子目录`,原样接受并回报成功。
+  for (const ep of ['/api/vault/move*', '/api/vault/copy*']) {
+    await mockRaw(page, ep, (_url, _method, post) => ({
+      status: 200,
+      body: { ok: true, count: 1, errors: [], dest: (post?.dest as string) ?? '' },
+    }))
+  }
 
   // 3. 最后:用户自定义额外路由(可以覆盖一切)
   for (const hook of opts.extraRoutes ?? []) await hook(page)
