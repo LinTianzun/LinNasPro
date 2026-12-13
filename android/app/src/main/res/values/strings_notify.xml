@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 通知中心 -->
+    <string name="notify_center_title">通知中心</string>
+    <string name="notify_filter_all">全部</string>
+    <string name="notify_filter_unread">未读</string>
+    <string name="notify_filter_disk">磁盘</string>
+    <string name="notify_filter_index">索引</string>
+    <string name="notify_filter_backup">备份</string>
+    <string name="notify_filter_upload">上传</string>
+    <string name="notify_summary">共 %1$d 条 · %2$d 条未读</string>
+    <string name="notify_empty">暂无通知</string>
+    <string name="notify_empty_hint">磁盘、索引、备份与上传的动态会汇总到这里</string>
+    <string name="notify_empty_filter">当前筛选下没有通知</string>
+    <string name="notify_mark_read">标记已读</string>
+    <string name="notify_mark_all_read">全部已读</string>
+    <string name="notify_state_recovered">已恢复</string>
+    <string name="notify_read_failed_body">无法加载通知，请稍后重试</string>
+    <string name="notify_ack_unsupported">已本地标记为已读（服务端暂不支持）</string>
+    <string name="notify_ack_failed">标记已读失败，已本地标记</string>
+    <string name="notify_time_now">刚刚</string>
+    <string name="notify_time_minutes">%1$d 分钟前</string>
+    <string name="notify_time_hours">%1$d 小时前</string>
+    <string name="notify_time_days">%1$d 天前</string>
+
+    <!-- 「我的」入口 -->
+    <string name="me_item_notify">通知中心</string>
+    <string name="me_item_notify_sub">磁盘 · 索引 · 备份 · 上传</string>
+    <string name="me_item_guide">新手引导</string>
+    <string name="me_item_guide_sub">重新查看首启向导</string>
+</resources>

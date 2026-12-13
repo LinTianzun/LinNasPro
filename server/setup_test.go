@@ -91,8 +91,9 @@ func TestNotificationsAggregate(t *testing.T) {
 	s.content.setLastError("写入内容索引失败(/lib1/a.md): database disk image is malformed")
 
 	resp := s.buildNotifications()
-	if resp.Unread != 1 {
-		t.Errorf("unread=%d, want 1", resp.Unread)
+	// 升级后 unread 覆盖全部类型:磁盘 warn 告警 + 正文索引 error 各计 1 条未读。
+	if resp.Unread != 2 {
+		t.Errorf("unread=%d, want 2", resp.Unread)
 	}
 	var disk, indexErr bool
 	for _, it := range resp.Items {

@@ -35,6 +35,8 @@ import com.linnaspro.app.ApiException
 import com.linnaspro.app.ui.offline.NetworkStatus
 import com.linnaspro.app.ui.offline.OfflineBanner
 import com.linnaspro.app.ui.shouldUseCache
+import com.linnaspro.app.ui.prefetchCandidates
+import com.linnaspro.app.ui.prefetchImage
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState
@@ -137,6 +139,8 @@ class FileTabController(
     /** 当前行列表(宿主 playlistFor 读取)。 */
     val allRows: List<ListRow> get() = allRowsPrivate
     internal var allRowsPrivate: List<ListRow> = emptyList()
+    // task-30:缩略图预热的目录标记,同目录只做一次;换目录 / 回根时自动重置。
+    private var prefetchedDirPath: String? = null
 
     // 长按多选:长按任一文件进入选择模式,之后单击行勾选/取消。
     internal var selecting = false
@@ -416,6 +420,7 @@ class FileTabController(
         exitSelection()
         dirGen++ // 让在飞的目录请求失效,避免它回来把根列表覆盖掉
         pathState.showRoot()
+        prefetchedDirPath = null
         allRowsPrivate = host.libs.map { ListRow.Lib(it) }
         renderCrumbs()
         applyAndSubmit(allRowsPrivate)
@@ -491,6 +496,7 @@ class FileTabController(
                     allRowsPrivate = resp.entries.map { ListRow.FileRow(it) }
                     filterFiles()
                     renderCrumbs()
+                    prefetchThumbs(resp.entries, path)
                 }
             } catch (e: Exception) {
                 if (gen != dirGen) return@launch
@@ -509,6 +515,21 @@ class FileTabController(
                 }
                 host.toast(ctx.getString(R.string.ft_load_failed, e.message ?: ""))
             }
+        }
+    }
+
+    /**
+     * task-30:目录首次加载成功后,预取前 12 个图片项的缩略图(96dp 解码尺寸)。
+     * 同目录只做一次(幂等);换目录 / 回根时 [prefetchedDirPath] 变化会自动重来。
+     */
+    private fun prefetchThumbs(entries: List<Entry>, path: String) {
+        if (prefetchedDirPath == path) return
+        prefetchedDirPath = path
+        val picks = prefetchCandidates(entries, 12)
+        if (picks.isEmpty()) return
+        for (e in picks) {
+            val vp = e.vpath ?: pathState.childPath(e.name)
+            prefetchImage(ctx, host.repo.thumbUrl(vp, 96), 96)
         }
     }
 

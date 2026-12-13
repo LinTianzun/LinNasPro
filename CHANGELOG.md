@@ -1,3 +1,14 @@
+## 服务端 1.18.87 / Android 2.4.79 / Web 2.5.54（2026-12-14）Android 通知中心与首启向导 · 服务端通知全类型已读 · 冷启动/首帧埋点与首屏缩略图预取 · 弹层对比度修复
+
+- **服务端通知中心增强**：新增 `DataDir/notifications.json` 持久化已读标记（`{acked:{"<id>":unix}}`，≤500 条按时间裁剪、`.tmp`→`os.Rename` 原子替换、0600、启动加载）；新增 `POST /api/notifications/ack {ids?|all?}`（accessUser，返回 `{ok,unread}`），`/api/alerts/ack` 原行为不变；`GET /api/notifications` 支持 `type=disk|index|backup|upload|system`（逗号多选）、`unread=1`、`limit`（默认 100、上限 200），`items` 补 `acked`/`time`；未读口径改为全类型（未 acked 且 `level∈warn,error` 或 `active`），`active` 优先、组内按时间倒序。新增 `server/notifications_test.go` 6 组（单条/全部 ack、类型过滤、`unread=1`、limit 截断、持久化重载、未知 id 忽略、原子写校验）。
+- **Android 通知中心**：新增 `NotificationCenterActivity`（+ `ui/notify/NotificationLogic.kt`、`ui/notify/NotificationScreens.kt`、`ClientNotify.kt`），接 `GET /api/notifications`：全部/未读/磁盘/索引/备份/上传 筛选胶囊、类型图标、未读点、`active=false` 置灰标「已恢复」、相对时间、「全部已读」与单条「标记已读」（`POST /api/notifications/ack`，失败降级本地已读 + Snackbar）、`link` 跳转（`/storage`→存储页、`/settings`→我的、`/devices`→设备、`/search`、`/browse` 忽略）；「我的」新增「通知中心」入口（原「告警」保留）。
+- **Android 首次启动向导**：新增 `OnboardActivity`（+ `ui/onboard/OnboardLogic.kt`、`OnboardScreens.kt`），4 步——①存储库（空则去添加）②账号（去改密码）③连接手机（配对码/二维码）④完成（访问方式 / 备份）；登录后未 onboarded 自动进一次、可跳过，状态写 `Prefs.onboarded`（`onboarded_done`），「我的 → 新手引导」可重看。
+- **Android 性能可观测性**：新增 `StartupTrace`（`Process.getStartUptimeMillis()` → 首帧 `OnPreDraw`，最近 20 条存 Prefs `startup_traces`，阈值 冷启动<1200ms / 热启动<700ms，安全中心底部展示「最近一次冷启动」并可清空）、`PlaybackStats`（`prepare→onRenderedFirstFrame` 毫秒、20 条、`<500 / 500–1500 / >1500` 分档、路径经 `SecurityRedact`）、`ui/ThumbPrefetch.kt`（目录首次加载后为前 12 张图片以 96dp 预热 Coil 内存缓存，换目录清空、幂等）。
+- **Android 弹层对比度修复**：新增 `ui/theme/Contrast.kt`（WCAG `relativeLuminance` / `contrastRatio` / `compositeOver` / `contrastVerdict`，正文 4.5、辅助 3.0）+ `ContrastTest` 8 例（十主题关键配对断言）；`LinNasComponents` 的 `LinAlertDialog` 正文与 `ConfirmDialog`/`InfoDialog` 由次要色 `textDim` 改主文字色 `text`，弹层正文对比度 5.06–6.85 → 13.25–15.75（深/浅十主题）。
+- **测试**：服务端 `go vet` 干净 + `go test ./...` 全绿；Android 全量单测 **981 例** 0 失败（新增 `NotificationLogicTest` 7、`OnboardLogicTest` 5、`OnboardParseTest` 2、`StartupTraceTest` 4、`PlaybackStatsTest` 3、`ThumbPrefetchTest` 3、`ContrastTest` 8）；Web 本轮无改动（仍 2.5.54 / 612 例基线）。
+
+
+
 ## 服务端 1.18.86 / Android 2.4.78 / Web 2.5.54（2026-12-13）性能与可靠性：目录统计走索引 · 概览增量 · 宽查询批量 stat · 配对协程回收 · 备份自动演练 · 空间附件缩略图与文件视图 · 压缩包重复归档与按需解压 · 离线提示与缓存
 
 - **目录体积查询走索引**：`server/dirstats.go` 新增 `dirStatsFromIndex`（按 `lib_id` + 虚拟路径前缀 `path >= base+"/" AND path < base+"0"` 做三条 `SUM(CASE …)`），索引未就绪或超出新鲜窗口时回落 `dirStatsWalk`（跳过排除目录、回收站、保险箱、`.part` 等）；同一份 2 万文件 / 200 目录、索引已热时目录统计 29.17ms→8.49ms（3.4×）。

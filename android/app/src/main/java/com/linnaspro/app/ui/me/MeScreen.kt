@@ -64,6 +64,7 @@ enum class MeItem(val adminOnly: Boolean = false) {
     Profile,
     VersionCheck, About, Help,
     Alerts, Audit, Users(true),
+    NotifyCenter, Guide,
 }
 
 /** 一行入口;enabled=false 表示设计有、功能未接(置灰显示「即将到来」)。 */
@@ -83,6 +84,7 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.Space, R.string.me_item_space),
         MeRow(MeItem.Vault, R.string.me_item_vault),
         MeRow(MeItem.Connection, R.string.me_item_connection),
+        MeRow(MeItem.NotifyCenter, R.string.me_item_notify),
     )),
     MeGroup(R.string.me_group_security, listOf(
         MeRow(MeItem.Security, R.string.me_item_security),
@@ -112,6 +114,7 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
     MeGroup(R.string.me_group_about, listOf(
         MeRow(MeItem.VersionCheck, R.string.me_item_version_check),
         MeRow(MeItem.About, R.string.me_item_about),
+        MeRow(MeItem.Guide, R.string.me_item_guide),
         MeRow(MeItem.Help, R.string.me_item_help, enabled = false),
     )),
 ).map { g -> if (isAdmin) g else g.copy(rows = g.rows.filter { !it.item.adminOnly }) }
@@ -146,6 +149,8 @@ private fun iconOf(item: MeItem): Int = when (item) {
     MeItem.Alerts -> R.drawable.ic_info
     MeItem.Audit -> R.drawable.ic_list
     MeItem.Users -> R.drawable.ic_users
+    MeItem.NotifyCenter -> R.drawable.ic_info
+    MeItem.Guide -> R.drawable.ic_manual
 }
 
 @Composable

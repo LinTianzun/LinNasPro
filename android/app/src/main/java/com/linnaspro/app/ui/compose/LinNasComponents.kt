@@ -77,7 +77,8 @@ fun ConfirmDialog(
     LinAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, color = lin.text) },
-        text = { Text(text, color = lin.textDim) },
+        // 正文用主文字色（正文 >=4.5），仅真正的次要提示才用 lin.textDim。
+        text = { Text(text, color = lin.text) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(confirmText, color = if (destructive) lin.danger else lin.primary)
@@ -128,7 +129,8 @@ fun InfoDialog(
     LinAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, color = lin.text) },
-        text = { Text(text, color = lin.textDim) },
+        // 正文用主文字色（正文 >=4.5），仅真正的次要提示才用 lin.textDim。
+        text = { Text(text, color = lin.text) },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(closeText, color = lin.primary) }
         },
@@ -164,7 +166,10 @@ fun LinAlertDialog(
         text = text,
         containerColor = containerColor ?: c.surfaceHigh,
         titleContentColor = c.text,
-        textContentColor = c.textDim,
+        // 正文用主文字色 c.text（而非次要色 c.textDim）：弹窗正文是用户要读的主体，
+        // 用次要灰在深色主题下会「发灰、看不清」（用户两次投诉的核心）。
+        // 次要说明文字请用 c.textDim（>=3.0 达标），正文一律 c.text（>=4.5）。
+        textContentColor = c.text,
         iconContentColor = c.primary,
         shape = RoundedCornerShape(20.dp),
     )

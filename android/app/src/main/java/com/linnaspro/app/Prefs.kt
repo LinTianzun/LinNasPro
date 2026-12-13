@@ -184,6 +184,14 @@ object Prefs {
     fun getBool(key: String, def: Boolean): Boolean = sp.getBoolean(key, def)
     fun setBool(key: String, value: Boolean) = sp.edit().putBoolean(key, value).apply()
 
+    // ---------- 首启新手引导 ----------
+    // 是否已看过/完成首启向导。完成后置 true,之后登录不再自动进入;
+    // 「我的 → 新手引导」可手动重看(重看不会清掉该标记)。
+    private const val KEY_ONBOARDED = "onboarded_done"
+
+    fun onboarded(): Boolean = getBool(KEY_ONBOARDED, false)
+    fun setOnboarded(value: Boolean) = setBool(KEY_ONBOARDED, value)
+
     /** 保存会话元数据：token 加密，其余明文。登录成功时无条件调用。 */
     fun saveSessionMeta(token: String, user: String, role: String, baseUrl: String) {
         val ctx = appCtx ?: return

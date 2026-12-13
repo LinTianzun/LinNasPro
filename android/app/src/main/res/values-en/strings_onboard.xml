@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Setup guide -->
+    <string name="onboard_title">Setup guide</string>
+    <string name="onboard_skip">Skip</string>
+    <string name="onboard_next">Next</string>
+    <string name="onboard_back">Back</string>
+    <string name="onboard_finish">Get started</string>
+    <string name="onboard_step_counter">Step %1$d of %2$d</string>
+    <string name="onboard_step1_title">Storage</string>
+    <string name="onboard_step1_desc">Pick or create a library. Files from your phone are stored on this PC\'s disk.</string>
+    <string name="onboard_step1_load_failed">Couldn\'t load libraries, please retry</string>
+    <string name="onboard_step1_empty_title">No libraries yet</string>
+    <string name="onboard_step1_empty_hint">Create a library (choose a disk folder) to continue</string>
+    <string name="onboard_step1_goto">Create a library</string>
+    <string name="onboard_step1_list">Libraries</string>
+    <string name="onboard_step2_title">Account</string>
+    <string name="onboard_step2_desc">This is the signed-in account. We recommend changing the initial password first.</string>
+    <string name="onboard_step2_current">Signed-in account</string>
+    <string name="onboard_step2_no_user">Not signed in</string>
+    <string name="onboard_step2_change_pw">Change password</string>
+    <string name="onboard_step3_title">Connect phone</string>
+    <string name="onboard_step3_desc">Scan the QR code below with the phone app to connect to this server.</string>
+    <string name="onboard_step3_qr_desc">Pairing QR code</string>
+    <string name="onboard_step3_tip">Keep phone and PC on the same WiFi; follow the prompts after scanning</string>
+    <string name="onboard_step3_unavailable_title">Pairing QR code is unavailable</string>
+    <string name="onboard_step3_unavailable_hint">You can pair manually later on the Server connection page</string>
+    <string name="onboard_step3_open">Open pairing page</string>
+    <string name="onboard_step4_title">Done</string>
+    <string name="onboard_step4_desc">Basic setup is done. The steps below are optional.</string>
+    <string name="onboard_step4_optional">Optional</string>
+    <string name="onboard_step4_access">Access</string>
+    <string name="onboard_step4_access_sub">LAN / Tailscale remote access</string>
+    <string name="onboard_step4_backup">Backup</string>
+    <string name="onboard_step4_backup_sub">Set up automatic photo backup</string>
+</resources>

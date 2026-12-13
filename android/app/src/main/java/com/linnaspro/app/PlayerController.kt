@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -287,6 +288,10 @@ class PlayerController(internal val host: PlayerHost) {
     private var subtitleUrl: String? = null
     internal var currentMediaUrl = ""
     internal var currentSubtitleUrl: String? = null
+    // task-30:首帧耗时 = 准备时(playStartUptime) → onRenderedFirstFrame;换字幕重建不重记。
+    internal var firstFrameStartUptime = 0L
+    internal var firstFrameKind = ""
+    private var suppressFirstFrameStart = false
     // 播放失败自动兜底:0=正常 1=已重试直连 2=已切转码;切集/换片时重置。
     internal var playbackFallbacks = 0
     internal var forceTranscode = false
@@ -334,6 +339,15 @@ class PlayerController(internal val host: PlayerHost) {
     /** 装配播放页(C1b 阶段5b):创建 PlayerView、交给 Compose 渲染、绑定交互。 */
     /** 播放器事件监听:抽成字段,便于把播放器转交后台持有者时摘除,避免回调打到已销毁的页面。 */
     private val playerListener = object : Player.Listener {
+        override fun onRenderedFirstFrame() {
+            // task-30:首帧渲染完成 → 记录 prepare→首帧毫秒(仅新片/重试,换字幕已在 build 时抑制)。
+            val start = firstFrameStartUptime
+            if (start <= 0L) return
+            firstFrameStartUptime = 0L
+            val ms = (SystemClock.uptimeMillis() - start).coerceAtLeast(0L)
+            PlaybackStats.record(context, playbackKey, ms, firstFrameKind)
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             if (!tryPlaybackFallback()) showPlaybackError(error)
         }
@@ -765,6 +779,11 @@ class PlayerController(internal val host: PlayerHost) {
     // ---------- 媒体装载 ----------
 
     internal fun buildMediaItem(url: String, sub: String?): MediaItem {
+        // task-30:换片/重试时记录首帧起点;换字幕走 applySubtitle 会临时抑制,避免误记。
+        if (!suppressFirstFrameStart) {
+            firstFrameStartUptime = SystemClock.uptimeMillis()
+            firstFrameKind = playbackKindOf(url)
+        }
         val builder = MediaItem.Builder().setUri(url)
         sub?.let {
             try {
@@ -798,7 +817,9 @@ class PlayerController(internal val host: PlayerHost) {
         // 评审 P1:prepare() 之后 isPlaying 恒为 false,以前直接读它会让「换字幕」把正在播的视频暂停。
         // 必须先记住播放意图,再重建 MediaItem。
         val wasPlaying = p.isPlaying
+        suppressFirstFrameStart = true
         p.setMediaItem(buildMediaItem(currentMediaUrl, sub), pos)
+        suppressFirstFrameStart = false
         p.prepare()
         p.playWhenReady = wasPlaying
     }

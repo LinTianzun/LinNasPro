@@ -5,8 +5,31 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.ui.security.SecurityCenterScreen
 import com.linnaspro.app.ui.security.SecurityCenterState
 import com.linnaspro.app.ui.security.securityRows
@@ -31,25 +54,60 @@ class SecurityCenterActivity : ComponentActivity() {
         load()
         setContent {
             LinNasTheme {
-                SecurityCenterScreen(
-                    state = state,
-                    subtitle = subtitle,
-                    rows = rows,
-                    onBack = { finish() },
-                    onOpen = { idx ->
-                        val titleRes = rows.getOrNull(idx)?.second
-                        when (titleRes) {
-                            R.string.security_row_sessions -> startActivity(Intent(this, SessionsActivity::class.java))
-                            R.string.security_row_devices -> startActivity(Intent(this, DevicesActivity::class.java))
-                            R.string.security_row_alerts -> startActivity(Intent(this, AlertsActivity::class.java))
-                            R.string.security_row_audit -> startActivity(Intent(this, AuditActivity::class.java))
-                            R.string.security_row_users -> startActivity(Intent(this, UserAdminActivity::class.java))
-                            else -> Snack.show(getString(R.string.security_row_soon))
-                        }
-                    },
-                )
+                val lin = LocalLinNasColors.current
+                Column(Modifier.fillMaxSize().background(lin.ink)) {
+                    Box(Modifier.weight(1f)) {
+                        SecurityCenterScreen(
+                            state = state,
+                            subtitle = subtitle,
+                            rows = rows,
+                            onBack = { finish() },
+                            onOpen = { idx ->
+                                val titleRes = rows.getOrNull(idx)?.second
+                                when (titleRes) {
+                                    R.string.security_row_sessions -> startActivity(Intent(this@SecurityCenterActivity, SessionsActivity::class.java))
+                                    R.string.security_row_devices -> startActivity(Intent(this@SecurityCenterActivity, DevicesActivity::class.java))
+                                    R.string.security_row_alerts -> startActivity(Intent(this@SecurityCenterActivity, AlertsActivity::class.java))
+                                    R.string.security_row_audit -> startActivity(Intent(this@SecurityCenterActivity, AuditActivity::class.java))
+                                    R.string.security_row_users -> startActivity(Intent(this@SecurityCenterActivity, UserAdminActivity::class.java))
+                                    else -> Snack.show(getString(R.string.security_row_soon))
+                                }
+                            },
+                        )
+                    }
+                    StartupDiagnosticFooter()
+                }
             }
         }
+    }
+
+    /**
+     * task-30 诊断行:只读展示「最近一次冷启动: xxx ms」,点按清空。
+     * 直接读 [StartupTrace] 的 SharedPreferences,不触网、无敏感信息。
+     */
+    @Composable
+    private fun StartupDiagnosticFooter() {
+        val ctx = LocalContext.current
+        val lin = LocalLinNasColors.current
+        var lastCold by remember { mutableStateOf(StartupTrace.latestColdMs(ctx)) }
+        val clearDesc = stringResource(R.string.security_startup_clear_desc)
+        val text = lastCold
+            ?.let { stringResource(R.string.security_startup_last_cold, it) }
+            ?: stringResource(R.string.security_startup_no_data)
+        Text(
+            text = text,
+            fontSize = LinNasType.CAPTION.sp,
+            color = lin.textDim,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .clickable {
+                    StartupTrace.clear(ctx)
+                    lastCold = null
+                }
+                .semantics { contentDescription = clearDesc },
+        )
     }
 
     private fun load() {

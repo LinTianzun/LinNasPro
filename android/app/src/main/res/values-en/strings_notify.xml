@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notification center -->
+    <string name="notify_center_title">Notifications</string>
+    <string name="notify_filter_all">All</string>
+    <string name="notify_filter_unread">Unread</string>
+    <string name="notify_filter_disk">Disk</string>
+    <string name="notify_filter_index">Index</string>
+    <string name="notify_filter_backup">Backup</string>
+    <string name="notify_filter_upload">Upload</string>
+    <string name="notify_summary">%1$d total · %2$d unread</string>
+    <string name="notify_empty">No notifications</string>
+    <string name="notify_empty_hint">Disk, index, backup and upload activity will appear here</string>
+    <string name="notify_empty_filter">No notifications in this filter</string>
+    <string name="notify_mark_read">Mark read</string>
+    <string name="notify_mark_all_read">Mark all read</string>
+    <string name="notify_state_recovered">Recovered</string>
+    <string name="notify_read_failed_body">Couldn\'t load notifications, please retry</string>
+    <string name="notify_ack_unsupported">Marked read locally (server ack unavailable)</string>
+    <string name="notify_ack_failed">Mark-read failed; marked locally</string>
+    <string name="notify_time_now">just now</string>
+    <string name="notify_time_minutes">%1$d min ago</string>
+    <string name="notify_time_hours">%1$d h ago</string>
+    <string name="notify_time_days">%1$d d ago</string>
+
+    <!-- Me entries -->
+    <string name="me_item_notify">Notifications</string>
+    <string name="me_item_notify_sub">Disk · Index · Backup · Upload</string>
+    <string name="me_item_guide">Setup guide</string>
+    <string name="me_item_guide_sub">Replay the onboarding guide</string>
+</resources>

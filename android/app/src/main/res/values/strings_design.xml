@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 设计系统页面文案（中文,默认 values）。英文见 values-en/strings_design.xml。 -->
+<resources>
+    <string name="security_startup_last_cold">最近一次冷启动：%1$d ms</string>
+    <string name="security_startup_no_data">最近一次冷启动：暂无数据</string>
+    <string name="security_startup_clear_desc">点按清空启动记录</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Design-system page strings (English). Chinese defaults live in values/strings_design.xml. -->
+<resources>
+    <string name="security_startup_last_cold">Last cold start: %1$d ms</string>
+    <string name="security_startup_no_data">Last cold start: no data yet</string>
+    <string name="security_startup_clear_desc">Tap to clear startup records</string>
+</resources>

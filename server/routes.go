@@ -108,6 +108,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/alerts/ack", accessUser, (*Server).handleAlertsAck},
 	// 通知中心:上传 / 备份 / 索引 / 磁盘告警的统一入口
 	{http.MethodGet, "/api/notifications", accessUser, (*Server).handleNotifications},
+	{http.MethodPost, "/api/notifications/ack", accessUser, (*Server).handleNotificationsAck},
 	// 首次启动向导:状态免登录读取,完成标记仅管理员
 	{http.MethodGet, "/api/setup/status", accessPublic, (*Server).handleSetupStatus},
 	{http.MethodPost, "/api/setup/complete", accessAdmin, (*Server).handleSetupComplete},

@@ -49,6 +49,9 @@ class LinNasProApp : Application(), ImageLoaderFactory {
         instance = this
         super.onCreate()
 
+        // task-30:进程起点 + 首帧埋点。放在最前面，越早拿到 Process.getStartUptimeMillis 越接近真实冷启动。
+        StartupTrace.onCreate(this)
+
         // TLS(B6):服务端开启 HTTPS 后,证书是自签的,靠固定指纹(TOFU)验身。
         // ExoPlayer 的 DefaultHttpDataSource 走 HttpsURLConnection,注入不到 OkHttp,
         // 所以在进程启动时改默认 SSLSocketFactory;系统 DownloadManager 是独立进程,

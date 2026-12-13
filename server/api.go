@@ -39,6 +39,9 @@ type Server struct {
 	dup      *dupScanState
 	// alerts 保存空间/健康告警的首次出现时间与已读状态(DataDir/alerts.json)。
 	alerts *alertStore
+	// notifAcks 保存通知中心的通用已读标记(DataDir/notifications.json),
+	// 覆盖磁盘/索引/备份/上传/系统等全部通知类型。
+	notifAcks *notificationAckStore
 	// diskHealth 缓存物理磁盘健康采集结果(5 分钟)。
 	diskHealth *diskHealthCache
 	// patrol 保存校验巡检的单飞状态与历史(DataDir/patrol.json)。
@@ -122,6 +125,7 @@ func NewServer(cfg *Config) *Server {
 		shares:         newShareStore(cfg.DataDir),
 		dup:            newDupScanState(),
 		alerts:         newAlertStore(cfg.DataDir),
+		notifAcks:      newNotificationAckStore(cfg.DataDir),
 		diskHealth:     &diskHealthCache{},
 		patrol:         newPatrolManager(cfg.DataDir),
 		content:        &contentIndexer{},
@@ -454,7 +458,8 @@ var nonAdminWritePaths = map[string]bool{
 	"/api/mkdir":      true, "/api/rename": true, "/api/delete": true,
 	"/api/move": true, "/api/copy": true, "/api/hotspot": true,
 	"/api/shares": true, "/api/shares/update": true, "/api/users/password": true, "/api/alerts/ack": true,
-	"/api/inbox": true, "/api/inbox/archive": true, "/api/inbox/discard": true,
+	"/api/notifications/ack": true,
+	"/api/inbox":             true, "/api/inbox/archive": true, "/api/inbox/discard": true,
 	"/api/zip/extract": true, "/api/zip/extract/cancel": true,
 }
 

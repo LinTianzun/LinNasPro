@@ -204,6 +204,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private var lastKnownBaseUrl: String = ""
     /** 强制改密页是否已在前台(避免 onResume 反复弹)。 */
     private var passwordGateLaunched: Boolean = false
+    private var onboardLaunched: Boolean = false
     private var mServerVersion = ""
     private var disksList: List<DiskInfo> = emptyList()
 
@@ -694,6 +695,10 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.VersionCheck -> startActivity(Intent(this, VersionCheckActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Security -> SecurityCenterActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.Alerts -> startActivity(Intent(this, AlertsActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.NotifyCenter ->
+                startActivity(Intent(this, NotificationCenterActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Guide ->
+                startActivity(Intent(this, OnboardActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Audit -> startActivity(Intent(this, AuditActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Users -> startActivity(Intent(this, UserAdminActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Biometric ->
@@ -949,8 +954,16 @@ class MainActivity : AppCompatActivity(), TabHost {
                 connMachine.on(ConnEvent.LibsResult(true, ServerConfig.multiUser)).executeConnEffects()
                 if (fileTab.atRoot) fileTab.showRoot() else fileTab.loadDir()
                 fileTab.updateDiskInfo()
+                maybeStartOnboarding()
             }
         }
+    }
+
+    /** 登录成功后,若从未看过首启向导则自动进入一次(每个进程最多一次)。 */
+    private fun maybeStartOnboarding() {
+        if (onboardLaunched) return
+        onboardLaunched = true
+        if (!Prefs.onboarded()) startActivity(Intent(this, OnboardActivity::class.java))
     }
 
     private fun showRoot() {

@@ -204,6 +204,18 @@
             android:exported="false"
             android:theme="@style/Theme.LinNasPro.Child"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- 通知中心(磁盘 / 索引 / 备份 / 上传动态) -->
+        <activity
+            android:name=".NotificationCenterActivity"
+            android:exported="false"
+            android:theme="@style/Theme.LinNasPro.Child"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- 首启新手引导(4 步:存储库 / 账号 / 连接手机 / 完成) -->
+        <activity
+            android:name=".OnboardActivity"
+            android:exported="false"
+            android:theme="@style/Theme.LinNasPro.Child"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- 存储分析(只读) -->
         <activity
             android:name=".StorageActivity"
