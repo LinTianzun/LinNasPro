@@ -26,6 +26,20 @@ class VaultOverviewTest {
         assertEquals("", VaultRoot(id = "", libId = "").entryPath)
         assertEquals("lib:3", VaultRoot(id = "3", libId = "3").entryPath)
         assertEquals("lib:abc", VaultRoot(id = "x", libId = "abc").entryPath)
+        // 回归(第110轮「默认保险箱读取失败/路径无效」):主根物理上落在某个存储库内时,
+        // 服务端会把该库 id 塞进 libId(libName 同库名),但主根的入口语义仍是「汇总根层」= 空串。
+        // 若按 libId 拼成 lib:<id>,进入的其实是那个库而不是主根;那个库保险箱目录未建立时
+        // 服务端 errBadPath → 400「路径无效」或读取失败,正是用户看到的现象。
+        assertEquals("", VaultRoot(id = "", name = "保险箱", libId = "lib1", libName = "文档库").entryPath)
+        assertEquals("", VaultRoot(id = "", libId = "1", libName = "本地").entryPath)
+    }
+
+    @Test
+    fun mainRootStaysMainEvenWhenLibIdPresent() {
+        // id 为空(主根)时,即使带着 libId 也仍是主根,入口必须为空串。
+        val r = VaultRoot(id = "", name = "保险箱", libId = "lib1", libName = "文档库", files = 5, usedBytes = 1024)
+        assertTrue(r.isMain)
+        assertEquals("", r.entryPath)
     }
 
     @Test

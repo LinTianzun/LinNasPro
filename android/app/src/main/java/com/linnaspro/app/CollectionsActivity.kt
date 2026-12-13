@@ -23,6 +23,7 @@ import com.linnaspro.app.ui.collections.CollectionsHeader
 import com.linnaspro.app.ui.collections.CollectionsListScreen
 import com.linnaspro.app.ui.collections.EntryRef
 import com.linnaspro.app.ui.collections.entryOrderForMediaOrder
+import com.linnaspro.app.ui.collections.sortByEntryRank
 
 import android.content.Context
 import com.linnaspro.app.ui.loadThumb
@@ -47,9 +48,6 @@ import com.linnaspro.app.ui.sheet.ConfirmSheet
 import com.linnaspro.app.ui.sheet.ConfirmSheetState
 import com.linnaspro.app.ui.sheet.InputSheet
 import com.linnaspro.app.ui.sheet.InputSheetState
-import com.linnaspro.app.ui.sheet.ListSheet
-import com.linnaspro.app.ui.sheet.ListSheetRow
-import com.linnaspro.app.ui.sheet.ListSheetState
 import com.linnaspro.app.ui.sheet.SheetHost
 import coil.load
 import kotlinx.coroutines.Dispatchers
@@ -67,15 +65,15 @@ import kotlinx.coroutines.withContext
  */
 class CollectionsActivity : AppCompatActivity() {
 
-    private val client = LinNasProClient()
+    internal val client = LinNasProClient()
 
     /** null = 列表模式;非空 = 该合集详情。 */
-    private var currentId: String? = null
+    internal var currentId: String? = null
     private var currentType = "video"
     private var collections: List<Collection> = emptyList()
     private var mediaList: List<Entry> = emptyList()
-    private var currentCollection: Collection? = null
-    private val sheets = SheetHost(this)
+    internal var currentCollection: Collection? = null
+    internal val sheets = SheetHost(this)
 
     /** 页面状态：Compose 只读这里，Activity 负责改。 */
     private data class UiState(
@@ -85,6 +83,8 @@ class CollectionsActivity : AppCompatActivity() {
         val collections: List<Collection> = emptyList(),
         val media: List<Entry> = emptyList(),
         val type: String = "video",
+        /** 详情页头部封面(存储库图片 vpath;空串=无封面)。 */
+        val cover: String = "",
     )
 
     private val ui = mutableStateOf(UiState())
@@ -108,7 +108,7 @@ class CollectionsActivity : AppCompatActivity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun toast(msg: String) = Snack.show(msg)
+    internal fun toast(msg: String) = Snack.show(msg)
 
     private fun buildRoot() {
         val view = ComposeView(this).apply {
@@ -150,6 +150,7 @@ class CollectionsActivity : AppCompatActivity() {
                                 onPlayAll = { playAll() },
                                 onOpen = { openEntry(it) },
                                 onReorder = { order -> reorderMedia(order) },
+                                coverPath = st.cover,
                             )
                         }
                     }
@@ -171,12 +172,12 @@ class CollectionsActivity : AppCompatActivity() {
     }
 
     private fun onHeaderAction() {
-        if (currentId == null) showCreateSheet() else showManageEntries()
+        if (currentId == null) showCreateSheet() else showManageMenu()
     }
 
     // ---------- 列表 ----------
 
-    private fun loadList() {
+    internal fun loadList() {
         ui.value = ui.value.copy(title = getString(R.string.ui_collections_title), action = getString(R.string.action_new), loading = true)
         lifecycleScope.launch {
             val cols = withContext(Dispatchers.IO) {
@@ -241,7 +242,7 @@ class CollectionsActivity : AppCompatActivity() {
         }
     }
 
-    private fun showRenameSheet(c: Collection) {
+    internal fun showRenameSheet(c: Collection) {
         sheets.show {
             InputSheet(
                 state = InputSheetState(
@@ -267,7 +268,8 @@ class CollectionsActivity : AppCompatActivity() {
             }
             withContext(Dispatchers.Main) {
                 toast(if (ok) getString(R.string.ui_renamed) else getString(R.string.ui_rename_failed))
-                loadList()
+                // 详情页改名后要刷新标题,列表页改名后刷新列表。
+                if (currentId != null && currentId == c.id) loadDetail() else loadList()
             }
         }
     }
@@ -298,15 +300,23 @@ class CollectionsActivity : AppCompatActivity() {
 
     // ---------- 详情 ----------
 
-    private fun loadDetail() {
+    internal fun loadDetail() {
         val id = currentId ?: return
         ui.value = ui.value.copy(action = getString(R.string.ui_manage), loading = true, type = currentType)
         lifecycleScope.launch {
             val cols = withContext(Dispatchers.IO) { runCatching { client.collectionsList() }.getOrDefault(emptyList()) }
             val col = cols.firstOrNull { it.id == id }
-            val media = if (col != null) withContext(Dispatchers.IO) {
+            val rawMedia = if (col != null) withContext(Dispatchers.IO) {
                 runCatching { client.collectionMedia(id, currentType, 0, 500, order = "entry") }.getOrDefault(emptyList())
             } else emptyList()
+            // 客户端再按「合集条目手动顺序」分组排序,确保文件夹分组在前、组内文件按条目序,
+            // 与 Web 合集详情顺序完全一致(兼容目录/文件混合或旧服务端未按条目序返回的情况)。
+            val media = if (col != null) sortByEntryRank(
+                entries = col.entries.map { EntryRef(it.vpath, it.isDir) },
+                items = rawMedia,
+                keyOf = { it.vpath ?: it.name },
+                nameOf = { it.name },
+            ) else emptyList()
             withContext(Dispatchers.Main) {
                 if (col == null) { toast(getString(R.string.ui_collection_not_found)); currentId = null; loadList(); return@withContext }
                 currentCollection = col
@@ -318,6 +328,7 @@ class CollectionsActivity : AppCompatActivity() {
                     collections = collections,
                     media = media,
                     type = currentType,
+                    cover = col.cover,
                 )
             }
         }
@@ -352,50 +363,6 @@ class CollectionsActivity : AppCompatActivity() {
                 } else {
                     currentCollection = updated
                 }
-            }
-        }
-    }
-
-    private fun showManageEntries() {
-        val col = currentCollection ?: return
-        sheets.show {
-            ListSheet(
-                state = ListSheetState(
-                    title = "${col.name} · 条目",
-                    subtitle = "${col.entries.size} 项",
-                    rows = col.entries.map { e ->
-                        ListSheetRow(
-                            title = e.name,
-                            subtitle = if (e.isDir) "文件夹" else "文件",
-                            iconRes = if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file,
-                            onClick = { removeEntry(col, e) },
-                        )
-                    },
-                    emptyText = getString(R.string.ui_the_collection_is_empty_in),
-                    closeLabel = getString(R.string.ui_done),
-                ),
-                onDismiss = { sheets.dismiss() },
-            )
-        }
-    }
-
-    private fun removeEntry(col: Collection, e: CollectionEntry) {
-        lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching { client.collectionRemoveEntries(col.id, listOf(e.vpath)) }.isSuccess
-            }
-            if (!ok) {
-                toast(getString(R.string.ui_remove_failed))
-                return@launch
-            }
-            toast("已移除「${e.name}」")
-            loadDetail()
-            // 连续移除:重新拉一次合集,用最新条目把面板接着打开
-            val cols = withContext(Dispatchers.IO) { runCatching { client.collectionsList() }.getOrDefault(emptyList()) }
-            val fresh = cols.firstOrNull { it.id == col.id }
-            if (fresh != null) {
-                currentCollection = fresh
-                showManageEntries()
             }
         }
     }

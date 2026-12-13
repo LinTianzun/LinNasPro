@@ -144,14 +144,16 @@ class SheetMigrationTest {
 
     @Test
     fun 合集页没有View弹层了() {
-        val text = src("CollectionsActivity.kt")
+        // 合集管理逻辑已拆到 CollectionsManage.kt(CollectionsComposeGuardTest 行数上限),
+        // 因此两处都要扫,确保整个合集页均无 View 版 Sheet。
+        val text = src("CollectionsActivity.kt") + src("CollectionsManage.kt")
         val count = Regex("Sheet\\(this").findAll(text).count()
         assertTrue("CollectionsActivity 不应再有 View 版 Sheet,实际 $count 处", count == 0)
         assertFalse("CollectionsActivity 不应再用 sheet.row(", text.contains("sheet.row("))
         assertFalse("CollectionsActivity 不应再用 sheet.input(", text.contains("sheet.input("))
-        assertTrue("CollectionsActivity 缺少 SheetHost 字段", Regex("(?:private|internal) val sheets = SheetHost\\(this\\)").containsMatchIn(text))
+        assertTrue("CollectionsActivity 缺少 SheetHost 字段", Regex("(?:private|internal) val sheets = SheetHost\\(this\\)").containsMatchIn(src("CollectionsActivity.kt")))
         for (fn in listOf("ActionSheet(", "InputSheet(", "ConfirmSheet(", "ListSheet(")) {
-            assertTrue("CollectionsActivity 未使用 $fn", text.contains(fn))
+            assertTrue("合集页未使用 $fn", text.contains(fn))
         }
         assertTrue("合集条目管理应保留连续移除", text.contains("showManageEntries()"))
     }

@@ -34,6 +34,18 @@ class CollectionsComposeGuardTest {
     }
 
     @Test
+    fun manageLogicLivesInSeparateFile() {
+        // 行数预算逼着管理逻辑拆出去:这些实现只能在 CollectionsManage.kt(扩展函数),
+        // 不得再被抄回 CollectionsActivity.kt。
+        val manage = File(root, "CollectionsManage.kt").readText()
+        for (fn in listOf("showManageMenu", "doUpdateCover", "addContent", "showManageEntries", "doRemoveEntry")) {
+            assertTrue("CollectionsManage.kt 缺少 $fn", manage.contains("fun CollectionsActivity.$fn"))
+        }
+        val activity = read("CollectionsActivity.kt")
+        assertFalse("管理逻辑不得再写回 CollectionsActivity.kt", activity.contains("fun CollectionsActivity.") || activity.contains("private fun doRemoveEntry"))
+    }
+
+    @Test
     fun screenKeepsThemeAndEmptyState() {
         val src = read("ui/collections/CollectionsScreen.kt")
         assertTrue("必须走主题色，不得写死颜色", src.contains("LocalLinNasColors"))

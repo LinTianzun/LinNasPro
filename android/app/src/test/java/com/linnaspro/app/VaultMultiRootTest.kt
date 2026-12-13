@@ -31,6 +31,24 @@ class VaultMultiRootTest {
     }
 
     @Test
+    fun parentPath_lib1AnchorExplicit() {
+        // 与上面的 lib:3 等价,单独锁死用户报告里出现的 lib:lib1 形态。
+        assertEquals("", vaultParentPath("lib:lib1"))
+        assertEquals("lib:lib1", vaultParentPath("lib:lib1/sub"))
+        assertEquals("lib:lib1/sub", vaultParentPath("lib:lib1/sub/x"))
+        assertEquals("", vaultParentPath(""))
+    }
+
+    @Test
+    fun entryRel_rootMainEntryIsBareName() {
+        // 汇总根层里主根条目没有 lib,路径就是裸名字(服务端 joinRel("", name) 的结果)。
+        assertEquals("movie.mp4", vaultEntryRel("", VaultEntry("movie.mp4", 1L, 0L, false, path = "movie.mp4")))
+        assertEquals("movie.mp4", vaultEntryRel("", VaultEntry("movie.mp4", 1L, 0L, false)))
+        // 进主根子目录后条目相对路径按 dir 拼接。
+        assertEquals("a/g.mp4", vaultEntryRel("a", VaultEntry("g.mp4", 1L, 0L, false)))
+    }
+
+    @Test
     fun entryRel_prefersServerPath() {
         val e = VaultEntry("f.mp4", 10L, 0L, false, path = "lib:3/sub/f.mp4", lib = "3", libName = "libA")
         assertEquals("lib:3/sub/f.mp4", vaultEntryRel("", e))

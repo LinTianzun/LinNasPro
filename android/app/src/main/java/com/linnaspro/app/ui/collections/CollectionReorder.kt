@@ -81,3 +81,71 @@ fun entryOrderForMediaOrder(entries: List<EntryRef>, mediaOrder: List<String>): 
         .sortedWith(compareBy({ it.second }, { it.third }))
         .map { it.first }
 }
+
+/** 归一化比较键:去尾部斜杠 + 小写(与 Web comboOrder.flatKey 一致)。 */
+internal fun flatKey(vpath: String): String = vpath.trimEnd('/').lowercase()
+
+/**
+ * 求某个 vpath 在「合集条目序」里的排名,与 Web `comboOrder.rankEntries` 同义:
+ * - 直接文件条目:取该文件在 [entries] 里的下标;
+ * - 文件夹条目自身及其下的文件:取该文件夹在 [entries] 里的下标(组内后续再按自然序排);
+ * - 找不到:返回 [Int.MAX_VALUE](排到末尾)。
+ */
+fun entryRankOf(entries: List<EntryRef>, vpath: String): Int {
+    val key = flatKey(vpath)
+    for ((i, e) in entries.withIndex()) {
+        val ek = flatKey(e.vpath)
+        if (e.isDir) {
+            if (key == ek || key.startsWith("$ek/")) return i
+        } else if (ek == key) {
+            return i
+        }
+    }
+    return Int.MAX_VALUE
+}
+
+/**
+ * 把服务端返回的媒体列表按「合集条目手动顺序」分组排序,与 Web `sortGrouped` 完全一致:
+ * 先按 [entryRankOf] 升序(文件夹分组落在其条目位置、组内文件紧随),同 rank 再按名称自然序。
+ * 这样切换视频/图片/音乐类型时,列表顺序都对齐 Web 合集详情。
+ */
+fun <T> sortByEntryRank(
+    entries: List<EntryRef>,
+    items: List<T>,
+    keyOf: (T) -> String,
+    nameOf: (T) -> String,
+): List<T> = items.sortedWith(
+    compareBy<T> { entryRankOf(entries, keyOf(it)) }
+        .thenComparator { a, b -> naturalCompare(nameOf(a), nameOf(b)) },
+)
+
+/**
+ * 自然序比较(数字段按数值,其余按字符):等价 Web naturalSort。
+ * 例:"第2集" < "第10集"、"a2" < "a10"。
+ */
+fun naturalCompare(a: String, b: String): Int {
+    var i = 0
+    var j = 0
+    while (i < a.length && j < b.length) {
+        val ca = a[i]
+        val cb = b[j]
+        if (ca.isDigit() && cb.isDigit()) {
+            var ei = i
+            while (ei < a.length && a[ei].isDigit()) ei++
+            var ej = j
+            while (ej < b.length && b[ej].isDigit()) ej++
+            val na = a.substring(i, ei).trimStart('0')
+            val nb = b.substring(j, ej).trimStart('0')
+            if (na.length != nb.length) return na.length - nb.length
+            val cmp = na.compareTo(nb)
+            if (cmp != 0) return cmp
+            i = ei
+            j = ej
+        } else {
+            if (ca != cb) return ca.lowercaseChar().compareTo(cb.lowercaseChar())
+            i++
+            j++
+        }
+    }
+    return (a.length - i) - (b.length - j)
+}

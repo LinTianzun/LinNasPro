@@ -68,9 +68,11 @@ internal fun LinNasProClient.vaultRoots(vt: String): List<VaultRoot> {
     }
 }
 
-internal fun LinNasProClient.vaultRawUrl(vt: String, name: String, download: Boolean = false): String =
+internal fun LinNasProClient.vaultRawUrl(vt: String, path: String, download: Boolean = false): String =
     url("/api/vault/raw", buildMap {
-        put("vt", vt); put("name", name)
+        // 参数名与行 VaultEntry.path 一致(多根下带 `lib:<id>/` 前缀);服务端优先读 path,
+        // 旧版兼容 name。以前这里用 name 键,和缩略图/下载用 path 键不统一,容易在对不齐时踩坑。
+        put("vt", vt); put("path", path)
         if (download) put("dl", "1")
     })
 

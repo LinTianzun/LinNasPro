@@ -160,6 +160,8 @@ internal fun LinNasProClient.parseCollection(o: JSONObject): Collection {
         createdAt = o.optLong("createdAt"),
         updatedAt = o.optLong("updatedAt"),
         entries = entries,
+        // 旧服务端不返回 cover 时 optString 给空串,合集仍可正常显示(回退首字母占位)。
+        cover = o.optString("cover"),
     )
 }
 
@@ -181,6 +183,18 @@ fun LinNasProClient.collectionCreate(name: String): Collection =
 fun LinNasProClient.collectionRename(id: String, name: String): Collection =
     parseCollection(JSONObject(post("/api/collections/update",
         JSONObject().put("id", id).put("name", name).toString())))
+
+/**
+ * POST /api/collections/update {id,name?,cover?} → 更新合集元数据。
+ * [name] 为 null 表示不改名;[cover] 为 null 表示不改封面,传空串表示清除封面。
+ * 服务端会校验 cover 必须是存储库内真实存在的图片。
+ */
+fun LinNasProClient.collectionUpdate(id: String, name: String? = null, cover: String? = null): Collection {
+    val body = JSONObject().put("id", id)
+    if (name != null) body.put("name", name)
+    if (cover != null) body.put("cover", cover)
+    return parseCollection(JSONObject(post("/api/collections/update", body.toString())))
+}
 
 /** POST /api/collections/delete {id} → 删除合集。 */
 fun LinNasProClient.collectionDelete(id: String) {

@@ -1,7 +1,9 @@
 package com.linnaspro.app.ui.collections
 
+import com.linnaspro.app.Entry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 合集拖拽排序纯逻辑(位移 → 目标索引 / 移动 / 条目顺序映射)的单测。 */
@@ -103,6 +105,85 @@ class CollectionReorderTest {
         assertEquals(
             listOf("/lib1/b.mp4", "/lib1/a.mp4", "/lib1/other.jpg"),
             entryOrderForMediaOrder(entries, mediaOrder),
+        )
+    }
+
+    // ---------- naturalCompare ----------
+
+    @Test
+    fun naturalCompareOrdersNumbersByValue() {
+        assertTrue(naturalCompare("第2集.mp4", "第10集.mp4") < 0)
+        assertTrue(naturalCompare("a10", "a2") > 0)
+        assertEquals(0, naturalCompare("abc", "abc"))
+        assertTrue(naturalCompare("a2b", "a2c") < 0)
+    }
+
+    // ---------- entryRankOf ----------
+
+    @Test
+    fun entryRankOfDirectFileUsesItsIndex() {
+        val entries = listOf(
+            EntryRef("/lib1/a.mp4", isDir = false),
+            EntryRef("/lib1/b.mp4", isDir = false),
+        )
+        assertEquals(1, entryRankOf(entries, "/lib1/b.mp4"))
+        assertEquals(Int.MAX_VALUE, entryRankOf(entries, "/lib1/missing.mp4"))
+    }
+
+    @Test
+    fun entryRankOfFileInsideFolderUsesFolderIndex() {
+        val entries = listOf(
+            EntryRef("/lib1/A", isDir = true),
+            EntryRef("/lib1/x.mp4", isDir = false),
+        )
+        assertEquals(0, entryRankOf(entries, "/lib1/A/a1.mp4"))
+        assertEquals(1, entryRankOf(entries, "/lib1/x.mp4"))
+    }
+
+    // ---------- sortByEntryRank ----------
+
+    private fun media(vpath: String) = Entry(
+        name = vpath.substringAfterLast('/'),
+        isDir = false, size = 0L, modTime = 0L, vpath = vpath,
+    )
+
+    @Test
+    fun sortByEntryRankGroupsFoldersAtEntryPositionThenFiles() {
+        val entries = listOf(
+            EntryRef("/lib1/A", isDir = true),
+            EntryRef("/lib1/x.mp4", isDir = false),
+            EntryRef("/lib1/B", isDir = true),
+        )
+        // 服务端返回乱序(甚至跨类混合),排序后应:A 组(自然序)→ x → B 组。
+        val items = listOf(
+            media("/lib1/B/b1.mp4"),
+            media("/lib1/x.mp4"),
+            media("/lib1/A/a10.mp4"),
+            media("/lib1/A/a2.mp4"),
+        )
+        val sorted = sortByEntryRank(entries, items, { it.vpath ?: it.name }, { it.name })
+        assertEquals(
+            listOf("/lib1/A/a2.mp4", "/lib1/A/a10.mp4", "/lib1/x.mp4", "/lib1/B/b1.mp4"),
+            sorted.map { it.vpath },
+        )
+    }
+
+    @Test
+    fun sortByEntryRankKeepsDirectFileOrderAndAppendsUnknown() {
+        val entries = listOf(
+            EntryRef("/lib1/a.mp4", isDir = false),
+            EntryRef("/lib1/b.mp4", isDir = false),
+            EntryRef("/lib1/c.mp4", isDir = false),
+        )
+        val items = listOf(
+            media("/lib1/c.mp4"),
+            media("/lib1/zzz.mp4"), // 不在条目里 → 末尾
+            media("/lib1/a.mp4"),
+        )
+        val sorted = sortByEntryRank(entries, items, { it.vpath ?: it.name }, { it.name })
+        assertEquals(
+            listOf("/lib1/a.mp4", "/lib1/c.mp4", "/lib1/zzz.mp4"),
+            sorted.map { it.vpath },
         )
     }
 }

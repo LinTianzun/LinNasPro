@@ -12,10 +12,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -178,7 +181,8 @@ private fun CollectionCard(
     onLongClick: () -> Unit,
 ) {
     val c = LocalLinNasColors.current
-    val firstImage = col.entries.firstOrNull { !it.isDir }?.vpath
+    // 封面优先用合集显式 cover(对齐 Web),缺省回退到首个可作封面的文件条目。
+    val coverPath = col.cover.ifBlank { col.entries.firstOrNull { !it.isDir }?.vpath ?: "" }
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(16.dp))
@@ -194,8 +198,8 @@ private fun CollectionCard(
                 .background(c.surfaceHigh),
             contentAlignment = Alignment.Center,
         ) {
-            if (firstImage != null) {
-                CoilThumb(url = thumbUrl(firstImage), modifier = Modifier.fillMaxSize(), placeholder = R.drawable.ic_folder)
+            if (coverPath.isNotBlank()) {
+                CoilThumb(url = thumbUrl(coverPath), modifier = Modifier.fillMaxSize(), placeholder = R.drawable.ic_folder)
             } else {
                 AndroidView(
                     modifier = Modifier.height(48.dp).widthIn(max = 48.dp),
@@ -239,6 +243,7 @@ fun CollectionDetailScreen(
     onPlayAll: () -> Unit,
     onOpen: (Entry) -> Unit,
     onReorder: (List<String>) -> Unit = {},
+    coverPath: String = "",
 ) {
     val c = LocalLinNasColors.current
     val gridState = rememberLazyGridState()
@@ -255,6 +260,17 @@ fun CollectionDetailScreen(
             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (coverPath.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(c.surfaceHigh),
+                ) {
+                    CoilThumb(url = thumbUrl(coverPath), modifier = Modifier.fillMaxSize(), placeholder = R.drawable.ic_folder)
+                }
+                Spacer(Modifier.width(8.dp))
+            }
             Box(Modifier.weight(1f)) {
                 TypeSegmentBar(currentType = currentType, onTypeChange = onTypeChange)
             }

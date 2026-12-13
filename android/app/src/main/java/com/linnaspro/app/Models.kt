@@ -29,6 +29,8 @@ data class Collection(
     val createdAt: Long,
     val updatedAt: Long,
     val entries: List<CollectionEntry>,
+    /** 合集封面:存储库内图片 vpath;空串表示无封面。旧服务端缺此字段时默认空。 */
+    val cover: String = "",
 )
 
 data class Entry(
@@ -123,8 +125,16 @@ data class VaultRoot(
     /** 主根(默认保险箱):id 为空。 */
     val isMain: Boolean get() = id.isBlank()
 
-    /** 进入该根保险箱的逻辑路径:存储库为 `lib:<libId>`,主根为空串。 */
-    val entryPath: String get() = if (libId.isNotBlank()) "lib:$libId" else ""
+    /**
+     * 进入该根保险箱的逻辑路径:主根(默认保险箱)必须是空串——服务端在 rel=="" 时
+     * 会把所有库的保险箱汇总成一层(汇总根层);只有存储库根才是 `lib:<libId>`。
+     *
+     * 特别注意:主根物理上可能落在某个存储库里(旧版默认落点),此时服务端会下发
+     * libId=该库 id、libName=该库名(仅用于前端展示卷容量归属),但主根的入口语义仍然
+     * 是「汇总根层」。若按 libId 拼成 `lib:<id>`,进入的其实是那个库而不是主根;而那个库的
+     * 保险箱目录可能尚未建立 → 服务端 errBadPath → 400「路径无效」/ 读取失败。
+     */
+    val entryPath: String get() = if (isMain) "" else "lib:$libId"
 
     /** 已用占比 0..1(总量未知时按 0)。 */
     fun usedFraction(): Float =
