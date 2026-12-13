@@ -1,3 +1,12 @@
+## 服务端 1.18.85 / Android 2.4.77 / Web 2.5.53（2026-12-13）修对话空间打不开 · 设备级会话 · 转发/批量删除/打包下载 · ZIP 校验重试 · 清理一键闭环
+
+- **修「对话空间打不开」**：老库升级时 `spaceSchemaV2` 在补 `conv_id` 列之前就建索引，导致 `no such column: conv_id`，所有 `/api/space/*` 返回 503。改为先 `ensureSpaceMessageColumns` 再 `CREATE INDEX IF NOT EXISTS idx_space_msg_conv`；新增 `TestSpaceV2UpgradeFromRegisteredV1AddsConvID`（构造「schema_migrations 已登记 v1 但没有 conv_id」的老库），并用真实 `space.db` 副本实测 `status/conversations/peers` 正常。
+- **设备级会话**：成员键 `dev:<accountKey>:<deviceID>`（`LastIndex(":")` 右拆），支持「同一账号下设备与设备」建会话；`GET /api/space/peers` 把当前设备补进 `Self.Devices`；`convLatest/convUnread/markRead/searchConv` 与消息/删除/转发按 `device_id` 过滤，非成员 403。
+- **多选操作三件套**：`POST /api/space/messages/forward {fromConv,seqs,toConv}`（复制消息与附件文件、原消息保留、计配额、失败补偿）；`POST /api/space/messages/delete {seqs,conv}`（保留旧 `{seq}` 形状）；`POST /api/space/attachments/zip {conv,seqs}`（流式 zip、原名、重名加 `(1)`，不落盘）。Web 与 Android 多选工具条均加「转发 / 删除（二次确认）/ 下载（改走打包 zip）」。
+- **ZIP 打包完整性校验 + 解压失败重试**：打包任务完成后 `task.meta` 记录 `sha256/entries/bytes/size`，默认重开 zip 流式校验条目数与 CRC，失败删产物并置 failed「打包校验失败: …」；解压任务失败可 `POST /api/zip/extract {"retryOf":"<失败任务id>"}` 重试（最多 3 次，重试前清理 `.part`/本次建出的目录），状态返回 `retries/maxRetries/error`。Web 文件行解压弹层在有失败时显示「重试 x/3」，任务中心「打包完整性」区块显示 SHA-256（可复制）、条目数、解压后总字节与 ZIP 大小。
+- **存储清理建议一键闭环**：Web「清理建议」页签与 Android 建议卡支持勾选 / 全选 / 反选，底部汇总「已选 N 项 · 可回收 X」（大文件只计体积、不计可回收，UI 注明），二次确认后逐项移入回收站并刷新概览。
+- **测试**：服务端 `go vet` 干净 + `go test ./...` 全绿（新增 `space_forward_zip_test.go` 6 例、`archive_verify_test.go` 6 例、`TestSpaceV2Upgrade*`）；Web Vitest **578 例 / 76 文件** + `vue-tsc`/`vite build` 通过；Android 全量单测 **937 例** 0 失败（新增 `SpaceBulkOpsExtTest` 7 例、`StorageSuggestModelTest` 5 例）。
+
 ## 服务端 1.18.84 / Android 2.4.76 / Web 2.5.52（2026-12-13）对话空间会话与群聊 · 附件签名与审计 · 存储清理建议
 
 - **对话空间升级为「会话」模型**（服务端 `server/space_conversations.go`）：新增 `space_conversations / space_members / space_downloads / space_meta` 四张表，`space_messages` 增加 `conv_id`；**旧消息自动归入各自的「我的设备」会话**（`self:<accountKey>`，历史不丢）。接口：`GET/POST /api/space/conversations`、`POST .../update`、`.../leave`、`DELETE ?id=`、`GET /api/space/peers`（账号 + 设备候选）；`messages/read/status` 支持 `conv` 并做**服务端成员校验（非成员 403）**，`status` 新增 `unreadByConv`。单聊按成员集合幂等（`direct:<a|b>`），群聊 owner 可改名/增删成员/解散，成员可退出；单机模式（只有自己）创建会话返回 400 并给中文原因。

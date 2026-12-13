@@ -5,7 +5,16 @@ import { useTaskStore } from '@/stores/tasks'
 import { useAppStore } from '@/stores/app'
 import { rawDownloadUrl } from '@/api/modules/files'
 
-export const TABS = ['概览', '趋势', '磁盘健康', '大文件', '重复文件', '巡检', '自动整理'] as const
+export const TABS = [
+  '概览',
+  '趋势',
+  '磁盘健康',
+  '大文件',
+  '重复文件',
+  '清理建议',
+  '巡检',
+  '自动整理'
+] as const
 export type TabName = (typeof TABS)[number]
 
 // ---------- 偏好持久化 ----------

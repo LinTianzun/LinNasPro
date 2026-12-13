@@ -2169,4 +2169,16 @@
     <string name="space_bulk_nothing">没有可下载的附件</string>
     <string name="space_copied_image">已复制图片</string>
     <string name="space_copy_image_failed">复制图片失败，已复制链接</string>
+    <!-- 新建会话分组 / 多选转发 / 批量删除 / 打包下载 -->
+    <string name="space_conv_group_accounts">账号</string>
+    <string name="space_bulk_forward">转发</string>
+    <string name="space_bulk_delete">删除</string>
+    <string name="space_bulk_forward_title">转发到</string>
+    <string name="space_bulk_forward_done">已转发</string>
+    <string name="space_bulk_forward_failed">转发失败：%1$s</string>
+    <string name="space_bulk_delete_title">删除所选消息？</string>
+    <string name="space_bulk_delete_subtitle">将删除 %1$d 条消息及其附件，无法恢复。</string>
+    <string name="space_bulk_delete_failed">删除失败：%1$s</string>
+    <string name="space_bulk_zip_done">已保存到 %1$s</string>
+    <string name="space_bulk_zip_failed">下载失败：%1$s</string>
 </resources>

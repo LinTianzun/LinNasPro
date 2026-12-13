@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,7 +104,10 @@ internal class StoragePage(
         }
     }
 
-    /** 一键清理建议:顶部可回收总量 + 每行(图标/标题/detail/体积/条数),点行展开 paths,行尾清理走二次确认。 */
+    /**
+     * 一键清理建议:顶部标题 + 「选择」入口;单条模式点行展开 paths、行尾「清理」走二次确认;
+     * 多选模式每条带勾选框、支持全选/反选、底部汇总「已选 N 项 · 可回收 X」并「清理选中」。
+     */
     @Composable
     private fun SuggestCard(
         suggestions: JSONObject?,
@@ -111,11 +116,47 @@ internal class StoragePage(
     ) {
         SubSection(stringResource(R.string.storage_suggest_section))
         SubCard {
+            val colors = LocalLinNasColors.current
             val parsed = parseSuggestions(suggestions)
-            CardHead(
-                stringResource(R.string.storage_suggest_title),
-                stringResource(R.string.storage_suggest_reclaim, suggestBytesText(parsed.totalReclaimBytes)),
-            )
+            val items = sortSuggestions(parsed.items)
+            val selecting = remember { mutableStateOf(false) }
+            val selected = remember { mutableStateOf<Set<String>>(emptySet()) }
+            val pending = remember { mutableStateOf<SuggestSelection?>(null) }
+            val selection = summarizeSelection(items, selected.value)
+
+            // 顶部:标题(maxLines=1) + 可回收汇总 + 「选择 / 完成」入口
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.storage_suggest_title),
+                        fontSize = LinNasType.BODY.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        stringResource(R.string.storage_suggest_reclaim, suggestBytesText(parsed.totalReclaimBytes)),
+                        fontSize = LinNasType.CAPTION.sp,
+                        color = colors.textDim,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+                if (items.isNotEmpty()) {
+                    SuggestTextAction(
+                        if (selecting.value) stringResource(R.string.storage_suggest_select_done)
+                        else stringResource(R.string.storage_suggest_select),
+                    ) {
+                        selecting.value = !selecting.value
+                        if (!selecting.value) selected.value = emptySet()
+                    }
+                }
+            }
             if (suggestions == null) {
                 SubNote(stringResource(R.string.storage_suggest_error))
                 return@SubCard
@@ -124,29 +165,116 @@ internal class StoragePage(
                 SubNote(stringResource(R.string.storage_suggest_empty))
                 return@SubCard
             }
-            val pending = remember { mutableStateOf<StorageSuggestion?>(null) }
-            sortSuggestions(parsed.items).forEach { item ->
-                SuggestRow(item, onShowFile = onShowFile, onClean = { pending.value = item })
+
+            // 多选工具条:全选 / 反选
+            if (selecting.value) {
+                Row(Modifier.fillMaxWidth().padding(bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SuggestTextAction(stringResource(R.string.storage_suggest_select_all)) {
+                        selected.value = toggleSelectAll(suggestIds(items), selected.value)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    SuggestTextAction(stringResource(R.string.storage_suggest_invert)) {
+                        selected.value = invertSelection(suggestIds(items), selected.value)
+                    }
+                }
+            }
+
+            items.forEach { item ->
+                SuggestRow(
+                    item = item,
+                    selecting = selecting.value,
+                    checked = item.id in selected.value,
+                    onToggle = {
+                        selected.value =
+                            if (item.id in selected.value) selected.value - item.id
+                            else selected.value + item.id
+                    },
+                    onShowFile = onShowFile,
+                    onClean = { pending.value = summarizeSelection(items, setOf(item.id)) },
+                )
                 Spacer(Modifier.height(2.dp))
             }
+
+            // 多选底部汇总 + 清理选中
+            if (selecting.value) {
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(
+                                R.string.storage_suggest_selected_summary,
+                                selection.selectedCount,
+                                suggestBytesText(selection.reclaimBytes),
+                            ),
+                            fontSize = LinNasType.BODY_SMALL.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            stringResource(R.string.storage_suggest_reclaim_note),
+                            fontSize = LinNasType.CAPTION.sp,
+                            color = colors.textDim,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    val enabled = !selection.isEmpty
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (enabled) colors.danger.copy(alpha = 0.14f) else colors.surfaceHigh)
+                            .clickable(enabled = enabled) { pending.value = selection }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.storage_suggest_clean_selected),
+                            fontSize = LinNasType.BODY_SMALL.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (enabled) colors.danger else colors.textDim,
+                        )
+                    }
+                }
+            }
+
             pending.value?.let { target ->
                 ConfirmDialog(
                     title = stringResource(R.string.storage_suggest_confirm_title),
                     text = stringResource(
                         R.string.storage_suggest_confirm_text,
-                        target.count,
-                        suggestBytesText(target.bytes),
+                        target.fileCount,
+                        suggestBytesText(target.totalBytes),
                     ),
                     confirmText = stringResource(R.string.storage_suggest_confirm_ok),
                     destructive = true,
                     onDismiss = { pending.value = null },
                     onConfirm = {
                         pending.value = null
-                        onClean(target.paths)
+                        selected.value = emptySet()
+                        onClean(selectedPaths(items, target.selectedIds))
                     },
                 )
             }
         }
+    }
+
+    /** 卡内轻量文字按钮(主色),用于「选择 / 完成 / 全选 / 反选」。 */
+    @Composable
+    private fun SuggestTextAction(text: String, onClick: () -> Unit) {
+        Text(
+            text,
+            fontSize = LinNasType.BODY_SMALL.sp,
+            fontWeight = FontWeight.Medium,
+            color = LocalLinNasColors.current.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        )
     }
 
     private fun suggestKindIcon(kind: String): Int = when (kind) {
@@ -162,10 +290,16 @@ internal class StoragePage(
         else -> LocalLinNasColors.current.primary
     }
 
-    /** 单条建议:点整行展开/收起 paths(最多 5 条),点 path 跳转文件,右侧「清理」触发二次确认。 */
+    /**
+     * 单条建议：单条模式点整行展开/收起 paths(最多 5 条)，行尾「清理」触发二次确认；
+     * 多选模式左侧换成勾选框，点整行切换勾选、不展开。
+     */
     @Composable
     private fun SuggestRow(
         item: StorageSuggestion,
+        selecting: Boolean,
+        checked: Boolean,
+        onToggle: () -> Unit,
         onShowFile: (JSONObject) -> Unit,
         onClean: () -> Unit,
     ) {
@@ -176,25 +310,35 @@ internal class StoragePage(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable { expanded.value = !expanded.value }
+                    .clickable { if (selecting) onToggle() else expanded.value = !expanded.value }
                     .padding(vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(colors.surfaceHigh),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(suggestKindIcon(item.kind)),
-                        contentDescription = null,
-                        tint = suggestKindTint(item.kind),
-                        modifier = Modifier.size(16.dp),
+                if (selecting) {
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = { onToggle() },
+                        colors = CheckboxDefaults.colors(checkedColor = colors.primary),
+                        modifier = Modifier.size(32.dp),
                     )
+                    Spacer(Modifier.width(6.dp))
+                } else {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceHigh),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(suggestKindIcon(item.kind)),
+                            contentDescription = null,
+                            tint = suggestKindTint(item.kind),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
                 }
-                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         item.title,
@@ -222,23 +366,25 @@ internal class StoragePage(
                         )
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(colors.danger.copy(alpha = 0.14f))
-                        .clickable { onClean() }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.storage_suggest_clean),
-                        fontSize = LinNasType.CAPTION.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.danger,
-                    )
+                if (!selecting) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(colors.danger.copy(alpha = 0.14f))
+                            .clickable { onClean() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.storage_suggest_clean),
+                            fontSize = LinNasType.CAPTION.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.danger,
+                        )
+                    }
                 }
             }
-            if (expanded.value) {
+            if (!selecting && expanded.value) {
                 val shown = item.paths.take(5)
                 shown.forEach { path ->
                     Text(

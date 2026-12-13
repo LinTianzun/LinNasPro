@@ -4,17 +4,23 @@ import type {
   SpaceConversation,
   SpaceConversationMember,
   SpaceMessage,
+  SpacePeerAccount,
 } from '@/api/modules/space'
 import {
   attachmentUrl,
   canCopyImage,
   collectAttachments,
+  collectSeqs,
   conversationSubtitle,
   conversationTitle,
+  defaultZipFilename,
+  deviceMemberKey,
   downloadSummary,
   groupConversations,
   lastMessageSnippet,
   memberName,
+  newConversationCandidates,
+  parseZipFilename,
   sumUnread,
   toggleSelected,
 } from './spaceModel'
@@ -192,3 +198,79 @@ describe('lastMessageSnippet', () => {
     expect(lastMessageSnippet(conv({ last: null }))).toBe('')
   })
 })
+
+// ---------- 设备级会话 / 转发 / 批量下载（第五批） ----------
+
+function peer(over: Partial<SpacePeerAccount> & { key: string }): SpacePeerAccount {
+  return { name: '', self: false, devices: [], ...over }
+}
+
+describe('deviceMemberKey', () => {
+  it('拼成 dev:<account>:<deviceID>，保留 account 里可能出现的冒号', () => {
+    expect(deviceMemberKey('id:u1', 'd1')).toBe('dev:id:u1:d1')
+    expect(deviceMemberKey('plain', 'dev-9')).toBe('dev:plain:dev-9')
+  })
+})
+
+describe('newConversationCandidates', () => {
+  it('账号组取 Self=false 项；「我的设备」组取 Self=true 项的 devices', () => {
+    const peers: SpacePeerAccount[] = [
+      peer({ key: 'id:u1', name: '小张', self: false, devices: [{ id: 'x', name: '被忽略', platform: 'android', lastSeen: 0 }] }),
+      peer({
+        key: 'id:me',
+        name: '我',
+        self: true,
+        devices: [
+          { id: 'd1', name: '客厅电脑', platform: 'windows', lastSeen: 1 },
+          { id: 'd2', name: '我的手机', platform: 'android', lastSeen: 2 },
+        ],
+      }),
+    ]
+    const c = newConversationCandidates(peers)
+    expect(c.accounts).toEqual([{ key: 'id:u1', name: '小张' }])
+    expect(c.devices.map((d) => d.key)).toEqual(['dev:id:me:d1', 'dev:id:me:d2'])
+    expect(c.devices[0]).toMatchObject({ name: '客厅电脑', platform: 'windows', accountKey: 'id:me', deviceId: 'd1' })
+  })
+
+  it('Self=true 无设备时不产生设备项；空 peers 返回两个空组', () => {
+    expect(newConversationCandidates([peer({ key: 'id:me', self: true, devices: [] })])).toEqual({
+      accounts: [],
+      devices: [],
+    })
+    expect(newConversationCandidates([])).toEqual({ accounts: [], devices: [] })
+  })
+})
+
+describe('collectSeqs', () => {
+  const msg = (seq: number): SpaceMessage => ({ seq, text: '', kind: 'text', created: 0, sender: '' })
+
+  it('按列表顺序收集、去重、只保留仍存在的选中项，并升序返回', () => {
+    const messages = [msg(5), msg(2), msg(9), msg(1)]
+    expect(collectSeqs(messages, [5, 2, 2, 9])).toEqual([2, 5, 9])
+    // 选中但已不在列表里的 seq 被忽略
+    expect(collectSeqs(messages, [1, 3, 4])).toEqual([1])
+    expect(collectSeqs([], [1, 2])).toEqual([])
+    expect(collectSeqs(messages, [])).toEqual([])
+  })
+})
+
+describe('defaultZipFilename', () => {
+  it('生成 space-<conv>-<yyyymmdd-hhmmss>.zip，并清理非法字符', () => {
+    const at = new Date(2026, 0, 2, 3, 4, 5).getTime()
+    expect(defaultZipFilename('c', at)).toBe('space-c-20260102-030405.zip')
+    expect(defaultZipFilename('a/b c', at)).toBe('space-a_b_c-20260102-030405.zip')
+    expect(defaultZipFilename('', at)).toBe('space-space-20260102-030405.zip')
+  })
+})
+
+describe('parseZipFilename', () => {
+  const at = new Date(2026, 0, 2, 3, 4, 5).getTime()
+
+  it('优先 RFC 5987 filename*，其次普通 filename，取不到回落缺省', () => {
+    expect(parseZipFilename("attachment; filename*=UTF-8''%E6%89%93%E5%8C%85.zip", { conv: 'c', at })).toBe('打包.zip')
+    expect(parseZipFilename('attachment; filename="打包.zip"', { conv: 'c', at })).toBe('打包.zip')
+    expect(parseZipFilename('attachment', { conv: 'c', at })).toBe('space-c-20260102-030405.zip')
+    expect(parseZipFilename(null, { conv: 'c', at })).toBe('space-c-20260102-030405.zip')
+  })
+})
+

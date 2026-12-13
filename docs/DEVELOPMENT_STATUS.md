@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.84 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.76（versionCode 287，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.52（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.18.85 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.77（versionCode 288，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.53（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -31,6 +31,15 @@
 - CI：`.github/workflows/ci.yml` **六个任务** —— `go-windows`（测试 / 55% 覆盖门禁 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`design-tokens`（`design/tokens.json` → `tokens.css` / `colors.xml` 漂移门禁）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）、`vuln-scan`（`govulncheck`）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；另有 `android-ci.yml`（仅 `android/**` 改动触发：单测 / lint / debug 打包）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
+
+### 2026-12-13 第五批：对话空间修复与设备级会话 · 转发/批量删除/打包 · ZIP 校验重试 · 清理一键闭环（服务端 1.18.85 / Android 2.4.77 / Web 2.5.53）
+
+- 修「对话空间打不开」：老库 `spaceSchemaV2` 建 `idx_space_msg_conv` 早于补 `conv_id`，报 `no such column: conv_id`（全线 503）。改为先补列再建索引，新增 `TestSpaceV2UpgradeFromRegisteredV1AddsConvID`，并用真实 `space.db` 副本验证 `status/conversations/peers`。
+- 设备级会话：成员键 `dev:<accountKey>:<deviceID>`，支持同账号设备与设备建会话；`/api/space/peers` 补当前设备；消息/已读/搜索/删除/转发按设备隔离。
+- 多选三件套：转发 `POST /api/space/messages/forward`、批量删除 `{seqs,conv}`、附件打包 `POST /api/space/attachments/zip`；Web 与 Android 多选工具条接入。
+- ZIP：打包任务记录 `sha256/entries/bytes/size` 并默认 CRC 校验；解压失败 `{"retryOf"}` 重试 ≤3 次；Web 弹层重试 + 任务中心 SHA-256 展示。
+- 存储清理建议：Web 页签与 Android 建议卡支持勾选/全选/反选与一键清理（大文件不计可回收）。
+- 测试：go test 全绿、Web Vitest 578 例、Android 937 例。
 
 ### 2026-12-05 全站高级感改造 + 与 main 合流（Web 2.3.7 / 服务端 1.18.25）
 

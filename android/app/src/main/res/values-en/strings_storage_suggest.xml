@@ -12,6 +12,14 @@
     <string name="storage_suggest_confirm_title">Confirm cleanup</string>
     <string name="storage_suggest_confirm_text">Move %1$d files (%2$s) to Trash? You can restore them later.</string>
     <string name="storage_suggest_confirm_ok">Move to Trash</string>
-    <string name="storage_suggest_cleaned">Cleaned %1$d files</string>
-    <string name="storage_suggest_clean_partial">Cleaned %1$d, %2$d failed</string>
+    <string name="storage_suggest_cleaned">Moved %1$d items to Trash</string>
+    <string name="storage_suggest_clean_partial">Moved %1$d items, %2$d failed</string>
+    <!-- Multi-select: entry / toolbar / summary (prefix storage_suggest_). -->
+    <string name="storage_suggest_select">Select</string>
+    <string name="storage_suggest_select_done">Done</string>
+    <string name="storage_suggest_select_all">All</string>
+    <string name="storage_suggest_invert">Invert</string>
+    <string name="storage_suggest_selected_summary">%1$d selected · %2$s reclaimable</string>
+    <string name="storage_suggest_reclaim_note">Large files aren\'t counted as reclaimable</string>
+    <string name="storage_suggest_clean_selected">Clean selected</string>
 </resources>

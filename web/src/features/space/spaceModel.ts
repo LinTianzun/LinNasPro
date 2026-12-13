@@ -1,7 +1,13 @@
 // 对话空间的纯逻辑：会话分组/排序、未读汇总、会话标题生成、多选集合增删、
 // 附件签名 URL 兜底与批量下载汇总。全部为无副作用的纯函数，便于 Vitest 覆盖。
 // 与 docs/SPACE_CONVERSATIONS.md 的多会话契约对应。
-import type { SpaceAttachment, SpaceConversation, SpaceConversationMember, SpaceMessage } from '@/api/modules/space'
+import type {
+  SpaceAttachment,
+  SpaceConversation,
+  SpaceConversationMember,
+  SpaceMessage,
+  SpacePeerAccount,
+} from '@/api/modules/space'
 
 export interface GroupedConversations {
   self: SpaceConversation[]
@@ -116,4 +122,123 @@ export function collectAttachments(messages: SpaceMessage[]): SpaceAttachment[] 
     }
   }
   return out
+}
+
+// ---------- 设备级会话 / 转发 / 批量下载（第五批） ----------
+
+/**
+ * 同账号设备会话的成员键：`dev:<account>:<deviceID>`。
+ * 与服务端约定的设备维度成员值一致；账号维度仍直接用 accountKey。
+ */
+export function deviceMemberKey(accountKey: string, deviceId: string): string {
+  return `dev:${accountKey}:${deviceId}`
+}
+
+export interface AccountCandidate {
+  /** 账号维度成员值，直接作为成员键提交。 */
+  key: string
+  name: string
+}
+
+export interface DeviceCandidate {
+  /** 设备维度成员值 `dev:<account>:<deviceID>`。 */
+  key: string
+  accountKey: string
+  deviceId: string
+  name: string
+  platform: string
+}
+
+export interface NewConversationCandidates {
+  /** 「账号」组：peers 里 Self=false 的其他账号，按 key 选择。 */
+  accounts: AccountCandidate[]
+  /** 「我的设备」组：peers 里 Self=true 项下的 devices，成员值 `dev:<account>:<deviceID>`。 */
+  devices: DeviceCandidate[]
+}
+
+/**
+ * 新建会话候选分组：账号组排除自己（Self=false），
+ * 「我的设备」组取自己名下所有设备，构造成 `dev:<account>:<deviceID>` 成员键。
+ * 设备项保留名称与平台用于展示（设备名 + 平台）。
+ */
+export function newConversationCandidates(peers: SpacePeerAccount[]): NewConversationCandidates {
+  const accounts: AccountCandidate[] = []
+  const devices: DeviceCandidate[] = []
+  for (const peer of peers) {
+    if (!peer.self) {
+      accounts.push({ key: peer.key, name: peer.name || peer.key })
+      continue
+    }
+    for (const d of peer.devices ?? []) {
+      devices.push({
+        key: deviceMemberKey(peer.key, d.id),
+        accountKey: peer.key,
+        deviceId: d.id,
+        name: d.name || d.id,
+        platform: d.platform || '',
+      })
+    }
+  }
+  return { accounts, devices }
+}
+
+/**
+ * 从当前消息列表里收集被选中消息的 seq（按列表顺序、去重、忽略已不存在的选中项）。
+ * 批量转发 / 删除 / 打包下载都用同一套 seqs，避免三处各写一遍。
+ */
+export function collectSeqs(messages: SpaceMessage[], selected: number[]): number[] {
+  const want = new Set(selected)
+  const out: number[] = []
+  const seen = new Set<number>()
+  for (const m of messages) {
+    if (!want.has(m.seq) || seen.has(m.seq)) continue
+    seen.add(m.seq)
+    out.push(m.seq)
+  }
+  return out.sort((a, b) => a - b)
+}
+
+function pad2(n: number): string {
+  return n < 10 ? `0${n}` : String(n)
+}
+
+/** 打包下载缺省文件名：`space-<conv>-<yyyymmdd-hhmmss>.zip`。 */
+export function defaultZipFilename(conv: string, at: number): string {
+  const d = new Date(at)
+  const stamp = `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}-${pad2(d.getHours())}${pad2(
+    d.getMinutes(),
+  )}${pad2(d.getSeconds())}`
+  const safe = (conv || 'space').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'space'
+  return `space-${safe}-${stamp}.zip`
+}
+
+/**
+ * 从 `Content-Disposition` 解析 zip 文件名：优先 RFC 5987 的 `filename*=UTF-8''...`，
+ * 其次普通 `filename="..."`；都取不到时回落 `space-<conv>-<时间>.zip`。
+ */
+export function parseZipFilename(
+  disposition: string | null | undefined,
+  opts: { conv: string; at?: number },
+): string {
+  const fallback = defaultZipFilename(opts.conv, opts.at ?? Date.now())
+  if (!disposition) return fallback
+  const star = /filename\*\s*=\s*([^;]+)/i.exec(disposition)
+  if (star) {
+    let v = star[1].trim().replace(/^["']|["']$/g, '')
+    const ext = /^[A-Za-z0-9._-]+'[A-Za-z0-9._-]*'(.*)$/.exec(v)
+    if (ext) v = ext[1]
+    if (v) {
+      try {
+        return decodeURIComponent(v)
+      } catch {
+        return v
+      }
+    }
+  }
+  const plain = /filename\s*=\s*(?:"([^"]*)"|([^;]+))/i.exec(disposition)
+  if (plain) {
+    const v = (plain[1] ?? plain[2] ?? '').trim()
+    if (v) return v
+  }
+  return fallback
 }

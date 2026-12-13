@@ -295,6 +295,8 @@ class SpaceActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
         selectBar.addView(ScreenUi.headerTextButton(this, getString(R.string.space_bulk_download)) { bulkDownloadSelected() })
+        selectBar.addView(ScreenUi.headerTextButton(this, getString(R.string.space_bulk_forward)) { forwardSelected() })
+        selectBar.addView(ScreenUi.headerTextButton(this, getString(R.string.space_bulk_delete)) { deleteSelected() })
         selectBar.addView(ScreenUi.headerTextButton(this, "复制") { copySelected() })
         selectBar.addView(ScreenUi.headerTextButton(this, "取消") { exitSelect() })
         root.addView(selectBar)

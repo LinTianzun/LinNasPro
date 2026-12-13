@@ -11,11 +11,13 @@ import LnSelect from '@/components/ui/LnSelect.vue'
 import { useAppStore } from '@/stores/app'
 import { toast } from '@/stores/toast'
 import { fmtSize } from '@/lib/format'
+import { invalidateOverview } from '@/api/modules/storage'
 import StorageOverviewTab from './StorageOverviewTab.vue'
 import StorageTrendTab from './StorageTrendTab.vue'
 import StorageHealthTab from './StorageHealthTab.vue'
 import StorageBigFilesTab from './StorageBigFilesTab.vue'
 import StorageDupTab from './StorageDupTab.vue'
+import StorageSuggestTab from './StorageSuggestTab.vue'
 import StoragePatrolTab from './StoragePatrolTab.vue'
 import StorageTidyTab from './StorageTidyTab.vue'
 import { patchPrefs, readPrefs, TABS } from './storageShared'
@@ -42,7 +44,7 @@ const libOptions = computed(() => [
 ])
 
 const showLibFilter = computed(() =>
-  ['趋势', '磁盘健康', '大文件', '重复文件', '巡检'].includes(tab.value)
+  ['趋势', '磁盘健康', '大文件', '重复文件', '清理建议', '巡检'].includes(tab.value)
 )
 const canExport = computed(() => ['磁盘健康', '大文件', '重复文件', '巡检'].includes(tab.value))
 const refreshing = ref(false)
@@ -102,6 +104,12 @@ function onDrillLarge(preset: LargePreset) {
 /** 大文件页归档完成:刷新概览页的「长期未访问」预览(与原实现多取一次一致)。 */
 function onArchived() {
   void apis.get('概览')?.reloadStale?.()
+}
+
+/** 清理建议页一键清理完成:清 overview 缓存并刷新概览数据(用量 / 回收站等)。 */
+function onSuggestCleaned() {
+  invalidateOverview()
+  void apis.get('概览')?.load()
 }
 
 function exportCsv() {
@@ -293,6 +301,12 @@ onBeforeUnmount(() => {
         :lib-filter="libFilter"
         @api-ready="onApiReady('重复文件', $event)"
         @cleanup="askCleanup"
+      />
+      <StorageSuggestTab
+        v-else-if="tab === '清理建议'"
+        :lib-filter="libFilter"
+        @api-ready="onApiReady('清理建议', $event)"
+        @cleaned="onSuggestCleaned"
       />
       <StoragePatrolTab
         v-else-if="tab === '巡检'"

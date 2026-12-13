@@ -12,6 +12,9 @@ import SpaceConversations from './SpaceConversations.vue'
 import {
   conversations,
   deleteSpaceMessage,
+  deleteSpaceMessages,
+  downloadSpaceZip,
+  forwardSpaceMessages,
   listSpaceMessages,
   openSpaceEvents,
   readCursor,
@@ -42,11 +45,11 @@ import { useAppStore } from '@/stores/app'
 import {
   attachmentUrl,
   canCopyImage,
-  collectAttachments,
+  collectSeqs,
   conversationSubtitle,
   conversationTitle,
-  downloadSummary,
   memberName,
+  parseZipFilename,
   toggleSelected,
 } from './spaceModel'
 
@@ -607,31 +610,103 @@ function saveBlob(blob: Blob, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(href), 1000)
 }
 
-/** 批量下载：逐条拉签名 url 下载，全部结束后汇总成功 / 失败数。 */
+/**
+ * 批量下载：把选中消息的所有附件在服务端打成一个 zip，前端用 blob 触发下载。
+ * 文件名优先取 Content-Disposition（服务端可给可读名），取不到回落 space-<conv>-<时间>.zip。
+ */
 async function batchDownloadSelected(): Promise<void> {
   if (batchBusy.value) return
-  const list = msgs.value.filter((m) => selectedSeqs.value.includes(m.seq))
-  const atts = collectAttachments(list)
-  if (!atts.length) {
-    toast('所选消息没有附件', 'info')
+  const seqs = collectSeqs(msgs.value, selectedSeqs.value)
+  if (!seqs.length) {
+    toast('请先选择要下载的消息', 'info')
     return
   }
   batchBusy.value = true
-  let ok = 0
-  let fail = 0
-  for (const a of atts) {
-    try {
-      const res = await fetch(attachmentUrl(a))
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      saveBlob(await res.blob(), a.name)
-      ok += 1
-    } catch {
-      fail += 1
-    }
+  try {
+    const { blob, disposition } = await downloadSpaceZip(convParam(), seqs)
+    const name = parseZipFilename(disposition, { conv: convParam() ?? 'self' })
+    saveBlob(blob, name)
+    toast(`已打包下载 ${seqs.length} 条消息`, 'ok')
+    exitSelect()
+  } catch (e) {
+    toast(errText(e, '打包下载失败'), 'err')
+  } finally {
+    batchBusy.value = false
   }
-  batchBusy.value = false
-  toast(downloadSummary(ok, fail), fail ? (ok ? 'info' : 'err') : 'ok')
-  if (!fail) exitSelect()
+}
+
+// ---------- 批量转发 ----------
+const forwardOpen = ref(false)
+const forwardTargetId = ref('')
+const forwarding = ref(false)
+/** 目标会话候选：复用现有会话列表（我的设备 / 单聊 / 群聊）。 */
+const forwardTargets = computed(() => convs.value)
+
+function openForward(): void {
+  if (!selectedSeqs.value.length) {
+    toast('请先选择要转发的消息', 'info')
+    return
+  }
+  forwardTargetId.value = ''
+  forwardOpen.value = true
+}
+
+async function submitForward(): Promise<void> {
+  const to = forwardTargetId.value
+  if (!to) {
+    toast('请选择目标会话', 'info')
+    return
+  }
+  const seqs = collectSeqs(msgs.value, selectedSeqs.value)
+  if (!seqs.length || forwarding.value) return
+  forwarding.value = true
+  try {
+    await forwardSpaceMessages({ fromConv: convParam(), seqs, toConv: convParam(to) })
+    toast(`已转发 ${seqs.length} 条消息`, 'ok')
+    forwardOpen.value = false
+    exitSelect()
+    // 切到目标会话并刷新（转发到当前会话时也刷新一次）。
+    if (to === activeConvId.value) {
+      await loadLatest()
+    } else {
+      selectConv(to)
+    }
+  } catch (e) {
+    toast(errText(e, '转发失败'), 'err')
+  } finally {
+    forwarding.value = false
+  }
+}
+
+// ---------- 批量删除 ----------
+const batchDeleteOpen = ref(false)
+const batchDeleting = ref(false)
+
+function openBatchDelete(): void {
+  if (!selectedSeqs.value.length) {
+    toast('请先选择要删除的消息', 'info')
+    return
+  }
+  batchDeleteOpen.value = true
+}
+
+async function confirmBatchDelete(): Promise<void> {
+  const seqs = collectSeqs(msgs.value, selectedSeqs.value)
+  if (!seqs.length || batchDeleting.value) return
+  batchDeleting.value = true
+  try {
+    await deleteSpaceMessages(convParam(), seqs)
+    const gone = new Set(seqs)
+    msgs.value = msgs.value.filter((m) => !gone.has(m.seq))
+    searchHits.value = searchHits.value.filter((m) => !gone.has(m.seq))
+    batchDeleteOpen.value = false
+    toast(`已删除 ${seqs.length} 条消息`, 'ok')
+    exitSelect()
+  } catch (e) {
+    toast(errText(e, '删除失败'), 'err')
+  } finally {
+    batchDeleting.value = false
+  }
 }
 
 // 消息被删除 / 重载后,清掉已不存在的选中项。
@@ -962,7 +1037,9 @@ onBeforeUnmount(() => {
         <div v-if="selectMode" class="composer__select">
           <span class="composer__select-n">已选 {{ selectedSeqs.length }} 条</span>
           <LnBtn size="sm" variant="tonal" :disabled="!selectedSeqs.length" @click="copySelected">复制</LnBtn>
+          <LnBtn size="sm" variant="tonal" :disabled="!selectedSeqs.length" @click="openForward">转发</LnBtn>
           <LnBtn size="sm" variant="tonal" :loading="batchBusy" :disabled="!selectedSeqs.length" @click="batchDownloadSelected">批量下载</LnBtn>
+          <LnBtn size="sm" variant="danger" :disabled="!selectedSeqs.length" @click="openBatchDelete">删除</LnBtn>
           <LnBtn size="sm" variant="ghost" @click="exitSelect">取消</LnBtn>
         </div>
         <div v-if="uploading" class="composer__prog">
@@ -1005,6 +1082,47 @@ onBeforeUnmount(() => {
       <template #footer>
         <LnBtn variant="ghost" @click="deleteTarget = null">取消</LnBtn>
         <LnBtn variant="danger" :loading="deleting" @click="confirmDelete">删除</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 批量转发：选择目标会话（现有 conversations 列表） -->
+    <LnModal :model-value="forwardOpen" title="转发消息" width="440px" @update:model-value="forwardOpen = false">
+      <p class="space__confirm">将所选 {{ selectedSeqs.length }} 条消息转发到目标会话，附件会一并复制到目标会话并计入配额。</p>
+      <div v-if="forwardTargets.length === 0" class="space__confirm">暂无可转发的会话</div>
+      <div v-else class="fwd-list">
+        <div
+          v-for="cv in forwardTargets"
+          :key="cv.id"
+          class="fwd-row"
+          :class="{ on: forwardTargetId === cv.id }"
+          role="button"
+          :aria-pressed="forwardTargetId === cv.id"
+          tabindex="0"
+          @click="forwardTargetId = cv.id"
+          @keydown.enter.prevent="forwardTargetId = cv.id"
+          @keydown.space.prevent="forwardTargetId = cv.id"
+        >
+          <span class="fwd-check" :class="{ on: forwardTargetId === cv.id }">
+            <LnIcon v-if="forwardTargetId === cv.id" name="check" :size="13" />
+          </span>
+          <span class="fwd-main">
+            <b>{{ conversationTitle(cv) }}</b>
+            <small>{{ conversationSubtitle(cv) }}</small>
+          </span>
+        </div>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="forwardOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :loading="forwarding" :disabled="!forwardTargetId" @click="submitForward">转发</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 批量删除确认 -->
+    <LnModal :model-value="batchDeleteOpen" title="删除所选消息" width="400px" @update:model-value="batchDeleteOpen = false">
+      <p class="space__confirm">将删除所选的 {{ selectedSeqs.length }} 条消息及其附件，其他设备也会同步消失。此操作不可撤销。</p>
+      <template #footer>
+        <LnBtn variant="ghost" @click="batchDeleteOpen = false">取消</LnBtn>
+        <LnBtn variant="danger" :loading="batchDeleting" @click="confirmBatchDelete">删除</LnBtn>
       </template>
     </LnModal>
 
@@ -1415,6 +1533,41 @@ onBeforeUnmount(() => {
   color: var(--l-text-dim);
   line-height: 1.6;
 }
+
+/* 转发目标会话列表 */
+.fwd-list { display: flex; flex-direction: column; gap: 4px; margin-top: var(--sp-2); max-height: 320px; overflow-y: auto; }
+.fwd-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid var(--l-outline);
+  cursor: pointer;
+  outline: none;
+  color: var(--l-text);
+}
+.fwd-row:hover { background: var(--l-surface-high); }
+.fwd-row.on {
+  border-color: var(--l-primary);
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+}
+.fwd-row:focus-visible { border-color: var(--l-primary); }
+.fwd-check {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: var(--stroke) solid var(--l-outline);
+  display: grid;
+  place-items: center;
+  color: var(--l-on-primary);
+}
+.fwd-check.on { background: var(--l-primary); border-color: var(--l-primary); }
+.fwd-main { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.fwd-main b { font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fwd-main small { font-size: var(--fs-xs); color: var(--l-text-dim); }
 
 @media (max-width: 900px) {
   .space { height: calc(100vh - var(--header-h) - var(--sp-3) * 2); }

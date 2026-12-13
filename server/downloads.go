@@ -207,6 +207,7 @@ func (s *Server) runZipGen(job *zipGenJob, taskID, owner, name string, items []d
 	}
 	zw := zip.NewWriter(dst)
 	var done int64
+	var entries int
 	var genErr error
 	for _, it := range items {
 		if s.zipGenCanceled(job) {
@@ -218,10 +219,12 @@ func (s *Server) runZipGen(job *zipGenJob, taskID, owner, name string, items []d
 			continue
 		}
 		if info.IsDir() {
-			if _, derr := s.zipDirTo(zw, it.lib, vaultDir, it.abs, it.base, job, &done); derr != nil {
+			cnt, derr := s.zipDirTo(zw, it.lib, vaultDir, it.abs, it.base, job, &done)
+			if derr != nil {
 				genErr = derr
 				break
 			}
+			entries += cnt
 			s.tasks.updateProgress(owner, taskID, done)
 			continue
 		}
@@ -233,6 +236,7 @@ func (s *Server) runZipGen(job *zipGenJob, taskID, owner, name string, items []d
 			genErr = aerr
 			break
 		}
+		entries++
 		s.tasks.updateProgress(owner, taskID, done)
 	}
 	if genErr == nil {
@@ -251,11 +255,33 @@ func (s *Server) runZipGen(job *zipGenJob, taskID, owner, name string, items []d
 		s.tasks.setState(owner, taskID, TaskFailed, "打包失败: "+genErr.Error())
 		return
 	}
-	// 完成:meta.url 指向 Range 下发端点。
+	// 计算 zip 的 SHA-256 以支持完整性 / 来源校验;文件大小一并记录。
+	digest, zipSize, hashErr := fileSHA256(dstPath)
+	if hashErr != nil {
+		_ = os.Remove(dstPath)
+		s.tasks.setState(owner, taskID, TaskFailed, "计算 sha256 失败: "+hashErr.Error())
+		return
+	}
+	// 打包后完整性校验(默认开启):重新打开 zip 逐条目读 CRC 并核对条目数,失败则清理产物。
+	entryCount := entries
+	if zipPostPackVerify {
+		vres, verr := verifyZipArchive(dstPath, entries)
+		if verr != nil {
+			_ = os.Remove(dstPath)
+			s.tasks.setState(owner, taskID, TaskFailed, "打包校验失败: "+verr.Error())
+			return
+		}
+		entryCount = vres.Entries
+	}
+	// 完成:meta.url 指向 Range 下发端点;另记录 sha256 / 条目数 / 解压总字节 / zip 大小。
 	meta, _ := json.Marshal(map[string]any{
-		"name": name,
-		"kind": "zip",
-		"url":  "/api/downloads/file?id=" + taskID,
+		"name":    name,
+		"kind":    "zip",
+		"url":     "/api/downloads/file?id=" + taskID,
+		"sha256":  digest,
+		"entries": entryCount,
+		"bytes":   done,
+		"size":    zipSize,
 	})
 	s.tasks.setMeta(owner, taskID, meta)
 	s.tasks.setState(owner, taskID, TaskDone, "")
@@ -309,6 +335,7 @@ func (s *Server) zipDirTo(zw *zip.Writer, lib *Library, vaultDir, abs, zipName s
 			hdr.Name = name + "/"
 			hdr.Method = zip.Store
 			_, _ = zw.CreateHeader(hdr)
+			count++
 			return nil
 		}
 		if _, aerr := addZipFileCounted(zw, p, name, info, done); aerr != nil {

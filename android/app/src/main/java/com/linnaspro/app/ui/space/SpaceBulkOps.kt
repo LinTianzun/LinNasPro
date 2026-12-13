@@ -55,3 +55,48 @@ data class BulkProgress(val done: Int, val total: Int) {
 fun bulkProgress(done: Int, total: Int): BulkProgress = BulkProgress(done.coerceAtLeast(0), total.coerceAtLeast(0))
 
 fun nextBulkProgress(p: BulkProgress): BulkProgress = p.copy(done = (p.done + 1).coerceAtMost(p.total))
+
+// ---- 新建会话 / 多选转发 / 批量删除 / 打包下载 的纯逻辑 ----
+
+/**
+ * 构造「同账号某台设备」的会话成员值:`dev:<accountKey>:<deviceId>`。
+ *
+ * 注意 accountKey 本身可能含冒号(如 `id:u1`),所以解析时必须从右侧最后一个冒号切分,
+ * 见 [parseDeviceMember]。
+ */
+fun deviceMemberKey(accountKey: String, deviceId: String): String = "dev:$accountKey:$deviceId"
+
+/** 解析设备成员值;不是 `dev:` 前缀或格式非法时返回 null。account 原样返回(可能含冒号)。 */
+fun parseDeviceMember(member: String): Pair<String, String>? {
+    if (!member.startsWith("dev:")) return null
+    val rest = member.removePrefix("dev:")
+    val i = rest.lastIndexOf(':')
+    if (i <= 0 || i == rest.length - 1) return null
+    return rest.substring(0, i) to rest.substring(i + 1)
+}
+
+/** 收集选中消息的 seq:按 seq 升序、去重,只保留仍存在的消息。 */
+fun bulkSelectedSeqs(messages: List<SpaceMessage>, selected: Set<Long>): List<Long> =
+    messages.asSequence()
+        .filter { it.seq in selected }
+        .map { it.seq }
+        .distinct()
+        .sorted()
+        .toList()
+
+/**
+ * 批量下载 zip 的文件名:清理标签里的路径/非法字符,带条数与时间戳,避免重名覆盖。
+ * [nowMillis] 显式传入便于单测得到稳定结果。
+ */
+fun bulkZipFileName(label: String, count: Int, nowMillis: Long): String {
+    val safe = label.trim()
+        .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .take(40)
+        .ifBlank { "space-attachments" }
+    val ts = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+        .format(java.util.Date(nowMillis))
+    return "LinNasPro-$safe-${count.coerceAtLeast(0)}-$ts.zip"
+}
+

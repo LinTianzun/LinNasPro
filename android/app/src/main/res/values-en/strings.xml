@@ -2169,4 +2169,16 @@
     <string name="space_bulk_nothing">No attachments to download</string>
     <string name="space_copied_image">Image copied</string>
     <string name="space_copy_image_failed">Could not copy image; link copied instead</string>
+    <!-- New conversation grouping / multi-select forward / batch delete / zip download -->
+    <string name="space_conv_group_accounts">Accounts</string>
+    <string name="space_bulk_forward">Forward</string>
+    <string name="space_bulk_delete">Delete</string>
+    <string name="space_bulk_forward_title">Forward to</string>
+    <string name="space_bulk_forward_done">Forwarded</string>
+    <string name="space_bulk_forward_failed">Forward failed: %1$s</string>
+    <string name="space_bulk_delete_title">Delete selected messages?</string>
+    <string name="space_bulk_delete_subtitle">This will delete %1$d messages and their attachments. This cannot be undone.</string>
+    <string name="space_bulk_delete_failed">Delete failed: %1$s</string>
+    <string name="space_bulk_zip_done">Saved to %1$s</string>
+    <string name="space_bulk_zip_failed">Download failed: %1$s</string>
 </resources>

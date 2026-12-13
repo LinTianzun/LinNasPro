@@ -268,6 +268,62 @@ export function storageLarge(q: LargeQuery = {}): Promise<LargeResp> {
   return api(`/api/storage/large?${params.toString()}`)
 }
 
+// ---- 清理建议(GET /api/storage/suggestions) ----
+export type SuggestKind = 'duplicate' | 'stale' | 'large'
+
+export interface SuggestItem {
+  id: string
+  kind: SuggestKind
+  title: string
+  detail: string
+  /** 该条建议的可回收字节:duplicate 为「组内总和 - 保留一份」,stale 为文件体积,large 为文件体积(不计入可回收)。 */
+  bytes: number
+  count: number
+  /** 涉及的虚拟路径;duplicate 含组内全部文件(保留 paths[0]),stale/large 为单个文件。 */
+  paths: string[]
+}
+
+export interface SuggestResp {
+  items: SuggestItem[]
+  /** 只累计 duplicate + stale 的可回收字节(大文件不计入)。 */
+  totalReclaimBytes: number
+  generatedAt: number
+}
+
+/**
+ * 服务端与 Web 独立发版,缺字段时下游 computed 会抛错。这里把结构补齐,
+ * 并保证 kind 落在已知枚举内、paths 始终是字符串数组。
+ */
+export function normalizeSuggestions(raw: Partial<SuggestResp> | null | undefined): SuggestResp {
+  const r = raw ?? {}
+  const rawItems = Array.isArray(r.items) ? r.items : []
+  const items: SuggestItem[] = []
+  for (const it of rawItems) {
+    if (!it || typeof it.id !== 'string') continue
+    const kind: SuggestKind =
+      it.kind === 'duplicate' || it.kind === 'stale' || it.kind === 'large' ? it.kind : 'large'
+    items.push({
+      id: it.id,
+      kind,
+      title: it.title ?? '',
+      detail: it.detail ?? '',
+      bytes: Number.isFinite(it.bytes) ? it.bytes : 0,
+      count: Number.isFinite(it.count) ? it.count : Array.isArray(it.paths) ? it.paths.length : 0,
+      paths: Array.isArray(it.paths) ? it.paths.filter((p): p is string => typeof p === 'string') : []
+    })
+  }
+  const totalReclaimBytes = Number.isFinite(r.totalReclaimBytes)
+    ? (r.totalReclaimBytes as number)
+    : items.filter((i) => i.kind !== 'large').reduce((a, i) => a + i.bytes, 0)
+  return { items, totalReclaimBytes, generatedAt: Number.isFinite(r.generatedAt) ? (r.generatedAt as number) : 0 }
+}
+
+/** GET /api/storage/suggestions?lib= 只读清理建议聚合;lib 为空表示全部存储库。 */
+export function storageSuggestions(lib = ''): Promise<SuggestResp> {
+  const q = lib ? `?lib=${encodeURIComponent(lib)}` : ''
+  return api<SuggestResp>(`/api/storage/suggestions${q}`).then(normalizeSuggestions)
+}
+
 export function dupScan(opts: DupScanOptions = {}): Promise<{ started: boolean; busy?: boolean }> {
   return api('/api/storage/duplicates/scan', { method: 'POST', body: opts })
 }

@@ -64,3 +64,15 @@ fun SwitchRow(
         )
     }
 }
+
+/** 弹层里分组的小标题(如「账号」「我的设备」),文案由调用方传入,组件不含固定中文。 */
+@Composable
+fun SheetGroupLabel(text: String) {
+    val lin = LocalLinNasColors.current
+    Text(
+        text,
+        color = lin.textDim,
+        fontSize = LinNasType.CAPTION.sp,
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+    )
+}

@@ -197,6 +197,9 @@ export interface ZipExtractStart {
   total: number
   bytesTotal: number
   skipped?: string[]
+  /** 重试发起时服务端回填:任务状态与累计重试次数。 */
+  state?: string
+  retries?: number
 }
 
 export interface ZipExtractStatus {
@@ -210,6 +213,9 @@ export interface ZipExtractStatus {
   error?: string
   skipped?: string[]
   dest: string
+  /** 已重试次数与服务端上限(失败后用于展示「重试」)。 */
+  retries?: number
+  maxRetries?: number
 }
 
 export function zipList(vpath: string, dir = ''): Promise<ZipPreviewResult> {
@@ -217,13 +223,17 @@ export function zipList(vpath: string, dir = ''): Promise<ZipPreviewResult> {
   return api(`/api/zip/list?${q}`)
 }
 
-export function zipExtract(req: {
-  vpath: string
-  dest: string
+export interface ZipExtractRequest {
+  vpath?: string
+  dest?: string
   subdir?: string
   entries?: string[]
   mode?: 'rename' | 'skip' | 'overwrite'
-}): Promise<ZipExtractStart> {
+  /** 传入失败任务 id 即重试:其余参数沿用原任务,服务端复用同一任务 id。 */
+  retryOf?: string
+}
+
+export function zipExtract(req: ZipExtractRequest): Promise<ZipExtractStart> {
   return api('/api/zip/extract', { method: 'POST', body: req })
 }
 

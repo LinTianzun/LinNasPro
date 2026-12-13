@@ -32,6 +32,7 @@ var (
 	errSpaceConvGroup     = errors.New("群聊至少需要两位其他成员")
 	errSpaceConvSingle    = errors.New("单机模式没有其他账号，无法创建会话")
 	errSpaceConvMember    = errors.New("成员账号不存在")
+	errSpaceConvDevice    = errors.New("设备会话至少需要两台设备")
 )
 
 // ---- 会话 id 约定 ----
@@ -58,6 +59,65 @@ func spaceConvWhere(convID, owner string) (string, []any) {
 		return "owner = ? AND conv_id = ''", []any{owner}
 	}
 	return "conv_id = ?", []any{spaceNormConvID(convID, owner)}
+}
+
+// ---- 成员键:账号成员为账号 key;设备成员为 dev:<accountKey>:<deviceID> ----
+//
+// 账号 key 形如 id:u1(本身含冒号),因此设备成员键含多个冒号;解析时必须从右侧切:
+// 先去掉 dev: 前缀,再用最右侧冒号拆出 deviceID,其余整体作为账号 key。
+// 例如 dev:id:u1:9f0c1779bfe645a0 → account=id:u1, device=9f0c1779bfe645a0。
+
+const spaceDeviceMemberPrefix = "dev:"
+
+// spaceMemIsDevice 判断成员键是否为设备成员键。
+func spaceMemIsDevice(member string) bool {
+	return strings.HasPrefix(strings.TrimSpace(member), spaceDeviceMemberPrefix)
+}
+
+// spaceDeviceMemberKey 构造设备成员键。
+func spaceDeviceMemberKey(account, deviceID string) string {
+	return spaceDeviceMemberPrefix + strings.TrimSpace(account) + ":" + strings.TrimSpace(deviceID)
+}
+
+// spaceParseMember 解析成员键。非设备成员返回 (原 key, "", false)。
+func spaceParseMember(member string) (account, deviceID string, isDevice bool) {
+	member = strings.TrimSpace(member)
+	if !spaceMemIsDevice(member) {
+		return member, "", false
+	}
+	rest := strings.TrimPrefix(member, spaceDeviceMemberPrefix)
+	if i := strings.LastIndex(rest, ":"); i >= 0 {
+		return rest[:i], rest[i+1:], true
+	}
+	return rest, "", true
+}
+
+// convIsDevice 判断一组成员里是否含设备成员(即设备会话)。
+func convIsDevice(members []string) bool {
+	for _, m := range members {
+		if spaceMemIsDevice(m) {
+			return true
+		}
+	}
+	return false
+}
+
+// spaceDeviceIn 生成 device_id IN (...) 过滤子句;devIDs 为空时用恒假条件。
+func spaceDeviceIn(column string, devIDs []string) (string, []any) {
+	if len(devIDs) == 0 {
+		return " AND 1=0", nil
+	}
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(devIDs)), ",")
+	args := make([]any, len(devIDs))
+	for i, d := range devIDs {
+		args[i] = d
+	}
+	return " AND " + column + " IN (" + ph + ")", args
+}
+
+// spaceDeviceLikePattern 生成匹配「该账号名下设备成员」的 LIKE 模式(已转义 %_\\)。
+func spaceDeviceLikePattern(owner string) string {
+	return spaceDeviceMemberPrefix + likeEscape(owner) + ":%"
 }
 
 // directConvID 生成单聊的确定性 id:两个账号键排序后用 | 连接,保证幂等。
@@ -151,15 +211,22 @@ func spaceSchemaV2(ex schemaExecer) error {
 			updated  INTEGER NOT NULL,
 			PRIMARY KEY(owner, device_id, conv_id)
 		)`,
-		`CREATE INDEX IF NOT EXISTS idx_space_msg_conv ON space_messages(conv_id, seq)`,
 	}
 	for _, q := range stmts {
 		if _, err := ex.Exec(q); err != nil {
 			return err
 		}
 	}
-	// 旧库补齐 space_messages.conv_id(空值按账号解析为 self)。
-	return ensureSpaceMessageColumns(ex)
+	// 先补列再建索引:已经登记过 v1 的老库不会再跑 baseline,此时 space_messages
+	// 可能还没有 conv_id,若先建 idx_space_msg_conv 会以 "no such column" 失败,
+	// 导致整个对话空间 503(1.18.84 的真实事故)。
+	if err := ensureSpaceMessageColumns(ex); err != nil {
+		return err
+	}
+	if _, err := ex.Exec(`CREATE INDEX IF NOT EXISTS idx_space_msg_conv ON space_messages(conv_id, seq)`); err != nil {
+		return err
+	}
+	return nil
 }
 
 // ---- 附件签名(HMAC-SHA256,密钥存 space_meta,首次随机生成) ----
@@ -311,6 +378,69 @@ func (st *spaceStore) convMember(convID, owner string) (bool, error) {
 	return n > 0, nil
 }
 
+// convMemberDevice 校验 owner 的当前设备能否访问 convID。
+//   - self 会话:恒为真;
+//   - 账号成员(账号 key):对同账号全部设备可见;
+//   - 设备成员(dev:acct:dev):仅当 acct==owner 且 dev==deviceID 时可见。
+func (st *spaceStore) convMemberDevice(convID, owner, deviceID string) (bool, error) {
+	if spaceIsSelfConv(convID, owner) {
+		return true, nil
+	}
+	members, err := st.convMembers(spaceNormConvID(convID, owner))
+	if err != nil {
+		return false, err
+	}
+	for _, m := range members {
+		acct, dev, isDev := spaceParseMember(m)
+		if isDev {
+			if acct == owner && dev != "" && dev == deviceID {
+				return true, nil
+			}
+			continue
+		}
+		if m == owner {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// convDeviceScope 返回设备会话里属于该账号的成员设备 ID 集合与 scoped 标志。
+// scoped=false 表示这不是设备会话(普通单聊/群聊),消息列表不做按设备过滤。
+func (st *spaceStore) convDeviceScope(convID, owner string) (devIDs []string, scoped bool, err error) {
+	members, err := st.convMembers(spaceNormConvID(convID, owner))
+	if err != nil {
+		return nil, false, err
+	}
+	seen := map[string]bool{}
+	for _, m := range members {
+		acct, dev, isDev := spaceParseMember(m)
+		if !isDev || acct != owner || dev == "" || seen[dev] {
+			continue
+		}
+		seen[dev] = true
+		scoped = true
+		devIDs = append(devIDs, dev)
+	}
+	return devIDs, scoped, nil
+}
+
+// accountDeviceExists 校验 deviceID 是否是该账号已在对话空间出现过的设备。
+// devices.json 是全局设备登记表、没有账号归属,因此「同账号设备」唯一可靠来源是
+// space_messages 里 owner+device_id 的聚合结果(与 peerDevices 一致)。
+func (st *spaceStore) accountDeviceExists(owner, deviceID string) bool {
+	deviceID = strings.TrimSpace(deviceID)
+	if deviceID == "" {
+		return false
+	}
+	var n int
+	if err := st.db.QueryRow(`SELECT COUNT(*) FROM space_messages WHERE owner = ? AND device_id = ?`,
+		owner, deviceID).Scan(&n); err == nil && n > 0 {
+		return true
+	}
+	return false
+}
+
 // convInfo 读取会话元数据。
 func (st *spaceStore) convInfo(convID string) (kind, owner, title string, updated int64, err error) {
 	err = st.db.QueryRow(`SELECT kind, owner, title, updated FROM space_conversations WHERE id = ?`, convID).
@@ -318,9 +448,16 @@ func (st *spaceStore) convInfo(convID string) (kind, owner, title string, update
 	return
 }
 
-// convLatest 返回指定会话当前最大序号。
-func (st *spaceStore) convLatest(convID, owner string) (int64, error) {
+// convLatest 返回指定会话当前最大序号(设备会话按成员设备过滤)。
+func (st *spaceStore) convLatest(convID, owner, deviceID string) (int64, error) {
 	where, args := spaceConvWhere(convID, owner)
+	if devIDs, scoped, derr := st.convDeviceScope(convID, owner); derr != nil {
+		return 0, derr
+	} else if scoped {
+		clause, dargs := spaceDeviceIn("device_id", devIDs)
+		where += clause
+		args = append(args, dargs...)
+	}
 	var latest int64
 	err := st.db.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM space_messages WHERE `+where, args...).Scan(&latest)
 	return latest, err
@@ -355,6 +492,13 @@ func (st *spaceStore) convUnread(convID, owner, deviceID string) (int64, error) 
 		return 0, err
 	}
 	where, args := spaceConvWhere(convID, owner)
+	if devIDs, scoped, derr := st.convDeviceScope(convID, owner); derr != nil {
+		return 0, derr
+	} else if scoped {
+		clause, dargs := spaceDeviceIn("device_id", devIDs)
+		where += clause
+		args = append(args, dargs...)
+	}
 	var unread int64
 	err := st.db.QueryRow(`SELECT COALESCE(SUM(CASE WHEN seq > ? THEN 1 ELSE 0 END), 0)
 		FROM space_messages WHERE `+where, append([]any{readSeq}, args...)...).Scan(&unread)
@@ -370,7 +514,14 @@ func (st *spaceStore) buildConversation(id, kind, title string, updated int64, v
 	}
 	conv.Members = make([]spaceConvMember, 0, len(members))
 	for _, m := range members {
-		conv.Members = append(conv.Members, spaceConvMember{Key: m, IsMe: m == viewer})
+		acct, dev, isDev := spaceParseMember(m)
+		isMe := false
+		if isDev {
+			isMe = acct == viewer && dev != "" && dev == deviceID
+		} else {
+			isMe = m == viewer
+		}
+		conv.Members = append(conv.Members, spaceConvMember{Key: m, IsMe: isMe})
 	}
 	last, err := st.lastMessage(`conv_id = ?`, id)
 	if err != nil {
@@ -415,8 +566,9 @@ func (st *spaceStore) conversationSummaries(owner, deviceID string) ([]spaceConv
 	out = append(out, self)
 
 	rows, err := st.db.Query(`SELECT id, kind, title, created, updated FROM space_conversations c
-		WHERE EXISTS (SELECT 1 FROM space_members m WHERE m.conv_id = c.id AND m.member = ?)
-		ORDER BY updated DESC`, owner)
+		WHERE EXISTS (SELECT 1 FROM space_members m WHERE m.conv_id = c.id
+			AND (m.member = ? OR m.member LIKE ? ESCAPE '\'))
+		ORDER BY updated DESC`, owner, spaceDeviceLikePattern(owner))
 	if err != nil {
 		return nil, err
 	}
@@ -439,6 +591,14 @@ func (st *spaceStore) conversationSummaries(owner, deviceID string) ([]spaceConv
 		return nil, err
 	}
 	for _, r := range convs {
+		// 设备会话只对成员设备可见:当前设备不是成员时整条隐藏。
+		if r.kind == "device" {
+			if ok, verr := st.convMemberDevice(r.id, owner, deviceID); verr != nil {
+				return nil, verr
+			} else if !ok {
+				continue
+			}
+		}
 		conv, err := st.buildConversation(r.id, r.kind, r.title, r.updated, owner, deviceID)
 		if err != nil {
 			return nil, err
@@ -472,6 +632,23 @@ func (st *spaceStore) createConversation(owner, kind, title string, others []str
 			return spaceConversation{}, errSpaceConvGroup
 		}
 		convID = "group:" + randHex(8)
+	case "device":
+		// 同账号「设备↔设备」会话:成员全部是 dev:<account>:<deviceID>,设备 id 排序后
+		// 拼接成确定性 conv id,保证同两台设备重复创建幂等。
+		if len(others) < 2 {
+			return spaceConversation{}, errSpaceConvDevice
+		}
+		others = append([]string{}, others...)
+		sort.Strings(others)
+		convID = "device:" + strings.Join(others, "|")
+		var exists int
+		if err := st.db.QueryRow(`SELECT COUNT(*) FROM space_conversations WHERE id = ?`, convID).
+			Scan(&exists); err != nil {
+			return spaceConversation{}, err
+		}
+		if exists > 0 {
+			return st.buildConversationByID(convID, owner, "")
+		}
 	default:
 		return spaceConversation{}, errSpaceConvBadKind
 	}
@@ -485,14 +662,29 @@ func (st *spaceStore) createConversation(owner, kind, title string, others []str
 		VALUES(?, ?, ?, ?, ?, ?)`, convID, kind, title, owner, now, now); err != nil {
 		return spaceConversation{}, err
 	}
-	if _, err := tx.Exec(`INSERT INTO space_members(conv_id, member, role, added) VALUES(?, ?, 'owner', ?)`,
-		convID, owner, now); err != nil {
-		return spaceConversation{}, err
-	}
-	for _, m := range others {
-		if _, err := tx.Exec(`INSERT INTO space_members(conv_id, member, role, added) VALUES(?, ?, 'member', ?)`,
-			convID, m, now); err != nil {
+	if kind == "device" {
+		// 设备会话不写入账号成员行,否则「账号成员对所有设备可见」会破坏设备隔离;
+		// 只登记 dev: 成员,首台设备作为 owner 角色。
+		for i, m := range others {
+			role := "member"
+			if i == 0 {
+				role = "owner"
+			}
+			if _, err := tx.Exec(`INSERT INTO space_members(conv_id, member, role, added) VALUES(?, ?, ?, ?)`,
+				convID, m, role, now); err != nil {
+				return spaceConversation{}, err
+			}
+		}
+	} else {
+		if _, err := tx.Exec(`INSERT INTO space_members(conv_id, member, role, added) VALUES(?, ?, 'owner', ?)`,
+			convID, owner, now); err != nil {
 			return spaceConversation{}, err
+		}
+		for _, m := range others {
+			if _, err := tx.Exec(`INSERT INTO space_members(conv_id, member, role, added) VALUES(?, ?, 'member', ?)`,
+				convID, m, now); err != nil {
+				return spaceConversation{}, err
+			}
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -640,8 +832,17 @@ func (st *spaceStore) markReadConv(convID, owner, deviceID string, seq int64) er
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	where := "conv_id = ?"
+	wargs := []any{cid}
+	if devIDs, scoped, derr := st.convDeviceScope(convID, owner); derr != nil {
+		return derr
+	} else if scoped {
+		clause, dargs := spaceDeviceIn("device_id", devIDs)
+		where += clause
+		wargs = append(wargs, dargs...)
+	}
 	var latest int64
-	if err := tx.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM space_messages WHERE conv_id = ?`, cid).
+	if err := tx.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM space_messages WHERE `+where, wargs...).
 		Scan(&latest); err != nil {
 		return err
 	}
@@ -662,7 +863,7 @@ func (st *spaceStore) markReadConv(convID, owner, deviceID string, seq int64) er
 }
 
 // searchConv 在指定会话内按正文与附件名搜索。
-func (st *spaceStore) searchConv(convID, owner, q string, limit int) ([]spaceMessage, error) {
+func (st *spaceStore) searchConv(convID, owner, deviceID, q string, limit int) ([]spaceMessage, error) {
 	q = strings.TrimSpace(q)
 	if q == "" {
 		return []spaceMessage{}, nil
@@ -679,6 +880,13 @@ func (st *spaceStore) searchConv(convID, owner, q string, limit int) ([]spaceMes
 	} else {
 		cond = "m.conv_id = ?"
 		args = []any{spaceNormConvID(convID, owner)}
+		if devIDs, scoped, derr := st.convDeviceScope(convID, owner); derr != nil {
+			return nil, derr
+		} else if scoped {
+			clause, dargs := spaceDeviceIn("m.device_id", devIDs)
+			cond += clause
+			args = append(args, dargs...)
+		}
 	}
 	args = append(args, pattern, pattern, limit)
 	rows, err := st.db.Query(`SELECT `+spaceMessageColumns+` FROM space_messages m
@@ -730,6 +938,23 @@ func (s *Server) accountName(key string) string {
 	return key
 }
 
+// spaceMemberName 把成员键解析成展示名:账号成员走 accountName;设备成员显示
+// 「账号名 · 设备名(别名优先)」。
+func (s *Server) spaceMemberName(key string) string {
+	acct, dev, isDev := spaceParseMember(key)
+	if !isDev {
+		return s.accountName(acct)
+	}
+	name := ""
+	if s.devices != nil {
+		name = s.devices.displayNameFor(dev)
+	}
+	if name == "" {
+		name = dev
+	}
+	return s.accountName(acct) + " · " + name
+}
+
 func (s *Server) accountExists(key string) bool {
 	if s.auth == nil {
 		return false
@@ -779,7 +1004,7 @@ func (s *Server) handleSpaceConversations(w http.ResponseWriter, r *http.Request
 	}
 	for i := range list {
 		for j := range list[i].Members {
-			list[i].Members[j].Name = s.accountName(list[i].Members[j].Key)
+			list[i].Members[j].Name = s.spaceMemberName(list[i].Members[j].Key)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": list})
@@ -807,21 +1032,54 @@ func (s *Server) handleSpaceCreateConversation(w http.ResponseWriter, r *http.Re
 		return
 	}
 	kind := strings.TrimSpace(req.Kind)
-	others := dedupeStrings(req.Members, owner)
-	for _, m := range req.Members {
-		m = strings.TrimSpace(m)
-		if m == "" || m == owner {
-			continue
+	var others []string
+	if kind == "device" {
+		set := map[string]bool{}
+		for _, m := range req.Members {
+			m = strings.TrimSpace(m)
+			if m == "" {
+				continue
+			}
+			acct, did, isDev := spaceParseMember(m)
+			if !isDev || acct != owner || did == "" {
+				writeErr(w, http.StatusBadRequest, "设备会话成员必须是同一账号下的设备 (dev:<account>:<deviceID>)")
+				return
+			}
+			if !sp.accountDeviceExists(owner, did) {
+				writeErr(w, http.StatusBadRequest, "该设备尚未在使用对话空间")
+				return
+			}
+			set[spaceDeviceMemberKey(owner, did)] = true
 		}
-		if !s.accountExists(m) {
-			writeErr(w, http.StatusBadRequest, errSpaceConvMember.Error())
+		// 发起请求的设备自动成为成员。
+		if dev := spaceDeviceOf(r); dev.ID != "" {
+			set[spaceDeviceMemberKey(owner, dev.ID)] = true
+		}
+		for m := range set {
+			others = append(others, m)
+		}
+		sort.Strings(others)
+		if len(others) < 2 {
+			writeErr(w, http.StatusBadRequest, errSpaceConvDevice.Error())
 			return
+		}
+	} else {
+		others = dedupeStrings(req.Members, owner)
+		for _, m := range req.Members {
+			m = strings.TrimSpace(m)
+			if m == "" || m == owner {
+				continue
+			}
+			if !s.accountExists(m) {
+				writeErr(w, http.StatusBadRequest, errSpaceConvMember.Error())
+				return
+			}
 		}
 	}
 	conv, err := sp.createConversation(owner, kind, strings.TrimSpace(req.Title), others)
 	if err != nil {
 		switch err {
-		case errSpaceConvDirect, errSpaceConvGroup, errSpaceConvBadKind:
+		case errSpaceConvDirect, errSpaceConvGroup, errSpaceConvBadKind, errSpaceConvDevice:
 			writeErr(w, http.StatusBadRequest, err.Error())
 		default:
 			writeErr(w, http.StatusInternalServerError, "创建会话失败: "+err.Error())
@@ -829,7 +1087,7 @@ func (s *Server) handleSpaceCreateConversation(w http.ResponseWriter, r *http.Re
 		return
 	}
 	for j := range conv.Members {
-		conv.Members[j].Name = s.accountName(conv.Members[j].Key)
+		conv.Members[j].Name = s.spaceMemberName(conv.Members[j].Key)
 	}
 	writeJSON(w, http.StatusOK, conv)
 }
@@ -857,6 +1115,14 @@ func (s *Server) handleSpaceUpdateConversation(w http.ResponseWriter, r *http.Re
 		if m == "" || m == owner {
 			continue
 		}
+		if spaceMemIsDevice(m) {
+			acct, did, _ := spaceParseMember(m)
+			if acct != owner || !sp.accountDeviceExists(owner, did) {
+				writeErr(w, http.StatusBadRequest, "该设备尚未在使用对话空间")
+				return
+			}
+			continue
+		}
 		if !s.accountExists(m) {
 			writeErr(w, http.StatusBadRequest, errSpaceConvMember.Error())
 			return
@@ -877,7 +1143,7 @@ func (s *Server) handleSpaceUpdateConversation(w http.ResponseWriter, r *http.Re
 		return
 	}
 	for j := range conv.Members {
-		conv.Members[j].Name = s.accountName(conv.Members[j].Key)
+		conv.Members[j].Name = s.spaceMemberName(conv.Members[j].Key)
 	}
 	writeJSON(w, http.StatusOK, conv)
 }
@@ -1012,6 +1278,33 @@ func (s *Server) handleSpacePeers(w http.ResponseWriter, r *http.Request) {
 	}
 	if !seen[owner] {
 		out = append(out, spacePeerAccount{Key: owner, Name: s.accountName(owner), Self: true, Devices: devs[owner]})
+	}
+	// 确保当前设备出现在自己的设备列表里(即使它还没发过消息),带 deviceID/名称/平台,
+	// 供前端发起「同账号设备↔设备」会话时选择。
+	if cur := spaceDeviceOf(r); cur.ID != "" {
+		for i := range out {
+			if !out[i].Self {
+				continue
+			}
+			found := false
+			for _, d := range out[i].Devices {
+				if d.ID == cur.ID {
+					found = true
+					break
+				}
+			}
+			if !found {
+				name := cur.Name
+				if s.devices != nil {
+					if nm := s.devices.displayNameFor(cur.ID); nm != "" {
+						name = nm
+					}
+				}
+				out[i].Devices = append([]spacePeerDevice{{
+					ID: cur.ID, Name: name, Platform: cur.Platform, LastSeen: time.Now().Unix(),
+				}}, out[i].Devices...)
+			}
+		}
 	}
 	for i := range out {
 		if out[i].Devices == nil {

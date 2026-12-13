@@ -4,9 +4,12 @@
 import { computed, ref } from 'vue'
 import TaskCenter from '@/components/taskcenter/TaskCenter.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
 import { useTaskStore } from '@/stores/tasks'
 import { indexRefresh } from '@/api/modules/storage'
 import { toast } from '@/stores/toast'
+import { fmtInt } from '@/lib/format'
+import { formatBytes, isPackVerifyFailed, packDetailsFrom } from './zipTask'
 
 const tasks = useTaskStore()
 const busy = ref('')
@@ -25,6 +28,58 @@ const pausedCount = computed(() => tasks.tasks.filter((t) => t.state === 'paused
 const finishedCount = computed(() =>
   tasks.tasks.filter((t) => t.state === 'done' || t.state === 'canceled' || t.state === 'failed').length,
 )
+
+/**
+ * 打包(download)任务:done 后 meta 带 sha256 / entries / bytes(解压后总字节) / size(zip 字节);
+ * 校验失败任务的 error 含「打包校验失败」。只展示这两类,普通上传/备份任务不进这个区块。
+ */
+const packRows = computed(() =>
+  tasks.tasks
+    .filter(
+      (t) =>
+        t.kind === 'download' &&
+        (t.meta?.kind === 'zip' || !!packDetailsFrom(t.meta) || isPackVerifyFailed(t.error)),
+    )
+    .map((t) => ({
+      task: t,
+      detail: packDetailsFrom(t.meta),
+      verifyFailed: isPackVerifyFailed(t.error),
+    })),
+)
+
+const copiedSha = ref('')
+
+/** 复制 SHA-256:navigator.clipboard 不可用(非安全上下文)时退回 textarea + execCommand。 */
+async function copySha(id: string, sha: string) {
+  if (!sha) return
+  try {
+    await writeClipboard(sha)
+    copiedSha.value = id
+    toast('已复制 SHA-256', 'ok')
+    window.setTimeout(() => {
+      if (copiedSha.value === id) copiedSha.value = ''
+    }, 1600)
+  } catch {
+    toast('复制失败,请手动选中复制', 'err')
+  }
+}
+
+async function writeClipboard(text: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  const ta = document.createElement('textarea')
+  ta.value = text
+  ta.style.position = 'fixed'
+  ta.style.top = '0'
+  ta.style.opacity = '0'
+  document.body.appendChild(ta)
+  ta.select()
+  const ok = document.execCommand('copy')
+  document.body.removeChild(ta)
+  if (!ok) throw new Error('copy failed')
+}
 
 /** 卡片按钮:都是对真任务源的操作,失败只 toast,不弹窗打断。 */
 async function run(key: string) {
@@ -93,6 +148,40 @@ async function run(key: string) {
     <div class="tk__body">
       <TaskCenter inline />
     </div>
+
+    <section v-if="packRows.length" class="tk__pack" aria-label="打包完整性详情">
+      <h2 class="tk__pack-h">打包完整性</h2>
+      <div class="tk__pack-list">
+        <article
+          v-for="row in packRows"
+          :key="row.task.id"
+          class="tk__pack-card"
+          :class="{ 'tk__pack-card--bad': row.verifyFailed }"
+          :data-testid="`pack-${row.task.id}`"
+        >
+          <div class="tk__pack-head">
+            <span class="tk__pack-title" :title="row.task.title">{{ row.task.title }}</span>
+            <span v-if="row.verifyFailed" class="tk__pack-badge tk__pack-badge--bad">打包校验失败</span>
+            <span v-else-if="row.detail" class="tk__pack-badge tk__pack-badge--ok">已校验</span>
+          </div>
+          <p v-if="row.task.state === 'failed' && row.task.error" class="tk__pack-err">{{ row.task.error }}</p>
+          <template v-if="row.detail">
+            <div class="tk__pack-row">
+              <span class="tk__pack-k">SHA-256</span>
+              <code class="tk__pack-sha" :title="row.detail.sha256">{{ row.detail.sha256 }}</code>
+              <LnBtn variant="tonal" size="sm" icon="copy" @click="copySha(row.task.id, row.detail.sha256)">
+                {{ copiedSha === row.task.id ? '已复制' : '复制' }}
+              </LnBtn>
+            </div>
+            <div class="tk__pack-facts">
+              <span>条目数 <b>{{ fmtInt(row.detail.entries) }}</b></span>
+              <span>解压后 <b>{{ formatBytes(row.detail.bytes) }}</b></span>
+              <span>ZIP 大小 <b>{{ formatBytes(row.detail.size) }}</b></span>
+            </div>
+          </template>
+        </article>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -233,6 +322,109 @@ async function run(key: string) {
   display: flex;
 }
 .tk__body > :deep(*) { flex: 1; min-height: 0; }
+.tk__pack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.tk__pack-h {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--l-text);
+}
+.tk__pack-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--sp-3);
+}
+.tk__pack-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  background: var(--l-surface);
+  min-width: 0;
+}
+.tk__pack-card--bad {
+  border-color: var(--l-danger);
+  background: rgb(220 38 38 / 0.06);
+  background: color-mix(in srgb, var(--l-danger) 6%, var(--l-surface));
+}
+.tk__pack-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.tk__pack-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--l-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk__pack-badge {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.tk__pack-badge--ok {
+  color: var(--l-success);
+  background: rgb(22 163 74 / 0.14);
+  background: color-mix(in srgb, var(--l-success) 14%, transparent);
+}
+.tk__pack-badge--bad {
+  color: var(--l-danger);
+  background: rgb(220 38 38 / 0.14);
+  background: color-mix(in srgb, var(--l-danger) 14%, transparent);
+}
+.tk__pack-err {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--l-danger);
+  word-break: break-word;
+}
+.tk__pack-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.tk__pack-k {
+  flex: none;
+  font-size: 11px;
+  color: var(--l-text-dim);
+  letter-spacing: 0.04em;
+}
+.tk__pack-sha {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11px;
+  color: var(--l-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tk__pack-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.tk__pack-facts b {
+  color: var(--l-text);
+  font-variant-numeric: tabular-nums;
+}
 @media (max-width: 1200px) {
   .tk__acts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tk__stats { grid-template-columns: repeat(2, auto); }

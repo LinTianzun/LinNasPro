@@ -24,6 +24,7 @@ import {
   conversationTitle,
   groupConversations,
   lastMessageSnippet,
+  newConversationCandidates,
 } from './spaceModel'
 
 const props = withDefaults(
@@ -77,7 +78,8 @@ const newTitle = ref('')
 const pickedKeys = ref<string[]>([])
 const creating = ref(false)
 
-const candidateAccounts = computed(() => peers.value.filter((a) => !a.self))
+/** 候选分两组：「账号」（Self=false 的其他账号）与「我的设备」（Self=true 项下的 devices）。 */
+const newCandidates = computed(() => newConversationCandidates(peers.value))
 
 const canCreate = computed(() => {
   if (newKind.value === 'direct') return pickedKeys.value.length === 1
@@ -309,7 +311,7 @@ function toggleMenu(id: string): void {
         <div class="spc__kind">
           <LnBtn size="sm" :variant="newKind === 'group' ? 'primary' : 'tonal'" @click="setKind('group')">群聊</LnBtn>
           <LnBtn size="sm" :variant="newKind === 'direct' ? 'primary' : 'tonal'" @click="setKind('direct')">单聊</LnBtn>
-          <span class="spc__kind-hint">{{ newKind === 'group' ? '至少选择 2 个账号' : '选择 1 个账号' }}</span>
+          <span class="spc__kind-hint">{{ newKind === 'group' ? '至少选择 2 个成员' : '选择 1 个成员' }}</span>
         </div>
 
         <label v-if="newKind === 'group'" class="spc__field">
@@ -317,37 +319,63 @@ function toggleMenu(id: string): void {
           <input v-model="newTitle" class="spc__input" type="text" maxlength="40" placeholder="不填则按成员自动生成" />
         </label>
 
-        <p class="spc__pick-hd">选择账号</p>
+        <p class="spc__pick-hd">选择成员</p>
         <div v-if="peersLoading" class="spc__pick-loading">正在读取账号…</div>
         <LnEmptyState
-          v-else-if="candidateAccounts.length === 0"
+          v-else-if="newCandidates.accounts.length === 0 && newCandidates.devices.length === 0"
           compact
           icon="users"
-          title="暂无可发起的账号"
+          title="暂无可发起的账号或设备"
           hint="单机模式下只有你自己，无法发起单聊或群聊。"
         />
         <div v-else class="spc__pick-list">
-          <div
-            v-for="acc in candidateAccounts"
-            :key="acc.key"
-            class="spc__peer"
-            :class="{ on: pickedKeys.includes(acc.key) }"
-            role="checkbox"
-            :aria-checked="pickedKeys.includes(acc.key)"
-            tabindex="0"
-            @click="toggleAccount(acc.key)"
-            @keydown.enter.prevent="toggleAccount(acc.key)"
-            @keydown.space.prevent="toggleAccount(acc.key)"
-          >
-            <span class="spc__peer-check" :class="{ on: pickedKeys.includes(acc.key) }">
-              <LnIcon v-if="pickedKeys.includes(acc.key)" name="check" :size="13" />
-            </span>
-            <span class="spc__peer-main">
-              <b>{{ acc.name || acc.key }}</b>
-              <small v-if="acc.devices.length">{{ acc.devices.map((d) => d.platform + ' · ' + d.name).join('，') }}</small>
-              <small v-else>暂无设备记录</small>
-            </span>
-          </div>
+          <template v-if="newCandidates.accounts.length">
+            <p class="spc__pick-sub">账号</p>
+            <div
+              v-for="acc in newCandidates.accounts"
+              :key="acc.key"
+              class="spc__peer"
+              :class="{ on: pickedKeys.includes(acc.key) }"
+              role="checkbox"
+              :aria-checked="pickedKeys.includes(acc.key)"
+              tabindex="0"
+              @click="toggleAccount(acc.key)"
+              @keydown.enter.prevent="toggleAccount(acc.key)"
+              @keydown.space.prevent="toggleAccount(acc.key)"
+            >
+              <span class="spc__peer-check" :class="{ on: pickedKeys.includes(acc.key) }">
+                <LnIcon v-if="pickedKeys.includes(acc.key)" name="check" :size="13" />
+              </span>
+              <span class="spc__peer-main">
+                <b>{{ acc.name }}</b>
+                <small>账号</small>
+              </span>
+            </div>
+          </template>
+
+          <template v-if="newCandidates.devices.length">
+            <p class="spc__pick-sub">我的设备</p>
+            <div
+              v-for="dev in newCandidates.devices"
+              :key="dev.key"
+              class="spc__peer"
+              :class="{ on: pickedKeys.includes(dev.key) }"
+              role="checkbox"
+              :aria-checked="pickedKeys.includes(dev.key)"
+              tabindex="0"
+              @click="toggleAccount(dev.key)"
+              @keydown.enter.prevent="toggleAccount(dev.key)"
+              @keydown.space.prevent="toggleAccount(dev.key)"
+            >
+              <span class="spc__peer-check" :class="{ on: pickedKeys.includes(dev.key) }">
+                <LnIcon v-if="pickedKeys.includes(dev.key)" name="check" :size="13" />
+              </span>
+              <span class="spc__peer-main">
+                <b>{{ dev.name }}</b>
+                <small>{{ dev.platform || '设备' }}</small>
+              </span>
+            </div>
+          </template>
         </div>
       </div>
       <template #footer>
@@ -537,6 +565,7 @@ function toggleMenu(id: string): void {
 }
 .spc__input:focus { border-color: var(--l-primary); }
 .spc__pick-hd { font-size: var(--fs-xs); color: var(--l-text-dim); }
+.spc__pick-sub { font-size: var(--fs-xs); font-weight: 600; color: var(--l-text-dim); margin: 6px 2px 2px; letter-spacing: 0.02em; }
 .spc__pick-loading { padding: var(--sp-3); font-size: var(--fs-sm); color: var(--l-text-dim); }
 .spc__pick-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
 .spc__peer {

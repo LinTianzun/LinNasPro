@@ -98,13 +98,81 @@ fun sortSuggestions(items: List<StorageSuggestion>): List<StorageSuggestion> =
             .thenBy { it.id }
     )
 
+/** 是否计入「可回收」：只有重复文件与长期未动属于可丢弃，大文件是用户资产不计入。 */
+private fun isReclaimableKind(kind: String): Boolean =
+    kind == SUGGEST_KIND_DUPLICATE || kind == SUGGEST_KIND_STALE
+
 /**
  * 可回收体积汇总：只累加「重复」与「长期未动」两类（大文件属于用户资产，不建议默认计入可回收）。
  * 为 0 时由 [parseSuggestions] 作为 totalReclaimBytes 的回退值。
  */
 fun reclaimBytes(items: List<StorageSuggestion>): Long =
-    items.filter { it.kind == SUGGEST_KIND_DUPLICATE || it.kind == SUGGEST_KIND_STALE }
+    items.filter { isReclaimableKind(it.kind) }
         .sumOf { it.bytes }
 
 /** 体积格式化，统一走 [FileFormat.size]，便于单测直接断言。 */
 fun suggestBytesText(bytes: Long): String = FileFormat.size(bytes)
+
+// ---------- 多选态:全选 / 反选 / 汇总 / 取路径(纯函数,便于单测) ----------
+
+/**
+ * 当前选择态的汇总快照。
+ *
+ * - [selectedIds]：仍存在于建议列表里的选中 id（已消失的旧 id 会被忽略）；
+ * - [selectedCount]：选中的建议条数；
+ * - [fileCount]：涉及文件数（每条建议的 count 之和，用于二次确认展示）；
+ * - [reclaimBytes]：可回收体积，仅 duplicate + stale 两类；
+ * - [totalBytes]：选中建议涉及的全部体积（含大文件，用于二次确认展示总体积）。
+ */
+data class SuggestSelection(
+    val selectedIds: Set<String>,
+    val selectedCount: Int,
+    val fileCount: Int,
+    val reclaimBytes: Long,
+    val totalBytes: Long,
+) {
+    val isEmpty: Boolean get() = selectedCount == 0
+}
+
+/** 全部建议 id（保持列表顺序）。 */
+fun suggestIds(items: List<StorageSuggestion>): List<String> = items.map { it.id }
+
+/**
+ * 全选 / 取消全选：当 [ids] 已全部选中时清空（全选 → 取消），
+ * 否则把 [ids] 并入选区（部分选中时补齐为全选）。
+ * [ids] 为空时原样返回，避免"全选空集"的无意义状态。
+ */
+fun toggleSelectAll(ids: List<String>, selected: Set<String>): Set<String> =
+    if (ids.isEmpty() || selected.containsAll(ids)) {
+        selected - ids.toSet()
+    } else {
+        selected + ids.toSet()
+    }
+
+/**
+ * 反选：在 [ids] 范围内，已选变未选、未选变已选；范围外的选择保持不变。
+ */
+fun invertSelection(ids: List<String>, selected: Set<String>): Set<String> {
+    val next = selected.toMutableSet()
+    ids.forEach { id -> if (!next.add(id)) next.remove(id) }
+    return next
+}
+
+/**
+ * 汇总当前选择：只统计 [items] 里仍然存在的项（已从建议里消失的旧 id 自动忽略）。
+ * 空选时返回全 0 / 空集，调用方据此禁用「清理选中」。
+ */
+fun summarizeSelection(items: List<StorageSuggestion>, selected: Set<String>): SuggestSelection {
+    val chosen = items.filter { it.id in selected }
+    return SuggestSelection(
+        selectedIds = chosen.map { it.id }.toSet(),
+        selectedCount = chosen.size,
+        fileCount = chosen.sumOf { it.count },
+        reclaimBytes = chosen.filter { isReclaimableKind(it.kind) }.sumOf { it.bytes },
+        totalBytes = chosen.sumOf { it.bytes },
+    )
+}
+
+/** 选中建议涉及的全部路径（按建议顺序、去重），删除时逐条走 client.delete 进回收站。 */
+fun selectedPaths(items: List<StorageSuggestion>, selected: Set<String>): List<String> =
+    items.filter { it.id in selected }.flatMap { it.paths }.distinct()

@@ -19,17 +19,19 @@ import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.FormField
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
-import com.linnaspro.app.ui.space.BulkOutcome
 import com.linnaspro.app.ui.space.NewConvError
 import com.linnaspro.app.ui.space.NewConvKind
+import com.linnaspro.app.ui.space.SheetGroupLabel
 import com.linnaspro.app.ui.space.SpaceConversation
 import com.linnaspro.app.ui.space.SwitchRow
 import com.linnaspro.app.ui.space.bulkPlan
+import com.linnaspro.app.ui.space.bulkSelectedSeqs
+import com.linnaspro.app.ui.space.bulkZipFileName
+import com.linnaspro.app.ui.space.deviceMemberKey
 import com.linnaspro.app.ui.space.conversationSubtitle
 import com.linnaspro.app.ui.space.conversationTitle
 import com.linnaspro.app.ui.space.newConversationMembers
 import com.linnaspro.app.ui.space.peerDeviceSummary
-import com.linnaspro.app.ui.space.recordOutcome
 import com.linnaspro.app.ui.space.sortConversations
 import com.linnaspro.app.ui.space.validateNewConversation
 import kotlinx.coroutines.Dispatchers
@@ -162,8 +164,11 @@ internal fun SpaceActivity.openNewConversationSheet() {
             toast(getString(R.string.space_conv_load_failed, e.message ?: ""))
             return@launch
         }
-        val candidates = peers.filter { !it.self }
-        if (candidates.isEmpty()) {
+        // 「账号」= 其他账号(成员值即账号 key);「我的设备」= 本账号下的各台设备(成员值 dev:<account>:<deviceId>)。
+        val selfAccount = peers.firstOrNull { it.self }
+        val otherAccounts = peers.filter { !it.self && it.key.isNotBlank() }
+        val myDevices = selfAccount?.devices.orEmpty().filter { it.id.isNotBlank() }
+        if (otherAccounts.isEmpty() && myDevices.isEmpty()) {
             toast(getString(R.string.space_conv_no_peers))
             return@launch
         }
@@ -180,15 +185,32 @@ internal fun SpaceActivity.openNewConversationSheet() {
             fields = listOf(FormField(hint = getString(R.string.space_conv_group_title_hint))),
             extra = {
                 Column(Modifier.fillMaxWidth()) {
-                    candidates.forEach { peer ->
-                        SwitchRow(
-                            title = peer.name.ifBlank { peer.key },
-                            subtitle = peerDeviceSummary(peer).takeIf { it.isNotBlank() },
-                            checked = selected.contains(peer.key),
-                            onCheckedChange = { checked ->
-                                if (checked) selected.add(peer.key) else selected.remove(peer.key)
-                            },
-                        )
+                    if (otherAccounts.isNotEmpty()) {
+                        SheetGroupLabel(getString(R.string.space_conv_group_accounts))
+                        otherAccounts.forEach { peer ->
+                            SwitchRow(
+                                title = peer.name.ifBlank { peer.key },
+                                subtitle = peerDeviceSummary(peer).takeIf { it.isNotBlank() },
+                                checked = selected.contains(peer.key),
+                                onCheckedChange = { checked ->
+                                    if (checked) selected.add(peer.key) else selected.remove(peer.key)
+                                },
+                            )
+                        }
+                    }
+                    if (selfAccount != null && myDevices.isNotEmpty()) {
+                        SheetGroupLabel(getString(R.string.space_self_devices))
+                        myDevices.forEach { device ->
+                            val member = deviceMemberKey(selfAccount.key, device.id)
+                            SwitchRow(
+                                title = device.name.ifBlank { device.id },
+                                subtitle = device.platform.ifBlank { device.id },
+                                checked = selected.contains(member),
+                                onCheckedChange = { checked ->
+                                    if (checked) selected.add(member) else selected.remove(member)
+                                },
+                            )
+                        }
                     }
                 }
             },
@@ -360,49 +382,47 @@ private fun SpaceActivity.replaceConversation(updated: SpaceConversation) {
 
 internal fun SpaceActivity.bulkDownloadSelected() {
     val picked = messages.filter { it.seq in selectedSeqs }
-    val plan = bulkPlan(picked)
-    if (plan.isEmpty) {
+    if (bulkPlan(picked).isEmpty) {
         toast(getString(R.string.space_bulk_nothing))
         return
     }
-    val items = plan.items
+    val seqs = bulkSelectedSeqs(messages, selectedSeqs)
+    val label = convTitleText.ifBlank { getString(R.string.space_self_devices) }
+    val name = bulkZipFileName(label, seqs.size, System.currentTimeMillis())
     exitSelect()
     lifecycleScope.launch {
         progressRow.visibility = View.VISIBLE
-        var outcome = BulkOutcome(0, 0)
-        items.forEachIndexed { index, a ->
-            progressText.text = getString(R.string.space_bulk_downloading, index + 1, items.size, a.name)
-            progressBar.progress = ((index.toFloat() / items.size) * 1000).toInt()
-            val ok = withContext(Dispatchers.IO) {
-                try {
-                    saveAttachmentToDownloads(a) { fraction ->
-                        runOnUiThread {
-                            val overall = (index + fraction) / items.size
-                            progressBar.progress = (overall * 1000).toInt().coerceIn(0, 1000)
-                        }
-                    }
-                    true
-                } catch (_: Exception) {
-                    false
+        progressText.text = getString(R.string.space_bulk_downloading, 1, 1, name)
+        progressBar.progress = 0
+        try {
+            val path = withContext(Dispatchers.IO) {
+                saveZipToDownloads(seqs, name) { fraction ->
+                    runOnUiThread { progressBar.progress = (fraction * 1000).toInt().coerceIn(0, 1000) }
                 }
             }
-            outcome = recordOutcome(outcome, ok)
+            hideProgress()
+            toast(getString(R.string.space_bulk_zip_done, path))
+        } catch (e: Exception) {
+            hideProgress()
+            toast(getString(R.string.space_bulk_zip_failed, e.message ?: ""))
         }
-        hideProgress()
-        toast(getString(R.string.space_bulk_summary, outcome.success, outcome.failed))
     }
 }
 
 /**
- * 把单个附件写入公共 Downloads。API 29+ 走 MediaStore(失败删除半成品再抛出),
- * 更低版本交给系统 DownloadManager。
+ * 把服务端打包好的 zip 字节流写入 Downloads 并返回落盘路径(用于 Snackbar 提示)。
+ * API 29+ 走 MediaStore(写失败删除半成品再抛出),更低版本写应用外部下载目录。
  */
-private fun SpaceActivity.saveAttachmentToDownloads(a: SpaceAttachment, onFraction: (Float) -> Unit) {
-    val name = a.name.ifBlank { "attachment" }
+private fun SpaceActivity.saveZipToDownloads(
+    seqs: List<Long>,
+    name: String,
+    onFraction: (Float) -> Unit,
+): String {
+    val conv = activeConv
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, a.mime.ifBlank { "application/octet-stream" })
+            put(MediaStore.Downloads.MIME_TYPE, "application/zip")
             put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/LinNasPro")
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
@@ -411,19 +431,97 @@ private fun SpaceActivity.saveAttachmentToDownloads(a: SpaceAttachment, onFracti
             ?: throw IOException("insert failed")
         try {
             resolver.openOutputStream(uri)?.use { out ->
-                client.spaceDownloadAttachmentTo(a.id, a.url, out) { read, total ->
-                    if (total > 0) onFraction((read.toFloat() / total).coerceIn(0f, 1f))
-                }
+                client.spaceDownloadZipTo(conv, seqs, out)
             } ?: throw IOException("open failed")
             val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
             resolver.update(uri, done, null, null)
             onFraction(1f)
+            val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            return dir.absolutePath + "/LinNasPro/" + name
         } catch (e: Exception) {
             runCatching { resolver.delete(uri, null, null) }
             throw e
         }
     } else {
-        Downloads.enqueue(this, a.url.ifBlank { client.spaceAttachmentUrl(a.id, true) }, name, "LinNasPro")
+        val base = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+        val dir = java.io.File(base, "LinNasPro").apply { if (!exists()) mkdirs() }
+        val file = java.io.File(dir, name)
+        file.outputStream().use { out -> client.spaceDownloadZipTo(conv, seqs, out) }
         onFraction(1f)
+        return file.absolutePath
+    }
+}
+
+// ---- 多选:转发 / 删除 ----
+
+/** 多选工具条「转发」:弹出目标会话选择,选中后把消息转发过去并切到目标会话。 */
+internal fun SpaceActivity.forwardSelected() {
+    val seqs = bulkSelectedSeqs(messages, selectedSeqs)
+    if (seqs.isEmpty()) {
+        toast(getString(R.string.space_bulk_nothing))
+        return
+    }
+    val selfLabel = getString(R.string.space_self_devices)
+    val targets = conversations.filter { it.id != activeConv }
+    if (targets.isEmpty()) {
+        toast(getString(R.string.space_conv_no_peers))
+        return
+    }
+    val items = targets.map { conv ->
+        ActionItem(
+            label = conversationTitle(conv, selfLabel),
+            subtitle = conversationSubtitle(conv).takeIf { it.isNotBlank() },
+            onClick = { doForward(seqs, conv) },
+        )
+    }
+    sheets.show {
+        ActionSheet(
+            state = ActionSheetState(title = getString(R.string.space_bulk_forward_title), items = items),
+            onDismiss = { sheets.dismiss() },
+        )
+    }
+}
+
+private fun SpaceActivity.doForward(seqs: List<Long>, target: SpaceConversation) {
+    val from = activeConv
+    lifecycleScope.launch {
+        try {
+            withContext(Dispatchers.IO) { client.spaceForward(from, seqs, target.id) }
+            exitSelect()
+            toast(getString(R.string.space_bulk_forward_done))
+            switchConversation(target)
+        } catch (e: Exception) {
+            toast(getString(R.string.space_bulk_forward_failed, e.message ?: ""))
+        }
+    }
+}
+
+/** 多选工具条「删除」:二次确认后批量删除所选消息及其附件。 */
+internal fun SpaceActivity.deleteSelected() {
+    val seqs = bulkSelectedSeqs(messages, selectedSeqs)
+    if (seqs.isEmpty()) return
+    val conv = activeConv
+    sheets.show {
+        ConfirmSheet(
+            state = ConfirmSheetState(
+                title = getString(R.string.space_bulk_delete_title),
+                subtitle = getString(R.string.space_bulk_delete_subtitle, seqs.size),
+                confirmLabel = getString(R.string.action_delete),
+                cancelLabel = getString(R.string.action_cancel),
+                destructive = true,
+                onConfirm = {
+                    lifecycleScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { client.spaceDeleteBatch(conv, seqs) }
+                            messages.removeAll { it.seq in seqs }
+                            exitSelect()
+                        } catch (e: Exception) {
+                            toast(getString(R.string.space_bulk_delete_failed, e.message ?: ""))
+                        }
+                    }
+                },
+            ),
+            onDismiss = { sheets.dismiss() },
+        )
     }
 }

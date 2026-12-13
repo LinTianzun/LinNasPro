@@ -18,8 +18,11 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -389,4 +392,66 @@ func archivePreScan(w archiveWalker, entries []string) (archiveScanResult, error
 		return nil
 	})
 	return res, err
+}
+
+// ---------------------------- 打包完整性校验 / 摘要 ----------------------------
+
+// zipPostPackVerify 控制打包任务完成后是否重新打开 zip 校验条目数与 CRC。
+// 默认开启(可选关闭);测试可临时切换。
+var zipPostPackVerify = true
+
+// fileSHA256 流式计算文件的 SHA-256,返回十六进制摘要与文件字节数。
+// 采用流式复制,不把整包读入内存,适合大文件场景。
+func fileSHA256(abs string) (string, int64, error) {
+	f, err := os.Open(abs)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return "", 0, err
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, nil
+}
+
+// zipVerifyResult 是打包后完整性校验的统计结果。
+type zipVerifyResult struct {
+	Entries int   // 归档条目总数(含目录项)
+	Bytes   int64 // 解压后正文总字节
+}
+
+// verifyZipArchive 重新打开 zip,逐条目读取正文以校验 CRC(读到 io.EOF 即通过),
+// 同时统计条目数与解压后总字节。wantEntries >= 0 时校验条目数是否一致(不一致报错)。
+// 正文以 256 KiB 缓冲流式拷到 io.Discard,不会把大文件整块读入内存。
+func verifyZipArchive(abs string, wantEntries int) (zipVerifyResult, error) {
+	zr, err := zip.OpenReader(abs)
+	if err != nil {
+		return zipVerifyResult{}, err
+	}
+	defer zr.Close()
+
+	var res zipVerifyResult
+	buf := make([]byte, 256*1024)
+	for _, f := range zr.File {
+		res.Entries++
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		rc, oerr := f.Open()
+		if oerr != nil {
+			return res, fmt.Errorf("条目 %q 无法打开: %w", f.Name, oerr)
+		}
+		n, cerr := io.CopyBuffer(io.Discard, rc, buf)
+		_ = rc.Close()
+		if cerr != nil {
+			return res, fmt.Errorf("条目 %q CRC 校验失败: %w", f.Name, cerr)
+		}
+		res.Bytes += n
+	}
+	if wantEntries >= 0 && res.Entries != wantEntries {
+		return res, fmt.Errorf("条目数不符: 期望 %d, 实际 %d", wantEntries, res.Entries)
+	}
+	return res, nil
 }

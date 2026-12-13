@@ -191,6 +191,59 @@ func TestSpaceLegacyDatabaseMigratesToV1(t *testing.T) {
 	}
 }
 
+// 已登记 v1 但缺 conv_id 的老库(1.18.83 → 1.18.84 的真实升级路径)必须能打开:
+// v2 幂等 DDL 里先建 idx_space_msg_conv 会以 "no such column: conv_id" 失败,
+// 导致 /api/space/* 全部 503。回归用例锁住「先补列、后建索引」的顺序。
+func TestSpaceV2UpgradeFromRegisteredV1AddsConvID(t *testing.T) {
+	dir := t.TempDir()
+	raw := openRawSQLite(t, filepath.Join(dir, "space.db"))
+	for _, stmt := range []string{
+		`CREATE TABLE space_messages (
+			seq INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, kind TEXT NOT NULL,
+			body TEXT NOT NULL, sender TEXT NOT NULL, client_id TEXT NOT NULL DEFAULT '',
+			created INTEGER NOT NULL, reply_to INTEGER NOT NULL DEFAULT 0,
+			reply_sender TEXT NOT NULL DEFAULT '', reply_text TEXT NOT NULL DEFAULT '',
+			device_id TEXT NOT NULL DEFAULT '', device_name TEXT NOT NULL DEFAULT '',
+			platform TEXT NOT NULL DEFAULT '')`,
+		`CREATE TABLE schema_migrations (
+			version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)`,
+		`INSERT INTO schema_migrations(version,name,applied_at) VALUES (1,'baseline',1)`,
+		`INSERT INTO space_messages(owner,kind,body,sender,created) VALUES ('u1','text','hi','u1',1)`,
+	} {
+		if _, err := raw.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := openSpaceStore(dir)
+	if err != nil {
+		t.Fatalf("openSpaceStore on registered-v1 legacy db: %v", err)
+	}
+	defer st.db.Close()
+
+	if !tableColumns(t, st.db, "space_messages")["conv_id"] {
+		t.Fatal("space_messages missing conv_id after v2 upgrade")
+	}
+	var body string
+	if err := st.db.QueryRow(`SELECT body FROM space_messages WHERE seq = 1`).Scan(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body != "hi" {
+		t.Fatalf("legacy body = %q, want hi", body)
+	}
+	// 索引必须真的建出来(否则会话查询会全表扫)。
+	var n int
+	if err := st.db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type='index' AND name='idx_space_msg_conv'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatal("idx_space_msg_conv not created")
+	}
+}
+
 // 迁移失败必须回滚该迁移且不登记版本,已成功的迁移保持生效。
 func TestSchemaMigrationFailureRollsBack(t *testing.T) {
 	dir := t.TempDir()

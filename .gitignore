@@ -9,6 +9,10 @@ desktop.ini
 # ===== LinNasPro 运行期数据（索引库 / 缩略图 / 配置 / 日志）=====
 server/linnaspro-data/
 server/linnas-data/
+server/linnaspro-data/
+server/probe-*/
+server/*.out
+server/lns-probe.exe
 server/*.log
 server/_*.log
 server/_*.err

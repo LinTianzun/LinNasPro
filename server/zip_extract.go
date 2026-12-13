@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path"
@@ -44,6 +45,8 @@ const (
 	zipExtractRatioFloor = int64(64) << 20 // 64 MiB
 	// zipExtractMaxSkipped 任务结果里最多保留的跳过原因条数。
 	zipExtractMaxSkipped = 100
+	// zipExtractMaxRetries 单次解压任务最多允许的重试次数(不含首次)。
+	zipExtractMaxRetries = 3
 )
 
 // zipEntryPath 把归档条目名规范化为 "/" 分隔的相对路径。
@@ -326,8 +329,12 @@ type zipExtractJob struct {
 	Skipped    []string
 	Dest       string
 	DestVPath  string
-	Entries    []string // 用户勾选的条目;空表示全选
-	CreatedDir bool     // 目标子文件夹是否由本次任务创建(失败时尝试清理空目录)
+	Entries    []string    // 用户勾选的条目;空表示全选
+	CreatedDir bool        // 目标子文件夹是否由本次任务创建(失败时尝试清理空目录)
+	SrcAbs     string      // 归档绝对路径(重试时复用)
+	Kind       archiveKind // 归档类型(重试时复用)
+	Mode       string      // 同名策略(重试时复用)
+	Retries    int         // 已重试次数
 	cancel     context.CancelFunc
 	ended      time.Time
 }
@@ -343,6 +350,8 @@ type zipExtractStatus struct {
 	Error      string   `json:"error,omitempty"`
 	Skipped    []string `json:"skipped,omitempty"`
 	Dest       string   `json:"dest"`
+	Retries    int      `json:"retries"`
+	MaxRetries int      `json:"maxRetries"`
 }
 
 func (j *zipExtractJob) snapshot() zipExtractStatus {
@@ -352,6 +361,7 @@ func (j *zipExtractJob) snapshot() zipExtractStatus {
 		ID: j.ID, State: j.State, Total: j.Total, Done: j.Done,
 		BytesTotal: j.BytesTotal, BytesDone: j.BytesDone, Current: j.Current,
 		Error: j.Err, Dest: j.DestVPath,
+		Retries: j.Retries, MaxRetries: zipExtractMaxRetries,
 	}
 	if len(j.Skipped) > 0 {
 		out.Skipped = append([]string(nil), j.Skipped...)
@@ -431,6 +441,8 @@ type zipExtractReq struct {
 	Subdir  string   `json:"subdir"`
 	Entries []string `json:"entries"`
 	Mode    string   `json:"mode"` // rename(默认) | skip | overwrite
+	// RetryOf 非空时表示对指定失败任务发起重试(复用其原始参数,其余字段忽略)。
+	RetryOf string `json:"retryOf"`
 }
 
 // handleZipExtract POST /api/zip/extract
@@ -439,6 +451,10 @@ func (s *Server) handleZipExtract(w http.ResponseWriter, r *http.Request) {
 	var req zipExtractReq
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
+		return
+	}
+	if id := strings.TrimSpace(req.RetryOf); id != "" {
+		s.retryZipExtract(w, id)
 		return
 	}
 	srcLib, srcAbs, err := s.cfg.Resolve(req.VPath)
@@ -577,6 +593,7 @@ func (s *Server) handleZipExtract(w http.ResponseWriter, r *http.Request) {
 		ID: id, State: "running", Total: fileTotal, BytesTotal: bytesTotal,
 		Skipped: skipped, Dest: destAbs, DestVPath: destVPath, CreatedDir: createdDir,
 		Entries: req.Entries, cancel: cancel,
+		SrcAbs: srcAbs, Kind: kind, Mode: mode,
 	}
 	mgr.add(job)
 	go s.runZipExtractJob(ctx, job, kind, srcAbs, destAbs, mode)
@@ -803,6 +820,80 @@ func (s *Server) handleZipExtractCancel(w http.ResponseWriter, r *http.Request) 
 	}
 	job.mu.Unlock()
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+// retryZipExtract 对失败的解压任务发起重试:复用其原始参数,重试前清理残留的
+// .part 文件 / 临时子目录,并在同一任务对象上累加 Retries。最多 zipExtractMaxRetries 次。
+func (s *Server) retryZipExtract(w http.ResponseWriter, id string) {
+	mgr := s.zipJobsMgr()
+	job := mgr.get(id)
+	if job == nil {
+		writeErr(w, 404, "任务不存在")
+		return
+	}
+
+	job.mu.Lock()
+	if job.State == "running" {
+		job.mu.Unlock()
+		writeErr(w, 409, "任务仍在进行中,无法重试")
+		return
+	}
+	if job.State != "error" {
+		job.mu.Unlock()
+		writeErr(w, 409, "只有失败的任务才能重试")
+		return
+	}
+	if job.Retries >= zipExtractMaxRetries {
+		job.mu.Unlock()
+		writeErr(w, 400, "该任务重试次数已达上限(最多 3 次),请重新发起解压")
+		return
+	}
+	job.Retries++
+	job.State = "running"
+	job.Done = 0
+	job.BytesDone = 0
+	job.Current = ""
+	job.Err = ""
+	job.Skipped = nil
+	job.ended = time.Time{}
+	srcAbs, destAbs, kind, mode := job.SrcAbs, job.Dest, job.Kind, job.Mode
+	created := job.CreatedDir
+	ctx, cancel := context.WithCancel(context.Background())
+	job.cancel = cancel
+	retries := job.Retries
+	job.mu.Unlock()
+
+	// 清理上一次失败留下的 .part / 临时目录,保证重试从干净状态开始。
+	s.cleanupExtractResidue(destAbs, created)
+
+	go s.runZipExtractJob(ctx, job, kind, srcAbs, destAbs, mode)
+	writeJSON(w, 200, map[string]any{"id": job.ID, "state": "running", "retries": retries})
+}
+
+// cleanupExtractResidue 清理失败解压任务残留的临时产物。
+// createdDir=true 时目标子目录由任务创建,整体删除后重试会重新建;否则仅删除 *.part。
+func (s *Server) cleanupExtractResidue(destAbs string, createdDir bool) {
+	if strings.TrimSpace(destAbs) == "" {
+		return
+	}
+	if createdDir {
+		if err := os.RemoveAll(destAbs); err != nil {
+			log.Printf("解压重试清理临时目录 %s 失败: %v", destAbs, err)
+		}
+		return
+	}
+	err := filepath.Walk(destAbs, func(p string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil || info == nil || info.IsDir() {
+			return nil
+		}
+		if strings.HasSuffix(strings.ToLower(info.Name()), ".part") {
+			_ = os.Remove(p)
+		}
+		return nil
+	})
+	if err != nil {
+		log.Printf("解压重试清理 .part 失败: %v", err)
+	}
 }
 
 // zipEntrySize 把未压缩大小安全转换为 int64(损坏的头部不会变成负数)。

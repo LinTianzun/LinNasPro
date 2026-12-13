@@ -336,4 +336,6 @@ var apiRoutes = []apiRoute{
 	{http.MethodDelete, "/api/space/conversations", accessUser, (*Server).handleSpaceDeleteConversation},
 	{http.MethodGet, "/api/space/peers", accessUser, (*Server).handleSpacePeers},
 	{http.MethodGet, "/api/space/downloads", accessUser, (*Server).handleSpaceDownloads},
+	{http.MethodPost, "/api/space/messages/forward", accessUser, (*Server).handleSpaceForward},
+	{http.MethodPost, "/api/space/attachments/zip", accessUser, (*Server).handleSpaceAttachmentsZip},
 }

@@ -13,6 +13,16 @@ import * as filesApi from '@/api/modules/files'
 import { toast } from '@/stores/toast'
 import { useLocalTaskStore } from '@/stores/localTasks'
 import { fmtSize } from '@/lib/format'
+import { askConfirm } from '@/lib/confirm'
+import {
+  canRetryExtract,
+  isExtractFailed,
+  maxRetriesOf,
+  remainingRetries,
+  retryLimitReached,
+  retryProgressText,
+  usedRetries,
+} from '@/features/tasks/zipTask'
 import { isZipSelected, toggleZipSelection, zipFolderName, zipParent } from '@/lib/zipPreview'
 
 const props = defineProps<{ open: boolean; vpath: string; name: string }>()
@@ -35,6 +45,8 @@ const starting = ref(false)
 const jobId = ref('')
 const job = ref<filesApi.ZipExtractStatus | null>(null)
 const runMsg = ref('')
+// 重试请求在飞时禁用按钮,避免重复提交(服务端对 running 任务会 409)。
+const retrying = ref(false)
 let timer: number | undefined
 /** 解压进度轮询:600ms 起步、每次 ×1.5 退到 5s,长任务不再每秒打 100 次请求。 */
 let pollDelay = 600
@@ -86,6 +98,21 @@ const progress = computed(() => {
 })
 
 const destTitle = computed(() => destPath.value || '尚未选择目标目录')
+
+/** 失败态的解压任务:错误文案 + 重试次数 + 是否还能重试。 */
+const retryInfo = computed(() => {
+  if (phase.value !== 'browse' || !isExtractFailed(job.value)) return null
+  const j = job.value!
+  return {
+    error: j.error || runMsg.value || '解压失败',
+    text: retryProgressText(j),
+    used: usedRetries(j),
+    max: maxRetriesOf(j),
+    remaining: remainingRetries(j),
+    canRetry: canRetryExtract(j),
+    limit: retryLimitReached(j),
+  }
+})
 
 function stopPoll() {
   if (timer !== undefined) {
@@ -179,6 +206,7 @@ function reset() {
   subdir.value = zipFolderName(props.name || props.vpath.split('/').pop() || '')
   mode.value = 'rename'
   starting.value = false
+  retrying.value = false
   jobId.value = ''
   job.value = null
   runMsg.value = ''
@@ -237,6 +265,49 @@ async function start() {
     toast(e instanceof Error ? e.message : '启动解压失败', 'err')
   } finally {
     starting.value = false
+  }
+}
+
+/**
+ * 重试失败的解压任务:二次确认后调用重试接口(服务端复用同一任务 id),
+ * 成功后继续用返回的 id 轮询进度;超限 / 4xx 直接把服务端文案 toast 出来。
+ */
+async function retryExtract() {
+  const j = job.value
+  if (!j || retrying.value || !canRetryExtract(j)) return
+  const max = maxRetriesOf(j)
+  const ok = await askConfirm({
+    title: '重试解压',
+    text: `将重新解压到「${j.dest || destTitle.value}」。已重试 ${usedRetries(j)}/${max} 次,剩余 ${remainingRetries(j)} 次。`,
+    confirmText: '重试',
+    cancelText: '取消',
+    danger: false,
+  })
+  if (!ok) return
+  retrying.value = true
+  try {
+    const r = await filesApi.zipExtract({ retryOf: j.id })
+    jobId.value = r.id
+    runMsg.value = ''
+    pollDelay = 600
+    job.value = {
+      id: r.id,
+      state: 'running',
+      total: j.total,
+      done: 0,
+      bytesTotal: j.bytesTotal ?? 0,
+      bytesDone: 0,
+      current: '',
+      dest: j.dest || destTitle.value,
+      retries: typeof r.retries === 'number' ? r.retries : usedRetries(j) + 1,
+      maxRetries: max,
+    }
+    phase.value = 'running'
+    startPoll()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '重试失败', 'err')
+  } finally {
+    retrying.value = false
   }
 }
 
@@ -303,7 +374,25 @@ function close() {
   <LnModal :model-value="open" title="预览 / 解压" width="660px" @update:model-value="emit('update:open', $event)">
     <!-- 浏览归档内容 -->
     <div v-if="phase === 'browse'" class="zp">
-      <p v-if="runMsg" class="zp__msg zp__msg--err">{{ runMsg }}</p>
+      <div v-if="retryInfo" class="zp__retry" role="alert">
+        <div class="zp__retry-head">
+          <LnIcon name="alert" :size="16" />
+          <span class="zp__retry-error">{{ retryInfo.error }}</span>
+        </div>
+        <div class="zp__retry-foot">
+          <span class="zp__retry-count">{{ retryInfo.text }}</span>
+          <LnBtn
+            v-if="retryInfo.canRetry"
+            variant="tonal"
+            size="sm"
+            icon="refresh"
+            :loading="retrying"
+            @click="retryExtract"
+          >重试</LnBtn>
+          <span v-else class="zp__retry-limit">已达重试上限,请重新发起解压</span>
+        </div>
+      </div>
+      <p v-else-if="runMsg" class="zp__msg zp__msg--err">{{ runMsg }}</p>
 
       <div class="zp__summary">
         <LnIcon name="archive" :size="18" />
@@ -392,6 +481,9 @@ function close() {
         <span>{{ fmtSize(job?.bytesDone ?? 0) }} / {{ fmtSize(job?.bytesTotal ?? 0) }}</span>
       </div>
       <p v-if="job?.current" class="zp__hint zp__hint--clip">当前:{{ job.current }}</p>
+      <p v-if="(job?.retries ?? 0) > 0" class="zp__hint zp__hint--warn">
+        重试进度:{{ job?.retries }}/{{ maxRetriesOf(job) }} 次
+      </p>
       <p class="zp__hint">目标:{{ job?.dest || destTitle }}</p>
       <p v-if="job?.skipped?.length" class="zp__hint zp__hint--warn">
         已跳过 {{ job?.skipped?.length }} 个不安全 / 不支持的条目。
@@ -507,6 +599,48 @@ function close() {
   white-space: nowrap;
 }
 .zp__msg--err {
+  font-size: var(--fs-sm);
+  color: var(--l-danger);
+}
+.zp__retry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--stroke) solid var(--l-danger);
+  border-radius: var(--radius-md);
+  background: rgb(220 38 38 / 0.08);
+  background: color-mix(in srgb, var(--l-danger) 8%, transparent);
+}
+.zp__retry-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  color: var(--l-danger);
+}
+.zp__retry-head svg {
+  flex: none;
+  margin-top: 2px;
+}
+.zp__retry-error {
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  word-break: break-word;
+  color: var(--l-text);
+}
+.zp__retry-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+.zp__retry-count {
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.zp__retry-limit {
   font-size: var(--fs-sm);
   color: var(--l-danger);
 }

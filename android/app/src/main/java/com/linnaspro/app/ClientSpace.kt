@@ -99,6 +99,50 @@ internal fun LinNasProClient.spaceDelete(seq: Long) {
     post("/api/space/messages/delete", JSONObject().put("seq", seq).toString())
 }
 
+/** POST /api/space/messages/delete {conv, seqs:[]}:批量删除所选消息及其附件。 */
+internal fun LinNasProClient.spaceDeleteBatch(conv: String, seqs: List<Long>) {
+    val body = JSONObject().put("conv", conv).put("seqs", JSONArray(seqs))
+    post("/api/space/messages/delete", body.toString())
+}
+
+/** POST /api/space/messages/forward {fromConv, seqs:[], toConv}:把多条消息转发到目标会话。 */
+internal fun LinNasProClient.spaceForward(fromConv: String, seqs: List<Long>, toConv: String) {
+    val body = JSONObject().put("fromConv", fromConv).put("seqs", JSONArray(seqs)).put("toConv", toConv)
+    post("/api/space/messages/forward", body.toString())
+}
+
+/**
+ * POST /api/space/attachments/zip {conv, seqs:[]}:把所选消息的附件在服务端打包成 zip,
+ * 以字节流写进 [out]。非 2xx 抛 [ApiException]。
+ */
+internal fun LinNasProClient.spaceDownloadZipTo(
+    conv: String,
+    seqs: List<Long>,
+    out: java.io.OutputStream,
+) {
+    val payload = JSONObject().put("conv", conv).put("seqs", JSONArray(seqs)).toString()
+        .toRequestBody("application/json; charset=utf-8".toMediaType())
+    val req = Request.Builder()
+        .url(url("/api/space/attachments/zip"))
+        .post(payload)
+        .withSession()
+        .build()
+    http.newCall(req).execute().use { resp ->
+        if (resp.code == 429) throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
+        if (!resp.isSuccessful) throw ApiException(parseErr(resp.body?.string().orEmpty(), resp.code))
+        val body = resp.body ?: throw IOException("empty response")
+        body.byteStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
+        }
+        out.flush()
+    }
+}
+
 /**
  * 把存储库里的文件作为链接分享到对话空间。
  * 服务端会校验路径、保险箱/回收站与单文件上限,失败时返回可读错误信息。

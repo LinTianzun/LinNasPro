@@ -156,6 +156,71 @@ export function deleteSpaceMessage(seq: number): Promise<{ ok: boolean }> {
   return api('/api/space/messages/delete', { method: 'POST', body: { seq } })
 }
 
+/**
+ * 批量删除消息：`POST /api/space/messages/delete { conv, seqs[] }`。
+ * 单条仍可继续用上面的 `deleteSpaceMessage(seq)`（服务端兼容 `{ seq }`）。
+ * conv 省略等价账号默认会话（self）。
+ */
+export function deleteSpaceMessages(conv: string | undefined, seqs: number[]): Promise<{ ok: boolean; deleted?: number }> {
+  return api('/api/space/messages/delete', { method: 'POST', body: { conv: conv || undefined, seqs } })
+}
+
+/**
+ * 转发消息到目标会话：`POST /api/space/messages/forward { fromConv, seqs[], toConv }`。
+ * 服务端复制消息与附件（附件复制文件并计入配额）。fromConv / toConv 省略均等价 self。
+ */
+export function forwardSpaceMessages(body: {
+  fromConv?: string
+  seqs: number[]
+  toConv?: string
+}): Promise<{ ok: boolean; messages?: SpaceMessage[] }> {
+  return api('/api/space/messages/forward', {
+    method: 'POST',
+    body: { fromConv: body.fromConv || undefined, seqs: body.seqs, toConv: body.toConv || undefined },
+  })
+}
+
+export interface SpaceZipDownload {
+  blob: Blob
+  /** 原始 Content-Disposition，交由调用方用 spaceModel.parseZipFilename 解析文件名。 */
+  disposition: string | null
+}
+
+/**
+ * 批量打包下载：`POST /api/space/attachments/zip { conv, seqs[] }`，响应为 zip 二进制。
+ * 走裸 fetch（api() 只解析 JSON），沿用 X-Token 鉴权；失败时尽力读取 JSON error。
+ */
+export async function downloadSpaceZip(conv: string | undefined, seqs: number[]): Promise<SpaceZipDownload> {
+  let res: Response
+  try {
+    res = await fetch('/api/space/attachments/zip', {
+      method: 'POST',
+      headers: {
+        Accept: 'application/zip, application/octet-stream',
+        'Content-Type': 'application/json',
+        ...authHeaders(),
+      },
+      body: JSON.stringify({ conv: conv || undefined, seqs }),
+    })
+  } catch {
+    throw new ApiError(0, navigator.onLine === false ? '网络已断开,请检查网络后重试' : '网络请求失败,请检查服务连接')
+  }
+  if (res.status === 401) throw new ApiError(401, '未登录或登录已过期')
+  if (!res.ok) {
+    let msg = `打包下载失败(HTTP ${res.status})`
+    try {
+      const data: unknown = await res.json()
+      if (data && typeof data === 'object' && typeof (data as Record<string, unknown>).error === 'string') {
+        msg = (data as Record<string, unknown>).error as string
+      }
+    } catch {
+      /* 错误体不是 JSON，沿用状态码文案 */
+    }
+    throw new ApiError(res.status, msg)
+  }
+  return { blob: await res.blob(), disposition: res.headers.get('Content-Disposition') }
+}
+
 /** 把附件显式保存到普通存储库目录(vpath 形如 /lib1/子目录)。 */
 export function saveSpaceAttachment(id: string, vpath: string): Promise<{ ok: boolean; vpath: string; name: string }> {
   return api('/api/space/attachments/save', { method: 'POST', body: { id, vpath } })

@@ -1,10 +1,21 @@
 {
-    "versionName":  "2.4.76",
-    "versionCode":  287,
-    "file":  "linNasPro-2.4.76-release.apk",
-    "sha256":  "36c1057a790f85a677a54648a654951201189d50528825664fe2b371a3990e24",
-    "notes":  "**对话空间升级为「会话」模型**（服务端 `server/space_conversations.go`）：新增 `space_conversations / space_members / space_downloads / space_meta` 四张表，`space_messages` 增加 `conv_id`；**旧消息自动归入各自的「我的设备」会话**（`self:\u003caccountKey\u003e`，历史不丢）。接口：`GET/POST /api/space/conversations`、`POST .../update`、`.../leave`、`DELETE ?id=`、`GET /api/space/peers`（账号 + 设备候选）；`messages/read/status` 支持 `conv` 并做**服务端成员校验（非成员 403）**，`status` 新增 `unreadByConv`。单聊按成员集合幂等（`direct:\u003ca|b\u003e`），群聊 owner 可改名/增删成员/解散，成员可退出；单机模式（只有自己）创建会话返回 400 并给中文原因。\n**附件下载时效签名 + 审计**：列表/发送返回的 `attachment.url` 为 `/api/space/attachment?id=\u0026exp=\u0026sig=`（HMAC-SHA256，TTL 30 分钟，密钥首次随机生成存 `space_meta`）；过期或篡改 403，成功下载写 `space_downloads`（下载者/时间/IP/UA），`GET /api/space/downloads` 管理员看全量、普通用户只看自己。未带签名的旧链接仍按原逻辑放行，老版本 App 不会突然打不开。\n**发送限流**：每账号 60 秒最多 60 条，超限 `429` + `retryAfter`。\n**Web 对话空间**：会话侧栏分组「我的设备 / 单聊 / 群聊」+ 未读角标 + 新建会话（选账号自动带出其设备，群聊≥2 人、单聊恰 1 人、标题可选）+ 重命名/退出/删除；群聊消息显示「发送者 · 设备名」；消息多选新增「批量下载」（逐条下载并汇总成功/失败）；**复制图片按钮优先把图片本身写入剪贴板**（`ClipboardItem`），非安全上下文/无权限时回落复制链接并提示。纯逻辑在 `web/src/features/space/spaceModel.ts`（17 例）。\n**Android 对话空间**：标题点开会话弹层（我的设备置顶、未读副标题）、新建会话账号多选、会话设置（重命名/退出/删除）；群聊消息带发送者与设备名；多选「下载」按 seq 顺序批量落盘（Android 10+ MediaStore.Downloads，旧系统走 DownloadManager，逐条进度与失败汇总）；复制图片走 FileProvider content URI，失败回落链接；新增 `SpaceConversations.kt`、`SpaceBulkOps.kt`、`SpaceConversationFlows.kt` 与 10 例单测。\n**存储一键清理建议**：服务端新增只读 `GET /api/storage/suggestions?lib=`（`server/analysis_suggest.go`）：复用最近一次重复扫描缓存（按浪费体积 Top10）、≥500MB 大文件 Top10、≥100MB 且 730 天未改动 Top10，返回 `items[{kind,title,detail,bytes,count,paths}]` 与 `totalReclaimBytes`（只累计重复/陈旧，大文件不重复计入）；7 例单测。Web 存储页新增「清理建议」页签（可回收汇总、展开路径、查看文件、二次确认清理进回收站）；Android 存储页 `CleanupCard` 下新增建议卡（同口径，文案走 `strings_storage_suggest.xml`），6 例单测。\n**跨设备播放进度（BL-013）复验**：服务端 `playback.json` 按账号保存（已在备份清单），`/api/playback`、`/api/playback/recent` 与 Web `PlayerModal/audioController`、Android `PlayerProgressTranscode/PlayerPlaylistFlow` 读写链路完整，本轮双端复验通过，无缺口。\n测试：服务端 `go vet` + `go test ./...` 全绿（新增 `TestSpaceConv*` 9 例、`analysis_suggest` 7 例）；Web Vitest **538 例** + `vue-tsc`/`vite build` 通过；Android 全量单测 **925 例** 绿（含 SpaceSplit/I18n/ColorToken/Typography 护栏）。",
+    "versionName":  "2.4.77",
+    "versionCode":  288,
+    "file":  "linNasPro-2.4.77-release.apk",
+    "sha256":  "a926ba8a410a6bb88cc1642e618f3d4bcdc79262e4b0b134b1dbecddd5c097b8",
+    "notes":  "**修「对话空间打不开」**：老库升级时 `spaceSchemaV2` 在补 `conv_id` 列之前就建索引，导致 `no such column: conv_id`，所有 `/api/space/*` 返回 503。改为先 `ensureSpaceMessageColumns` 再 `CREATE INDEX IF NOT EXISTS idx_space_msg_conv`；新增 `TestSpaceV2UpgradeFromRegisteredV1AddsConvID`（构造「schema_migrations 已登记 v1 但没有 conv_id」的老库），并用真实 `space.db` 副本实测 `status/conversations/peers` 正常。\n**设备级会话**：成员键 `dev:\u003caccountKey\u003e:\u003cdeviceID\u003e`（`LastIndex(\":\")` 右拆），支持「同一账号下设备与设备」建会话；`GET /api/space/peers` 把当前设备补进 `Self.Devices`；`convLatest/convUnread/markRead/searchConv` 与消息/删除/转发按 `device_id` 过滤，非成员 403。\n**多选操作三件套**：`POST /api/space/messages/forward {fromConv,seqs,toConv}`（复制消息与附件文件、原消息保留、计配额、失败补偿）；`POST /api/space/messages/delete {seqs,conv}`（保留旧 `{seq}` 形状）；`POST /api/space/attachments/zip {conv,seqs}`（流式 zip、原名、重名加 `(1)`，不落盘）。Web 与 Android 多选工具条均加「转发 / 删除（二次确认）/ 下载（改走打包 zip）」。\n**ZIP 打包完整性校验 + 解压失败重试**：打包任务完成后 `task.meta` 记录 `sha256/entries/bytes/size`，默认重开 zip 流式校验条目数与 CRC，失败删产物并置 failed「打包校验失败: …」；解压任务失败可 `POST /api/zip/extract {\"retryOf\":\"\u003c失败任务id\u003e\"}` 重试（最多 3 次，重试前清理 `.part`/本次建出的目录），状态返回 `retries/maxRetries/error`。Web 文件行解压弹层在有失败时显示「重试 x/3」，任务中心「打包完整性」区块显示 SHA-256（可复制）、条目数、解压后总字节与 ZIP 大小。\n**存储清理建议一键闭环**：Web「清理建议」页签与 Android 建议卡支持勾选 / 全选 / 反选，底部汇总「已选 N 项 · 可回收 X」（大文件只计体积、不计可回收，UI 注明），二次确认后逐项移入回收站并刷新概览。\n**测试**：服务端 `go vet` 干净 + `go test ./...` 全绿（新增 `space_forward_zip_test.go` 6 例、`archive_verify_test.go` 6 例、`TestSpaceV2Upgrade*`）；Web Vitest **578 例 / 76 文件** + `vue-tsc`/`vite build` 通过；Android 全量单测 **937 例** 0 失败（新增 `SpaceBulkOpsExtTest` 7 例、`StorageSuggestModelTest` 5 例）。",
     "history":  [
+                    {
+                        "version":  "2.4.77",
+                        "notes":  [
+                                      "**修「对话空间打不开」**：老库升级时 `spaceSchemaV2` 在补 `conv_id` 列之前就建索引，导致 `no such column: conv_id`，所有 `/api/space/*` 返回 503。改为先 `ensureSpaceMessageColumns` 再 `CREATE INDEX IF NOT EXISTS idx_space_msg_conv`；新增 `TestSpaceV2UpgradeFromRegisteredV1AddsConvID`（构造「schema_migrations 已登记 v1 但没有 conv_id」的老库），并用真实 `space.db` 副本实测 `status/conversations/peers` 正常。",
+                                      "**设备级会话**：成员键 `dev:\u003caccountKey\u003e:\u003cdeviceID\u003e`（`LastIndex(\":\")` 右拆），支持「同一账号下设备与设备」建会话；`GET /api/space/peers` 把当前设备补进 `Self.Devices`；`convLatest/convUnread/markRead/searchConv` 与消息/删除/转发按 `device_id` 过滤，非成员 403。",
+                                      "**多选操作三件套**：`POST /api/space/messages/forward {fromConv,seqs,toConv}`（复制消息与附件文件、原消息保留、计配额、失败补偿）；`POST /api/space/messages/delete {seqs,conv}`（保留旧 `{seq}` 形状）；`POST /api/space/attachments/zip {conv,seqs}`（流式 zip、原名、重名加 `(1)`，不落盘）。Web 与 Android 多选工具条均加「转发 / 删除（二次确认）/ 下载（改走打包 zip）」。",
+                                      "**ZIP 打包完整性校验 + 解压失败重试**：打包任务完成后 `task.meta` 记录 `sha256/entries/bytes/size`，默认重开 zip 流式校验条目数与 CRC，失败删产物并置 failed「打包校验失败: …」；解压任务失败可 `POST /api/zip/extract {\"retryOf\":\"\u003c失败任务id\u003e\"}` 重试（最多 3 次，重试前清理 `.part`/本次建出的目录），状态返回 `retries/maxRetries/error`。Web 文件行解压弹层在有失败时显示「重试 x/3」，任务中心「打包完整性」区块显示 SHA-256（可复制）、条目数、解压后总字节与 ZIP 大小。",
+                                      "**存储清理建议一键闭环**：Web「清理建议」页签与 Android 建议卡支持勾选 / 全选 / 反选，底部汇总「已选 N 项 · 可回收 X」（大文件只计体积、不计可回收，UI 注明），二次确认后逐项移入回收站并刷新概览。",
+                                      "**测试**：服务端 `go vet` 干净 + `go test ./...` 全绿（新增 `space_forward_zip_test.go` 6 例、`archive_verify_test.go` 6 例、`TestSpaceV2Upgrade*`）；Web Vitest **578 例 / 76 文件** + `vue-tsc`/`vite build` 通过；Android 全量单测 **937 例** 0 失败（新增 `SpaceBulkOpsExtTest` 7 例、`StorageSuggestModelTest` 5 例）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.76",
                         "notes":  [
@@ -112,13 +123,6 @@
                                       "**勾选常显 + 修掉选中后那圈白边**：文件网格 / 文件列表 / 合集条目的勾选框不再「只在悬停或选中时才出现」，默认以 75% 不透明度常驻；网格选中态的勾选框改为主色实底 + 白色对勾（此前只有列表有实底样式，网格选中时对勾图标仍是主色，压在深底上看起来只剩一圈白边）。",
                                       "**合集封面选择器改为缩略图网格**：`LibraryPickModal` 新增 `imagesOnly`，只列图片并按 240px 缩略图铺成网格，点图片即选中（不再是「在文件名列表里找不到哪张是想要的」）；点文件夹仍可进入，非图片文件不显示。",
                                       "**保险箱按存储库分目录（多根）**：每个「启用且可写」的存储库各有自己的保险箱根 `\u003c库根\u003e/.linNasVault`（只读库仅在目录已存在时可见），全部共用同一把保险箱钥匙；保险箱首页把各根内容汇总显示并标注来源存储库，面包屑显示存储库名而不是 `lib:\u003cid\u003e`。导入到保险箱时默认落到**源文件所在存储库自己的**保险箱根（指定目标目录时按指定）；「退出保险箱」会对所有根隐藏目录、重进即恢复。主根沿用原有目录（旧内容原地保留，无需迁移）；`.linNasVault` 仍被索引 / 文件浏览 / 搜索彻底跳过。新增 `server/vault_roots_test.go`（跨根路径与令牌隔离、导入落点、根合并列表）5 例。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.65",
-                        "notes":  [
-                                      "**Web 管理端**：新增一组「酷炫但守住规范」的视觉动效（只动颜色 / 描边 / 位移，不加外发光，符合 DESIGN.md 扁平约定），全部由 `web/src/styles/effects.css` 统一承载：",
-                                      "所有动画由 `prefers-reduced-motion` 全局兜底；`css-compat.test.ts` 的 `color-mix` 回退校验通过，vitest 494 例全绿。"
                                   ]
                     }
                 ]
