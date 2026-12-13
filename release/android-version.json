@@ -1,10 +1,18 @@
 {
-    "versionName":  "2.4.72",
-    "versionCode":  283,
-    "file":  "linNasPro-2.4.72-release.apk",
-    "sha256":  "5878be8bfab1fc930b6fd4a6414f31b5ea4ce6d79dbd5c354a5373b90e37b7ae",
-    "notes":  "**Web 保险箱最外层（存储库总览）补上单击/双击语义**：单击只选中该存储库并在右侧显示它的详情（名称、可用状态、保险箱已占用 / 共多少、文件数、占用百分比、该保险箱根目录的绝对路径），**双击才进入**该库的保险箱；触摸设备没有双击，单击即进入；键盘 ↑↓ 在根卡间移动并同步选中、Home/End 跳首尾、Enter 进入、空格选中、Esc 取消，且总览下内部文件列表的快捷键自动让位，不会互相串。\n**Android 合集详情改为两段式排列**：上段平铺列出合集里的**全部文件夹条目**；下段列出**全部文件**，顺序为「文件夹 1 的所有文件 → 文件夹 2 的所有文件 → …… → 未归入文件夹的根文件」，每段带文件夹名小标题（列表模式）。拖拽排序仍以「每个文件夹条目一块 + 每个根文件一块」为单位落 `POST /api/collections/entries/reorder`，内部文件跟随其文件夹顺序。\n**系统信息里的「保险箱目录」列出全部根**：保险箱是多根的（默认主根 + 每个存储库自己的 `.linNasVault`），设置页不再只显示主根一个路径，而是一个根一行（名称 + 绝对路径，不可用标灰）；「复制诊断信息」里也逐个列出，方便反馈问题时对上实际目录。\n测试：Web Vitest **509 例全绿**（新增 `vaultRootSelect.test.ts` 5 例）、`vue-tsc` 无错、Playwright `vault-roots.spec.ts` 2 例 + `vault.spec.ts` 10 例通过；Android 全量单测全绿（`CollectionOrderTest` 更新为两段式断言）；服务端无代码改动，仅为内嵌 UI 重新打包。",
+    "versionName":  "2.4.73",
+    "versionCode":  284,
+    "file":  "linNasPro-2.4.73-release.apk",
+    "sha256":  "494cd41757f2167095fd316e8c67f6a184c95a1a4ed1bf9480346cac25d9adea",
+    "notes":  "**修「进入合集直接崩」**：`java.lang.IllegalArgumentException: Key \"blk:/lib1/...\" was already used`。两段式排列后，同一个文件夹既有「文件夹块」又有「该文件夹的文件分组块」，两者 `ownerVpath` 相同，`LazyColumn` 的 key 直接用了它，撞 key 崩溃。\n现在每个拖拽块用稳定且互不相同的 `blockKey()`：文件夹块 `dir:\u003c路径\u003e`、根文件块 `file:\u003c路径\u003e`、文件分组块 `grp:\u003c路径\u003e`、兜底块 `leftover`；拖拽命中查找也用同一 key。网格模式 key 改为「序号 + 路径」，顺带消除多层目录下同名文件重复 key 的隐患。\n新增 `CollectionOrderTest.blockKeys_areUniquePerBlock` 回归；Android 全量单测绿。",
     "history":  [
+                    {
+                        "version":  "2.4.73",
+                        "notes":  [
+                                      "**修「进入合集直接崩」**：`java.lang.IllegalArgumentException: Key \"blk:/lib1/...\" was already used`。两段式排列后，同一个文件夹既有「文件夹块」又有「该文件夹的文件分组块」，两者 `ownerVpath` 相同，`LazyColumn` 的 key 直接用了它，撞 key 崩溃。",
+                                      "现在每个拖拽块用稳定且互不相同的 `blockKey()`：文件夹块 `dir:\u003c路径\u003e`、根文件块 `file:\u003c路径\u003e`、文件分组块 `grp:\u003c路径\u003e`、兜底块 `leftover`；拖拽命中查找也用同一 key。网格模式 key 改为「序号 + 路径」，顺带消除多层目录下同名文件重复 key 的隐患。",
+                                      "新增 `CollectionOrderTest.blockKeys_areUniquePerBlock` 回归；Android 全量单测绿。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.72",
                         "notes":  [
@@ -108,14 +116,6 @@
                         "notes":  [
                                       "修复：图片查看器版式回到三段式——顶栏 / **大图区** / 底部缩略图条，大图只占中间区域（`ImagePageHost(Modifier.weight(1f))`），不再整屏铺开被底栏压住、上下留大片空白。切换 chrome（单击隐藏顶底栏）时大图区自动伸展。",
                                       "测试：`ImageComposeGuardTest` 增加断言「大图区必须 `weight(1f)` 占中间，不得整屏」；全量 **836 例 0 失败**。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.61",
-                        "notes":  [
-                                      "修复：大图进入查看器时按 1:1 原尺寸绘制、看起来「铺满整个屏幕」（`ZoomableImageView` 在 drawable 先于布局设好时矩阵留成单位阵）。适屏计算改在 `onLayout` 兜底，不再依赖 `post` 的执行时机。",
-                                      "修复：图片查看器**不再无条件禁止截屏**。`FLAG_SECURE` 改为只对保险箱来源生效（`ImageActivity.start(..., secure = true)`），普通相册 / 文件图片恢复可截图；保险箱图片仍禁止截屏 / 录屏。",
-                                      "测试：新增 `ZoomableImageFitTest` 2 例（4000×3000 大图适屏、小图等比放大居中）；`P2RegressionTest` 补断言「FLAG_SECURE 必须按 EXTRA_SECURE 条件生效、保险箱调用必须 secure = true」。全量 **835 例 0 失败**。"
                                   ]
                     }
                 ]

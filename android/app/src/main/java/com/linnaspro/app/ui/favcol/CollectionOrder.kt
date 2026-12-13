@@ -137,6 +137,14 @@ data class CollectionBlock(
     val label: String? = null,
 )
 
+/** 每个拖拽块的稳定唯一 key(文件夹块 / 根文件块 / 文件分组块可能共用同一个 ownerVpath)。 */
+fun blockKey(b: CollectionBlock): String = when {
+    b.isDir -> "dir:" + b.ownerVpath
+    b.reorderable -> "file:" + b.ownerVpath
+    b.ownerVpath.isEmpty() -> "leftover"
+    else -> "grp:" + b.ownerVpath
+}
+
 fun collectionBlocks(nodes: List<CollectionRowNode>): List<CollectionBlock> {
     val out = ArrayList<CollectionBlock>()
     var i = 0

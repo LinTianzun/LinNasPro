@@ -148,4 +148,14 @@ class CollectionOrderTest {
     fun coverDirConstant() {
         assertEquals("\u5408\u96c6\u5c01\u9762", FAVCOL_COVER_DIR)
     }
+
+    // 8) 每个拖拽块的 key 必须唯一(文件夹块与它的文件分组块共用 ownerVpath,不能撞 key)。
+    @Test
+    fun blockKeys_areUniquePerBlock() {
+        val entries = listOf(dir("/lib/anime"), file("/lib/root.png"))
+        val media = listOf(media("/lib/anime/a.mp4"), media("/lib/anime/b.mp4"))
+        val blocks = collectionBlocks(collectionDisplayOrder(entries, media, isMedia))
+        val keys = blocks.map { blockKey(it) }
+        assertEquals(keys.size, keys.distinct().size)
+    }
 }

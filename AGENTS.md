@@ -29,7 +29,7 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | 1.18.81 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.72（versionCode 283） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.73（versionCode 284） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.49 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。

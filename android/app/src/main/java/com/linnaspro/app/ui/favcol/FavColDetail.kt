@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
@@ -101,7 +102,7 @@ private fun FavColActivity.CollectionDetailGrid(col: Collection, nodes: List<Col
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        gridItems(nodes, key = { "g:" + it.vpath + "#" + it.depth }) { n ->
+        gridItemsIndexed(nodes, key = { i, n -> "g:" + i + ":" + n.vpath }) { _, n ->
             val e = nodeEntry(n)
             val isEntry = n.ownerVpath.isNotEmpty() && n.ownerVpath == n.vpath
             GridTile(
@@ -154,7 +155,7 @@ private fun FavColActivity.CollectionDetailList(
     ) {
         itemsIndexed(
             working,
-            key = { _, b -> "blk:" + b.ownerVpath.ifEmpty { "#leftover" } },
+            key = { _, b -> blockKey(b) },
         ) { _, block ->
             val canDrag = draggable && block.reorderable
             val isDragging = canDrag && draggingOwner == block.ownerVpath
@@ -164,7 +165,7 @@ private fun FavColActivity.CollectionDetailList(
                     .zIndex(if (isDragging) 1f else 0f)
                     .graphicsLayer { translationY = if (isDragging) dragOffsetY else 0f }
                     .pointerInput(block.ownerVpath, col.entries) {
-                        val key = "blk:" + block.ownerVpath
+                        val key = blockKey(block)
                         detectDragGesturesAfterLongPress(
                             onDragStart = { pos ->
                                 val box = listState.layoutInfo.visibleItemsInfo
