@@ -5,6 +5,13 @@
 import { test, expect } from './fixtures'
 import { setupDataMock } from './mock/data'
 import { login } from './helpers'
+import type { Page } from '@playwright/test'
+
+/** LnSelect 是「按钮 + 浮层」的自定义下拉,不是原生 select:点开按钮再点选项。 */
+async function pickSelect(page: Page, testId: string, label: string) {
+  await page.getByTestId(testId).locator('.ln-select__btn').click()
+  await page.locator('.ln-select__opt', { hasText: label }).first().click()
+}
 
 /** 每个 scope 必有的浮条动作 testid(收藏/回收站各有两个,这里取标志性的那个)。 */
 const SCOPES = [
@@ -283,9 +290,9 @@ test.describe('聚合范围一致性', () => {
     await page.goto('/#/browse?scope=trash')
     await expect(page.locator('[data-agg-key]')).toHaveCount(3)
 
-    await page.getByTestId('trash-lib-filter').selectOption('lib1')
+    await pickSelect(page, 'trash-lib-filter', '家庭影音')
     await expect(page.locator('[data-agg-key]')).toHaveCount(2)
-    await page.getByTestId('trash-time-filter').selectOption('7d')
+    await pickSelect(page, 'trash-time-filter', '近 7 天')
     await expect(page.locator('[data-agg-key]')).toHaveCount(1)
     await expect(page.locator('[data-agg-key="a"]')).toBeVisible()
 
@@ -343,7 +350,7 @@ test.describe('聚合范围一致性', () => {
     })
     await page.goto('/#/browse?scope=trash')
     await expect(page.locator('[data-agg-key]')).toHaveCount(2)
-    await page.getByTestId('trash-time-filter').selectOption('7d')
+    await pickSelect(page, 'trash-time-filter', '近 7 天')
     await expect.poll(() => trashUrls.some((u) => u.includes('from='))).toBe(true)
     await expect(page.locator('[data-agg-key]')).toHaveCount(1)
   })
