@@ -24,6 +24,7 @@ internal fun JSONObject.toSpaceAttachment(): SpaceAttachment = SpaceAttachment(
     mime = optString("mime"),
     created = optLong("created"),
     url = optString("url"),
+    thumbUrl = optString("thumbUrl"),
 )
 
 internal fun JSONObject.toSpaceMessage(): SpaceMessage {
@@ -457,6 +458,13 @@ internal fun LinNasProClient.spaceDeleteConversation(id: String) {
 /** 附件直链:优先用服务端随消息返回的签名 url(带 exp/sig),为空时才按 id 回落拼接。 */
 internal fun LinNasProClient.spaceAttachmentUrl(a: SpaceAttachment, download: Boolean = false): String =
     a.url.ifBlank { spaceAttachmentUrl(a.id, download) }
+
+/**
+ * 附件缩略图直链:优先用服务端返回的签名 [SpaceAttachment.thumbUrl](带 exp/sig),
+ * 为空时按 id 回落拼接(仅供缩略图接口,固定宽度 320)。图片不调用本方法。
+ */
+internal fun LinNasProClient.spaceAttachmentThumbUrl(a: SpaceAttachment): String =
+    a.thumbUrl.ifBlank { url("/api/space/attachment/thumb", mapOf("id" to a.id, "w" to "320")) }
 
 /**
  * 下载附件字节写入 [out](批量下载),signedUrl 非空时直接用(签名已在 URL 里),否则按 id 生成带令牌直链。

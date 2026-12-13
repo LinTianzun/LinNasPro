@@ -1,10 +1,24 @@
 {
-    "versionName":  "2.4.77",
-    "versionCode":  288,
-    "file":  "linNasPro-2.4.77-release.apk",
-    "sha256":  "a926ba8a410a6bb88cc1642e618f3d4bcdc79262e4b0b134b1dbecddd5c097b8",
-    "notes":  "**修「对话空间打不开」**：老库升级时 `spaceSchemaV2` 在补 `conv_id` 列之前就建索引，导致 `no such column: conv_id`，所有 `/api/space/*` 返回 503。改为先 `ensureSpaceMessageColumns` 再 `CREATE INDEX IF NOT EXISTS idx_space_msg_conv`；新增 `TestSpaceV2UpgradeFromRegisteredV1AddsConvID`（构造「schema_migrations 已登记 v1 但没有 conv_id」的老库），并用真实 `space.db` 副本实测 `status/conversations/peers` 正常。\n**设备级会话**：成员键 `dev:\u003caccountKey\u003e:\u003cdeviceID\u003e`（`LastIndex(\":\")` 右拆），支持「同一账号下设备与设备」建会话；`GET /api/space/peers` 把当前设备补进 `Self.Devices`；`convLatest/convUnread/markRead/searchConv` 与消息/删除/转发按 `device_id` 过滤，非成员 403。\n**多选操作三件套**：`POST /api/space/messages/forward {fromConv,seqs,toConv}`（复制消息与附件文件、原消息保留、计配额、失败补偿）；`POST /api/space/messages/delete {seqs,conv}`（保留旧 `{seq}` 形状）；`POST /api/space/attachments/zip {conv,seqs}`（流式 zip、原名、重名加 `(1)`，不落盘）。Web 与 Android 多选工具条均加「转发 / 删除（二次确认）/ 下载（改走打包 zip）」。\n**ZIP 打包完整性校验 + 解压失败重试**：打包任务完成后 `task.meta` 记录 `sha256/entries/bytes/size`，默认重开 zip 流式校验条目数与 CRC，失败删产物并置 failed「打包校验失败: …」；解压任务失败可 `POST /api/zip/extract {\"retryOf\":\"\u003c失败任务id\u003e\"}` 重试（最多 3 次，重试前清理 `.part`/本次建出的目录），状态返回 `retries/maxRetries/error`。Web 文件行解压弹层在有失败时显示「重试 x/3」，任务中心「打包完整性」区块显示 SHA-256（可复制）、条目数、解压后总字节与 ZIP 大小。\n**存储清理建议一键闭环**：Web「清理建议」页签与 Android 建议卡支持勾选 / 全选 / 反选，底部汇总「已选 N 项 · 可回收 X」（大文件只计体积、不计可回收，UI 注明），二次确认后逐项移入回收站并刷新概览。\n**测试**：服务端 `go vet` 干净 + `go test ./...` 全绿（新增 `space_forward_zip_test.go` 6 例、`archive_verify_test.go` 6 例、`TestSpaceV2Upgrade*`）；Web Vitest **578 例 / 76 文件** + `vue-tsc`/`vite build` 通过；Android 全量单测 **937 例** 0 失败（新增 `SpaceBulkOpsExtTest` 7 例、`StorageSuggestModelTest` 5 例）。",
+    "versionName":  "2.4.78",
+    "versionCode":  289,
+    "file":  "linNasPro-2.4.78-release.apk",
+    "sha256":  "91e42dd54f959173dde96b7fb41527900b8c87254272b46c884318e2338f7b32",
+    "notes":  "**目录体积查询走索引**：`server/dirstats.go` 新增 `dirStatsFromIndex`（按 `lib_id` + 虚拟路径前缀 `path \u003e= base+\"/\" AND path \u003c base+\"0\"` 做三条 `SUM(CASE …)`），索引未就绪或超出新鲜窗口时回落 `dirStatsWalk`（跳过排除目录、回收站、保险箱、`.part` 等）；同一份 2 万文件 / 200 目录、索引已热时目录统计 29.17ms→8.49ms（3.4×）。\n**概览增量**：新增 `server/index_agg.go`（`overviewAggCache` 按库与全局 kind 计数、dirty 库/类型失效、`fileCount` 兜底），`ScanAll/ReconcileAll/RemoveLibRows/RescanLib/UpdatePaths` 均接失效；`buildOverview` 改读缓存，热态 5.72ms→≈0。\n**宽查询批量 stat**：`server/api_index.go` 的 `filterHits` 改为「收集命中 → `batchLstat` 并发 32 → 顺序过滤」，500 命中从 17.45ms 降到 5.28ms（3.3×），结果顺序与过滤语义不变。\n**配对发现协程不再泄漏**：`startDiscovery` 增加 `sync.WaitGroup`，`stop` 里关闭 done/连接后 `wg.Wait()`，反复启停不再累积 goroutine；新增 `discoveryActive` 原子诊断计数与 `TestStartDiscoveryNoLeakAcrossCycles`。\n**备份定期自动演练**：新增 `Config.BackupDrillDays`（0–30，0=关闭，默认关闭），调度器每 5 分钟检查 `drillDue(now)`，到点用注入的校验函数跑一次恢复演练并记录 `lastDrill*`；失败发 `backup:drill-failed` 警告、成功后 1 小时内发一次 `backup:drill-ok`；`/api/system/backup/status` 增加 `drillDays/drillRunning/lastDrill/lastDrillAt/lastDrillOK/lastDrillError/nextDrillAt`。\n**对话空间附件缩略图与文件视图**：新增 `GET /api/space/attachment/thumb?id=\u0026exp=\u0026sig=\u0026w=`（图片缩放、视频经 ffmpeg 取首帧，文档/音频/压缩包返 404 由前端回落类型图标；带 ETag/缓存头、`generateThumbOnce` 单飞、不写下载审计）；消息附件新增 `thumbUrl`。Web `SpaceView` 与 Android `SpaceMessageList` 均显示缩略图/视频 poster，双端新增「文件」聚合视图（按会话收集附件、分组、预览、下载/保存）。\n**压缩包重复归档 + 按需解压**：新增 `archiveFingerprint`（按排序后的条目路径/CRC/大小生成摘要，≤20000 条目、≤500MB），清理建议新增 `kind=duparc`（同一归档 ≥2 份，可回收=总和−最大）；`POST /api/zip/extract` 支持 `entries` 白名单（缺失条目返 400 并列出名称，空=全量，路径穿越与符号链接防护不变），Web 解压弹层可勾选并显示「解压选中 (N)」。\n**离线提示与缓存**：Web 新增 `lib/offlineState.ts`/`lib/offlineCache.ts`（LRU 30 键、总量 ≤6MB）与 `api/offline.ts` 全局横幅（恢复前先探测 `health` 再提示已恢复），文件浏览与聚合视图在网络级失败时回退缓存并标注「已缓存于 …」；Android 新增 `ui/OfflineState.kt`/`ui/offline/*` 与 `FileTabOffline`（内存 30 + 磁盘缓存），文件页显示离线横幅。",
     "history":  [
+                    {
+                        "version":  "2.4.78",
+                        "notes":  [
+                                      "**目录体积查询走索引**：`server/dirstats.go` 新增 `dirStatsFromIndex`（按 `lib_id` + 虚拟路径前缀 `path \u003e= base+\"/\" AND path \u003c base+\"0\"` 做三条 `SUM(CASE …)`），索引未就绪或超出新鲜窗口时回落 `dirStatsWalk`（跳过排除目录、回收站、保险箱、`.part` 等）；同一份 2 万文件 / 200 目录、索引已热时目录统计 29.17ms→8.49ms（3.4×）。",
+                                      "**概览增量**：新增 `server/index_agg.go`（`overviewAggCache` 按库与全局 kind 计数、dirty 库/类型失效、`fileCount` 兜底），`ScanAll/ReconcileAll/RemoveLibRows/RescanLib/UpdatePaths` 均接失效；`buildOverview` 改读缓存，热态 5.72ms→≈0。",
+                                      "**宽查询批量 stat**：`server/api_index.go` 的 `filterHits` 改为「收集命中 → `batchLstat` 并发 32 → 顺序过滤」，500 命中从 17.45ms 降到 5.28ms（3.3×），结果顺序与过滤语义不变。",
+                                      "**配对发现协程不再泄漏**：`startDiscovery` 增加 `sync.WaitGroup`，`stop` 里关闭 done/连接后 `wg.Wait()`，反复启停不再累积 goroutine；新增 `discoveryActive` 原子诊断计数与 `TestStartDiscoveryNoLeakAcrossCycles`。",
+                                      "**备份定期自动演练**：新增 `Config.BackupDrillDays`（0–30，0=关闭，默认关闭），调度器每 5 分钟检查 `drillDue(now)`，到点用注入的校验函数跑一次恢复演练并记录 `lastDrill*`；失败发 `backup:drill-failed` 警告、成功后 1 小时内发一次 `backup:drill-ok`；`/api/system/backup/status` 增加 `drillDays/drillRunning/lastDrill/lastDrillAt/lastDrillOK/lastDrillError/nextDrillAt`。",
+                                      "**对话空间附件缩略图与文件视图**：新增 `GET /api/space/attachment/thumb?id=\u0026exp=\u0026sig=\u0026w=`（图片缩放、视频经 ffmpeg 取首帧，文档/音频/压缩包返 404 由前端回落类型图标；带 ETag/缓存头、`generateThumbOnce` 单飞、不写下载审计）；消息附件新增 `thumbUrl`。Web `SpaceView` 与 Android `SpaceMessageList` 均显示缩略图/视频 poster，双端新增「文件」聚合视图（按会话收集附件、分组、预览、下载/保存）。",
+                                      "**压缩包重复归档 + 按需解压**：新增 `archiveFingerprint`（按排序后的条目路径/CRC/大小生成摘要，≤20000 条目、≤500MB），清理建议新增 `kind=duparc`（同一归档 ≥2 份，可回收=总和−最大）；`POST /api/zip/extract` 支持 `entries` 白名单（缺失条目返 400 并列出名称，空=全量，路径穿越与符号链接防护不变），Web 解压弹层可勾选并显示「解压选中 (N)」。",
+                                      "**离线提示与缓存**：Web 新增 `lib/offlineState.ts`/`lib/offlineCache.ts`（LRU 30 键、总量 ≤6MB）与 `api/offline.ts` 全局横幅（恢复前先探测 `health` 再提示已恢复），文件浏览与聚合视图在网络级失败时回退缓存并标注「已缓存于 …」；Android 新增 `ui/OfflineState.kt`/`ui/offline/*` 与 `FileTabOffline`（内存 30 + 磁盘缓存），文件页显示离线横幅。",
+                                      "**测试**：服务端 `go vet` 干净 + `go test ./...` 全绿（新增 `dirstats_index_test.go`、`overview_agg_test.go`、`api_index_wide_test.go`、`pair_discovery_test.go`、`backup_drill_test.go`、`archive_fingerprint_test.go`、`analysis_duparc_test.go`、`zip_selection_test.go`、`space_thumb_test.go`）；Web Vitest **612 例 / 80 文件** + `vue-tsc`；Android 全量单测 **949 例** 0 失败。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.77",
                         "notes":  [
@@ -115,14 +129,6 @@
                                       "**保险箱安全档位选到 B（二次口令 + 短期票据 + 闲置自动上锁 + 审计）**：保险箱票据从 24 小时缩短为 **20 分钟滑动窗口**，并**绑定签发它的登录会话**（换个登录会话拿同一票据会被拒）；Web 端再加一道「15 分钟无操作自动上锁」（只认真实指针/键盘/触摸，不把后台请求算活跃）；解锁/上锁/解锁失败写入 `数据目录/vault-audit.log`（只记时间、动作、结果、用户、IP，不含任何文件名或路径；1MB 轮转保留 3 份）。",
                                       "**多根安全加固（只读审计后的 6 项修复）**：① `vault/delete` 以前只挡主根，`paths:[\"lib:\u003cid\u003e\"]` 会递归删掉整个二级根的 `.linNasVault`——现改为拦截**任何**保险箱根；② 建目录/上传/删除/移动/复制/重命名统一校验根可写，**只读存储库的保险箱不再可写**；③ 导出任务在源库被移除/禁用时**明确失败**，不再记满进度假装成功；④ 导入去重改为「同名且同大小」（此前只比名字，同名的合法新文件会被静默跳过；自动改名产生的 `x (1).txt` 也能认出）；⑤ 存储库 ID **永不复用**（删库后新库不再拿到同一个 `libN`，避免旧书签/旧任务跨库读甚至覆盖别的库）；⑥ 存储库列表读写加锁（并发增删库不再有数据竞争/panic/写坏 config.json），并修掉「改保险箱目录后仍写旧目录」的问题。新增 `server/vault_hardening_test.go` 5 例 + `vault_ticket_test.go` 3 例（含并发增删库回归）。",
                                       "**Android 保险箱对齐多根协议**：`VaultEntry` 增加 `lib/libName`；新增 `vaultParentPath`/`vaultEntryRel`，`lib:\u003cid\u003e` 锚点的上一级是空串而不是被当成文件夹；目录选择器/上传目标/面包屑把 `lib:\u003cid\u003e` 显示成存储库名字，根层文件用服务端返回的 `path` 回传，不再把文件塞进主根；`lib:` 路径遇 4xx（库被禁用/移除）提示「存储库不可用」并退回上一层，不再白屏。新增 `VaultMultiRootTest` 6 例。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.66",
-                        "notes":  [
-                                      "**勾选常显 + 修掉选中后那圈白边**：文件网格 / 文件列表 / 合集条目的勾选框不再「只在悬停或选中时才出现」，默认以 75% 不透明度常驻；网格选中态的勾选框改为主色实底 + 白色对勾（此前只有列表有实底样式，网格选中时对勾图标仍是主色，压在深底上看起来只剩一圈白边）。",
-                                      "**合集封面选择器改为缩略图网格**：`LibraryPickModal` 新增 `imagesOnly`，只列图片并按 240px 缩略图铺成网格，点图片即选中（不再是「在文件名列表里找不到哪张是想要的」）；点文件夹仍可进入，非图片文件不显示。",
-                                      "**保险箱按存储库分目录（多根）**：每个「启用且可写」的存储库各有自己的保险箱根 `\u003c库根\u003e/.linNasVault`（只读库仅在目录已存在时可见），全部共用同一把保险箱钥匙；保险箱首页把各根内容汇总显示并标注来源存储库，面包屑显示存储库名而不是 `lib:\u003cid\u003e`。导入到保险箱时默认落到**源文件所在存储库自己的**保险箱根（指定目标目录时按指定）；「退出保险箱」会对所有根隐藏目录、重进即恢复。主根沿用原有目录（旧内容原地保留，无需迁移）；`.linNasVault` 仍被索引 / 文件浏览 / 搜索彻底跳过。新增 `server/vault_roots_test.go`（跨根路径与令牌隔离、导入落点、根合并列表）5 例。"
                                   ]
                     }
                 ]

@@ -18,6 +18,9 @@ import LnConfirmHost from '@/components/ui/LnConfirmHost.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore } from '@/stores/ui'
+import { apiOffline, emitRecovered, setOnline } from '@/api/offline'
+import { cacheAgeText } from '@/lib/offlineState'
+import { health } from '@/api/modules/system'
 import { useAudioController } from '@/lib/audioController'
 import { useHotkeys } from '@/lib/hotkeys'
 
@@ -64,11 +67,46 @@ function onResize() {
   if (!nowMobile) drawerOpen.value = false
 }
 
-/** 断网时顶部提示条:恢复后自动消失 */
+/** 断网/不稳定时顶部提示条:恢复(online 事件 + 一次探测成功)后消失并静默刷新当前页。 */
 function syncOnline() {
-  ui.setOnline(navigator.onLine)
+  const wasOnline = apiOffline.online
+  const online = navigator.onLine
+  setOnline(online)
+  ui.setOnline(online)
+  if (!online) return
+  // 由离线/不稳定回到在线:探测一次,成功后才触发「已恢复」,避免浏览器假在线。
+  if (!wasOnline || apiOffline.state !== 'online') void probeRecover()
 }
+
+let probing = false
+async function probeRecover() {
+  if (probing) return
+  probing = true
+  try {
+    await health() // 走统一 api(),成功会自动清零连续失败计数
+    setOnline(navigator.onLine)
+    if (apiOffline.state === 'online') emitRecovered()
+  } catch {
+    /* 探测仍失败:保持 offline/degraded 状态,不触发刷新 */
+  } finally {
+    probing = false
+  }
+}
+
+/** 顶部横幅文案:离线展示缓存(带数据新鲜度),不稳定提示可能过期。 */
+const offlineText = computed(() => {
+  if (apiOffline.state === 'offline') {
+    const age = apiOffline.cacheAt ? cacheAgeText(apiOffline.cacheAt, Date.now()) : ''
+    return age
+      ? `当前离线,正在显示缓存内容(数据来自${age});恢复后自动刷新`
+      : '当前离线,正在显示缓存内容;恢复后自动刷新'
+  }
+  if (apiOffline.state === 'degraded') return '连接不稳定,部分内容可能不是最新;恢复后会自动刷新'
+  return ''
+})
+
 onMounted(() => {
+  syncOnline()
   window.addEventListener('online', syncOnline)
   window.addEventListener('offline', syncOnline)
   window.addEventListener('resize', onResize)
@@ -110,8 +148,14 @@ onBeforeUnmount(() => {
         <SideNav :mobile="true" :space-unread="app.spaceUnread" />
       </LnDrawer>
 
-      <div v-if="!ui.online" class="offline-bar" role="status" aria-live="polite">
-        网络已断开,部分内容可能不是最新;恢复连接后会自动刷新
+      <div
+        v-if="offlineText"
+        class="offline-bar"
+        :class="{ 'offline-bar--degraded': apiOffline.state === 'degraded' }"
+        role="status"
+        aria-live="polite"
+      >
+        {{ offlineText }}
       </div>
       <main class="shell__main">
         <RouterView v-slot="{ Component, route: r }">
@@ -262,5 +306,9 @@ onBeforeUnmount(() => {
   background: rgb(242 200 121 / 22%);
   background: color-mix(in srgb, var(--l-amber) 22%, transparent);
   border-bottom: var(--stroke) solid var(--l-outline);
+}
+.offline-bar--degraded {
+  background: rgb(239 68 68 / 16%);
+  background: color-mix(in srgb, var(--l-danger) 16%, transparent);
 }
 </style>

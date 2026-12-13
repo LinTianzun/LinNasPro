@@ -51,6 +51,7 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 		"backupTarget":           s.cfg.BackupTarget,
 		"backupIntervalHours":    s.cfg.BackupIntervalHours,
 		"backupKeep":             s.cfg.BackupKeep,
+		"backupDrillDays":        s.cfg.BackupDrillDays,
 		"backupPasswordSet":      s.cfg.BackupPassword != "",
 	}
 	if s.index != nil {
@@ -102,6 +103,7 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		BackupTarget           *string `json:"backupTarget"`
 		BackupIntervalHours    *int    `json:"backupIntervalHours"`
 		BackupKeep             *int    `json:"backupKeep"`
+		BackupDrillDays        *int    `json:"backupDrillDays"`
 		BackupPassword         *string `json:"backupPassword"`
 		ClearBackupPassword    bool    `json:"clearBackupPassword"`
 	}
@@ -345,6 +347,17 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		s.cfg.BackupKeep = k
 	}
+	if req.BackupDrillDays != nil {
+		d := *req.BackupDrillDays
+		// 0 = 关闭;有效区间 1–maxBackupDrillDays(含)。越界夹紧,避免脏值。
+		if d < 0 {
+			d = 0
+		}
+		if d > maxBackupDrillDays {
+			d = maxBackupDrillDays
+		}
+		s.cfg.BackupDrillDays = d
+	}
 	if req.ClearBackupPassword {
 		s.cfg.BackupPassword = ""
 	} else if req.BackupPassword != nil {
@@ -383,6 +396,7 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		"backupTarget":         s.cfg.BackupTarget,
 		"backupIntervalHours":  s.cfg.BackupIntervalHours,
 		"backupKeep":           s.cfg.BackupKeep,
+		"backupDrillDays":      s.cfg.BackupDrillDays,
 		"backupPasswordSet":    s.cfg.BackupPassword != "",
 	})
 }

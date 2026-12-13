@@ -4,6 +4,9 @@ import * as filesApi from '@/api/modules/files'
 import type { LsEntry } from '@/api/modules/files'
 import { fileKind, type FileKind } from '@/lib/format'
 import { invalidateOverview } from '@/api/modules/storage'
+import { OfflineCache } from '@/lib/offlineCache'
+import { shouldUseCache } from '@/lib/offlineState'
+import { clearCacheServed, markCacheServed } from '@/api/offline'
 
 export type SortKey = 'name' | 'size' | 'time'
 export type SortDir = 'asc' | 'desc'
@@ -35,6 +38,21 @@ type ViewCache = {
 }
 /** 以 entries 数组本身为 key:不同 store 实例的数组不同,天然隔离,无需手动清理。 */
 const viewCache = new WeakMap<LsEntry[], ViewCache>()
+
+/** 最近一次成功的目录列表缓存(按 lib+path 为 key);离线/网络级失败时兜底展示。 */
+const dirCache = new OfflineCache({ keyPrefix: 'lnp:offline:dir' })
+
+interface DirCacheRecord {
+  entries: LsEntry[]
+  total: number
+  libName: string
+  readonly: boolean
+  exists: boolean
+}
+
+function dirCacheKey(path: string): string {
+  return path
+}
 
 interface Prefs {
   mode: ViewMode
@@ -80,6 +98,10 @@ export const useBrowseStore = defineStore('browse', {
       errorMsg: '',
       /** 静默同步失败:不推翻当前列表,只给页头一条轻提示。成功即清空。 */
       syncError: '',
+      /** 当前列表是否来自离线缓存(网络级失败兜底);据此显示「数据来自 N 分钟前」。 */
+      stale: false,
+      /** 缓存写入时间戳(ms),stale 时有意义。 */
+      cachedAt: 0,
       /** 当前存储库是否只读(来自 /api/ls 的 lib.readOnly) */
       readonly: false,
       mode: prefs.mode,
@@ -233,6 +255,17 @@ export const useBrowseStore = defineStore('browse', {
           }
           this.total = typeof r.total === 'number' ? r.total : this.entries.length
           this.syncError = ''
+          // 拿到新数据:退出缓存兜底态。顺手把最近一次成功结果写入离线缓存。
+          this.stale = false
+          this.cachedAt = 0
+          clearCacheServed()
+          dirCache.write(dirCacheKey(path), {
+            entries: this.entries,
+            total: this.total,
+            libName: this.libName,
+            readonly: this.readonly,
+            exists: this.exists,
+          } satisfies DirCacheRecord)
           // 清掉已不存在的选中项(按合并后的列表,不是服务端首页)
           const names = new Set(this.entries.map((e) => e.name))
           for (const v of Array.from(this.selected)) {
@@ -244,6 +277,21 @@ export const useBrowseStore = defineStore('browse', {
           if (opts.silent) {
             // 一次网络抖动不能把正在看的目录换成整页错误态。
             this.syncError = msg
+            return
+          }
+          // 只对「网络级失败」退化到缓存:权限/404 等真实错误照常整页报错,
+          // 不能被缓存掩盖。缓存也没有时才显示错误。
+          const cached = shouldUseCache(e) ? dirCache.read<DirCacheRecord>(dirCacheKey(path)) : null
+          if (cached) {
+            this.exists = cached.value.exists
+            this.readonly = cached.value.readonly
+            this.libName = cached.value.libName || this.libName
+            this.entries = cached.value.entries
+            this.total = cached.value.total
+            this.stale = true
+            this.cachedAt = cached.at
+            this.errorMsg = ''
+            markCacheServed(cached.at)
             return
           }
           this.exists = false

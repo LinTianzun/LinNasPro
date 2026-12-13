@@ -20,6 +20,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -34,6 +35,10 @@ const (
 	suggestStaleDays = 730
 	// suggestTopN 是每类建议返回的最大条数。
 	suggestTopN = 10
+	// duparcMaxArchiveBytes 是参与重复归档识别的单个归档大小上限(500MB)。
+	duparcMaxArchiveBytes = int64(500) << 20
+	// duparcMaxArchives 是一次建议最多计算的归档数量。
+	duparcMaxArchives = 500
 )
 
 // suggestItem 是 GET /api/storage/suggestions 返回的单个清理建议。
@@ -55,6 +60,7 @@ func (s *Server) handleStorageSuggestions(w http.ResponseWriter, r *http.Request
 
 	items := []suggestItem{}
 	items = append(items, s.dupSuggestions(libs)...)
+	items = append(items, s.duparcSuggestions(libs)...)
 	items = append(items, s.largeSuggestions(libs)...)
 	items = append(items, s.staleSuggestions(libs)...)
 
@@ -62,7 +68,7 @@ func (s *Server) handleStorageSuggestions(w http.ResponseWriter, r *http.Request
 	var totalReclaim int64
 	for _, it := range items {
 		switch it.Kind {
-		case "duplicate", "stale":
+		case "duplicate", "duparc", "stale":
 			totalReclaim += it.Bytes
 		}
 	}
@@ -229,6 +235,124 @@ func (s *Server) staleSuggestions(libs []string) []suggestItem {
 		return nil
 	}
 	return hitsToSuggestItems(hits, "stale")
+}
+
+// ---------------------------------------------------------------------------
+//  ④ 重复归档:按归档指纹分组,>=2 份才算候选。
+//  只读:仅给出提示,不删除任何文件;大文件 / 数量受上限保护,避免扫爆。
+// ---------------------------------------------------------------------------
+
+// duparcSuggestions 按归档指纹把内容相同的归档分组,>=2 份才算候选。
+// Bytes 累计「多出来的份数」的体积(sum - 最大一份),与重复文件口径一致。
+func (s *Server) duparcSuggestions(libs []string) []suggestItem {
+	if s.index == nil || s.cfg == nil {
+		return nil
+	}
+	hits, err := s.queryArchivesForDup(libs, duparcMaxArchives)
+	if err != nil || len(hits) == 0 {
+		return nil
+	}
+	type arcFile struct {
+		path string
+		size int64
+	}
+	groups := map[string][]arcFile{}
+	for _, h := range hits {
+		kind := archiveKindOf(h.Name)
+		if kind == archiveNone {
+			kind = archiveKindOf(h.Path)
+		}
+		if kind == archiveNone {
+			continue
+		}
+		_, abs, rerr := s.cfg.Resolve(h.Path)
+		if rerr != nil {
+			continue
+		}
+		st, serr := os.Stat(abs)
+		if serr != nil || st.IsDir() || st.Size() > duparcMaxArchiveBytes {
+			continue
+		}
+		fp, count, ferr := archiveFingerprint(abs, kind)
+		if ferr != nil || count == 0 {
+			continue
+		}
+		groups[fp] = append(groups[fp], arcFile{path: h.Path, size: st.Size()})
+	}
+
+	type cand struct {
+		bytes int64
+		count int
+		name  string
+		paths []string
+	}
+	cands := []cand{}
+	for _, files := range groups {
+		if len(files) < 2 {
+			continue
+		}
+		sort.SliceStable(files, func(i, j int) bool {
+			return strings.ToLower(files[i].path) < strings.ToLower(files[j].path)
+		})
+		var sum, max int64
+		paths := make([]string, 0, len(files))
+		for _, f := range files {
+			sum += f.size
+			if f.size > max {
+				max = f.size
+			}
+			paths = append(paths, f.path)
+		}
+		cands = append(cands, cand{
+			bytes: sum - max,
+			count: len(files),
+			name:  BaseVirtual(files[0].path),
+			paths: paths,
+		})
+	}
+	sort.SliceStable(cands, func(i, j int) bool {
+		if cands[i].bytes != cands[j].bytes {
+			return cands[i].bytes > cands[j].bytes
+		}
+		if cands[i].count != cands[j].count {
+			return cands[i].count > cands[j].count
+		}
+		return cands[i].name < cands[j].name
+	})
+	if len(cands) > suggestTopN {
+		cands = cands[:suggestTopN]
+	}
+
+	items := make([]suggestItem, 0, len(cands))
+	for i, c := range cands {
+		items = append(items, suggestItem{
+			ID:     fmt.Sprintf("duparc-%d", i+1),
+			Kind:   "duparc",
+			Title:  "重复归档：" + c.name,
+			Detail: fmt.Sprintf("%d 个归档内容相同，可留 1 份，可回收 %s", c.count, suggestSizeText(c.bytes)),
+			Bytes:  c.bytes,
+			Count:  c.count,
+			Paths:  c.paths,
+		})
+	}
+	return items
+}
+
+// queryArchivesForDup 查询候选归档文件行(按扩展名过滤,排除完全隐藏),按路径升序取前 limit 条。
+func (s *Server) queryArchivesForDup(libs []string, limit int) ([]IndexHit, error) {
+	where := "is_dir = 0 AND size > 0 AND size <= ? AND " +
+		"(lower(name) LIKE '%.zip' OR lower(name) LIKE '%.tar' OR lower(name) LIKE '%.tgz' OR lower(name) LIKE '%.gz')"
+	args := []any{duparcMaxArchiveBytes}
+	where, args = suggestLibClause(where, args, libs)
+	where, args = s.appendHiddenClause(where, args)
+	q := `SELECT lib_id,path,name,size,mod_time,kind FROM files WHERE ` + where +
+		` ORDER BY path ASC LIMIT ?`
+	rows, err := s.index.db.Query(q, append(args, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanHits(rows)
 }
 
 // hitsToSuggestItems 把大文件/长期未改动查询结果转成建议条目(单文件,count=1)。

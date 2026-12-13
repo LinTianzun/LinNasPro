@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	qrcode "github.com/skip2/go-qrcode"
@@ -28,6 +29,11 @@ const discoveryMagic = "LINNASPRO_DISCOVER"
 // (手写探测脚本 / 旧调试工具常硬编码旧魔数),但广播(beacon)只使用
 // discoveryMagic,避免新版客户端把本机误认成 LinNAS。
 const legacyDiscoveryMagic = "LINNAS_DISCOVER"
+
+// discoveryActive 记录当前仍在运行的发现协程数(应答 + beacon)。
+// 仅用于诊断与测试:关服后必须回到 0,用来证明 Stop/Close 之后没有残留协程。
+// 用 atomic 而非普通 int,因为被测协程会在任意时刻增减它。
+var discoveryActive atomic.Int32
 
 // isDiscoveryProbe 判断收到的 UDP 报文是否是发现探测。
 // 用 HasPrefix 是为了容忍 "LINNASPRO_DISCOVER:1" 这类带版本后缀的写法。
@@ -357,18 +363,23 @@ func (p PairInfo) IPs0() string {
 //
 // 端口与魔数都刻意与上游 LinNAS(52701 / LINNAS_DISCOVER)错开,
 // 详见 docs/COEXISTENCE.md。旧魔数仍被应答,但不再广播。
-// 返回的 stop 用于关服时停掉应答与广播:
-// 原来两个 goroutine 都没有退出条件,进程里会一直周期广播,直到进程结束。
+// 返回的 stop 用于关服时停掉应答与广播,并等待两个 goroutine 真正退出
+// (WaitGroup 收尾),保证 Stop/Close 返回后不残留协程。
 func (s *Server) startDiscovery() (stop func()) {
 	var stopOnce sync.Once
 	done := make(chan struct{})
+	var wg sync.WaitGroup
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4zero, Port: discoveryPort})
 	if err != nil {
 		log.Printf("局域网发现: 无法监听 UDP %d: %v(将仅发送广播)", discoveryPort, err)
 		conn = nil
 	}
 	if conn != nil {
+		wg.Add(1)
+		discoveryActive.Add(1)
 		go func() {
+			defer wg.Done()
+			defer discoveryActive.Add(-1)
 			buf := make([]byte, 512)
 			for {
 				n, addr, err := conn.ReadFromUDP(buf)
@@ -395,7 +406,11 @@ func (s *Server) startDiscovery() (stop func()) {
 	}
 
 	// Beacon every 3s to broadcast addresses.
+	wg.Add(1)
+	discoveryActive.Add(1)
 	go func() {
+		defer wg.Done()
+		defer discoveryActive.Add(-1)
 		send := func() {
 			payload, _ := json.Marshal(s.PairInfoFor(primaryIP()))
 			targets := [][4]byte{{255, 255, 255, 255}}
@@ -432,6 +447,9 @@ func (s *Server) startDiscovery() (stop func()) {
 				_ = conn.Close()
 			}
 		})
+		// 等待两个协程退出后再返回,确保关服后没有残留协程。
+		// 重复调用 stop 也安全:sync.Once 只关一次,wg.Wait 可多次调用。
+		wg.Wait()
 	}
 }
 

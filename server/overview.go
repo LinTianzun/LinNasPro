@@ -168,7 +168,8 @@ func (s *Server) buildOverview(r *http.Request) overviewResp {
 	}
 
 	// 1) 索引:按库聚合文件数与字节(与存储空间分析同口径,只算 is_dir=0)。
-	byLib := s.overviewLibCounts()
+	//    与第 4 步的类型统计一次取回,均走带失效的缓存,不做全表扫。
+	byLib, kindsAll := s.overviewAggregates()
 
 	// 2) 各库容量 + 索引计数。磁盘不可用的库仍列出并标记 offline,
 	//    让「库健康」能显式显示离线,而不是从列表里消失。
@@ -206,7 +207,7 @@ func (s *Server) buildOverview(r *http.Request) overviewResp {
 	}
 
 	// 4) 媒体与内容统计(索引不可用时全为 0)。
-	resp.Kinds = s.overviewKindCounts()
+	resp.Kinds = kindsAll
 
 	// 5) 索引状态(索引未启用时为 null)。
 	if s.index != nil {
@@ -397,74 +398,33 @@ type overviewLibAgg struct {
 	bytes int64
 }
 
-// overviewLibCounts 按库聚合索引里的文件数与字节数。
-// 索引不可用或查询失败时返回空表(计数归零),不影响其余模块。
-func (s *Server) overviewLibCounts() map[string]overviewLibAgg {
-	out := map[string]overviewLibAgg{}
+// overviewAggregates 一次返回按库聚合与按类型统计,均由 index.db 的 files
+// 表计算,并走 Index.overviewAggCache 缓存(/api/overview 会被轮询)。
+// 索引不可用时返回空结果(计数归零),不影响其余模块。
+func (s *Server) overviewAggregates() (map[string]overviewLibAgg, overviewKinds) {
 	if s.index == nil {
-		return out
+		return map[string]overviewLibAgg{}, overviewKinds{}
 	}
 	libWhere, libArgs := s.appendHiddenClause("is_dir = 0", nil)
-	rows, err := s.index.db.Query(
-		`SELECT lib_id, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE `+libWhere+` GROUP BY lib_id`, libArgs...)
-	if err != nil {
-		log.Printf("总览:统计各库文件数失败: %v", err)
-		return out
+	kindWhere, kindArgs := s.appendHiddenClause("", nil)
+	libIDs := make([]string, 0, len(s.cfg.Libraries))
+	for _, l := range s.cfg.Libraries {
+		libIDs = append(libIDs, l.ID)
 	}
-	for rows.Next() {
-		var id string
-		var a overviewLibAgg
-		if err := rows.Scan(&id, &a.files, &a.bytes); err != nil {
-			log.Printf("总览:读取各库统计失败: %v", err)
-			break
-		}
-		out[id] = a
-	}
-	if err := rows.Err(); err != nil {
-		log.Printf("总览:读取各库统计失败: %v", err)
-	}
-	_ = rows.Close()
-	return out
+	// 隐藏前缀签名:配置变化(MediaHide)会让缓存自动失效。
+	sig := strings.Join(s.hiddenPrefixes(), "\x00")
+	return s.index.cachedOverviewAgg(sig, libWhere, libArgs, kindWhere, kindArgs, libIDs)
+}
+
+// overviewLibCounts 按库聚合索引里的文件数与字节数(带缓存的便捷封装)。
+func (s *Server) overviewLibCounts() map[string]overviewLibAgg {
+	byLib, _ := s.overviewAggregates()
+	return byLib
 }
 
 // overviewKindCounts 统计各类型条目数(video/image/audio/other/dir,缺失补 0)。
 func (s *Server) overviewKindCounts() overviewKinds {
-	var k overviewKinds
-	if s.index == nil {
-		return k
-	}
-	kindWhere, kindArgs := s.appendHiddenClause("", nil)
-	kindSQL := `SELECT kind, COUNT(*) FROM files`
-	if kindWhere != "" {
-		kindSQL += ` WHERE ` + kindWhere
-	}
-	kindSQL += ` GROUP BY kind`
-	rows, err := s.index.db.Query(kindSQL, kindArgs...)
-	if err != nil {
-		log.Printf("总览:统计类型失败: %v", err)
-		return k
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var kind string
-		var n int
-		if err := rows.Scan(&kind, &n); err != nil {
-			log.Printf("总览:读取类型统计失败: %v", err)
-			break
-		}
-		switch kind {
-		case "video":
-			k.Video = n
-		case "image":
-			k.Image = n
-		case "audio":
-			k.Audio = n
-		case "dir":
-			k.Dir = n
-		default:
-			k.Other += n
-		}
-	}
+	_, k := s.overviewAggregates()
 	return k
 }
 

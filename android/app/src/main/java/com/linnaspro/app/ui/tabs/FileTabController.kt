@@ -31,6 +31,10 @@ import com.linnaspro.app.ServerConfig
 import com.linnaspro.app.CollectionsActivity
 import com.linnaspro.app.SharesActivity
 import com.linnaspro.app.ui.files.FilesExtra
+import com.linnaspro.app.ApiException
+import com.linnaspro.app.ui.offline.NetworkStatus
+import com.linnaspro.app.ui.offline.OfflineBanner
+import com.linnaspro.app.ui.shouldUseCache
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState
@@ -159,6 +163,10 @@ class FileTabController(
     /** 文件 Tab 顶部区(面包屑/全库/排序/视图/搜索)、空状态与多选条的状态。 */
     internal val headerState = FilesHeaderState()
 
+    /** 目录列表离线缓存(内存 LRU + 磁盘);断网/网络级失败时兜底展示最近一次成功结果。 */
+    internal val dirCache = DirListCache(ctx)
+    private var recoveryHooked = false
+
     internal var viewMode = "list"
     internal var sortKey = "name"
     internal var sortAsc = true
@@ -205,6 +213,7 @@ class FileTabController(
         listCompose = root.findViewById(R.id.files_list_compose)
         detailCompose = root.findViewById(R.id.files_detail_compose)
         installHeaderChrome(root)
+        installOfflineBanner(root)
         installFilesList()
         // 评审 #4 残余:右栏详情只在双栏(平板 / 大屏)才可见,单栏手机上首帧不组合它,
         // 由 setDualPane(true) / selectForDetail() 触发 ensureDetailPane()。
@@ -371,6 +380,24 @@ class FileTabController(
         }
     }
 
+    /** 全局离线横幅 + 恢复后自动刷新当前目录。 */
+    internal fun installOfflineBanner(root: View) {
+        root.findViewById<ComposeView>(R.id.files_offline_compose).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                LinNasTheme {
+                    OfflineBanner()
+                }
+            }
+        }
+        if (!recoveryHooked) {
+            recoveryHooked = true
+            NetworkStatus.addRecoveryListener {
+                if (pathState.path.isNotEmpty()) loadDir()
+            }
+        }
+    }
+
     /** 恢复上次的视图偏好(主题切换 recreate 后调用)。 */
     fun restorePrefs() {
         viewMode = UiPrefs.viewMode(ctx)
@@ -456,6 +483,8 @@ class FileTabController(
         host.launch {
             try {
                 val resp = host.repo.ls(path)
+                // 最近一次成功结果写入离线缓存(进程重启后仍可离线查看)。
+                dirCache.put(path, resp)
                 withContext(Dispatchers.Main) {
                     // 用户已切到别的目录/回到根:这份响应过期,直接丢弃。
                     if (gen != dirGen) return@withContext
@@ -464,7 +493,21 @@ class FileTabController(
                     renderCrumbs()
                 }
             } catch (e: Exception) {
-                if (gen == dirGen) host.toast(ctx.getString(R.string.ft_load_failed, e.message ?: ""))
+                if (gen != dirGen) return@launch
+                // 只对网络级失败(无 HTTP 状态码)退化到缓存;权限/404 等照常报错。
+                val code = (e as? ApiException)?.code ?: 0
+                val cached = if (shouldUseCache(code)) dirCache.get(path) else null
+                if (cached != null) {
+                    withContext(Dispatchers.Main) {
+                        if (gen != dirGen) return@withContext
+                        allRowsPrivate = cached.entries.map { ListRow.FileRow(it) }
+                        filterFiles()
+                        renderCrumbs()
+                        NetworkStatus.markCacheServed(cached.at)
+                    }
+                    return@launch
+                }
+                host.toast(ctx.getString(R.string.ft_load_failed, e.message ?: ""))
             }
         }
     }

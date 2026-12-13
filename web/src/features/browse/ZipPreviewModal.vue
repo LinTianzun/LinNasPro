@@ -24,6 +24,7 @@ import {
   usedRetries,
 } from '@/features/tasks/zipTask'
 import { isZipSelected, toggleZipSelection, zipFolderName, zipParent } from '@/lib/zipPreview'
+import { extractButtonLabel, selectionToEntries, toggleAllSelection } from '@/lib/zipSelect'
 
 const props = defineProps<{ open: boolean; vpath: string; name: string }>()
 const emit = defineEmits<{ 'update:open': [v: boolean]; done: [] }>()
@@ -146,22 +147,12 @@ function toggle(e: filesApi.ZipEntry) {
 }
 
 function toggleAll() {
-  const next = new Set(selected.value)
-  if (allSelected.value) {
-    for (const e of selectableEntries.value) next.delete(e.name)
-    // 同时移除覆盖当前目录的上级选择,避免进入已选目录后无法取消。
-    if (dir.value) {
-      for (const sel of [...next]) {
-        const base = sel.replace(/\/+$/, '')
-        if (dir.value === base || dir.value.startsWith(base + '/')) next.delete(sel)
-      }
-    }
-  } else {
-    for (const e of selectableEntries.value) {
-      if (!isZipSelected(e.name, next)) next.add(e.name)
-    }
-  }
-  selected.value = next
+  selected.value = toggleAllSelection(
+    selected.value,
+    selectableEntries.value.map((e) => e.name),
+    allSelected.value,
+    dir.value,
+  )
 }
 
 async function load(target: string) {
@@ -244,7 +235,7 @@ async function start() {
       vpath: props.vpath,
       dest: destPath.value,
       subdir: intoSubdir.value ? subdir.value.trim() : '',
-      entries: [...selected.value],
+      entries: selectionToEntries(selected.value),
       mode: mode.value,
     })
     jobId.value = r.id
@@ -511,7 +502,7 @@ function close() {
     <template #footer>
       <template v-if="phase === 'browse'">
         <LnBtn variant="ghost" @click="close">取消</LnBtn>
-        <LnBtn variant="primary" :disabled="!destPath || starting" :loading="starting" @click="start">开始解压</LnBtn>
+        <LnBtn variant="primary" :disabled="!destPath || starting" :loading="starting" @click="start">{{ extractButtonLabel(selected.size) }}</LnBtn>
       </template>
       <template v-else-if="phase === 'running'">
         <LnBtn variant="ghost" @click="close">后台运行</LnBtn>

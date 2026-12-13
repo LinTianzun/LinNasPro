@@ -9,6 +9,10 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.view.View
@@ -59,6 +63,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.linnaspro.app.ui.offline.NetworkStatus
 
 /** Phase C3:Hilt 注入 —— MainActivity 作为入口页,注入 MainViewModel(经 @HiltViewModel)。 */
 @AndroidEntryPoint
@@ -324,6 +329,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
 
         // v4 外壳:全局顶栏下线(原型每个页面自带 header)。顶栏视图仍保留但隐藏,
+        registerNetworkMonitor()
         // 连接状态改由首页状态卡展示;原 ⋯ 菜单搬到文件页页头「更多」。
         binding.topBar.visibility = android.view.View.GONE
         binding.btnRefresh.setOnClickListener { connectAndLoad(silent = true) }
@@ -377,6 +383,52 @@ class MainActivity : AppCompatActivity(), TabHost {
         intent.removeExtra("open_vpath")
         selectTabFor(Tab.Files)
         fileTab.navigateTo(vpath)
+    }
+
+    // ---- 网络状态监听(离线横幅 / 恢复自动刷新) ----
+    private var netCallback: ConnectivityManager.NetworkCallback? = null
+
+    /** 注册系统网络回调:有网/断网同步到 [NetworkStatus];恢复时探测成功后刷新当前目录。 */
+    private fun registerNetworkMonitor() {
+        NetworkStatus.setOnline(currentNetworkOnline())
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        if (netCallback != null) return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = onNetworkChanged(true)
+            override fun onLost(network: Network) = onNetworkChanged(false)
+        }
+        val req = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        runCatching { cm.registerNetworkCallback(req, cb) }
+        netCallback = cb
+    }
+
+    private fun currentNetworkOnline(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return true
+        val active = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(active) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun onNetworkChanged(online: Boolean) {
+        NetworkStatus.setOnline(online)
+        if (!online) return
+        // 恢复:探测一次(repo.health 会清零失败计数);成功再通知当前页刷新,避免假在线。
+        lifecycleScope.launch {
+            val ok = runCatching { repo.health() }.getOrDefault(false)
+            if (ok) NetworkStatus.notifyRecovered()
+        }
+    }
+
+    override fun onDestroy() {
+        netCallback?.let { cb ->
+            runCatching {
+                getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb)
+            }
+        }
+        netCallback = null
+        super.onDestroy()
     }
 
     override fun onResume() {

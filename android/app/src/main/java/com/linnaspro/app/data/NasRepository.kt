@@ -16,6 +16,7 @@ import com.linnaspro.app.authStatus
 import com.linnaspro.app.health
 import com.linnaspro.app.libs
 import com.linnaspro.app.ls
+import com.linnaspro.app.ui.offline.NetworkStatus
 
 /**
  * 仓库层 —— Phase A 渐进式现代化:把 [LinNasProClient] 的同步 OkHttp 调用包装成 suspend,
@@ -39,7 +40,12 @@ class NasRepository @Inject constructor(
     // ---------- 连接与会话 ----------
 
     /** GET /api/health;失败返回 false(客户端已内部捕获)。 */
-    suspend fun health(): Boolean = withContext(Dispatchers.IO) { client.health() }
+    suspend fun health(): Boolean = withContext(Dispatchers.IO) {
+        val ok = client.health()
+        // health 内部吞异常返回 false:失败一律按网络级上报,用于恢复探测与离线横幅。
+        if (ok) NetworkStatus.recordSuccess() else NetworkStatus.recordFailure(0)
+        ok
+    }
 
     /** GET /api/auth/status;网络/解析失败返回 null(调用方自行降级)。 */
     suspend fun authStatus(): JSONObject? = io { runCatching { client.authStatus() }.getOrNull() }
@@ -53,7 +59,7 @@ class NasRepository @Inject constructor(
     suspend fun libs(): List<Library> = withContext(Dispatchers.IO) { client.libs() }
 
     /** GET /api/ls;失败抛异常(调用方 catch 后自行提示)。 */
-    suspend fun ls(vpath: String): LsResp = withContext(Dispatchers.IO) { client.ls(vpath) }
+    suspend fun ls(vpath: String): LsResp = io { client.ls(vpath) }
 
 
     // ---------- 文件 / 传输(C④:页面统一走仓库,不再直接调客户端) ----------
@@ -176,7 +182,27 @@ class NasRepository @Inject constructor(
     // ---------- 通用 ----------
 
     /** 在 IO 线程执行任意挂起块的便捷入口(迁移期兜底)。 */
-    suspend fun <T> call(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+    suspend fun <T> call(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+        try {
+            block().also { NetworkStatus.recordSuccess() }
+        } catch (e: Throwable) {
+            reportNetwork(e)
+            throw e
+        }
+    }
 
-    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+    private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) {
+        try {
+            block().also { NetworkStatus.recordSuccess() }
+        } catch (e: Throwable) {
+            reportNetwork(e)
+            throw e
+        }
+    }
+
+    /** 把一次失败上报给全局离线状态:ApiException.code>0 说明拿到了 HTTP 响应(服务可达),
+     *  其余(IOException / 超时 / code<=0)属于网络级失败,累计到 degraded。 */
+    private fun reportNetwork(e: Throwable) {
+        NetworkStatus.recordFailure((e as? ApiException)?.code ?: 0)
+    }
 }

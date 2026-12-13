@@ -284,7 +284,7 @@ func (st *spaceStore) attachmentByID(id string) (spaceAttachment, error) {
 	if err != nil {
 		return spaceAttachment{}, err
 	}
-	a.URL = st.attachURL(a.ID)
+	st.stamp(&a)
 	return a, nil
 }
 

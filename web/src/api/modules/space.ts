@@ -11,6 +11,8 @@ export interface SpaceAttachment {
   mime: string
   created: number
   url: string
+  /** 非图片附件的缩略图直链(与 url 同签名/同 TTL)；图片为空。 */
+  thumbUrl?: string
 }
 
 export interface SpaceMessage {

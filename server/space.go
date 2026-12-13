@@ -42,6 +42,8 @@ const (
 	spaceOrphanTTL = 24 * time.Hour
 	// spaceAttachmentTTL 是附件下载签名 URL 的有效期,每次列表/发送重新签发。
 	spaceAttachmentTTL = 30 * time.Minute
+	// spaceThumbWidth 是对话附件缩略图的默认宽度(px)。
+	spaceThumbWidth = 320
 	// spaceSendWindow / spaceSendLimit 是每账号发送限流的滑动窗口与上限。
 	spaceSendWindow = 60 * time.Second
 	spaceSendLimit  = 60
@@ -66,9 +68,10 @@ type spaceAttachment struct {
 	Name    string `json:"name"`
 	Size    int64  `json:"size"`
 	Mime    string `json:"mime"`
-	Created int64  `json:"created"`
-	URL     string `json:"url"`
-	VPath   string `json:"-"` // 非空表示存储库文件链接
+	Created  int64  `json:"created"`
+	URL      string `json:"url"`
+	ThumbURL string `json:"thumbUrl,omitempty"` // 非图片附件的缩略图直链(与 URL 同 TTL);图片为空
+	VPath    string `json:"-"`                  // 非空表示存储库文件链接
 }
 
 // spaceMessage 是对话空间里的一条消息。
@@ -431,6 +434,29 @@ func (st *spaceStore) attachURL(id string) string {
 		"&exp=" + strconv.FormatInt(exp, 10) + "&sig=" + st.signAttachment(id, exp)
 }
 
+// thumbURL 生成非图片附件的缩略图地址:与下载链接同一 HMAC 签名与 TTL,
+// 前端可直接交给 Coil / <img> 加载(签名已覆盖 id+exp)。
+func (st *spaceStore) thumbURL(id string) string {
+	exp := time.Now().Add(spaceAttachmentTTL).Unix()
+	return "/api/space/attachment/thumb?id=" + url.QueryEscape(id) +
+		"&exp=" + strconv.FormatInt(exp, 10) +
+		"&sig=" + st.signAttachment(id, exp) +
+		"&w=" + strconv.Itoa(spaceThumbWidth)
+}
+
+// stamp 为附件补齐下载直链;非图片附件再补缩略图直链(图片本身无需缩略图)。
+func (st *spaceStore) stamp(a *spaceAttachment) {
+	a.URL = st.attachURL(a.ID)
+	if !isImageMime(a.Mime) {
+		a.ThumbURL = st.thumbURL(a.ID)
+	}
+}
+
+// isImageMime 判断 MIME 是否为图片。
+func isImageMime(m string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(m)), "image/")
+}
+
 // send 追加一条消息,并把指定附件关联到该消息。
 // clientID 非空时按 (owner, clientID) 幂等,重复提交返回已有消息。
 func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string, dev spaceDevice, replyTo int64) (spaceMessage, error) {
@@ -470,7 +496,7 @@ func (st *spaceStore) sendConv(convID, owner, text, sender, clientID string, att
 		if err != nil {
 			return spaceMessage{}, err
 		}
-		a.URL = st.attachURL(a.ID)
+		st.stamp(&a)
 		atts = append(atts, a)
 	}
 
@@ -623,7 +649,7 @@ func (st *spaceStore) shareFileConv(convID, owner, vpath, name string, size int6
 	if err := tx.Commit(); err != nil {
 		return spaceMessage{}, err
 	}
-	att.URL = st.attachURL(att.ID)
+	st.stamp(&att)
 	return spaceMessage{
 		Seq: seq, Kind: kind, Sender: sender, ClientID: clientID,
 		DeviceID: dev.ID, DeviceName: dev.Name, Platform: dev.Platform,
@@ -834,7 +860,7 @@ func (st *spaceStore) attachAll(_ string, msgs []spaceMessage) error {
 		if err := rows.Scan(&seq, &a.ID, &a.Name, &a.Size, &a.Mime, &a.Created); err != nil {
 			return err
 		}
-		a.URL = st.attachURL(a.ID)
+		st.stamp(&a)
 		if i, ok := bySeq[seq]; ok {
 			msgs[i].Attachments = append(msgs[i].Attachments, a)
 		}
@@ -851,7 +877,7 @@ func (st *spaceStore) attachment(owner, id string) (spaceAttachment, error) {
 	if err != nil {
 		return spaceAttachment{}, err
 	}
-	a.URL = st.attachURL(a.ID)
+	st.stamp(&a)
 	return a, nil
 }
 
@@ -1562,7 +1588,7 @@ func (st *spaceStore) messageAttachmentsFull(owner string, seq int64) ([]spaceAt
 		if err := rows.Scan(&a.ID, &a.Name, &a.Size, &a.Mime, &a.Created, &a.VPath); err != nil {
 			return nil, err
 		}
-		a.URL = st.attachURL(a.ID)
+		st.stamp(&a)
 		out = append(out, a)
 	}
 	return out, rows.Err()
@@ -1677,7 +1703,7 @@ func (s *Server) forwardMessages(sp *spaceStore, owner, deviceID, fromConv, toCo
 				}
 				madeFiles = append(madeFiles, dst)
 			}
-			na.URL = sp.attachURL(na.ID)
+			sp.stamp(&na)
 			rowAtts = append(rowAtts, na)
 		}
 		prepared[i] = rowAtts
@@ -2034,6 +2060,107 @@ func (s *Server) handleSpaceAttachment(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, att.Name, modTime, f)
 }
 
+// spaceAttachmentAbsPath 返回附件源文件的绝对路径(存储库链接解析 vpath,普通附件读 space/files)。
+func (s *Server) spaceAttachmentAbsPath(st *spaceStore, att spaceAttachment) (string, error) {
+	if att.VPath != "" {
+		_, abs, err := s.cfg.Resolve(att.VPath)
+		return abs, err
+	}
+	return st.filePath(att.ID), nil
+}
+
+// spaceThumbKind 判断附件能否生成缩略图:图片缩放、视频取首帧;PDF/文档/其他一律不支持(前端回落到类型图标)。
+func spaceThumbKind(name, mime string) bool {
+	ext := fileExt(name)
+	if isImageExt(ext) || isVideoExt(ext) {
+		return true
+	}
+	m := strings.ToLower(strings.TrimSpace(mime))
+	return strings.HasPrefix(m, "image/") || strings.HasPrefix(m, "video/")
+}
+
+// handleSpaceAttachmentThumb GET /api/space/attachment/thumb?id=&exp=&sig=&w=320
+// 为对话里的非图片附件(视频首帧 / 图片)按需生成并缓存缩略图,缓存键 <id>-<w>.jpg,
+// 同 key 并发经 generateThumbOnce 单飞去重。仅接受有效签名(过期/篡改/未签名一律 403),
+// PDF / 文档 / 其他类型返回 404 让前端用类型图标。缩略图不写下载审计。
+func (s *Server) handleSpaceAttachmentThumb(w http.ResponseWriter, r *http.Request) {
+	sp := s.spaceStore()
+	if sp == nil {
+		writeErr(w, http.StatusServiceUnavailable, "对话空间不可用")
+		return
+	}
+	q := r.URL.Query()
+	id := strings.TrimSpace(q.Get("id"))
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "缺少附件标识")
+		return
+	}
+	// 缩略图只走签名 URL:未签名/签名不符/已过期都拒绝。
+	exp, _ := strconv.ParseInt(q.Get("exp"), 10, 64)
+	if q.Get("sig") == "" || exp <= 0 || !sp.verifyAttachment(id, exp, q.Get("sig")) {
+		writeErr(w, http.StatusForbidden, "缩略图链接无效")
+		return
+	}
+	if exp < time.Now().Unix() {
+		writeErr(w, http.StatusForbidden, "缩略图链接已过期")
+		return
+	}
+	att, err := sp.attachmentByID(id)
+	if errors.Is(err, sql.ErrNoRows) {
+		writeErr(w, http.StatusNotFound, "附件不存在")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "读取附件失败: "+err.Error())
+		return
+	}
+	if !spaceThumbKind(att.Name, att.Mime) {
+		writeErr(w, http.StatusNotFound, "该类型没有缩略图")
+		return
+	}
+	width := spaceThumbWidth
+	if n, perr := strconv.Atoi(q.Get("w")); perr == nil && n >= 64 && n <= 1024 {
+		width = n
+	}
+	abs, err := s.spaceAttachmentAbsPath(sp, att)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "附件文件不存在")
+		return
+	}
+	dir := filepath.Join(s.cfg.DataDir, "space", "thumbs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		writeErr(w, http.StatusInternalServerError, "缩略图缓存不可用: "+err.Error())
+		return
+	}
+	out := filepath.Join(dir, att.ID+"-"+strconv.Itoa(width)+".jpg")
+	var modNano int64
+	if info, serr := os.Stat(abs); serr == nil {
+		modNano = info.ModTime().UnixNano()
+	}
+	// 同一缓存键并发只生成一次;已存在则直接复用。
+	if err := generateThumbOnce("space-thumb:"+out, func() error {
+		if st, serr := os.Stat(out); serr == nil && st.Size() > 0 {
+			return nil
+		}
+		return generateThumbFile(findFFmpeg(), abs, out, filepath.Ext(att.Name), width, modNano)
+	}); err != nil {
+		writeErr(w, http.StatusNotFound, "缩略图生成失败")
+		return
+	}
+	f, err := os.Open(out)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "缩略图文件不存在")
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "读取缩略图失败: "+err.Error())
+		return
+	}
+	serveThumbFile(w, r, att.Name+".jpg", `"`+att.ID+"-"+strconv.Itoa(width)+`"`, info.ModTime(), f)
+}
+
 func isInlineMime(m string) bool {
 	m = strings.ToLower(strings.TrimSpace(m))
 	return strings.HasPrefix(m, "image/") || strings.HasPrefix(m, "video/") ||
@@ -2216,7 +2343,7 @@ func (s *Server) finalizeSpaceUpload(sess *uploadSession) (spaceAttachment, erro
 		Mime:    sess.Mime,
 		Created: time.Now().Unix(),
 	}
-	att.URL = sp.attachURL(att.ID)
+	sp.stamp(&att)
 	_, err = sp.db.Exec(`INSERT INTO space_attachments(id, owner, message_seq, name, size, mime, path, created)
 		VALUES(?, ?, 0, ?, ?, ?, ?, ?)`,
 		att.ID, sess.Owner, att.Name, att.Size, att.Mime, filepath.Base(sess.DestAbs), att.Created)

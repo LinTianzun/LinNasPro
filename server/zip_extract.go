@@ -561,6 +561,10 @@ func (s *Server) handleZipExtract(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "读取 ZIP 失败: "+scanErr.Error())
 			return
 		}
+		if len(res.Missing) > 0 {
+			writeErr(w, 400, "以下条目在归档中不存在: "+strings.Join(res.Missing, "、"))
+			return
+		}
 		if res.TooMany {
 			writeErr(w, 400, "选中的条目过多,单次最多解压 20000 项")
 			return
@@ -637,6 +641,10 @@ func (s *Server) runZipExtractJob(ctx context.Context, job *zipExtractJob, kind 
 		_ = w.Close()
 		if scanErr != nil {
 			job.finish("error", "读取归档失败: "+scanErr.Error())
+			return
+		}
+		if len(res.Missing) > 0 {
+			job.finish("error", "以下条目在归档中不存在: "+strings.Join(res.Missing, "、"))
 			return
 		}
 		if res.TooMany {

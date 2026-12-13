@@ -59,6 +59,7 @@ import { dirQueryOf, normalizeDirPath, sameQuery } from './browseRoute'
 import { useRecentDirs } from './useRecentDirs'
 import { useAggSelection } from './useAggSelection'
 import { useAggScope, aggCache } from './useAggScope'
+import { onRecovered } from '@/api/offline'
 import { useBrowseSync } from './useBrowseSync'
 import { useBrowseVirtual } from './useBrowseVirtual'
 import { useBrowseWriteOps } from './useBrowseWriteOps'
@@ -1280,6 +1281,11 @@ const contentStats = computed(() => {
 })
 
 let mainRO: ResizeObserver | null = null
+/** 网络恢复(AppLayout 的 online+探测成功)后静默刷新当前页:聚合范围重拉,目录列表同步。 */
+const offRecovered = onRecovered(() => {
+  if (aggScope.value) loadAgg()
+  else if (store.path) void store.refresh({ silent: true })
+})
 onMounted(() => {
   void nextTick(() => {
     measureRows()
@@ -1297,6 +1303,7 @@ onMounted(() => {
   main?.addEventListener('keydown', cancelScrollRestore)
 })
 onBeforeUnmount(() => {
+  offRecovered()
   cancelScrollRestore()
   clearTypeScrollLoad()
   const main = mainRef.value

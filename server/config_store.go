@@ -33,6 +33,7 @@ func LoadConfig(dataDir string) (*Config, error) {
 		SpaceRetentionDays:     0,
 		BackupIntervalHours:    defaultBackupIntervalHours,
 		BackupKeep:             defaultBackupKeep,
+		BackupDrillDays:        defaultBackupDrillDays,
 		MaxUploads:             defaultMaxUploads,
 		MaxDownloads:           defaultMaxDownloads,
 		ThrottleDuringPlayback: true,
@@ -107,6 +108,12 @@ func LoadConfig(dataDir string) (*Config, error) {
 	}
 	if cfg.BackupKeep <= 0 {
 		cfg.BackupKeep = defaultBackupKeep
+	}
+	if cfg.BackupDrillDays < 0 {
+		cfg.BackupDrillDays = 0
+	}
+	if cfg.BackupDrillDays > maxBackupDrillDays {
+		cfg.BackupDrillDays = maxBackupDrillDays
 	}
 	return cfg, nil
 }

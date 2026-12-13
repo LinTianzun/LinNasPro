@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Conversation "Files" aggregate view strings. -->
+<resources>
+    <string name="space_files_open">Files</string>
+    <string name="space_files_title">Conversation files</string>
+    <string name="space_files_group_image">Images</string>
+    <string name="space_files_group_video">Videos</string>
+    <string name="space_files_group_doc">Documents</string>
+    <string name="space_files_group_other">Other</string>
+    <string name="space_files_empty">No attachments in this conversation yet</string>
+    <string name="space_files_loading">Loading…</string>
+    <string name="space_files_unknown_sender">Unknown sender</string>
+    <string name="space_files_close">Close</string>
+    <string name="space_files_load_failed">Failed to load file list</string>
+</resources>

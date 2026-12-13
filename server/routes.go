@@ -325,6 +325,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/space/cleanup", accessUser, (*Server).handleSpaceCleanup},
 	{http.MethodPost, "/api/space/messages/delete", accessUser, (*Server).handleSpaceDelete},
 	{http.MethodGet, "/api/space/attachment", accessUser, (*Server).handleSpaceAttachment},
+	{http.MethodGet, "/api/space/attachment/thumb", accessUser, (*Server).handleSpaceAttachmentThumb},
 	{http.MethodPost, "/api/space/attachments/save", accessUser, (*Server).handleSpaceAttachmentSave},
 	// 后续分块 / 完成仍复用 /api/upload/chunk、/api/upload/complete
 	{http.MethodPost, "/api/space/upload/init", accessUser, (*Server).handleSpaceUploadInit},

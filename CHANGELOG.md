@@ -1,3 +1,15 @@
+## 服务端 1.18.86 / Android 2.4.78 / Web 2.5.54（2026-12-13）性能与可靠性：目录统计走索引 · 概览增量 · 宽查询批量 stat · 配对协程回收 · 备份自动演练 · 空间附件缩略图与文件视图 · 压缩包重复归档与按需解压 · 离线提示与缓存
+
+- **目录体积查询走索引**：`server/dirstats.go` 新增 `dirStatsFromIndex`（按 `lib_id` + 虚拟路径前缀 `path >= base+"/" AND path < base+"0"` 做三条 `SUM(CASE …)`），索引未就绪或超出新鲜窗口时回落 `dirStatsWalk`（跳过排除目录、回收站、保险箱、`.part` 等）；同一份 2 万文件 / 200 目录、索引已热时目录统计 29.17ms→8.49ms（3.4×）。
+- **概览增量**：新增 `server/index_agg.go`（`overviewAggCache` 按库与全局 kind 计数、dirty 库/类型失效、`fileCount` 兜底），`ScanAll/ReconcileAll/RemoveLibRows/RescanLib/UpdatePaths` 均接失效；`buildOverview` 改读缓存，热态 5.72ms→≈0。
+- **宽查询批量 stat**：`server/api_index.go` 的 `filterHits` 改为「收集命中 → `batchLstat` 并发 32 → 顺序过滤」，500 命中从 17.45ms 降到 5.28ms（3.3×），结果顺序与过滤语义不变。
+- **配对发现协程不再泄漏**：`startDiscovery` 增加 `sync.WaitGroup`，`stop` 里关闭 done/连接后 `wg.Wait()`，反复启停不再累积 goroutine；新增 `discoveryActive` 原子诊断计数与 `TestStartDiscoveryNoLeakAcrossCycles`。
+- **备份定期自动演练**：新增 `Config.BackupDrillDays`（0–30，0=关闭，默认关闭），调度器每 5 分钟检查 `drillDue(now)`，到点用注入的校验函数跑一次恢复演练并记录 `lastDrill*`；失败发 `backup:drill-failed` 警告、成功后 1 小时内发一次 `backup:drill-ok`；`/api/system/backup/status` 增加 `drillDays/drillRunning/lastDrill/lastDrillAt/lastDrillOK/lastDrillError/nextDrillAt`。
+- **对话空间附件缩略图与文件视图**：新增 `GET /api/space/attachment/thumb?id=&exp=&sig=&w=`（图片缩放、视频经 ffmpeg 取首帧，文档/音频/压缩包返 404 由前端回落类型图标；带 ETag/缓存头、`generateThumbOnce` 单飞、不写下载审计）；消息附件新增 `thumbUrl`。Web `SpaceView` 与 Android `SpaceMessageList` 均显示缩略图/视频 poster，双端新增「文件」聚合视图（按会话收集附件、分组、预览、下载/保存）。
+- **压缩包重复归档 + 按需解压**：新增 `archiveFingerprint`（按排序后的条目路径/CRC/大小生成摘要，≤20000 条目、≤500MB），清理建议新增 `kind=duparc`（同一归档 ≥2 份，可回收=总和−最大）；`POST /api/zip/extract` 支持 `entries` 白名单（缺失条目返 400 并列出名称，空=全量，路径穿越与符号链接防护不变），Web 解压弹层可勾选并显示「解压选中 (N)」。
+- **离线提示与缓存**：Web 新增 `lib/offlineState.ts`/`lib/offlineCache.ts`（LRU 30 键、总量 ≤6MB）与 `api/offline.ts` 全局横幅（恢复前先探测 `health` 再提示已恢复），文件浏览与聚合视图在网络级失败时回退缓存并标注「已缓存于 …」；Android 新增 `ui/OfflineState.kt`/`ui/offline/*` 与 `FileTabOffline`（内存 30 + 磁盘缓存），文件页显示离线横幅。
+- **测试**：服务端 `go vet` 干净 + `go test ./...` 全绿（新增 `dirstats_index_test.go`、`overview_agg_test.go`、`api_index_wide_test.go`、`pair_discovery_test.go`、`backup_drill_test.go`、`archive_fingerprint_test.go`、`analysis_duparc_test.go`、`zip_selection_test.go`、`space_thumb_test.go`）；Web Vitest **612 例 / 80 文件** + `vue-tsc`；Android 全量单测 **949 例** 0 失败。
+
 ## 服务端 1.18.85 / Android 2.4.77 / Web 2.5.53（2026-12-13）修对话空间打不开 · 设备级会话 · 转发/批量删除/打包下载 · ZIP 校验重试 · 清理一键闭环
 
 - **修「对话空间打不开」**：老库升级时 `spaceSchemaV2` 在补 `conv_id` 列之前就建索引，导致 `no such column: conv_id`，所有 `/api/space/*` 返回 503。改为先 `ensureSpaceMessageColumns` 再 `CREATE INDEX IF NOT EXISTS idx_space_msg_conv`；新增 `TestSpaceV2UpgradeFromRegisteredV1AddsConvID`（构造「schema_migrations 已登记 v1 但没有 conv_id」的老库），并用真实 `space.db` 副本实测 `status/conversations/peers` 正常。

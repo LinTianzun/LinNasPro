@@ -190,6 +190,10 @@ class SpaceActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
         bar.addView(
+            ScreenUi.headerTextButton(this, getString(R.string.space_files_open)) { openFiles() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+        bar.addView(
             ScreenUi.headerTextButton(this, "搜索") { openSearch() },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // indexUpdate 挂接一次增量索引更新(后台执行,索引不可用时为 no-op)。
@@ -23,6 +24,11 @@ func (s *Server) indexUpdate(changes ...IndexChange) {
 // filterHits 只保留当前确实存在于存储库所选路径内、且不属于保险箱的条目,
 // 防止索引里残留的旧路径(例如库路径改小前扫到的整盘文件)混进结果。
 // mode 决定保留文件、文件夹还是两者:file 只保留文件,dir 只保留目录,all 两者都保留。
+//
+// 实现分三阶段,尽量把 500 条命中的系统调用开销压下来:
+//  1. 顺序:词法解析 + 库根/父目录校验(均带缓存,大面积命中共享同一父目录);
+//  2. 批量:对候选条目并发限流地做一次 os.Lstat,取代逐条串行 stat;
+//  3. 顺序:对符号链接/junction 退回 Config.Resolve,再做 mode 过滤,保持原顺序。
 func (s *Server) filterHits(hits []IndexHit, mode string) []IndexHit {
 	mode = normalizeSearchMode(mode)
 	out := make([]IndexHit, 0, len(hits))
@@ -32,6 +38,12 @@ func (s *Server) filterHits(hits []IndexHit, mode string) []IndexHit {
 	// 每次请求只建一个校验器:库根与父目录的真实路径在本请求内复用,
 	// 避免每条命中都重复付 finalPath 的代价(见 hitVerifier 注释)。
 	v := newHitVerifier(s)
+	type candidate struct {
+		hit      IndexHit
+		abs      string
+		noFollow bool
+	}
+	cands := make([]candidate, 0, len(hits))
 	for _, h := range hits {
 		lib, abs, err := v.resolveLexical(h.Path)
 		if err != nil {
@@ -40,9 +52,38 @@ func (s *Server) filterHits(hits []IndexHit, mode string) []IndexHit {
 		if withinRoot(v.vault, abs) {
 			continue
 		}
-		st, ok := v.statEntry(h.Path, abs, lib)
+		noFollow, ok := v.prepare(abs, lib)
 		if !ok {
 			continue
+		}
+		cands = append(cands, candidate{hit: h, abs: abs, noFollow: noFollow})
+	}
+	if len(cands) == 0 {
+		return out
+	}
+	paths := make([]string, len(cands))
+	for i := range cands {
+		paths[i] = filepath.Clean(cands[i].abs)
+	}
+	infos, errs := batchLstat(paths)
+	for i, c := range cands {
+		if errs[i] != nil {
+			continue
+		}
+		st := infos[i]
+		if st == nil {
+			continue
+		}
+		if !c.noFollow && st.Mode()&os.ModeSymlink != 0 {
+			// 条目本身是符号链接 / junction:真实位置取决于目标,退回完整校验。
+			if _, _, rerr := s.cfg.Resolve(c.hit.Path); rerr != nil {
+				continue
+			}
+			st2, e := os.Stat(paths[i])
+			if e != nil {
+				continue
+			}
+			st = st2
 		}
 		if mode == SearchModeDir && !st.IsDir() {
 			continue
@@ -50,9 +91,39 @@ func (s *Server) filterHits(hits []IndexHit, mode string) []IndexHit {
 		if mode == SearchModeFile && st.IsDir() {
 			continue
 		}
-		out = append(out, h)
+		out = append(out, c.hit)
 	}
 	return out
+}
+
+// hitStatWorkers 是批量 Lstat 的并发上限,避免宽查询一次性开过多句柄。
+const hitStatWorkers = 32
+
+// batchLstat 并发限流地对一组路径做 os.Lstat,结果按输入顺序返回。
+// 小批量(≤4)直接串行,避免 goroutine 开销。
+func batchLstat(paths []string) ([]os.FileInfo, []error) {
+	n := len(paths)
+	infos := make([]os.FileInfo, n)
+	errs := make([]error, n)
+	if n <= 4 {
+		for i, p := range paths {
+			infos[i], errs[i] = os.Lstat(p)
+		}
+		return infos, errs
+	}
+	sem := make(chan struct{}, hitStatWorkers)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		sem <- struct{}{}
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			infos[i], errs[i] = os.Lstat(paths[i])
+		}(i)
+	}
+	wg.Wait()
+	return infos, errs
 }
 
 // hitVerifier 在一次请求内缓存「库根真实路径」与「父目录真实路径」,替代逐条命中的
@@ -153,38 +224,26 @@ func (v *hitVerifier) dir(rc rootCheck, dir string) bool {
 	return ok
 }
 
-// statEntry 校验条目并返回其 FileInfo。返回 false 表示该条目不应出现在结果里。
-func (v *hitVerifier) statEntry(vpath, abs string, lib *Library) (os.FileInfo, bool) {
+// prepare 做 Lstat 之前的静态校验。返回 noFollow 表示该条目无需跟随符号链接
+// (库根离线、或命中库根自身),ok=false 表示该条目不应出现在结果里。
+func (v *hitVerifier) prepare(abs string, lib *Library) (noFollow bool, ok bool) {
 	rc := v.root(lib)
 	if rc.missing {
-		st, err := os.Lstat(abs)
-		return st, err == nil
+		// 与 verifyRealPath 一致:库根离线时放行,由后续 Lstat 判定条目是否存在。
+		return true, true
 	}
 	if !rc.ok {
-		return nil, false
+		return false, false
 	}
 	clean := filepath.Clean(abs)
 	if clean == filepath.Clean(lib.Path) {
 		// 存储库根自身:父目录在库外,直接以根的真实路径判定。
-		st, err := os.Lstat(clean)
-		return st, err == nil
+		return true, true
 	}
 	if !v.dir(rc, filepath.Dir(clean)) {
-		return nil, false
+		return false, false
 	}
-	st, err := os.Lstat(clean)
-	if err != nil {
-		return nil, false
-	}
-	if st.Mode()&os.ModeSymlink != 0 {
-		// 条目本身是符号链接 / junction:真实位置取决于目标,退回完整校验。
-		if _, _, rerr := v.cfg.Resolve(vpath); rerr != nil {
-			return nil, false
-		}
-		st, err = os.Stat(clean)
-		return st, err == nil
-	}
-	return st, true
+	return false, true
 }
 
 // handleSearch 按名称搜索文件 / 文件夹(全库或指定库)。

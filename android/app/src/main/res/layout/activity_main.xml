@@ -150,6 +150,11 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content" />
 
+                    <androidx.compose.ui.platform.ComposeView
+                        android:id="@+id/files_offline_compose"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
                     <FrameLayout
                         android:layout_width="match_parent"
                         android:layout_height="0dp"

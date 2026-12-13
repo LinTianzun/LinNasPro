@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Offline-experience strings (English). Chinese defaults live in values/strings_offline.xml. -->
+<resources>
+    <string name="offline_banner_offline">Offline. Showing cached content; refreshing automatically when back online</string>
+    <string name="offline_banner_offline_cached">Offline. Showing cached content (data from %1$s); will refresh automatically</string>
+    <string name="offline_banner_degraded">Connection is unstable; content may be out of date and will refresh automatically</string>
+    <string name="offline_cache_served">data from %1$s</string>
+    <string name="offline_just_now">just now</string>
+    <string name="offline_age_minutes">%1$d min ago</string>
+    <string name="offline_age_hours">%1$d hr ago</string>
+    <string name="offline_age_days">%1$d day(s) ago</string>
+</resources>

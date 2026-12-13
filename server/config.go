@@ -6,7 +6,7 @@ import (
 )
 
 // Version of LinNasPro server.
-const Version = "1.18.85"
+const Version = "1.18.86"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //
@@ -81,6 +81,9 @@ type Config struct {
 	BackupKeep int `json:"backupKeep,omitempty"`
 	// BackupPassword 归档加密口令;空 = 不加密。接口只回传是否已设置。
 	BackupPassword string `json:"backupPassword,omitempty"`
+	// BackupDrillDays 备份恢复演练周期(天):0 = 关闭(默认);1–30 天时后台
+	// 定期对最近一次成功归档做只读校验,结果进入备份状态与告警中心。
+	BackupDrillDays int `json:"backupDrillDays,omitempty"`
 	// WolHosts 记住的 Wake-on-LAN 主机列表。
 	WolHosts []WolHost `json:"wolHosts,omitempty"`
 	// ServerName 用户自定义的服务器显示名(如「客厅NAS」),空 = 默认 "LinNasPro"。
@@ -117,6 +120,9 @@ const (
 
 	defaultBackupIntervalHours = 24
 	defaultBackupKeep          = 7
+	// defaultBackupDrillDays 备份恢复演练默认关闭(0);maxBackupDrillDays 为允许的上限。
+	defaultBackupDrillDays = 0
+	maxBackupDrillDays     = 30
 )
 
 // Library is one registered storage location (e.g. H:\, I:\).

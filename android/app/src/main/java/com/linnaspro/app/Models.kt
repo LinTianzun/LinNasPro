@@ -167,6 +167,8 @@ data class SpaceAttachment(
     val mime: String,
     val created: Long,
     val url: String = "",
+    /** 非图片附件的缩略图地址(签名,TTL 与 [url] 一致);图片/无缩略图时为空。 */
+    val thumbUrl: String = "",
 )
 
 /** 一条对话消息。seq 为服务端自增游标。 */

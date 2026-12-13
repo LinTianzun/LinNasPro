@@ -84,7 +84,20 @@ type backupRun struct {
 }
 
 type backupHistoryDoc struct {
-	Runs []backupRun `json:"runs"`
+	Runs      []backupRun        `json:"runs"`
+	LastDrill *backupDrillResult `json:"lastDrill,omitempty"`
+}
+
+// backupDrillResult 是一次「恢复演练」(校验最近一次成功归档)的结果记录。
+// 与 backupRun 不同,演练只读取归档做完整性校验,绝不写入/覆盖任何在线数据。
+type backupDrillResult struct {
+	StartedAt  int64  `json:"startedAt"`
+	FinishedAt int64  `json:"finishedAt"`
+	OK         bool   `json:"ok"`
+	File       string `json:"file"`
+	Files      int    `json:"files"`
+	Checked    int    `json:"checked"`
+	Error      string `json:"error,omitempty"`
 }
 
 // backupManager 负责备份历史、单飞状态与目标目录操作。
@@ -94,6 +107,12 @@ type backupManager struct {
 	path    string
 	runs    []backupRun // 最新的在前
 	running bool
+
+	// 恢复演练状态:最近一次演练结果、是否正在演练。
+	lastDrillRes *backupDrillResult
+	drillRunning bool
+	// verifyFn 允许注入校验函数(测试用);nil 时使用真实的 verifyBackupArchive。
+	verifyFn func(path, password string) (*backupVerifyReport, error)
 }
 
 func newBackupManager(dataDir string) *backupManager {
@@ -110,6 +129,7 @@ func (b *backupManager) load() {
 	var doc backupHistoryDoc
 	if json.Unmarshal(raw, &doc) == nil {
 		b.runs = doc.Runs
+		b.lastDrillRes = doc.LastDrill
 	}
 }
 
@@ -117,7 +137,7 @@ func (b *backupManager) saveLocked() {
 	if len(b.runs) > backupHistorySize {
 		b.runs = b.runs[:backupHistorySize]
 	}
-	raw, err := json.MarshalIndent(backupHistoryDoc{Runs: b.runs}, "", "  ")
+	raw, err := json.MarshalIndent(backupHistoryDoc{Runs: b.runs, LastDrill: b.lastDrillRes}, "", "  ")
 	if err != nil {
 		return
 	}
@@ -160,6 +180,24 @@ func (b *backupManager) lastSuccess() *backupRun {
 	return nil
 }
 
+// lastDrill 返回最近一次恢复演练结果(没有则为 nil)。
+func (b *backupManager) lastDrill() *backupDrillResult {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.lastDrillRes == nil {
+		return nil
+	}
+	cp := *b.lastDrillRes
+	return &cp
+}
+
+// drillIsRunning 报告是否有恢复演练正在执行。
+func (b *backupManager) drillIsRunning() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.drillRunning
+}
+
 // startAsync 尝试启动一次后台备份;已有任务在运行时返回 false。
 func (b *backupManager) startAsync(s *Server, trigger string) bool {
 	b.mu.Lock()
@@ -188,6 +226,80 @@ func (b *backupManager) runNow(s *Server, trigger string) backupRun {
 	b.saveLocked()
 	b.mu.Unlock()
 	return run
+}
+
+// runDrill 对最近一次成功备份做一次恢复演练:只读校验归档,不覆盖在线数据。
+// 结果写入 lastDrillRes(落盘),并返回。任何失败都会写入 res.Error,不会 panic。
+func (b *backupManager) runDrill(s *Server, now time.Time) backupDrillResult {
+	res := backupDrillResult{StartedAt: now.Unix()}
+	verify := b.verifyFn
+	if verify == nil {
+		verify = verifyBackupArchive
+	}
+	finish := func(err error) {
+		res.FinishedAt = time.Now().Unix()
+		if err != nil {
+			res.OK = false
+			res.Error = err.Error()
+		}
+		b.recordDrill(res)
+	}
+	success := b.lastSuccess()
+	if success == nil {
+		finish(errors.New("还没有可校验的备份归档"))
+		return res
+	}
+	res.File = success.File
+	target, err := prepareBackupTarget(s.cfg.BackupTarget, s.cfg.DataDir)
+	if err != nil {
+		finish(err)
+		return res
+	}
+	report, err := verify(filepath.Join(target, success.File), s.cfg.BackupPassword)
+	if err != nil {
+		finish(err)
+		return res
+	}
+	res.Files = report.Files
+	res.Checked = report.Checked
+	if !report.OK {
+		msg := "归档校验未通过"
+		if len(report.Mismatches) > 0 {
+			msg = "校验不一致: " + strings.Join(report.Mismatches, ", ")
+		}
+		finish(errors.New(msg))
+		return res
+	}
+	res.OK = true
+	finish(nil)
+	return res
+}
+
+// recordDrill 保存最近一次演练结果并落盘(受 mu 保护)。
+func (b *backupManager) recordDrill(res backupDrillResult) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	cp := res
+	b.lastDrillRes = &cp
+	b.saveLocked()
+}
+
+// startDrillAsync 启动一次后台演练(单飞);已有演练在跑时返回 false。
+func (b *backupManager) startDrillAsync(s *Server, now time.Time) bool {
+	b.mu.Lock()
+	if b.drillRunning {
+		b.mu.Unlock()
+		return false
+	}
+	b.drillRunning = true
+	b.mu.Unlock()
+	go func() {
+		b.runDrill(s, now)
+		b.mu.Lock()
+		b.drillRunning = false
+		b.mu.Unlock()
+	}()
+	return true
 }
 
 // execute 执行一次完整备份:收集状态 → 打包加密 → 原子改名 → 轮换旧归档。
@@ -875,6 +987,32 @@ func (s *Server) handleBackupStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	resp["lastSuccessAt"] = lastSuccessAt
 	resp["staleAfterHours"] = int(backupStaleLimit(s.cfg).Hours())
+	// 恢复演练状态(新增字段,全部为附加键;老客户端解析时忽略未知键即可,
+	// 老服务端不返回这些键也不会影响新客户端回退)。
+	lastDrill := b.lastDrill()
+	resp["drillDays"] = s.cfg.BackupDrillDays
+	resp["drillRunning"] = b.drillIsRunning()
+	resp["lastDrill"] = lastDrill
+	var lastDrillAt int64
+	var lastDrillOK bool
+	var lastDrillErr string
+	if lastDrill != nil {
+		lastDrillAt = lastDrill.FinishedAt
+		lastDrillOK = lastDrill.OK
+		lastDrillErr = lastDrill.Error
+	}
+	resp["lastDrillAt"] = lastDrillAt
+	resp["lastDrillOK"] = lastDrillOK
+	resp["lastDrillError"] = lastDrillErr
+	var nextDrillAt int64
+	if s.cfg.BackupDrillDays > 0 {
+		if lastDrill != nil {
+			nextDrillAt = lastDrill.FinishedAt + int64(backupDrillDays(s.cfg))*86400
+		} else if success != nil {
+			nextDrillAt = time.Now().Unix() // 已具备成功快照,首个调度周期到点即演练
+		}
+	}
+	resp["nextDrillAt"] = nextDrillAt
 	health := "idle"
 	switch {
 	case !s.cfg.BackupEnabled:
@@ -971,14 +1109,34 @@ func backupStaleLimit(cfg *Config) time.Duration {
 	return limit
 }
 
+// backupDrillDays 返回配置的演练周期(天),并夹到 [0, maxBackupDrillDays]。
+func backupDrillDays(cfg *Config) int {
+	if cfg == nil {
+		return 0
+	}
+	d := cfg.BackupDrillDays
+	if d < 0 {
+		d = 0
+	}
+	if d > maxBackupDrillDays {
+		d = maxBackupDrillDays
+	}
+	return d
+}
+
 // backupAlerts 根据配置与最近结果生成健康告警与完成通知:
 //   - 未配置目标目录 / 最近一次失败 → warn(一直保留到恢复或成功)
 //   - 最近成功距今超过 backupStaleLimit → warn(stale)
 //   - 成功发生在 1 小时内 → info(完成通知,随后自动恢复)
+//   - 恢复演练失败 → warn(含原因);演练通过且发生在 1 小时内 → info
+//
+// 演练告警使用固定 ID(backup:drill-failed / backup:drill-ok),因此反复
+// 计算不会产生重复条目;info 只在演练后 1 小时内出现,避免周期性刷屏。
 func (s *Server) backupAlerts() []overviewAlert {
 	if s.cfg == nil || s.backup == nil || !s.cfg.BackupEnabled {
 		return nil
 	}
+	var out []overviewAlert
 	if strings.TrimSpace(s.cfg.BackupTarget) == "" {
 		return []overviewAlert{{ID: "backup:config", Level: "warn", Text: "异地备份已启用,但未设置目标目录"}}
 	}
@@ -989,27 +1147,57 @@ func (s *Server) backupAlerts() []overviewAlert {
 			text += ": " + last.Error
 		}
 		text += "(最近尝试 " + time.Unix(last.FinishedAt, 0).Format("01-02 15:04") + ")"
-		return []overviewAlert{{ID: "backup:failed", Level: "warn", Text: text}}
+		out = append(out, overviewAlert{ID: "backup:failed", Level: "warn", Text: text})
+	} else if success := s.backup.lastSuccess(); success != nil {
+		age := time.Since(time.Unix(success.FinishedAt, 0))
+		if age >= backupStaleLimit(s.cfg) {
+			out = append(out, overviewAlert{
+				ID:    "backup:stale",
+				Level: "warn",
+				Text:  fmt.Sprintf("异地备份已 %d 小时未成功,请检查备份目录与调度是否正常", int(age.Hours())),
+			})
+		} else if age < time.Hour {
+			out = append(out, overviewAlert{
+				ID:    "backup:success",
+				Level: "info",
+				Text: fmt.Sprintf("异地备份完成:%s(%d 个文件,%.1f MB)",
+					time.Unix(success.FinishedAt, 0).Format("01-02 15:04"), success.Files,
+					float64(success.Bytes)/(1024*1024)),
+			})
+		}
 	}
-	success := s.backup.lastSuccess()
-	if success == nil {
+	out = append(out, s.backupDrillAlerts()...)
+	return out
+}
+
+// backupDrillAlerts 把最近一次恢复演练结果转换成告警:
+//   - 演练失败 → warn,带上失败原因,直到下一次演练成功;
+//   - 演练通过且发生在 1 小时内 → 一条 info(成功通知,1 小时内不重复)。
+func (s *Server) backupDrillAlerts() []overviewAlert {
+	if s.cfg == nil || s.backup == nil {
 		return nil
 	}
-	age := time.Since(time.Unix(success.FinishedAt, 0))
-	if age >= backupStaleLimit(s.cfg) {
-		return []overviewAlert{{
-			ID:    "backup:stale",
-			Level: "warn",
-			Text:  fmt.Sprintf("异地备份已 %d 小时未成功,请检查备份目录与调度是否正常", int(age.Hours())),
-		}}
+	if backupDrillDays(s.cfg) <= 0 {
+		return nil
 	}
-	if age < time.Hour {
+	last := s.backup.lastDrill()
+	if last == nil {
+		return nil
+	}
+	if !last.OK {
+		text := "备份恢复演练失败"
+		if last.Error != "" {
+			text += ": " + last.Error
+		}
+		text += "(最近演练 " + time.Unix(last.FinishedAt, 0).Format("01-02 15:04") + ")"
+		return []overviewAlert{{ID: "backup:drill-failed", Level: "warn", Text: text}}
+	}
+	if time.Since(time.Unix(last.FinishedAt, 0)) < time.Hour {
 		return []overviewAlert{{
-			ID:    "backup:success",
+			ID:    "backup:drill-ok",
 			Level: "info",
-			Text: fmt.Sprintf("异地备份完成:%s(%d 个文件,%.1f MB)",
-				time.Unix(success.FinishedAt, 0).Format("01-02 15:04"), success.Files,
-				float64(success.Bytes)/(1024*1024)),
+			Text: fmt.Sprintf("备份恢复演练通过:%s(%d 个文件)",
+				time.Unix(last.FinishedAt, 0).Format("01-02 15:04"), last.Files),
 		}}
 	}
 	return nil
@@ -1018,11 +1206,13 @@ func (s *Server) backupAlerts() []overviewAlert {
 // ---- 定时调度 ----
 
 // startBackupScheduler 启动后台调度:每 5 分钟检查一次是否到点。
+// 同一个循环里也检查「恢复演练」是否到点,避免再起一个后台协程。
 func (s *Server) startBackupScheduler() {
 	go func() {
 		time.Sleep(3 * time.Minute)
 		for {
 			s.maybeRunScheduledBackup()
+			s.maybeRunScheduledDrill(time.Now())
 			time.Sleep(5 * time.Minute)
 		}
 	}()
@@ -1052,4 +1242,40 @@ func (s *Server) maybeRunScheduledBackup() {
 		}
 	}
 	s.backup.startAsync(s, "schedule")
+}
+
+// drillDue 判断当前是否该做一次恢复演练(纯判定,now 可注入便于测试)。
+//   - 演练开关关闭(<=0)→ 不演练;
+//   - 还没有成功快照 → 没东西可校验,不演练;
+//   - 上次演练距今不足 N 天 → 不演练;
+//   - 备份/演练正在运行 → 让路。
+func (s *Server) drillDue(now time.Time) bool {
+	if s.cfg == nil || s.backup == nil {
+		return false
+	}
+	days := backupDrillDays(s.cfg)
+	if days <= 0 {
+		return false
+	}
+	if s.backup.isRunning() || s.backup.drillIsRunning() {
+		return false
+	}
+	if s.backup.lastSuccess() == nil {
+		return false
+	}
+	if last := s.backup.lastDrill(); last != nil {
+		interval := time.Duration(days) * 24 * time.Hour
+		if now.Sub(time.Unix(last.FinishedAt, 0)) < interval {
+			return false
+		}
+	}
+	return true
+}
+
+// maybeRunScheduledDrill 在到点且无并发任务时后台启动一次恢复演练,返回是否已触发。
+func (s *Server) maybeRunScheduledDrill(now time.Time) bool {
+	if !s.drillDue(now) {
+		return false
+	}
+	return s.backup.startDrillAsync(s, now)
 }

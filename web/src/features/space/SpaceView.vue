@@ -52,6 +52,7 @@ import {
   parseZipFilename,
   toggleSelected,
 } from './spaceModel'
+import { formatFileSize, groupSpaceFiles, thumbUrlOf, type SpaceFileGroup } from './spaceFiles'
 
 const PAGE = 50
 const POLL_MS = 10000
@@ -169,6 +170,14 @@ const deleting = ref(false)
 const saveTarget = ref<SpaceAttachment | null>(null)
 const saveOpen = ref(false)
 const saving = ref(false)
+
+// ---------- 会话内「文件」聚合视图 ----------
+const filesOpen = ref(false)
+const filesLoading = ref(false)
+const filesGroups = ref<SpaceFileGroup[]>([])
+/** 缩略图加载失败(如 PDF / 无 ffmpeg)的附件 id,落回类型图标。 */
+const thumbFailed = ref<Record<string, boolean>>({})
+const filesTotal = computed(() => filesGroups.value.reduce((n, g) => n + g.items.length, 0))
 
 /** 消息搜索 */
 const searchQ = ref('')
@@ -810,6 +819,47 @@ async function onSaveDir(vpath: string) {
   }
 }
 
+/** 分页拉全量消息(向前翻历史),用于「文件」聚合视图,避免只拿到首屏。 */
+async function fetchAllMessagesForFiles(): Promise<SpaceMessage[]> {
+  const bySeq = new Map<number, SpaceMessage>()
+  let before: number | undefined
+  for (let i = 0; i < 500; i += 1) {
+    const r = await listSpaceMessages({ before, limit: 200, conv: convParam() })
+    const batch = r.messages ?? []
+    for (const m of batch) bySeq.set(m.seq, m)
+    if (batch.length < 200) break
+    const minSeq = batch.reduce((n, m) => Math.min(n, m.seq), Number.POSITIVE_INFINITY)
+    if (!Number.isFinite(minSeq) || minSeq <= 1) break
+    if (before !== undefined && minSeq >= before) break
+    before = minSeq
+  }
+  return [...bySeq.values()].sort((a, b) => a.seq - b.seq)
+}
+
+async function openFiles(): Promise<void> {
+  filesOpen.value = true
+  filesLoading.value = true
+  filesGroups.value = []
+  thumbFailed.value = {}
+  try {
+    filesGroups.value = groupSpaceFiles(await fetchAllMessagesForFiles())
+  } catch (e) {
+    toast(errText(e, '加载文件列表失败'), 'err')
+    filesOpen.value = false
+  } finally {
+    filesLoading.value = false
+  }
+}
+
+function onThumbError(id: string): void {
+  thumbFailed.value = { ...thumbFailed.value, [id]: true }
+}
+
+/** 预览聚合视图里的文件:图片走图片预览,其余在新标签打开(音视频可在线播放)。 */
+function previewFile(a: SpaceAttachment): void {
+  window.open(attachmentUrl(a), '_blank', 'noopener')
+}
+
 async function confirmDelete() {
   const m = deleteTarget.value
   if (!m || deleting.value) return
@@ -890,6 +940,10 @@ onBeforeUnmount(() => {
             <button class="sp2__icon" type="button" title="会话成员" @click="showMembers">
               <LnIcon name="users" :size="16" />
             </button>
+            <LnBtn class="sp2__files" variant="ghost" size="sm" @click="openFiles">
+              <LnIcon name="file" :size="15" />
+              文件
+            </LnBtn>
           </div>
         </div>
         <div class="space__panel">
@@ -972,10 +1026,19 @@ onBeforeUnmount(() => {
                       <audio controls preload="metadata" :src="mediaSrc(a)" />
                     </div>
                     <div v-else-if="isVideoAttachment(a)" class="att-media att-media--video" :title="a.name">
-                      <video controls playsinline preload="metadata" :src="mediaSrc(a)" />
+                      <video controls playsinline preload="metadata" :src="mediaSrc(a)" :poster="thumbUrlOf(a)" />
                     </div>
                     <div v-else class="att-file">
-                      <LnIcon :name="fileIcon(a.name, false)" :size="22" />
+                      <img
+                        v-if="!thumbFailed[a.id]"
+                        class="att-file__thumb"
+                        decoding="async"
+                        :src="thumbUrlOf(a)"
+                        :alt="a.name"
+                        loading="lazy"
+                        @error="onThumbError(a.id)"
+                      />
+                      <LnIcon v-else :name="fileIcon(a.name, false)" :size="22" />
                       <span class="att-file__meta">
                         <span class="att-file__name" :title="a.name">{{ a.name }}</span>
                         <span class="att-file__size">{{ fmtSize(a.size) }}</span>
@@ -1124,6 +1187,70 @@ onBeforeUnmount(() => {
         <LnBtn variant="ghost" @click="batchDeleteOpen = false">取消</LnBtn>
         <LnBtn variant="danger" :loading="batchDeleting" @click="confirmBatchDelete">删除</LnBtn>
       </template>
+    </LnModal>
+
+    <!-- 会话内「文件」聚合视图：同一会话所有附件按 图片/视频/文档/其他 分组 -->
+    <LnModal :model-value="filesOpen" title="会话文件" width="760px" @update:model-value="filesOpen = $event">
+      <div class="spfiles">
+        <div v-if="filesLoading" class="space__center"><LnSpinner /></div>
+        <LnEmptyState
+          v-else-if="filesGroups.length === 0"
+          compact
+          icon="file"
+          title="还没有文件"
+          hint="这个会话里还没有附件。"
+        />
+        <template v-else>
+          <p class="spfiles__summary">共 {{ filesTotal }} 个附件</p>
+          <section v-for="g in filesGroups" :key="g.kind" class="spfiles__group">
+            <h4 class="spfiles__head">
+              {{ g.label }}<span class="spfiles__count">{{ g.items.length }}</span>
+            </h4>
+            <div class="spfiles__grid">
+              <div v-for="it in g.items" :key="it.attachment.id" class="spfiles__item">
+                <div
+                  class="spfiles__preview"
+                  role="button"
+                  tabindex="0"
+                  :title="`预览 ${it.attachment.name}`"
+                  @click="previewFile(it.attachment)"
+                  @keydown.enter.prevent="previewFile(it.attachment)"
+                >
+                  <span class="spfiles__thumb">
+                    <img
+                      v-if="isImageAttachment(it.attachment)"
+                      decoding="async"
+                      :src="attachmentUrl(it.attachment)"
+                      :alt="it.attachment.name"
+                      loading="lazy"
+                    />
+                    <img
+                      v-else-if="!thumbFailed[it.attachment.id]"
+                      decoding="async"
+                      :src="thumbUrlOf(it.attachment)"
+                      :alt="it.attachment.name"
+                      loading="lazy"
+                      @error="onThumbError(it.attachment.id)"
+                    />
+                    <LnIcon v-else :name="fileIcon(it.attachment.name, false)" :size="22" />
+                  </span>
+                  <span class="spfiles__body">
+                    <span class="spfiles__name" :title="it.attachment.name">{{ it.attachment.name }}</span>
+                    <span class="spfiles__meta">{{ formatFileSize(it.attachment.size) }} · {{ fmtTime(it.created) }}</span>
+                    <span class="spfiles__who">{{ it.sender || '未知' }}{{ it.deviceName ? ` · ${it.deviceName}` : '' }}</span>
+                  </span>
+                </div>
+                <div class="spfiles__acts">
+                  <a class="att-act" :href="attachmentUrl(it.attachment, true)" :download="it.attachment.name" title="下载">
+                    <LnIcon name="download" :size="15" />
+                  </a>
+                  <LnBtn variant="ghost" size="sm" @click="beginSave(it.attachment)">保存</LnBtn>
+                </div>
+              </div>
+            </div>
+          </section>
+        </template>
+      </div>
     </LnModal>
 
     <FolderPickModal :open="saveOpen" @update:open="saveOpen = $event" @confirm="onSaveDir" />
@@ -1780,4 +1907,82 @@ onBeforeUnmount(() => {
 @media (max-width: 720px) {
   .space__title { font-size: var(--fs-xl); }
 }
+
+/* 非图片附件缩略图(视频首帧 / 文档缩略),加载失败回落类型图标 */
+.att-file__thumb {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 6px;
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high, var(--l-surface));
+}
+.sp2__files { flex: none; gap: 4px; }
+
+/* 会话内「文件」聚合视图 */
+.spfiles { display: flex; flex-direction: column; gap: 14px; max-height: 68vh; overflow-y: auto; }
+.spfiles__summary { margin: 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
+.spfiles__group { display: flex; flex-direction: column; gap: 8px; }
+.spfiles__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--l-text);
+}
+.spfiles__count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--l-surface-high, var(--l-surface));
+  color: var(--l-text-dim);
+  font-size: 11px;
+  text-align: center;
+}
+.spfiles__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.spfiles__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: 10px;
+  background: var(--l-surface);
+}
+.spfiles__preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.spfiles__preview:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
+.spfiles__thumb {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--l-surface-high, var(--l-surface));
+  color: var(--l-text-dim);
+}
+.spfiles__thumb img { width: 100%; height: 100%; object-fit: cover; }
+.spfiles__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.spfiles__name {
+  font-size: var(--fs-sm);
+  color: var(--l-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spfiles__meta,
+.spfiles__who { font-size: 11px; color: var(--l-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spfiles__acts { display: flex; align-items: center; gap: 4px; flex: none; }
 </style>

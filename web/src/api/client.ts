@@ -3,6 +3,7 @@
 // HttpOnly Cookie(linnas_media),不再把 token 拼进 URL。
 import { localDeviceId, localDeviceName } from '@/lib/device'
 import { humanizeError } from '@/lib/messages'
+import { recordRequestFailure, recordRequestSuccess } from './offline'
 
 export class ApiError extends Error {
   status: number
@@ -158,18 +159,31 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
       const code = obj && typeof obj.code === 'string' ? obj.code : undefined
       throw new ApiError(res.status, humanizeError(res.status, msg), code)
     }
+    // 拿到 2xx 响应即视为网络可达:清零连续失败计数。
+    recordRequestSuccess()
     return data as T
   } catch (e) {
     // 本函数自己抛的 ApiError(401 / HTTP 错误 / 超时)原样上抛,别吞状态码。
-    if (e instanceof ApiError) throw e
+    if (e instanceof ApiError) {
+      // status>0(拿到了 HTTP 响应)视为可达;status===0(超时/网络层失败)才计入离线。
+      recordRequestFailure(e)
+      throw e
+    }
     if (e instanceof DOMException && e.name === 'AbortError') {
       // 调用方主动 abort → 原样抛出;否则是我们的超时 timer 触发的。
       if (ctl && opts.signal && !opts.signal.aborted) {
-        throw new ApiError(0, '请求超时,请检查服务端是否响应')
+        const err = new ApiError(0, '请求超时,请检查服务端是否响应')
+        recordRequestFailure(err)
+        throw err
       }
       throw e
     }
-    throw new ApiError(0, navigator.onLine === false ? '网络已断开,请检查网络后重试' : '网络请求失败,请检查服务连接')
+    const err = new ApiError(
+      0,
+      navigator.onLine === false ? '网络已断开,请检查网络后重试' : '网络请求失败,请检查服务连接',
+    )
+    recordRequestFailure(err)
+    throw err
   } finally {
     if (timer) clearTimeout(timer)
   }

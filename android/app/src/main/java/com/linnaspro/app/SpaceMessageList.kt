@@ -30,6 +30,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import coil.load
+import com.linnaspro.app.ui.loadThumb
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.linnaspro.app.backup.BackupConfig
 import com.linnaspro.app.space.SpaceNotifyConfig
@@ -326,12 +327,15 @@ import java.util.UUID
                 setOnLongClickListener { showAttachmentActions(a); true }
                 addView(
                     ImageView(this@attachmentView).apply {
-                        setImageResource(R.drawable.ic_file)
-                        imageTintList = ThemeColors.csl(this@attachmentView, fgAttr)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        // 非图片附件:用服务端首帧/文档缩略图,失败(404/网络)回落类型图标。
+                        loadThumb(client.spaceAttachmentThumbUrl(a)) {
+                            placeholder(R.drawable.ic_file)
+                            error(R.drawable.ic_file)
+                        }
+                        scaleType = ImageView.ScaleType.CENTER_CROP
                         contentDescription = ""
                     },
-                    LinearLayout.LayoutParams(dp(24), dp(24)),
+                    LinearLayout.LayoutParams(dp(36), dp(36)),
                 )
                 addView(
                     ScreenUi.text(

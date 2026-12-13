@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 对话空间「文件」聚合视图文案(独立文件,避免与 strings.xml 冲突)。 -->
+<resources>
+    <string name="space_files_open">文件</string>
+    <string name="space_files_title">会话文件</string>
+    <string name="space_files_group_image">图片</string>
+    <string name="space_files_group_video">视频</string>
+    <string name="space_files_group_doc">文档</string>
+    <string name="space_files_group_other">其他</string>
+    <string name="space_files_empty">这个会话里还没有附件</string>
+    <string name="space_files_loading">加载中…</string>
+    <string name="space_files_unknown_sender">未知发送者</string>
+    <string name="space_files_close">关闭</string>
+    <string name="space_files_load_failed">加载文件列表失败</string>
+</resources>

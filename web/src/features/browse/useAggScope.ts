@@ -14,6 +14,9 @@ import { sharesListPage } from '@/api/modules/shares'
 import { trashListPage } from '@/api/modules/trash'
 import { fmtTime } from '@/lib/format'
 import { filterAggRows, sortAggRows, type AggFilterKind } from './aggRows'
+import { OfflineCache } from '@/lib/offlineCache'
+import { shouldUseCache } from '@/lib/offlineState'
+import { markCacheServed } from '@/api/offline'
 import { filterTrashRows, trashLibs, trashTimeSince, type TrashTimeRange } from './trashFilter'
 import type { AggRow, AggScope } from './agg'
 import type { OverviewResp } from '@/api/modules/storage'
@@ -21,6 +24,9 @@ import type { OverviewResp } from '@/api/modules/storage'
 // 聚合范围的行缓存(key = scope|筛选快照:同一范围换筛选不能复用另一组结果)。
 // 写操作后由 BrowseView 按范围前缀清空,避免删掉的条目从缓存里被画回来。
 export const aggCache = new Map<string, { rows: AggRow[]; total: number; at: number }>()
+
+/** 聚合范围的离线兜底缓存:key 与 aggCache 相同(scope+筛选快照),落 localStorage。 */
+const aggOfflineCache = new OfflineCache({ keyPrefix: 'lnp:offline:agg' })
 export type RailLib = OverviewResp['libs'][number]
 
 export interface AggQuery {
@@ -140,6 +146,8 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
 
   function writeAggCache(key: string, rows: AggRow[], total: number): void {
     aggCache.set(key, { rows, total, at: Date.now() })
+    // 同时落 localStorage 供离线兜底(超 1MB 的极端结果会被 OfflineCache 拒绝)。
+    aggOfflineCache.write(key, { rows, total })
   }
 
   /** 聚合列表每页条数:与「我的收藏 / 回收站」首屏体感对齐,再靠「继续加载」翻页。 */
@@ -328,6 +336,17 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
       writeAggCache(key, page.rows, page.total)
     } catch (e) {
       if (seq !== aggLoadSeq || !current()) return
+      // 只对网络级失败退化到缓存兜底(权限/404 等真实错误照常报错)。
+      if (shouldUseCache(e) && !aggRows.value.length) {
+        const cached = aggOfflineCache.read<{ rows: AggRow[]; total: number }>(key)
+        if (cached) {
+          aggError.value = ''
+          aggRows.value = cached.value.rows
+          aggTotal.value = cached.value.total
+          markCacheServed(cached.at)
+          return
+        }
+      }
       const message = e instanceof Error ? e.message : '加载失败'
       aggError.value = message
       toast(message, 'err')

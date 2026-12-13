@@ -26,8 +26,14 @@ type Index struct {
 	scanning    bool
 	reconciling bool
 	lastScan    time.Time
-	scanNote    string
-	fileCount   int
+	// lastActivity 记录索引数据最近一次被写入(扫描/对账/增量)的时间,
+	// 供 dirStats 判断索引是否仍然新鲜(过期则回落 WalkDir)。
+	lastActivity time.Time
+	scanNote     string
+	fileCount    int
+
+	// agg 缓存 /api/overview 的两项聚合计数(按库 / 按类型),带失效。
+	agg overviewAggCache
 
 	// afterIndexMu / afterIndex 是「扫描或对账完成后」的后台回调(用于触发内容索引增量入队)。
 	afterIndexMu sync.Mutex
@@ -131,6 +137,8 @@ func OpenIndex(dataDir string) (*Index, error) {
 			ix.lastScan = time.Unix(sec, 0)
 		}
 	}
+	// 以扫描时间作为索引活动的起点:尚未对账前,dirStats 用它判断新鲜度。
+	ix.lastActivity = ix.lastScan
 	return ix, nil
 }
 
@@ -474,6 +482,9 @@ func (ix *Index) ScanAll(cfg *Config) {
 		log.Printf("索引扫描结束: %s (用时 %s)", note, time.Since(start).Round(time.Second))
 		// 扫描结束后触发内容索引增量入队(异步,不阻塞)。
 		ix.fireAfterIndex()
+		// 扫描改写了整张表:标记索引活动时间并让总览聚合缓存整体失效。
+		ix.touchActivity()
+		ix.invalidateOverviewAggAll()
 	}()
 }
 
@@ -755,11 +766,19 @@ func (ix *Index) UpdatePaths(cfg *Config, changes ...IndexChange) {
 	}
 	go func() {
 		vaultDir := vaultDirForConfig(&cfgSnapshot)
+		touched := map[string]bool{}
 		for _, ch := range changes {
 			if ch.Remove != "" {
-				ix.removeSubtreeRows(libIDOf(ch.Remove), ch.Remove)
+				id := libIDOf(ch.Remove)
+				ix.removeSubtreeRows(id, ch.Remove)
+				if id != "" {
+					touched[id] = true
+				}
 			}
 			if ch.Add != "" {
+				if id := libIDOf(ch.Add); id != "" {
+					touched[id] = true
+				}
 				if err := ix.updateSubtree(&cfgSnapshot, ch.Add, vaultDir); err != nil {
 					log.Printf("增量索引 %s 失败: %v", ch.Add, err)
 				}
@@ -767,6 +786,11 @@ func (ix *Index) UpdatePaths(cfg *Config, changes ...IndexChange) {
 		}
 		if err := ix.refreshCount(); err != nil {
 			log.Printf("更新索引计数失败: %v", err)
+		}
+		// 上传/删除/移动都会走这里:标记索引活动时间,并只让受影响库的聚合缓存失效。
+		ix.touchActivity()
+		for id := range touched {
+			ix.invalidateOverviewAgg(id)
 		}
 	}()
 }
@@ -1002,6 +1026,9 @@ func (ix *Index) RescanLib(cfg *Config, libID string) {
 		if err := ix.refreshCount(); err != nil {
 			log.Printf("更新索引计数失败: %v", err)
 		}
+		// 单个库刷新会改写该库全部行:标记活动时间并让该库的聚合缓存失效。
+		ix.touchActivity()
+		ix.invalidateOverviewAgg(libID)
 	}()
 }
 
@@ -1202,6 +1229,9 @@ func (ix *Index) ReconcileAll(cfg *Config) {
 	}
 	// 对账结束后触发内容索引增量入队(异步,不阻塞)。
 	ix.fireAfterIndex()
+	// 对账可能修复了大量行:标记活动时间并让总览聚合缓存整体失效。
+	ix.touchActivity()
+	ix.invalidateOverviewAggAll()
 }
 
 // RemoveLibRows drops every indexed row of one library (used when a library is
@@ -1218,6 +1248,8 @@ func (ix *Index) RemoveLibRows(libID string) {
 		if err := ix.refreshCount(); err != nil {
 			log.Printf("更新索引计数失败: %v", err)
 		}
+		ix.touchActivity()
+		ix.invalidateOverviewAggAll()
 	}()
 }
 
