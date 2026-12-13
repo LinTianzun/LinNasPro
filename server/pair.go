@@ -282,7 +282,17 @@ func (s *Server) handlePairClaim(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "配对码无效或已过期,请在服务端重新生成二维码")
 		return
 	}
-	sess := s.auth.NewSession(e.userID, e.username, e.role, clientIP(r))
+	// 配对码可能是在「签发者账号被删掉」之前生成的(码本身只有 2 分钟寿命,
+	// 但用户被删与码被消费之间只差几秒)。签发一个归属不明/已停用账号的会话
+	// 等于给手机发一把当场就失效的钥匙——用户看到的是「配对成功,马上又掉登录」。
+	// 这里先把身份核实一遍:账号还在且未被停用才继续。
+	username, role, ok2 := s.auth.resolveSessionIdentity(e.userID, e.username, e.role)
+	if !ok2 {
+		s.audit.Add(AuditEntry{Time: time.Now().Unix(), User: "", IP: clientIP(r), Action: "配对码签发者已失效", Method: "POST", Path: "/api/pair/claim", Status: http.StatusUnauthorized})
+		writeErr(w, http.StatusUnauthorized, "配对码对应的账号已不存在或已停用,请重新生成二维码")
+		return
+	}
+	sess := s.auth.NewSession(e.userID, username, role, clientIP(r))
 	s.audit.Add(AuditEntry{Time: time.Now().Unix(), User: sess.Username, IP: clientIP(r), Action: "配对登录", Method: "POST", Path: "/api/pair/claim", Status: http.StatusOK})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token": sess.Token, "username": sess.Username, "role": sess.Role,

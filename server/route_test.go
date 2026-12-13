@@ -67,6 +67,36 @@ func TestAPIRouteCountSane(t *testing.T) {
 	}
 }
 
+// deviceGateExemptExceptions 列出「公开但故意不让被拉黑设备访问」的路径。
+// 本任务没有例外(全部公开入口都豁免);以后若有,必须在此显式登记并写明理由,
+// 否则下面的棘轮测试会立刻变红,提醒门禁白名单需要同步。
+var deviceGateExemptExceptions = map[string]string{}
+
+// 棘轮测试:publicPaths 与 accessPublic 路由都必须登记进设备门禁白名单。
+// 否则「新增一个公开接口却忘了登记」会被静默放过——被拉黑的设备访问它时
+// 不会 403,而是像正常设备一样拿到数据。
+func TestPublicPathsAreDeviceGateExempt(t *testing.T) {
+	for p := range publicPaths {
+		if _, ok := deviceGateExemptExceptions[p]; ok {
+			continue
+		}
+		if !deviceGateExempt(p) {
+			t.Errorf("publicPaths 中的 %s 未登记到设备门禁白名单(deviceGateExemptPatterns),被拉黑的设备访问它会被 403", p)
+		}
+	}
+	for _, rt := range apiRoutes {
+		if rt.Access != accessPublic {
+			continue
+		}
+		if _, ok := deviceGateExemptExceptions[rt.Path]; ok {
+			continue
+		}
+		if !deviceGateExempt(rt.Path) {
+			t.Errorf("accessPublic 路由 %s %s 未登记到设备门禁白名单(deviceGateExemptPatterns),被拉黑的设备访问它会被 403", rt.Method, rt.Path)
+		}
+	}
+}
+
 // nonAdminListed 复刻 authorize 中 nonAdminAllowed 的名单匹配方式。
 func nonAdminListed(method, p string) bool {
 	switch method {

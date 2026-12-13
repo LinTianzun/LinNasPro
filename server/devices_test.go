@@ -253,6 +253,8 @@ func TestDeviceGateExemptsLogin(t *testing.T) {
 	for _, p := range []string{
 		"/api/auth/login", "/api/auth/status", "/api/auth/me", "/api/health",
 		"/api/setup/status", "/api/app/version", "/api/pair/qr", "/api/discover/scan",
+		// 配对页要在登录前展示 HTTPS 证书指纹,被禁设备也得能取到
+		"/api/server/tls",
 	} {
 		if !deviceGateExempt(p) {
 			t.Fatalf("%s 应豁免设备禁止校验", p)
@@ -261,6 +263,69 @@ func TestDeviceGateExemptsLogin(t *testing.T) {
 	for _, p := range []string{"/api/files", "/api/backup/report", "/api/upload/init"} {
 		if deviceGateExempt(p) {
 			t.Fatalf("%s 不应豁免", p)
+		}
+	}
+}
+
+// 公开入口按显式登记豁免:匿名访客用的分享 / 收集箱、一次性下载票据不放行。
+func TestDeviceGateExemptPatterns(t *testing.T) {
+	for _, p := range []string{
+		"/api/pair",
+		"/api/pair/qr",
+		"/api/pair/claim",
+		"/api/share/xxx",
+		"/api/share/xxx/raw",
+		"/api/share/xxx/ticket",
+		"/api/inbox/xxx",
+		"/api/inbox/xxx/upload",
+		"/api/discover/scan",
+	} {
+		if !deviceGateExempt(p) {
+			t.Fatalf("%s 应豁免设备禁止校验", p)
+		}
+	}
+	for _, p := range []string{
+		// 收集箱的管理动作需登录,不能因共用前缀就一起豁免(防御纵深)
+		"/api/inbox/xxx/archive",
+		"/api/inbox/xxx/discard",
+		// 「扫码直连」二维码必须已登录才能签发
+		"/api/pair/qr/connect",
+		// 下载票据属于受保护资源,被拉黑的设备不应兑换下载
+		"/api/dl/xxx",
+		"/api/sl/xxx",
+	} {
+		if deviceGateExempt(p) {
+			t.Fatalf("%s 不应豁免", p)
+		}
+	}
+}
+
+// 通配只认单段:多一级路径不会被 {x} 命中。
+func TestDeviceGateWildcardSingleSegment(t *testing.T) {
+	for _, p := range []string{
+		"/api/share/xxx/extra",
+		"/api/inbox/xxx/upload/extra",
+		"/api/pair/qr/extra",
+	} {
+		if deviceGateExempt(p) {
+			t.Fatalf("%s 多一级路径不应命中单段通配", p)
+		}
+	}
+}
+
+// 白名单是显式登记的:未登记的接口默认不豁免(防止将来新增接口静默漏门禁)。
+func TestDeviceGateUnlistedPathNotExempt(t *testing.T) {
+	for _, p := range []string{
+		"/api/files",
+		"/api/backup/report",
+		"/api/upload/init",
+		"/api/inbox",
+		"/api/inbox/archive",
+		"/api/shares",
+		"/api/space/messages",
+	} {
+		if deviceGateExempt(p) {
+			t.Fatalf("%s 未登记到白名单,不应豁免", p)
 		}
 	}
 }

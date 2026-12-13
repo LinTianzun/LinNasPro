@@ -32,6 +32,13 @@ var (
 	procGetDiskFree = modkernel32.NewProc("GetDiskFreeSpaceExW")
 )
 
+// diskUsageFn 是 diskUsage 的可替换入口。
+//
+// 磁盘余量探测走 Win32,失败条件很刁钻(路径不存在会被前面的目录检查拦下),
+// 不留这个口子就没法在单测里稳定制造「探测失败」这一分支。
+// 生产代码一律走 diskUsage 本体。
+var diskUsageFn = diskUsage
+
 // diskUsage returns free and total bytes for the volume containing dir.
 func diskUsage(dir string) (free uint64, total uint64, err error) {
 	utf16, err := syscall.UTF16PtrFromString(dir)

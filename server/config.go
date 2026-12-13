@@ -3,10 +3,11 @@ package main
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Version of LinNasPro server.
-const Version = "1.18.87"
+const Version = "1.18.88"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //
@@ -23,6 +24,11 @@ type Config struct {
 	TLSPort   int       `json:"tlsPort,omitempty"`
 	Host      string    // listen address, "" = all interfaces
 	Token     string    // shared access token; empty = no auth (LAN only)
+	// TokenSetAt 是全局访问口令最后一次被设置的时刻(Unix 秒)。
+	// 它给「一把永远不过期的万能钥匙」加了绝对寿命:口令设置超过
+	// globalTokenMaxAge 后就不再被接受,管理员必须重新设置一次。
+	// 0 = 未知(老配置没有这个键),按「不追溯判死」处理,见 LoadConfig。
+	TokenSetAt int64 `json:"tokenSetAt,omitempty"`
 	DataDir   string    // where LinNasPro keeps its own data (config etc.)
 	VaultDir  string    // 隐私保险箱目录(默认放在第一个可写存储库里,如 H:\NAS\.linNasVault)
 	Libraries []Library // registered storage libraries
@@ -66,8 +72,11 @@ type Config struct {
 	ThrottleDuringPlayback bool `json:"throttleDuringPlayback"`
 
 	// MaxFileMB 全局单文件上传上限(MB):init 按声明大小拦、complete 按实际
-	// 落盘大小复核;0 = 不限制(默认,升级不受影响)。库上传走这里,
-	// 对话空间附件另有 SpaceMaxFileMB。防超大文件把盘写满。
+	// 落盘大小复核;0 = 不限制。库上传走这里,对话空间附件另有 SpaceMaxFileMB。
+	// 防止超大文件把盘写满。
+	//
+	// 新装默认 defaultMaxFileMB(10 GB);升级时若老配置里没有这个键,按 0
+	// (不限制)解释,避免老用户升级后突然被拦(见 LoadConfig 的 rawKeys 分支)。
 	MaxFileMB int `json:"maxFileMB"`
 	// SpaceRetentionDays 对话消息保留天数;0 = 不自动删除。默认 0。
 	SpaceRetentionDays int `json:"spaceRetentionDays"`
@@ -88,6 +97,30 @@ type Config struct {
 	WolHosts []WolHost `json:"wolHosts,omitempty"`
 	// ServerName 用户自定义的服务器显示名(如「客厅NAS」),空 = 默认 "LinNasPro"。
 	ServerName string `json:"serverName,omitempty"`
+}
+
+// globalTokenExpired 报告全局访问口令是否已超过绝对寿命上限。
+//
+// TokenSetAt==0 表示「不知道这把口令是什么时候设的」——老配置没有这个键,
+// 或者用户从老版本升级上来。这时不追溯判死(否则升级即全场掉线),
+// 但也不假装它安全:设置页会提示「未记录签发时间,建议重新设置一次」。
+func (c Config) globalTokenExpired(now time.Time) bool {
+	if c.Token == "" || c.TokenSetAt <= 0 {
+		return false
+	}
+	return now.Sub(time.Unix(c.TokenSetAt, 0)) > globalTokenMaxAge
+}
+
+// globalTokenAge 返回全局口令已使用多久(0 = 未知)。
+func (c Config) globalTokenAge(now time.Time) time.Duration {
+	if c.TokenSetAt <= 0 {
+		return 0
+	}
+	d := now.Sub(time.Unix(c.TokenSetAt, 0))
+	if d < 0 {
+		return 0
+	}
+	return d
 }
 
 // DisplayName 返回用于界面展示的服务器名(未设置则回退 "LinNasPro")。
@@ -117,6 +150,8 @@ const (
 	defaultSpaceCriticalPercent = 3
 	defaultSpaceQuotaMB         = 10240
 	defaultSpaceMaxFileMB       = 5120
+	// defaultMaxFileMB 全局单文件上传上限默认 10 GB(0 = 不限制)。
+	defaultMaxFileMB = 10240
 
 	defaultBackupIntervalHours = 24
 	defaultBackupKeep          = 7
@@ -124,6 +159,17 @@ const (
 	defaultBackupDrillDays = 0
 	maxBackupDrillDays     = 30
 )
+
+// globalTokenMaxAge 是全局访问口令的绝对寿命上限。
+//
+// 全局口令是「一把钥匙开全站」,而且它不像会话那样有闲置超时与账号停用开关——
+// 历史上它一旦设置就永远有效,泄露后没有任何办法让它失效,只能靠人工改配置。
+// 这里给它一个硬性上限:设置超过该时长后服务端不再接受这把口令,管理员
+// 必须在设置页重新设一次(改口令即换一把新钥匙)。
+//
+// 90 天是刻意选的:足够长,不会打断「半年没动过设置页」的正常用户;
+// 又足够短,能把一把泄露的万能钥匙的有效期压到可接受的范围内。
+const globalTokenMaxAge = 90 * 24 * time.Hour
 
 // Library is one registered storage location (e.g. H:\, I:\).
 type Library struct {

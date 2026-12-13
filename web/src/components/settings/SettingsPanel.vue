@@ -15,6 +15,7 @@ import LnInput from '@/components/ui/LnInput.vue'
 import SettingsSection from './SettingsSection.vue'
 import LibRules from './LibRules.vue'
 import UsersPanel from './UsersPanel.vue'
+import { DEFAULT_MAX_FILE_MB, maxFileMBFromServer, normalizeMaxFileMB } from './fileCapRules'
 import {
   settingsInfo, settingsUpdate, wolList, wolAdd, wolDelete, wolSend, maintenanceCleanup, devicesClear,
   serverTls,
@@ -67,6 +68,8 @@ const critPct = ref(3)
 const spaceQuotaMB = ref(10240)
 const spaceMaxFileMB = ref(5120)
 const spaceRetentionDays = ref(0)
+// 全局单文件上传上限(MB);0 = 不限制。新装默认 10 GB,升级的老配置没有该字段按 0 展示。
+const maxFileMB = ref(DEFAULT_MAX_FILE_MB)
 const spaceState = ref<SpaceStatus | null>(null)
 const spaceCleaning = ref(false)
 const saving = ref(false)
@@ -130,6 +133,7 @@ async function loadSettings() {
     spaceQuotaMB.value = s.spaceQuotaMB ?? 10240
     spaceMaxFileMB.value = s.spaceMaxFileMB ?? 5120
     spaceRetentionDays.value = s.spaceRetentionDays ?? 0
+    maxFileMB.value = maxFileMBFromServer(s.maxFileMB)
     backupEnabled.value = s.backupEnabled ?? false
     backupTarget.value = s.backupTarget ?? ''
     backupIntervalHours.value = s.backupIntervalHours ?? 24
@@ -204,6 +208,7 @@ const dirty = computed(() =>
     spaceQuotaMB.value !== (info.value.spaceQuotaMB ?? 10240) ||
     spaceMaxFileMB.value !== (info.value.spaceMaxFileMB ?? 5120) ||
     spaceRetentionDays.value !== (info.value.spaceRetentionDays ?? 0) ||
+    normalizeMaxFileMB(maxFileMB.value) !== maxFileMBFromServer(info.value.maxFileMB) ||
     backupEnabled.value !== (info.value.backupEnabled ?? false) ||
     backupTarget.value !== (info.value.backupTarget ?? '') ||
     backupIntervalHours.value !== (info.value.backupIntervalHours ?? 24) ||
@@ -233,6 +238,7 @@ async function save() {
       spaceQuotaMB: spaceQuotaMB.value,
       spaceMaxFileMB: spaceMaxFileMB.value,
       spaceRetentionDays: spaceRetentionDays.value,
+      maxFileMB: normalizeMaxFileMB(maxFileMB.value),
       backupEnabled: backupEnabled.value,
       backupTarget: backupTarget.value.trim(),
       backupIntervalHours: backupIntervalHours.value,
@@ -616,6 +622,19 @@ onUnmounted(() => {
             {{ info?.tokenSet ? '已设置口令' : '未设置(局域网内可直接访问)' }}
           </span>
         </div>
+        <!-- 全局口令有 90 天硬上限(N-08):到期后服务端不再接受这把口令,
+             管理员必须重新设一次。把「什么时候设的 / 什么时候到期」摆出来,
+             别等被 401 了才知道有这回事。 -->
+        <div v-if="info?.tokenSet && !info?.multiUser" class="set__kv">
+          <span>口令签发时间</span>
+          <span>{{ info.tokenSetAt ? fmtDateTime(info.tokenSetAt) : '未知(升级前设置,建议重新设置一次)' }}</span>
+        </div>
+        <div v-if="info?.tokenSet && !info?.multiUser && info.tokenExpiresAt" class="set__kv">
+          <span>口令有效期至</span>
+          <span :class="{ 'set__bad': info.tokenExpired }">
+            {{ fmtDateTime(info.tokenExpiresAt) }}{{ info.tokenExpired ? '（已过期,请重新设置）' : '' }}
+          </span>
+        </div>
       </SettingsSection>
 
       <SettingsSection id="set-security-idle" title="闲置锁定" desc="超过该时长没有操作时需要重新登录;填 0 表示不自动锁定。">
@@ -843,11 +862,14 @@ onUnmounted(() => {
           <LnField label="单附件上限(MB)" hint="上传初始化与分块都会校验">
             <LnInput v-model.number="spaceMaxFileMB" :disabled="!auth.isAdmin" />
           </LnField>
+          <LnField label="全局单文件上限(MB)" hint="0 = 不限制;对所有账号的普通文件上传生效,上传初始化与落盘复核都会校验">
+            <LnInput v-model.number="maxFileMB" :disabled="!auth.isAdmin" data-testid="max-file-mb" />
+          </LnField>
           <LnField label="消息保留(天)" hint="0 表示不自动删除">
             <LnInput v-model.number="spaceRetentionDays" :disabled="!auth.isAdmin" />
           </LnField>
         </div>
-        <p v-if="!auth.isAdmin" class="set__note">只读账号不能修改配额。</p>
+        <p v-if="!auth.isAdmin" class="set__note">只读账号不能修改配额与上限。</p>
       </SettingsSection>
 
       <SettingsSection

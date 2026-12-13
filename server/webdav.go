@@ -32,7 +32,15 @@ func (s *Server) withWebDAVAuth(next http.Handler) http.Handler {
 		}
 		// subtleEqual 是恒定时间比较(security.go):普通 == 会按首个不同字节提前
 		// 返回,响应时间可逐字节猜出全局口令。BasicAuth 分支同理。
+		//
+		// 全局口令有硬性绝对寿命(见 globalTokenMaxAge):超过上限后不再被接受,
+		// 管理员必须在设置页重新设一次。老配置(TokenSetAt==0)不追溯判死。
 		if s.cfg.Token != "" && subtleEqual(token, s.cfg.Token) {
+			if s.cfg.globalTokenExpired(time.Now()) {
+				writeErrCode(w, http.StatusUnauthorized, "global_token_expired",
+					"访问口令已超过有效期,请在「设置 → 账号与安全」里重新设置")
+				return
+			}
 			sess = &Session{Username: "admin", Role: "admin", Token: token}
 		} else if token != "" {
 			sess = s.auth.Get(token)
@@ -42,6 +50,11 @@ func (s *Server) withWebDAVAuth(next http.Handler) http.Handler {
 			username, password, ok := r.BasicAuth()
 			if ok {
 				if username == "token" && s.cfg.Token != "" && subtleEqual(password, s.cfg.Token) {
+					if s.cfg.globalTokenExpired(time.Now()) {
+						writeErrCode(w, http.StatusUnauthorized, "global_token_expired",
+							"访问口令已超过有效期,请在「设置 → 账号与安全」里重新设置")
+						return
+					}
 					sess = &Session{Username: "admin", Role: "admin", Token: password}
 				} else if authenticated, valid := s.auth.Authenticate(username, password, clientIP(r)); valid {
 					sess = authenticated

@@ -20,6 +20,11 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 		"host":                   s.cfg.Host,
 		"dataDir":                s.cfg.DataDir,
 		"tokenSet":               s.cfg.Token != "",
+		// tokenSetAt / tokenExpiresAt 让设置页能显示「这把口令什么时候设的、
+		// 什么时候到期」,免得用户被 401 了才知道口令有寿命。
+		"tokenSetAt":             s.cfg.TokenSetAt,
+		"tokenExpiresAt":         s.globalTokenExpiresAt(),
+		"tokenExpired":           s.cfg.globalTokenExpired(time.Now()),
 		"libCount":               len(s.cfg.Libraries),
 		"goos":                   runtime.GOOS,
 		"goarch":                 runtime.GOARCH,
@@ -73,6 +78,15 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 		info["backupTarget"] = ""
 	}
 	writeJSON(w, 200, info)
+}
+
+// globalTokenExpiresAt 返回全局访问口令的到期时刻(Unix 秒)。
+// 0 表示「未设置口令」或「签发时刻未知」(老配置),前端据此不显示到期时间。
+func (s *Server) globalTokenExpiresAt() int64 {
+	if s.cfg.Token == "" || s.cfg.TokenSetAt <= 0 {
+		return 0
+	}
+	return s.cfg.TokenSetAt + int64(globalTokenMaxAge/time.Second)
 }
 
 // handleSettingsUpdate POST /api/settings {token} — 修改访问口令(立即生效)
@@ -135,6 +149,15 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Token != nil {
 		s.cfg.Token = *req.Token
+		// 记录签发时刻:全局口令有硬性绝对寿命(见 globalTokenMaxAge),
+		// 过期后这把「万能钥匙」不再被接受,管理员必须重新设一次。
+		// 设成空口令等于关闭访问控制,同样要清掉签发时刻,免得日后
+		// 又设了口令时沿用一条旧的签发记录。
+		if s.cfg.Token == "" {
+			s.cfg.TokenSetAt = 0
+		} else {
+			s.cfg.TokenSetAt = time.Now().Unix()
+		}
 	}
 	if req.ServerName != nil {
 		n := strings.TrimSpace(*req.ServerName)
@@ -380,6 +403,9 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		"tray":                 s.cfg.Tray,
 		"restartRequired":      restartRequired,
 		"tokenSet":             s.cfg.Token != "",
+		"tokenSetAt":           s.cfg.TokenSetAt,
+		"tokenExpiresAt":       s.globalTokenExpiresAt(),
+		"tokenExpired":         s.cfg.globalTokenExpired(time.Now()),
 		"idleLockMinutes":      s.auth.IdleMinutes(),
 		"sessionMaxDays":       s.auth.MaxAgeDays(),
 		"trashRetentionDays":   s.cfg.TrashRetentionDays,

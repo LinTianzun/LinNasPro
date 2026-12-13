@@ -380,6 +380,14 @@ func (s *Server) withToken(next http.Handler) http.Handler {
 		}
 		var sess *Session
 		if s.cfg.Token != "" && subtleEqual(got, s.cfg.Token) {
+			// 全局口令有硬性绝对寿命:超过上限后这把「万能钥匙」不再被接受,
+			// 管理员必须在设置页重新设一次。签发时刻未知的老配置(TokenSetAt==0)
+			// 不追溯判死,免得升级就把所有人锁在门外。
+			if s.cfg.globalTokenExpired(time.Now()) {
+				writeErrCode(w, http.StatusUnauthorized, "global_token_expired",
+					"访问口令已超过有效期,请在「设置 → 账号与安全」里重新设置")
+				return
+			}
 			sess = &Session{Username: "admin", Role: "admin", Token: got}
 		} else if ss := s.auth.Get(got); ss != nil {
 			sess = ss

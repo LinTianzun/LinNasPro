@@ -27,6 +27,7 @@ interface MockSettings {
   spaceQuotaMB: number
   spaceMaxFileMB: number
   spaceRetentionDays: number
+  maxFileMB: number
   backupEnabled: boolean
   backupTarget: string
   backupIntervalHours: number
@@ -61,6 +62,7 @@ function initialSettings(): MockSettings {
     spaceQuotaMB: 0,
     spaceMaxFileMB: 0,
     spaceRetentionDays: 0,
+    maxFileMB: 10240,
     backupEnabled: false,
     backupTarget: '',
     backupIntervalHours: 24,

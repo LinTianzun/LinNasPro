@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -347,8 +348,19 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Size > 0 {
 		// 磁盘水位:剩余空间装不下声明大小就拒绝,别把盘写满到上传中途。
-		// diskUsage 失败(非 Windows 等)时放行,由后续写入自然报错。
-		if free, _, derr := diskUsage(dirAbs); derr == nil && free < uint64(req.Size) {
+		//
+		// 拿不到剩余空间时不能当成「空间充足」放行——旧实现是
+		// `derr == nil && free < size`,一旦 diskUsage 失败(目录不在本机卷上、
+		// 网络路径失效、权限不足)就直接跳过整道检查,等于水位保护彻底失效:
+		// 盘写满后连索引、日志都写不进去,只能人工清理。
+		// 现在改成「拿不到余量 ⇒ 拒绝」,错误信息说清是探测失败而非空间不足。
+		free, _, derr := diskUsageFn(dirAbs)
+		if derr != nil {
+			log.Printf("上传水位检查:无法读取 %s 剩余空间: %v\n", dirAbs, derr)
+			writeErr(w, 503, "无法读取目标磁盘剩余空间,请检查磁盘是否在线后重试")
+			return
+		}
+		if free < uint64(req.Size) {
 			writeErr(w, 400, fmt.Sprintf("磁盘剩余空间不足:可用约 %.0f MB,本次上传需要约 %.0f MB", float64(free)/(1<<20), float64(req.Size)/(1<<20)))
 			return
 		}

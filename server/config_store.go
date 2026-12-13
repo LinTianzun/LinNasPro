@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // configFileName is the JSON config file inside DataDir.
@@ -30,6 +31,7 @@ func LoadConfig(dataDir string) (*Config, error) {
 		SpaceCriticalPercent:   defaultSpaceCriticalPercent,
 		SpaceQuotaMB:           defaultSpaceQuotaMB,
 		SpaceMaxFileMB:         defaultSpaceMaxFileMB,
+		MaxFileMB:              defaultMaxFileMB,
 		SpaceRetentionDays:     0,
 		BackupIntervalHours:    defaultBackupIntervalHours,
 		BackupKeep:             defaultBackupKeep,
@@ -79,8 +81,25 @@ func LoadConfig(dataDir string) (*Config, error) {
 		// 负值非法,按不限制处理,绝不能变成负数容量。
 		cfg.TrashMaxMB = 0
 	}
+	// MaxFileMB 同样要区分「新装」与「升级」:新装默认 10 GB,但老配置文件里
+	// 没有这个键时必须按 0(不限制)解释——老用户升级后不应该突然被拦下,
+	// 否则之前能传的几十 GB 大文件会直接传不上去。
+	if _, present := rawKeys["maxFileMB"]; !present {
+		cfg.MaxFileMB = 0
+	} else if cfg.MaxFileMB < 0 {
+		// 负值非法,按不限制处理。
+		cfg.MaxFileMB = 0
+	}
 	cfg.DataDir = dataDir // never trust persisted DataDir
 	migrated := false
+	// 全局访问口令的签发时刻:老配置没有这个键。若用户确实设了口令,
+	// 就把「升级这一刻」当作签发时刻,让 90 天的绝对寿命从升级开始算——
+	// 既有用户不会因为升级当场被踢下线,又不会让一把泄露的万能钥匙
+	// 永远不过期。没设口令的用户不受影响(等他们第一次设口令时再记时刻)。
+	if _, present := rawKeys["tokenSetAt"]; !present && cfg.Token != "" {
+		cfg.TokenSetAt = time.Now().Unix()
+		migrated = true
+	}
 	if cfg.IdleLockMinutes <= 0 {
 		cfg.IdleLockMinutes = defaultIdleLockMinutes
 		migrated = true

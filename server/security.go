@@ -73,6 +73,11 @@ type Session struct {
 	IP        string `json:"ip"`
 	Created   int64  `json:"created"`
 	LastSeen  int64  `json:"lastSeen"`
+	// Adopted 标记「老 App 把配对码直接当凭据用」而升级出来的会话。
+	// 这类会话的 token 本身就是那枚曾出现在二维码里的码,可能被截图、聊天记录或
+	// 旁路日志看到;因此给它一个硬性绝对寿命(见 adoptedSessionTTL),
+	// 而不是让它变成一把可以长期使用的钥匙。
+	Adopted bool `json:"adopted,omitempty"`
 }
 
 // UnmarshalJSON 兼容旧版 sessions.json:那时落盘字段是明文 "token"。
@@ -111,6 +116,14 @@ const (
 	bruteMaxLock  = 15 * time.Minute // 单次锁定上限
 	bruteIdleGC   = time.Hour        // 超过这么久没有新失败的记录可以清理
 )
+
+// adoptedSessionTTL 是「老 App 把配对码直接当凭据」升级出来的会话的硬性绝对寿命。
+//
+// 这类会话的 token 本身就是那枚曾出现在二维码里的码,可能被截图、聊天记录或旁路
+// 日志看到。给它一个与「闲置锁定 / 绝对存活上限」无关的、独立的硬上限:
+// 即使管理员把会话绝对上限调成 0(不限制),这种会话也会在 24 小时后自行作废,
+// 逼着客户端重新走一次 /api/pair/claim 换一枚全新随机 token。
+const adoptedSessionTTL = 24 * time.Hour
 
 // bruteState 记录一个「用户名 + IP」的连续登录失败情况。
 type bruteState struct {
@@ -186,11 +199,18 @@ func (a *authStore) MaxAgeDays() int {
 // expiredLocked 判断会话是否应失效:闲置超时,或超过绝对存活上限。
 // 调用方需持有 a.mu。Created==0 的是旧版本落盘的会话(那时没有该字段),
 // 不做追溯判死,免得升级后把所有人踢下线。
+//
+// 另有一条与配置无关的硬约束:「升级型会话」(Adopted)自带 adoptedSessionTTL 上限。
+// 它和用户设置里的「会话最长存活天数」是两回事——后者可以被调成 0(不限制),
+// 前者不能:那枚码曾经出现在二维码里,不能当长期钥匙用。
 func (a *authStore) expiredLocked(s *Session, now time.Time) bool {
 	if now.Sub(time.Unix(s.LastSeen, 0)) > a.idle {
 		return true
 	}
 	if a.maxAge > 0 && s.Created > 0 && now.Sub(time.Unix(s.Created, 0)) > a.maxAge {
+		return true
+	}
+	if s.Adopted && s.Created > 0 && now.Sub(time.Unix(s.Created, 0)) > adoptedSessionTTL {
 		return true
 	}
 	return false
@@ -390,9 +410,12 @@ func (a *authStore) findByID(id string) *User {
 	return nil
 }
 
-// userDisabled 报告会话所属账号是否已被禁用。空 id(全局口令、开放模式)或
-// 查不到对应用户(老配对码签发的身份)一律返回 false,避免影响单用户形态与
-// 既有会话语义;这里只堵「明确被禁用」这一条。
+// userDisabled 报告会话所属账号是否已不可用。空 id(全局口令、开放模式)返回 false。
+//
+// 查不到对应用户时一律按「不可用」处理(fail-closed):会话里带着一个已经不存在的
+// 用户 ID,说明这条会话的归属已经无法确认——可能是账号被删后遗留的旧会话,
+// 也可能是别处伪造出来的身份。放行它等于让一条无法追溯归属的会话继续操作全站。
+// 单用户形态不受影响:那时会话的 UserID 为空,直接走上面的空 id 分支。
 func (a *authStore) userDisabled(id string) bool {
 	if id == "" {
 		return false
@@ -400,7 +423,49 @@ func (a *authStore) userDisabled(id string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	u := a.findByID(id)
-	return u != nil && u.Disabled
+	if u == nil {
+		return true
+	}
+	return u.Disabled
+}
+
+// userByID 返回指定 ID 的用户(找不到返回 nil)。
+// 供「按 ID 核实身份」的场景使用(配对码换会话时要确认签发者还在)。
+//
+// 返回的是**值拷贝**而不是 slice 内的指针:调用方在锁外读,
+// 返回内部指针会与并发的用户增删改产生数据竞争。
+func (a *authStore) userByID(id string) *User {
+	if id == "" {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	u := a.findByID(id)
+	if u == nil {
+		return nil
+	}
+	cp := *u
+	return &cp
+}
+
+// resolveSessionIdentity 核实一个待签发会话的身份,并给出应当落库的用户名与角色。
+//
+// userID 为空 = 开放模式 / 全局口令,没有账号可查,原样放行。
+// userID 非空但查不到对应账号 = 这枚配对码(或旧会话)是「账号被删之前」签发的,
+// 拿它签出来的会话归属不明,按 N-10 的 fail-closed 口径必须拒绝:
+// 否则会签出一把当场就失效的钥匙(手机端表现为「配对成功,马上又掉登录」)。
+//
+// 角色与用户名一律以**当前用户表**为准,不用签发时快照的值:
+// 管理员中途把某个 user 提升成 admin,新会话应立即反映新角色。
+func (a *authStore) resolveSessionIdentity(userID, username, role string) (string, string, bool) {
+	if userID == "" {
+		return username, role, true
+	}
+	u := a.userByID(userID)
+	if u == nil || u.Disabled {
+		return "", "", false
+	}
+	return u.Username, u.Role, true
 }
 
 func (a *authStore) nextUserIDLocked() string {
@@ -724,15 +789,21 @@ func (a *authStore) Get(tok string) *Session {
 	// 用户被禁用后旧 token 必须立刻失效。这里**不删除**会话:重新启用同一账号后
 	// 原会话可以恢复,符合「禁用 = 临时停权」而不是「注销」的语义。
 	// UserID 为空 = 全局口令 / 开放模式(单用户),没有账号可查,不受影响。
+	//
+	// 用户被**删除**后则相反:账号不存在了,这条会话的归属已经无从确认
+	// (角色/用户名都无从刷新),一律判死,避免遗留会话继续以旧身份操作全站。
 	if s.UserID != "" {
 		u := a.findByID(s.UserID)
-		if u != nil && u.Disabled {
+		if u == nil {
+			delete(a.sessions, key)
+			a.saveSessionsLocked()
 			return nil
 		}
-		if u != nil {
-			s.Role = u.Role
-			s.Username = u.Username
+		if u.Disabled {
+			return nil
 		}
+		s.Role = u.Role
+		s.Username = u.Username
 	}
 	s.LastSeen = now.Unix()
 	// 限流:最多每 60 秒把 LastSeen 落盘一次,避免每个请求都写文件。
@@ -762,6 +833,10 @@ func (a *authStore) NewSession(userID, username, role, ip string) *Session {
 // 用途:老版本 App 扫二维码时会把二维码里的凭据原样存成自己的 token,
 // 服务端只能在首次使用时把它升级成会话;若换一个 token 字符串,老 App 拿不到,
 // 就会立刻 401。因此这里沿用原字符串,幂等(已存在则直接返回)。
+//
+// 这种会话会被打上 Adopted 标记,并受 adoptedSessionTTL 的硬性绝对寿命约束:
+// 那枚码曾经出现在二维码截图 / 聊天记录里,不能当成一把可以长期使用的钥匙。
+// 新客户端应走 /api/pair/claim,换取一枚与原码无关的全新随机 token。
 func (a *authStore) AdoptSession(tok, userID, username, role, ip string) *Session {
 	if tok == "" {
 		return nil
@@ -781,6 +856,7 @@ func (a *authStore) AdoptSession(tok, userID, username, role, ip string) *Sessio
 		Token: tok, TokenHash: key, ID: id,
 		UserID: userID, Username: username, Role: role,
 		IP: ip, Created: now.Unix(), LastSeen: now.Unix(),
+		Adopted: true,
 	}
 	a.sessions[key] = s
 	a.saveSessionsLocked()

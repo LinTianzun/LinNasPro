@@ -201,7 +201,13 @@ func TestPairQRPublicHasNoCredential(t *testing.T) {
 
 func TestPairClaimExchangesCodeForSession(t *testing.T) {
 	s := newPairTestServer(t, "global-admin-token-please-hide")
-	code := s.pairCodeStoreOf().Mint("u1", "alice", "user", time.Now())
+	// N-10 起配对码签发者必须是**真实存在且未停用**的账号(见 resolveSessionIdentity),
+	// 所以这里建真用户并用它的真实 ID 签码,而不是编一个 "u1"。
+	alice, err := s.auth.CreateUser("alice", "alice-pw", "user")
+	if err != nil {
+		t.Fatalf("创建 alice 失败: %v", err)
+	}
+	code := s.pairCodeStoreOf().Mint(alice.ID, "alice", "user", time.Now())
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/pair/claim",
@@ -227,8 +233,10 @@ func TestPairClaimExchangesCodeForSession(t *testing.T) {
 		t.Fatalf("会话身份应来自配对码签发者,got %+v", resp)
 	}
 	// 手机端要一次写全套会话:这两个字段缺失会让多用户配对后仍弹登录页。
-	if resp.MultiUser || resp.MustChangePassword {
-		t.Fatalf("开放模式(无用户/无默认密码账号)应为 false,got %+v", resp)
+	// 这里已经建了 alice(多用户模式),所以 multiUser 必须为 true;
+	// alice 用的是自定义密码(非默认),mustChangePassword 应为 false。
+	if !resp.MultiUser || resp.MustChangePassword {
+		t.Fatalf("建了 alice 后应为多用户且无需改默认密码,got %+v", resp)
 	}
 	if s.auth.Get(resp.Token) == nil {
 		t.Fatal("claim 返回的 token 应能查到会话")
@@ -250,6 +258,46 @@ func TestPairClaimRejectsUnknownCode(t *testing.T) {
 		strings.NewReader(`{"code":"not-a-real-code"}`)))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("未知配对码 = %d, want 401", rec.Code)
+	}
+}
+
+// 配对码的签发者账号在码被消费前被删掉/停用时,必须拒绝签发会话:
+// 否则会给手机发一把当场就失效的钥匙(表现为「配对成功,马上又掉登录」)。
+func TestPairClaimRejectsDeadIssuer(t *testing.T) {
+	s := newPairTestServer(t, "global-admin-token-please-hide")
+	// 留一个 admin,否则删掉唯一管理员会被 DeleteUser 拒绝。
+	if _, err := s.auth.CreateUser("root", "root-pw", "admin"); err != nil {
+		t.Fatalf("创建 root 失败: %v", err)
+	}
+	alice, err := s.auth.CreateUser("alice", "alice-pw", "user")
+	if err != nil {
+		t.Fatalf("创建 alice 失败: %v", err)
+	}
+	code := s.pairCodeStoreOf().Mint(alice.ID, "alice", "user", time.Now())
+
+	// 账号被删 → 401
+	if err := s.auth.DeleteUser(alice.ID); err != nil {
+		t.Fatalf("删除 alice 失败: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	s.handlePairClaim(rec, httptest.NewRequest(http.MethodPost, "/api/pair/claim",
+		strings.NewReader(`{"code":"`+code+`"}`)))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("签发者已删除的配对码 = %d, want 401", rec.Code)
+	}
+
+	// 账号被停用 → 同样 401
+	bob, err := s.auth.CreateUser("bob", "bob-pw", "user")
+	if err != nil {
+		t.Fatalf("创建 bob 失败: %v", err)
+	}
+	code2 := s.pairCodeStoreOf().Mint(bob.ID, "bob", "user", time.Now())
+	s.auth.SetDisabled(bob.ID, true)
+	rec = httptest.NewRecorder()
+	s.handlePairClaim(rec, httptest.NewRequest(http.MethodPost, "/api/pair/claim",
+		strings.NewReader(`{"code":"`+code2+`"}`)))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("签发者已停用的配对码 = %d, want 401", rec.Code)
 	}
 }
 

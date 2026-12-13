@@ -31,6 +31,14 @@ export interface SettingsInfo {
   spaceQuotaMB?: number
   spaceMaxFileMB?: number
   spaceRetentionDays?: number
+  /** 全局单文件上传上限(MB);0 = 不限制。老配置没有该字段时为 undefined。 */
+  maxFileMB?: number
+  /** 全局访问口令最后一次被设置的时刻(Unix 秒);0 = 未知(老配置)。 */
+  tokenSetAt?: number
+  /** 全局访问口令的到期时刻(Unix 秒);0 = 未设口令或签发时刻未知。 */
+  tokenExpiresAt?: number
+  /** 全局访问口令是否已超过绝对寿命上限。 */
+  tokenExpired?: boolean
   backupEnabled?: boolean
   backupTarget?: string
   backupIntervalHours?: number

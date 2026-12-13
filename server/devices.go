@@ -413,31 +413,96 @@ func (d *deviceRegistry) clear() {
 	d.mu.Unlock()
 }
 
-// deviceGateExempt 报告该路径是否豁免「设备禁止」校验。
-// 登录链路必须豁免:被禁设备否则无法登录去解禁自己(App 侧表现为「登录不上」)。
-func deviceGateExempt(path string) bool {
-	switch path {
-	case "/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/me",
-		"/api/setup/status", "/api/app/version", "/api/pair":
-		return true
-	}
+// deviceGateExemptPatterns 是「设备被拉黑时仍允许访问」的路径白名单。
+//
+// 显式登记(不是前缀通配):{x} 代表任意单段(按 / 分段匹配,不是字符串前缀)。
+// 新增公开接口默认不豁免,必须在此登记,否则被拉黑的设备访问它会被 403 拒绝;
+// route_test.go 里的棘轮测试会把 publicPaths / accessPublic 路由与本表交叉校验。
+//
+// 注意不要把受保护资源写进来:/api/dl/{ticket} 与 /api/sl/{ticket} 是一次性
+// 下载票据的兑换口,票据本身虽是凭证,但兑换的是受保护文件,被拉黑的设备
+// 不应借它把文件拿走,故一律不放行(与旧实现一致)。
+var deviceGateExemptPatterns = []string{
+	// 登录链路:设备被禁后用户仍需能登录进「设备管理」解禁自己
+	// (App 侧表现为「登录不上」)。
+	"/api/health",
+	"/api/auth/status",
+	"/api/auth/login",
+	"/api/auth/me",
+	"/api/setup/status",
+	"/api/app/version",
+	// HTTPS 状态与证书指纹:配对页要在登录前展示指纹供用户核对。
+	"/api/server/tls",
 	// 配对入口本来就没经过设备门禁;S1 给公开接口统一挂 recordDevice 后,
 	// 这里必须同步豁免,否则被禁设备连二维码都拿不到(和豁免登录同理)。
+	"/api/pair",
+	"/api/pair/{x}",
 	// 分享 / 收集箱是给匿名访客的公开入口:既不该被黑名单挡住,也不该把
 	// 路过点开链接的访客写进「设备管理」列表。
-	if strings.HasPrefix(path, "/api/share/") {
-		return true
-	}
-	if strings.HasPrefix(path, "/api/inbox/") {
-		// 公开的只有 /api/inbox/{id} 与 /api/inbox/{id}/upload。archive / discard
-		// 是需登录的管理接口,不能因为共用前缀就一起豁免设备门禁(防御纵深)。
-		// inbox id 是 randHex(6) 的 12 位十六进制,不会撞这两个保留段。
-		seg := strings.SplitN(strings.TrimPrefix(path, "/api/inbox/"), "/", 2)[0]
-		if seg != "archive" && seg != "discard" {
+	"/api/share/{x}",
+	"/api/share/{x}/raw",
+	"/api/share/{x}/ticket",
+	// 收集箱只公开「看说明」与「上传」两个动作。
+	"/api/inbox/{x}",
+	"/api/inbox/{x}/upload",
+	// 局域网发现目前走 UDP 广播、没有 HTTP 路由;这里保留旧的豁免语义,
+	// 以免将来真的加 /api/discover 接口时被门禁静默拦住。
+	"/api/discover",
+	"/api/discover/{x}",
+}
+
+// deviceGateReservedSegments 是各公开前缀下不能被 {x} 通配命中的保留段。
+// 收集箱的 archive / discard 是需登录的管理接口(POST /api/inbox/archive、
+// /api/inbox/discard),与公开入口 /api/inbox/{id} 共用前缀,不能因为共用
+// 前缀就一起豁免设备门禁(防御纵深;旧实现也是显式排除这两个段的)。
+// inbox id 是 randHex(6) 的 12 位十六进制,不会撞这两个保留段。
+var deviceGateReservedSegments = map[string]map[string]bool{
+	"/api/inbox": {"archive": true, "discard": true},
+}
+
+// deviceGateExempt 报告该路径是否豁免「设备禁止」校验。
+// 只认 deviceGateExemptPatterns 里显式登记的模式,新增接口默认不豁免。
+func deviceGateExempt(path string) bool {
+	for _, p := range deviceGateExemptPatterns {
+		if deviceGateMatch(p, path) {
 			return true
 		}
 	}
-	return strings.HasPrefix(path, "/api/pair/") || strings.HasPrefix(path, "/api/discover")
+	return false
+}
+
+// deviceGateMatch 判断 path 是否命中一条白名单模式。
+// 模式按 / 分段匹配:{x} 代表任意单段(非空),其余段必须字面相等。
+func deviceGateMatch(pattern, path string) bool {
+	pSeg := strings.Split(strings.TrimPrefix(pattern, "/"), "/")
+	qSeg := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(pSeg) != len(qSeg) {
+		return false
+	}
+	for i, seg := range pSeg {
+		if len(seg) > 2 && seg[0] == '{' && seg[len(seg)-1] == '}' {
+			if qSeg[i] == "" {
+				return false
+			}
+			if deviceGateReserved("/"+strings.Join(pSeg[:i], "/"), qSeg[i]) {
+				return false
+			}
+			continue
+		}
+		if seg != qSeg[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// deviceGateReserved 报告该段是否属于该前缀的保留段(不被 {x} 通配命中)。
+func deviceGateReserved(prefix, seg string) bool {
+	reserved, ok := deviceGateReservedSegments[prefix]
+	if !ok {
+		return false
+	}
+	return reserved[seg]
 }
 
 // recordDevice middleware records every client touch (best effort).

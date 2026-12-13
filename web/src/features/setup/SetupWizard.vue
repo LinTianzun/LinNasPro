@@ -12,10 +12,13 @@ import { pairInfo, type PairInfo } from '@/api/modules/admin'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from '@/stores/toast'
+import { useSetupSkip } from './useSetupSkip'
 
 const router = useRouter()
 const app = useAppStore()
 const auth = useAuthStore()
+// 「稍后再说」:成功才跳概览页,失败留在向导页并提示(接线在 useSetupSkip)。
+const { skipping, skipErr, skip } = useSetupSkip()
 
 const status = ref<SetupStatus | null>(null)
 const loading = ref(true)
@@ -129,11 +132,6 @@ async function finish() {
   }
 }
 
-function skip() {
-  // 「稍后再说」也要记录完成,否则路由守卫会反复把用户送回向导。
-  void auth.completeSetup().catch(() => {})
-  router.replace('/overview')
-}
 </script>
 
 <template>
@@ -247,9 +245,12 @@ function skip() {
       </LnCard>
     </div>
 
-    <div v-if="auth.isAdmin" class="setup__footer">
-      <LnBtn variant="tonal" size="sm" @click="skip">稍后再说</LnBtn>
-      <LnBtn variant="primary" size="sm" :loading="finishing" @click="finish">完成向导</LnBtn>
+    <div v-if="auth.isAdmin" class="setup__footer-wrap">
+      <p v-if="skipErr" class="setup__err">{{ skipErr }}</p>
+      <div class="setup__footer">
+        <LnBtn variant="tonal" size="sm" :loading="skipping" @click="skip">稍后再说</LnBtn>
+        <LnBtn variant="primary" size="sm" :loading="finishing" @click="finish">完成向导</LnBtn>
+      </div>
     </div>
   </div>
 </template>
@@ -291,6 +292,7 @@ function skip() {
 .setup__form { display: flex; flex-direction: column; gap: var(--sp-2); padding-left: 38px; }
 .setup__actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-1); }
 .setup__err { color: var(--l-danger); font-size: var(--fs-sm); }
+.setup__footer-wrap { display: flex; flex-direction: column; gap: var(--sp-2); }
 .setup__ok { color: var(--l-success); font-size: var(--fs-sm); }
 .setup__libs { display: flex; flex-direction: column; gap: var(--sp-1); padding-left: 38px; }
 .setup__lib {

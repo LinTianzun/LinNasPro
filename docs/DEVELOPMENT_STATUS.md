@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.87 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.18.88 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 2.4.79（versionCode 290，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.54（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Web 管理端 | 2.5.55（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -31,6 +31,17 @@
 - CI：`.github/workflows/ci.yml` **六个任务** —— `go-windows`（测试 / 55% 覆盖门禁 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`design-tokens`（`design/tokens.json` → `tokens.css` / `colors.xml` 漂移门禁）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）、`vuln-scan`（`govulncheck`）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；另有 `android-ci.yml`（仅 `android/**` 改动触发：单测 / lint / debug 打包）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
+
+### 2026-12-14 P0 安全收口：账号失效即拒 · 设备门禁白名单 · 配对码限时 · 全局口令有寿命 · 上传水位不静默放行 · 单文件上限默认值 · 向导跳过不吞错（服务端 1.18.88 / Android 2.4.79 / Web 2.5.55）
+
+- **账号查不到就放行**：`security.go` 的 `userDisabled` 由 `u != nil && u.Disabled` 改为 fail-closed——会话归属的账号被删除后旧会话不再可用，`Get()` 会删掉这类会话并落盘。新增 `userByID`（值拷贝，避免交出 `a.users` 内部指针）与 `resolveSessionIdentity`。
+- **设备门禁改白名单**：`devices.go` 由「默认放行 + 例外」改为「默认拒绝 + 显式白名单」，`deviceGateExemptPatterns` 逐条登记公开路径并按 `/` 分段匹配；`route_test.go` 的 `TestPublicPathsAreDeviceGateExempt` 挡住漏登记。
+- **配对码限时**：`Session.Adopted` + `adoptedSessionTTL = 24h` 硬寿命（即便会话绝对上限被调成 0 也照常作废）；`/api/pair/claim` 签发前核实签发者身份，账号已删/停用即 401 并写审计。
+- **全局口令有寿命**：`Config.TokenSetAt` + `globalTokenMaxAge = 90 天`；HTTP 与 WebDAV（含 BasicAuth `username=token`）两条入口超期返回 401 `global_token_expired`；老配置升级按「升级这一刻」打戳，不当场踢人；设置页展示「口令签发时间 / 有效期至」，过期红字提示。
+- **上传水位不再静默放行**：磁盘剩余空间探测失败由「放行」改为 503，探测入口抽成 `diskUsageFn` 便于测试注入。
+- **单文件上限接上默认值**：`MaxFileMB` 新装默认 10 GB（`defaultMaxFileMB = 10240`），老配置按 0（不限制）解释，显式值保留、负值归 0；Web 设置页新增「全局单文件上限(MB)」。
+- **向导跳过不吞错**：`web/src/features/setup/setupSkip.ts` + `useSetupSkip.ts` 把「连不上服务端」与「跳过失败」分开报，失败不跳转并给内联红条 + toast。
+- **验证**：`go vet ./...` 干净、`go test ./...` 全绿（新增 `p0_hardening_test.go` 13 例、`config_max_file_test.go` 4 例及设备/配对用例）；Web Vitest **82 文件 / 631 例**全绿 + `vue-tsc` + `npm run build`；Playwright e2e 改动相关范围 27 例全绿；已发 `release/linNasPro-server-1.18.88-windows-amd64.exe`（subsystem=2）。
 
 ### 2026-12-13 第五批：对话空间修复与设备级会话 · 转发/批量删除/打包 · ZIP 校验重试 · 清理一键闭环（服务端 1.18.85 / Android 2.4.77 / Web 2.5.53）
 
