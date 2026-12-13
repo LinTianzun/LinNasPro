@@ -6,6 +6,7 @@
 
 | 里程碑 | 日期 | 组件 / 版本 | 主要内容 |
 |---|---|---|---|
+| **M148** · 2026-12-13 · 我的收藏/合集真实入口对齐 Web · 封面本地上传 · 保险箱单击详情双击打开 · 系列拖拽排序（服务端 1.18.80 / Android 2.4.71 vc282 / Web 2.5.48） | Android 改真正在用的 `FavColActivity` 体系：卡片缩略图（封面→首个媒体系目→占位）、详情按条目手动序且文件夹后紧跟内部文件、「更多」升级完整管理（改名/设封面/本地上传封面到 `合集封面/`/清除/添加/移除二次确认）、合集内长按拖拽排序落 `entries/reorder`；Web 保险箱单击选中+右侧详情、双击打开（触摸单击即开、Enter 开/空格选中）；Android 保险箱系列长按拖拽排序落 `/api/vault/series/reorder`，展示按系列顺序逐条展开；Android 全量单测、Web 498 例、Playwright vault 10 例全绿 |
 | **M147** · 2026-12-13 · Android 保险箱默认根修复 / 合集对齐 Web（Android 2.4.70 vc281） | `VaultRoot.entryPath` 主根被 libId 误判成 `lib:<库>` 导致「读取失败/路径无效」，改为主根恒空串；`vaultBack` 主根回总览、`vaultRawUrl` 参数统一 `path`；合集新增 `cover` 字段并在列表/详情显示；合集排序对齐 Web（rank + 自然序、文件夹分组、组内手动序、类型切换与拖拽同序）；合集管理补齐改名/封面/添加/移除/排序并拆 `CollectionsManage.kt`；Android 全量 880 例绿 |
 | **M146** · 2026-12-13 · 保险箱面包屑 / 跨库移动 / 根层列表切换（服务端 1.18.79 / Android 2.4.69 vc280 / Web 2.5.47） | 双端面包屑 `保险箱 › 库名 › 子目录…` 可点；`/api/vault/move|copy` 支持跨存储库（EXDEV 复制+校验+删源、目录 vaultRekeyTree、只读 403、库失效 400）；移动/重命名自动改写系列 Paths/Order/Cover；Web 存储库总览列表/网格切换 + 系列内文件跟随视图 + 移动弹窗「各存储库保险箱」入口；Android 修「该存储库不可用」误报（仅确认不可用才提示）与弹窗对比度全局修复（LocalContentColor + alertDialogTheme）；新增 Go 10 例、Android DialogContrastTest 3 例、Web e2e 断言 |
 | **M145** · 2026-12-13 · 保险箱根层总览 / 容量修正 / 悬停勾选（服务端 1.18.78 / Android 2.4.68 vc279 / Web 2.5.46） | 保险箱先显示存储库总览（「保险箱已占用 X / 共 Y」、导入默认源库根、旧路径回落不破）、`GET /api/vault/roots` + 20s 用量缓存；服务端容量 `1e6→1<<20` 修掉全站偏小 4.9%；合集/分享/回收站勾选悬停显现；侧栏气泡字号收紧；合集拖拽 FLIP 260ms；Android 弹窗对比度；新增 Go 2 例 + Android 5 例 + `vault-roots.spec.ts` |

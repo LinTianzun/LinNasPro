@@ -1,6 +1,8 @@
 package com.linnaspro.app
 
 import com.linnaspro.app.compose.LinNasAccents
+import com.linnaspro.app.ui.favcol.clearCollectionCover
+import com.linnaspro.app.ui.favcol.openCoverPicker
 import com.linnaspro.app.ui.loadThumb
 import com.linnaspro.app.ui.sheet.ListSheetState
 import com.linnaspro.app.ui.sheet.ListSheetRow
@@ -96,13 +98,19 @@ import com.linnaspro.app.compose.LinNasType
     }
 
     internal fun FavColActivity.collectionMenu(col: Collection) {
-        showActionSheet(
-            col.name,
-            listOf(
-                getString(R.string.action_rename) to { renameCollectionDialog(col) },
-                getString(R.string.action_delete) to { deleteCollectionConfirm(col) },
-            ),
-        )
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        actions += getString(R.string.action_rename) to { renameCollectionDialog(col) }
+        actions += getString(R.string.favcol_action_set_cover) to { openCoverPicker(col) }
+        actions += getString(R.string.favcol_action_upload_cover) to { openCoverPicker(col) }
+        if (col.cover.isNotBlank()) {
+            actions += getString(R.string.favcol_action_clear_cover) to { clearCollectionCover(col) }
+        }
+        actions += getString(R.string.favcol_action_add_content) to {
+            openCollection(col)
+            ui.adding = true
+        }
+        actions += getString(R.string.action_delete) to { deleteCollectionConfirm(col) }
+        showActionSheet(col.name, actions)
     }
 
     internal fun FavColActivity.promptRename(initial: String, onOk: (String) -> Unit) {
@@ -341,16 +349,29 @@ import com.linnaspro.app.compose.LinNasType
     }
 
     internal fun FavColActivity.removeFromCollection(col: Collection, e: CollectionEntry) {
-        lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching { client.collectionRemoveEntries(col.id, listOf(e.vpath)) }.isSuccess
-            }
-            if (ok) {
-                load(keepOpen = col.id)
-                toast(getString(R.string.favcol_removed))
-            } else {
-                toast(getString(R.string.favcol_failed))
-            }
+        sheets.show {
+            ConfirmSheet(
+                ConfirmSheetState(
+                    title = getString(R.string.favcol_action_remove_col),
+                    subtitle = getString(R.string.favcol_remove_col_hint, e.name),
+                    confirmLabel = getString(R.string.action_confirm),
+                    cancelLabel = getString(R.string.action_cancel),
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                runCatching { client.collectionRemoveEntries(col.id, listOf(e.vpath)) }.isSuccess
+                            }
+                            if (ok) {
+                                load(keepOpen = col.id)
+                                toast(getString(R.string.favcol_removed))
+                            } else {
+                                toast(getString(R.string.favcol_failed))
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
         }
     }
 

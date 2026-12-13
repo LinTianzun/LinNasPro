@@ -28,6 +28,8 @@ const emit = defineEmits<{
 const kindLabel = computed(() => (props.entry?.isDir ? '文件夹' : fileTypeLabel(props.entry?.name ?? '')))
 const sizeText = computed(() => (!props.entry || props.entry.isDir ? '—' : fmtSize(props.entry.size)))
 const whereText = computed(() => (props.dirPath ? `/${props.dirPath}` : '/'))
+/** 条目自身的相对路径(相对保险箱根,多根时带 lib:<库ID>/ 前缀)。 */
+const relPathText = computed(() => (props.entry?.path ? `/${props.entry.path}` : '/'))
 const sumDirs = computed(() => props.summary?.dirs ?? 0)
 const sumFiles = computed(() => props.summary?.files ?? 0)
 const sumBytes = computed(() => props.summary?.bytes ?? 0)
@@ -63,9 +65,11 @@ const sumBytes = computed(() => props.summary?.bytes ?? 0)
 
       <dl class="vdpanel__rows">
         <div><dt>类型</dt><dd>{{ kindLabel }}</dd></div>
+        <div v-if="entry.libName"><dt>存储库</dt><dd :title="entry.libName">{{ entry.libName }}</dd></div>
         <div><dt>大小</dt><dd>{{ sizeText }}</dd></div>
         <div><dt>修改</dt><dd>{{ fmtTime(entry.modTime) }}</dd></div>
-        <div><dt>位置</dt><dd class="vdpanel__path" :title="whereText">{{ whereText }}</dd></div>
+        <div><dt>相对路径</dt><dd class="vdpanel__path" :title="relPathText">{{ relPathText }}</dd></div>
+        <div><dt>所在目录</dt><dd class="vdpanel__path" :title="whereText">{{ whereText }}</dd></div>
       </dl>
 
       <div class="vdpanel__grid">

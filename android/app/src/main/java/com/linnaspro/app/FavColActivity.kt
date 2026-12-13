@@ -84,6 +84,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.ui.favcol.CollectionDetail
+import com.linnaspro.app.ui.favcol.CoverPickerPanel
 
 /**
  * 「合集与收藏」二级页(1.9.76 反馈:文件页入口点了应是具体界面,顶部两栏切换):
@@ -141,12 +143,22 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
         var addEntries by mutableStateOf<List<Entry>>(emptyList())
         var addPicked by mutableStateOf<Set<String>>(emptySet())
         var addLoading by mutableStateOf(false)
+
+        /** 非空 = 正在给该合集挑封面(浏览存储库选图 + 从手机上传)。 */
+        var coverCol by mutableStateOf<Collection?>(null)
+        var coverLibs by mutableStateOf<List<Library>>(emptyList())
+        var coverPath by mutableStateOf("")
+        var coverEntries by mutableStateOf<List<Entry>>(emptyList())
+        var coverLoading by mutableStateOf(false)
+        var coverUploading by mutableStateOf(false)
     }
 
     internal val ui = UiState()
     /** A-18:收藏夹 / 合集的整理动作单走 Compose 弹层(原来是系统 AlertDialog 列表)。 */
     internal val sheets = SheetHost(this)
     internal val client = LinNasProClient()
+    /** UI 层数据访问经仓库层(DataAccessGuardTest:界面不得直连 HTTP 客户端)。 */
+    internal val repo = com.linnaspro.app.data.NasRepository(client)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Prefs.init(applicationContext)
@@ -205,6 +217,11 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             Modifier.fillMaxSize()
                 .background(lin.surface)
         ) {
+            if (ui.coverCol != null) {
+                BackHandler(enabled = true) { ui.coverCol = null }
+                CoverPickerPanel(ui.coverCol!!)
+                return@Column
+            }
             val open = ui.openCol
             BackHandler(enabled = ui.adding) { ui.adding = false }
             BackHandler(enabled = ui.openFolder != null) { ui.openFolder = null }
@@ -228,6 +245,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                         .clickable {
                             Haptics.tap(view)
                             when {
+                                ui.coverCol != null -> ui.coverCol = null
                                 ui.adding -> ui.adding = false
                                 ui.openFolder != null -> ui.openFolder = null
                                 ui.colPath != null -> {
@@ -514,14 +532,14 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     }
 
     /** 名称过滤:空关键词视为全部命中。 */
-    private fun hit(vararg names: String?): Boolean {
+    internal fun hit(vararg names: String?): Boolean {
         val q = ui.query.trim()
         return q.isEmpty() || names.any { it?.contains(q, ignoreCase = true) == true }
     }
 
     /** 搜索时「有内容但没命中」的提示(和「一条都没有」区分开)。 */
     @Composable
-    private fun NoMatchCard() {
+    internal fun NoMatchCard() {
         EmptyStateCard(
             EmptyKind.Generic,
             stringResource(R.string.favcol_no_match),
@@ -543,188 +561,6 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     /** 行尾「更多」按钮:点开菜单(查看详情 / 移动 / 复制 / 取消)。 */
 
     /** 收藏夹行:和图省里文件夹一样,右上角箭头进入下一层。 */
-
-    // ---------- 合集详情(页内) ----------
-
-    @Composable
-    private fun CollectionDetail(col: Collection) {
-        // 根层列合集条目(再把文件夹里展开出来的媒体补在后面)。
-        // 子目录改为真实列目录:合集里放的常是文件夹条目本身,按前缀聚合拿不到任何内容。
-        val dir = ui.colPath
-        if (dir != null) {
-            CollectionDirContent(col, dir)
-            return
-        }
-        // 搜索只过滤名字;合集本身还有条目时,过滤空了给「没有匹配」而不是「空合集」。
-        val dirs = ArrayList<CollectionEntry>()
-        val files = ArrayList<CollectionEntry>()
-        col.entries.forEach { e ->
-            if (!hit(e.name)) return@forEach
-            if (e.isDir) dirs += e else files += e
-        }
-        val shown = col.entries.filter { !it.isDir }.map { it.vpath }.toSet()
-        val media = ui.colMedia.filter { it.vpath != null && it.vpath !in shown && hit(it.name) }
-
-        if (dirs.isEmpty() && files.isEmpty() && media.isEmpty() && ui.query.isNotBlank()) {
-            NoMatchCard()
-            return
-        }
-        if (dirs.isEmpty() && files.isEmpty() && media.isEmpty()) {
-            if (ui.colMediaLoading) {
-                Box(Modifier.fillMaxSize()) { SubLoading() }
-            } else {
-                EmptyStateCard(
-                    EmptyKind.Media,
-                    stringResource(R.string.favcol_detail_empty),
-                    stringResource(R.string.favcol_detail_empty_hint),
-                )
-            }
-            return
-        }
-
-        if (ui.grid) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                gridItems(dirs, key = { "dir:" + it.vpath }) { e ->
-                    GridTile(
-                        title = e.name,
-                        subtitle = null,
-                        thumbUrl = entryThumb(e),
-                        iconRes = R.drawable.ic_folder,
-                        onClick = { openEntry(e) },
-                    )
-                }
-                gridItems(files, key = { "file:" + it.vpath }) { e ->
-                    GridTile(
-                        title = e.name,
-                        subtitle = null,
-                        thumbUrl = entryThumb(e),
-                        iconRes = R.drawable.ic_file,
-                        playable = isPlayable(e.name),
-                        onClick = { openEntry(e) },
-                        onMore = { collectionItemActions(col, e) },
-                    )
-                }
-                gridItems(media, key = { "media:" + it.vpath.orEmpty() }) { m ->
-                    val vp = m.vpath.orEmpty()
-                    GridTile(
-                        title = m.name,
-                        subtitle = null,
-                        thumbUrl = if (isImage(m.name) || isPlayable(m.name)) client.thumbUrl(vp) else null,
-                        iconRes = R.drawable.ic_file,
-                        playable = isPlayable(m.name),
-                        onClick = { openEntry(CollectionEntry(vp, m.name, false, 0)) },
-                    )
-                }
-            }
-            return
-        }
-
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(dirs, key = { "dir:" + it.vpath }) { e ->
-                CollectionEntryRow(e, onClick = { openEntry(e) })
-            }
-            items(files, key = { "file:" + it.vpath }) { e ->
-                CollectionEntryRow(
-                    e,
-                    onClick = { openEntry(e) },
-                    onMore = { collectionItemActions(col, e) },
-                )
-            }
-            if (media.isNotEmpty()) {
-                item(key = "hdr:media") {
-                    Text(
-                        stringResource(R.string.favcol_media_section),
-                        fontSize = LinNasType.CAPTION.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = LocalLinNasColors.current.textDim,
-                        modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
-                    )
-                }
-                items(media, key = { "media:" + it.vpath.orEmpty() }) { m ->
-                    val vp = m.vpath.orEmpty()
-                    CollectionEntryRow(
-                        CollectionEntry(vp, m.name, false, 0),
-                        onClick = { openEntry(CollectionEntry(vp, m.name, false, 0)) },
-                    )
-                }
-            }
-        }
-    }
-
-    /** 合集内部目录:直接按磁盘真实内容列出,目录在前;点目录继续下钻,点文件打开。 */
-    @Composable
-    private fun CollectionDirContent(col: Collection, dir: String) {
-        val dirs = ui.colDir.filter { it.isDir && hit(it.name) }
-        val files = ui.colDir.filter { !it.isDir && hit(it.name) }
-        if (ui.colDir.isNotEmpty() && dirs.isEmpty() && files.isEmpty()) {
-            NoMatchCard()
-            return
-        }
-        if (ui.colDirLoading && ui.colDir.isEmpty()) {
-            Box(Modifier.fillMaxSize()) { SubLoading() }
-            return
-        }
-        if (dirs.isEmpty() && files.isEmpty()) {
-            EmptyStateCard(
-                EmptyKind.Files,
-                stringResource(R.string.favcol_folder_empty),
-                stringResource(R.string.favcol_subdir_empty_hint),
-                actionLabel = stringResource(R.string.favcol_open_in_files),
-                onAction = { openInFilePage(dir) },
-            )
-            return
-        }
-        val rows = dirs + files
-        if (ui.grid) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp,
-                ),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                gridItems(rows, key = { "cd:" + it.vpath }) { e ->
-                    GridTile(
-                        title = e.name,
-                        subtitle = null,
-                        thumbUrl = entryThumb(e),
-                        iconRes = if (e.isDir) R.drawable.ic_folder else R.drawable.ic_file,
-                        playable = !e.isDir && isPlayable(e.name),
-                        onClick = { openEntry(e) },
-                        onMore = if (e.isDir) null else ({ collectionItemActions(col, e) }),
-                    )
-                }
-            }
-            return
-        }
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            items(rows, key = { "cd:" + it.vpath }) { e ->
-                CollectionEntryRow(
-                    e,
-                    onClick = { openEntry(e) },
-                    onMore = if (e.isDir) null else ({ collectionItemActions(col, e) }),
-                )
-            }
-        }
-    }
 
     /** 合集条目的缩略图:图片/音视频走缩略图,其它返回 null(用图标砖)。 */
 

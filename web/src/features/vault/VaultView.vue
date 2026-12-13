@@ -67,6 +67,7 @@ import * as filesApi from '@/api/modules/files'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { useHotkeys } from '@/lib/hotkeys'
 import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
+import { shouldOpenOnClick } from './vaultClick'
 
 const vault = useVaultStore()
 const auth = useAuthStore()
@@ -292,13 +293,24 @@ function setScope(v: VScope) {
   else if (v !== 'dir' && !flat.value.length) void loadFlat(true)
 }
 
+/** 触摸屏判定:PointerEvent.pointerType 取不到时退回 (pointer: coarse) 媒体查询。 */
+function isCoarsePointer(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(pointer: coarse)').matches
+    : false
+}
+
 /**
  * 行点击:Ctrl/⌘/Shift 走多选,普通单击只定位(右侧详情 + 行高亮)。
  * 单击不再自动把该行塞进多选集 —— 否则「点一下」就会弹出批量条,用户明确反馈这是缺陷。
+ * 触摸屏无双击手势,单击直接打开(鼠标/触控板仍是单击选中、双击打开)。
  */
 function pickRow(e: VaultEntry, ev?: MouseEvent) {
   if (ev?.ctrlKey || ev?.metaKey || ev?.shiftKey) selection.pick(e, ev)
   sel.value = e.path
+  if (!ev) return
+  const pointerType = (ev as PointerEvent).pointerType
+  if (shouldOpenOnClick(pointerType, isCoarsePointer())) enter(e)
 }
 /** 勾选框点击与「我的文件」一致:直接切换该项,不需要按住 Ctrl。 */
 function togglePick(e: VaultEntry) {
@@ -1642,6 +1654,9 @@ function moveVaultCursor(delta: number) {
   if (list.length === 0) return
   const base = cursor.value < 0 ? (delta > 0 ? -1 : 0) : cursor.value
   cursor.value = Math.max(0, Math.min(base + delta, list.length - 1))
+  // 方向键移动 = 选中:右侧详情同步跟进(与单击选中同一口径)。
+  const cur = list[cursor.value]
+  if (cur) sel.value = cur.path
   void nextTick(() => {
     document.querySelector('.vault .is-cursor')?.scrollIntoView({ block: 'nearest' })
   })
@@ -1682,7 +1697,8 @@ useHotkeys(
     },
     space: () => {
       const e = vaultCursorEntry()
-      if (e) enter(e)
+      // 空格 = 选中(与单击同义:右侧显示详情),不直接打开。
+      if (e) pickRow(e)
     },
     Delete: () => {
       if (selection.selected.value.length > 1) void batchDelete()

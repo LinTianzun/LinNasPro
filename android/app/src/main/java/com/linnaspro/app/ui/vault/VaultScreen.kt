@@ -171,7 +171,13 @@ data class VaultSeriesItem(
         get() = name.trim().firstOrNull()?.uppercase() ?: "?"
 }
 
-/** 系列详情里的一行:带序号与「能不能再上移/下移」。 */
+/**
+ * 系列详情里的一行:带序号与「能不能再上移/下移」。
+ *
+ * [draggable]:这一行是不是「系列条目」本身——只有条目可长按拖拽重排;文件夹展开出来的子项为 false。
+ * [children]:文件夹条目展开后显示在它下面的子项(相对保险箱根、已按目录自然序列出)。
+ * 与「我的合集」详情一致:先展示文件夹 A 的文件,再文件夹 B 的,依次展开。
+ */
 data class OrderedVaultItem(
     val item: VaultItem,
     val order: Int,
@@ -179,6 +185,8 @@ data class OrderedVaultItem(
     val canDown: Boolean,
     val moveUp: () -> Unit,
     val moveDown: () -> Unit,
+    val draggable: Boolean = true,
+    val children: List<OrderedVaultItem> = emptyList(),
 )
 
 @Composable
@@ -207,6 +215,8 @@ fun VaultScreen(
     onSeriesEntryOpen: (OrderedVaultItem) -> Unit = {},
     onSeriesEntryLongPress: (OrderedVaultItem) -> Unit = {},
     onSeriesEntryMore: (OrderedVaultItem) -> Unit = {},
+    /** 拖拽松手后的系列条目新顺序(整表重排);只在系列根生效。 */
+    onSeriesEntryReorder: (List<OrderedVaultItem>) -> Unit = {},
     onSeriesDrillTo: (String) -> Unit = {},
     /** 总览里点某张存储库卡片:进入该根的保险箱。 */
     onOpenRoot: (VaultRoot) -> Unit = {},
@@ -296,6 +306,7 @@ fun VaultScreen(
                     onOpen = onSeriesEntryOpen,
                     onLongPress = onSeriesEntryLongPress,
                     onMore = onSeriesEntryMore,
+                    onReorder = onSeriesEntryReorder,
                     modifier = Modifier.weight(1f),
                 )
                 ProgressPanel(label = ui.progressLabel, pct = ui.progressPct)

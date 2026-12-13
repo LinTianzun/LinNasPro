@@ -207,6 +207,59 @@ test.describe('保险箱:窄屏详情常驻', () => {
   })
 })
 
+test.describe('保险箱:单击选中 / 双击打开', () => {
+  test('单击文件夹只在右侧显示详情、不进入目录,双击才进入', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await richVault(page)
+
+    await page.goto('/')
+    await page.getByPlaceholder('输入用户名').fill('admin')
+    await page.getByPlaceholder('输入密码').fill('admin')
+    await page.getByRole('button', { name: /登\s*录/ }).click()
+    await page.getByRole('link', { name: '隐私保险箱' }).click()
+    await page.getByLabel('保险箱密码').fill('test-password-123')
+    await page.getByRole('button', { name: '解锁' }).click()
+    await expect(page.locator('.vrow')).toHaveCount(5)
+
+    const panel = page.getByTestId('vault-detail')
+    // 单击「工作」文件夹:仍停在根目录(5 项),右侧切到该文件夹详情、不进入
+    await page.locator('.vrow', { hasText: '工作' }).first().click()
+    await expect(page.locator('.vrow')).toHaveCount(5)
+    await expect(panel).toContainText('工作')
+    await expect(panel).toContainText('文件夹')
+    await expect(page.getByTestId('vault-detail-summary')).toHaveCount(0)
+    await expect(page.getByTestId('vault-scope-dir')).toHaveClass(/vsr__item--on/)
+
+    // 双击同一文件夹:进入下一层,只剩「合同.txt」
+    await page.locator('.vrow', { hasText: '工作' }).first().dblclick()
+    await expect(page.locator('.vrow')).toHaveCount(1)
+    await expect(page.getByText('合同.txt')).toBeVisible()
+  })
+})
+
+test.describe('保险箱:触摸设备单击打开', () => {
+  test.use({ hasTouch: true })
+
+  test('触摸屏上单击文件夹直接进入(无双击手势)', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await richVault(page)
+
+    await page.goto('/')
+    await page.getByPlaceholder('输入用户名').fill('admin')
+    await page.getByPlaceholder('输入密码').fill('admin')
+    await page.getByRole('button', { name: /登\s*录/ }).click()
+    await page.getByRole('link', { name: '隐私保险箱' }).click()
+    await page.getByLabel('保险箱密码').fill('test-password-123')
+    await page.getByRole('button', { name: '解锁' }).click()
+    await expect(page.locator('.vrow')).toHaveCount(5)
+
+    // 触摸 tap(pointerType=touch)应直接进入目录,而不是只选中
+    await page.locator('.vrow', { hasText: '家庭' }).first().tap()
+    await expect(page.locator('.vrow')).toHaveCount(1)
+    await expect(page.getByText('春节.jpg')).toBeVisible()
+  })
+})
+
 /** 有状态的系列接口 mock:列表 / 新建 / 改名 / 删除 / 加条目 / 移除条目 / 封面 / 排序。 */
 async function mockSeries(page: any) {
   type Item = { id: string; name: string; createdAt: number; updatedAt: number; paths: string[]; cover?: string; color?: string }

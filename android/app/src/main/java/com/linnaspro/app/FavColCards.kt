@@ -84,6 +84,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.ui.favcol.collectionCoverVpath
+import com.linnaspro.app.ui.favcol.folderCoverVpath
 
     @Composable
     internal fun FavColActivity.CollectionRow(col: Collection, onClick: () -> Unit, onMore: (() -> Unit)? = null) {
@@ -103,17 +105,24 @@ import com.linnaspro.app.compose.LinNasType
                 .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 合集行不放缩略图封面:合集列表用纯图标,封面只在进入合集后的条目里出现。
-            Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(lin.primary, lin.primary.copy(alpha = 0.55f)),
+            // 合集封面:服务端埋的 cover 优先,否则取首个图片/视频条目的缩略图,再没有才用图标砖。
+            val coverVp = collectionCoverVpath(col.cover, col.entries) { isImage(it) || isPlayable(it) }
+            if (coverVp != null) {
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(lin.surfaceHigh)) {
+                    Thumb(client.thumbUrl(coverVp), Modifier.fillMaxSize())
+                }
+            } else {
+                Box(
+                    Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(lin.primary, lin.primary.copy(alpha = 0.55f)),
+                            ),
                         ),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_grid), null, tint = lin.onPrimary, modifier = Modifier.size(17.dp))
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(R.drawable.ic_grid), null, tint = lin.onPrimary, modifier = Modifier.size(17.dp))
+                }
             }
             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                 Text(
@@ -238,15 +247,24 @@ import com.linnaspro.app.compose.LinNasType
                 .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
-                    .background(lin.primary.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_folder), null,
-                    tint = lin.primary, modifier = Modifier.size(17.dp),
-                )
+            val folderCoverVp = folderCoverVpath(
+                f.entries.map { CollectionEntry(it.vpath, it.name, it.isDir, it.addedAt) },
+            ) { isImage(it) || isPlayable(it) }
+            if (folderCoverVp != null) {
+                Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(lin.surfaceHigh)) {
+                    Thumb(client.thumbUrl(folderCoverVp), Modifier.fillMaxSize())
+                }
+            } else {
+                Box(
+                    Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
+                        .background(lin.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_folder), null,
+                        tint = lin.primary, modifier = Modifier.size(17.dp),
+                    )
+                }
             }
             Column(Modifier.weight(1f).padding(start = 11.dp)) {
                 Text(
@@ -386,10 +404,11 @@ import com.linnaspro.app.compose.LinNasType
 
     @Composable
     internal fun FavColActivity.CollectionGridTile(col: Collection, onClick: () -> Unit) {
+        val coverVp = collectionCoverVpath(col.cover, col.entries) { isImage(it) || isPlayable(it) }
         GridTile(
             title = col.name,
             subtitle = stringResource(R.string.favcol_folder_sub, col.entries.size),
-            thumbUrl = null,
+            thumbUrl = coverVp?.let { client.thumbUrl(it) },
             iconRes = R.drawable.ic_grid,
             onClick = onClick,
             onMore = { collectionMenu(col) },
@@ -398,10 +417,13 @@ import com.linnaspro.app.compose.LinNasType
 
     @Composable
     internal fun FavColActivity.FolderGridTile(f: FavFolder, onClick: () -> Unit) {
+        val coverVp = folderCoverVpath(
+            f.entries.map { CollectionEntry(it.vpath, it.name, it.isDir, it.addedAt) },
+        ) { isImage(it) || isPlayable(it) }
         GridTile(
             title = f.name,
             subtitle = stringResource(R.string.favcol_folder_sub, f.count),
-            thumbUrl = null,
+            thumbUrl = coverVp?.let { client.thumbUrl(it) },
             iconRes = R.drawable.ic_folder,
             onClick = onClick,
             onMore = { folderMenu(f) },
@@ -480,13 +502,14 @@ import com.linnaspro.app.compose.LinNasType
         e: CollectionEntry,
         onClick: () -> Unit,
         onMore: (() -> Unit)? = null,
+        modifier: Modifier = Modifier,
     ) {
         val lin = LocalLinNasColors.current
         val view = LocalView.current
         val interaction = rememberPressSource()
         val media = !e.isDir && (isImage(e.name) || isPlayable(e.name))
         Row(
-            Modifier.fillMaxWidth()
+            modifier.fillMaxWidth()
                 .linPressScale(interaction, pressedScale = 0.985f, pressedAlpha = 0.9f)
                 .clip(RoundedCornerShape(14.dp))
                 .background(linCardBackground(raised = true))

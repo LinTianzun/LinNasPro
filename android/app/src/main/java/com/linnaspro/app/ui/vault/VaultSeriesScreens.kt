@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -26,11 +29,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -39,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.linnaspro.app.Haptics
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LinNasAccents
@@ -46,6 +60,10 @@ import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.compose.linPressScale
 import com.linnaspro.app.compose.rememberPressSource
+import com.linnaspro.app.ui.collections.VisibleBox
+import com.linnaspro.app.ui.collections.moveItem
+import com.linnaspro.app.ui.collections.targetIndexAtPointer
+import kotlinx.coroutines.launch
 
 /**
  * 保险箱「我的系列」两个页面(列表 + 系列详情)。
@@ -189,7 +207,8 @@ private fun SeriesTile(s: VaultSeriesItem, onOpen: () -> Unit, onMore: () -> Uni
 }
 
 /**
- * 系列详情:条目列表(可按系列内顺序上移下移)。
+ * 系列详情:条目列表。可长按拖拽重排(与「我的合集」一致的手感),
+ * 文件夹条目把它下面的文件展开显示——先文件夹 A 的文件,再文件夹 B 的,依次展开。
  * 长按走多选,点「⋯」走单条菜单(取消收录 / 上移 / 下移)。
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -202,9 +221,9 @@ fun VaultSeriesDetail(
     onOpen: (OrderedVaultItem) -> Unit,
     onLongPress: (OrderedVaultItem) -> Unit,
     onMore: (OrderedVaultItem) -> Unit,
+    onReorder: (List<OrderedVaultItem>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalLinNasColors.current
     if (items.isEmpty()) {
         SeriesEmpty(
             icon = R.drawable.ic_star,
@@ -214,61 +233,175 @@ fun VaultSeriesDetail(
         )
         return
     }
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        items(items, key = { it.item.rel }) { o ->
-            val item = o.item
-            val view = LocalView.current
-            Row(
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    // working = 当前显示顺序(拖拽过程中会变);items 变化(切系列 / 刷新)时重置。
+    var working by remember(items) { mutableStateOf(items) }
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var draggingIndex by remember { mutableStateOf(-1) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var pointer by remember { mutableStateOf(Offset.Zero) }
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 16.dp),
+    ) {
+        items(working, key = { it.item.rel }) { o ->
+            val key = o.item.rel
+            val isDragging = key == draggingKey
+            // 被拖的条目跟随手指(自己平移),其它条目用 animateItem 平滑让位。
+            val placement = if (isDragging) Modifier else Modifier.animateItem()
+            val dragModifier = if (o.draggable) {
                 Modifier
-                    .fillMaxWidth()
-                    .combinedClickable(
-                        onClick = {
-                            Haptics.tap(view)
-                            onOpen(o)
-                        },
-                        onLongClick = { onLongPress(o) },
-                    )
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = o.order.toString(),
-                    color = colors.textDim.copy(alpha = 0.7f),
-                    fontSize = LinNasType.CAPTION.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.padding(end = 10.dp),
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = item.name,
-                        color = colors.text,
-                        fontSize = LinNasType.BODY.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (item.meta.isNotBlank()) {
-                        Text(
-                            text = item.meta,
-                            color = colors.textDim,
-                            fontSize = LinNasType.CAPTION.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    .zIndex(if (isDragging) 1f else 0f)
+                    .graphicsLayer {
+                        translationX = if (isDragging) dragOffset.x else 0f
+                        translationY = if (isDragging) dragOffset.y else 0f
+                        shadowElevation = if (isDragging) 8.dp.toPx() else 0f
+                    }
+                    .pointerInput(key, items) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { pos ->
+                                val box = listState.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.key == key }
+                                val idx = if (box != null) working.indexOfFirst { it.item.rel == key } else -1
+                                if (box != null && idx >= 0) {
+                                    draggingKey = key
+                                    draggingIndex = idx
+                                    dragOffset = Offset.Zero
+                                    pointer = Offset(pos.x, box.offset.toFloat() + pos.y)
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                if (draggingIndex >= 0) {
+                                    dragOffset += amount
+                                    pointer += amount
+                                    val info = listState.layoutInfo
+                                    val edge = 72.dp.toPx()
+                                    val top = info.viewportStartOffset.toFloat()
+                                    val bottom = info.viewportEndOffset.toFloat()
+                                    if (pointer.y < top + edge) scope.launch { listState.scrollBy(-18f) }
+                                    else if (pointer.y > bottom - edge) scope.launch { listState.scrollBy(18f) }
+                                    // LazyListItemInfo.offset/size 是主轴上的 Int(不像网格是 IntOffset/IntSize);
+                                    // 列宽不参与落点比较,逐行按垂直居中取最近即可。
+                                    val boxes = info.visibleItemsInfo.map {
+                                        VisibleBox(it.index, 0, it.offset, 0, it.size)
+                                    }
+                                    val target = targetIndexAtPointer(boxes, pointer.x, pointer.y, draggingIndex)
+                                    if (target != draggingIndex && target in working.indices) {
+                                        val cur = info.visibleItemsInfo.firstOrNull { it.index == draggingIndex }
+                                        val tgt = info.visibleItemsInfo.firstOrNull { it.index == target }
+                                        if (cur != null && tgt != null) {
+                                            // 换位后修正自身平移量,视觉上保持跟手不跳。
+                                            dragOffset += Offset(0f, (cur.offset - tgt.offset).toFloat())
+                                            working = moveItem(working, draggingIndex, target)
+                                            draggingIndex = target
+                                        }
+                                    }
+                                }
+                            },
+                            onDragEnd = {
+                                if (draggingIndex >= 0) onReorder(working)
+                                draggingKey = null
+                                draggingIndex = -1
+                                dragOffset = Offset.Zero
+                            },
+                            onDragCancel = {
+                                draggingKey = null
+                                draggingIndex = -1
+                                dragOffset = Offset.Zero
+                            },
                         )
                     }
+            } else Modifier
+            Column(placement.then(dragModifier).fillMaxWidth()) {
+                SeriesEntryRow(o, moreLabel, moveUpLabel, moveDownLabel, onOpen, onLongPress, onMore)
+                // 文件夹条目:紧跟其后展开它的文件,让「先 A 的文件、再 B 的文件」一目了然。
+                o.children.forEach { child ->
+                    SeriesEntryRow(child, moreLabel, moveUpLabel, moveDownLabel, onOpen, onLongPress, onMore, child = true)
                 }
-                SeriesOrderButton(R.drawable.ic_sort_up, moveUpLabel, o.canUp, o.moveUp)
-                SeriesOrderButton(R.drawable.ic_sort_down, moveDownLabel, o.canDown, o.moveDown)
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickableNoNesting(null) { onMore(o) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.ic_more), contentDescription = moreLabel, tint = colors.textDim, modifier = Modifier.size(18.dp))
-                }
+            }
+        }
+    }
+}
+
+/** 条目行:序号 + 名称/副标题 + 上移/下移/更多;[child] 为文件夹展开出来的子项(缩进、无序号与按钮)。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SeriesEntryRow(
+    o: OrderedVaultItem,
+    moreLabel: String,
+    moveUpLabel: String,
+    moveDownLabel: String,
+    onOpen: (OrderedVaultItem) -> Unit,
+    onLongPress: (OrderedVaultItem) -> Unit,
+    onMore: (OrderedVaultItem) -> Unit,
+    child: Boolean = false,
+) {
+    val colors = LocalLinNasColors.current
+    val view = LocalView.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = {
+                    Haptics.tap(view)
+                    onOpen(o)
+                },
+                // 长按留给「拖拽重排」(与「我的合集」一致):这里不再挂长按多选,否则会与拖拽手势抢事件。
+                onLongClick = null,
+            )
+            .padding(
+                start = if (child) 42.dp else 16.dp,
+                end = 16.dp,
+                top = if (child) 4.dp else 10.dp,
+                bottom = if (child) 4.dp else 10.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!child) {
+            Text(
+                text = o.order.toString(),
+                color = colors.textDim.copy(alpha = 0.7f),
+                fontSize = LinNasType.CAPTION.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.End,
+                modifier = Modifier.padding(end = 10.dp),
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = o.item.name,
+                color = if (child) colors.textDim else colors.text,
+                fontSize = if (child) LinNasType.CAPTION.sp else LinNasType.BODY.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (o.item.meta.isNotBlank()) {
+                Text(
+                    text = o.item.meta,
+                    color = colors.textDim,
+                    fontSize = LinNasType.CAPTION.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (!child) {
+            SeriesOrderButton(R.drawable.ic_sort_up, moveUpLabel, o.canUp, o.moveUp)
+            SeriesOrderButton(R.drawable.ic_sort_down, moveDownLabel, o.canDown, o.moveDown)
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickableNoNesting(null) { onMore(o) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_more), contentDescription = moreLabel, tint = colors.textDim, modifier = Modifier.size(18.dp))
             }
         }
     }

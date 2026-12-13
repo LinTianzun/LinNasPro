@@ -68,6 +68,43 @@ internal fun VaultActivity.seriesUser(): String =
 internal fun mergeSeriesPaths(existing: List<String>, adding: List<String>): List<String> =
     (existing + adding).map { seriesRel(it) }.filter { it.isNotBlank() }.distinct()
 
+// ---------- 顺序展开 / 拖拽重排(纯函数,便于 JVM 单测) ----------
+
+/** 系列条目展开计划:一个系列条目(文件夹或文件)一行;文件夹条目带上它展开出来的子项(相对路径)。 */
+internal data class SeriesEntryPlan(val rel: String, val isDir: Boolean, val childRels: List<String>)
+
+/**
+ * 把「已按 Order 排好的系列条目」展开成有序计划(纯函数)。
+ * 文件夹条目展开成它的子项 → 顺序即「先文件夹 A 的文件,再文件夹 B 的,依次」;非文件夹条目没有子项。
+ * 单测钉住这个口径,展厅示顺序改动前先看它。
+ */
+internal fun planSeriesEntries(
+    entries: List<Pair<String, Boolean>>,
+    childrenOf: (String) -> List<String> = { emptyList() },
+): List<SeriesEntryPlan> =
+    entries.map { (rel, isDir) ->
+        SeriesEntryPlan(rel = rel, isDir = isDir, childRels = if (isDir) childrenOf(rel) else emptyList())
+    }
+
+/** 把一项从 from 移到 to(纯函数);越界或原地不动原样返回。 */
+internal fun <T> moveEntry(list: List<T>, from: Int, to: Int): List<T> {
+    if (from == to || from !in list.indices || to !in list.indices) return list
+    val out = list.toMutableList()
+    out.add(to, out.removeAt(from))
+    return out
+}
+
+/**
+ * 拖拽后的系列条目顺序 → 服务端 reorder 的 paths(纯函数)。
+ * 目录条目保留结尾 `/`(服务端靠它区分文件夹),文件条目不加;都补前导 `/`。
+ */
+internal fun seriesReorderPaths(entries: List<Pair<String, Boolean>>): List<String> =
+    entries.map { (rel, isDir) -> "/" + seriesRel(rel).trimEnd('/') + if (isDir) "/" else "" }
+
+/** 落库结果收敛:成功后用新顺序,失败回滚到拖拽前(纯函数,配合 toast 提示)。 */
+internal fun <T> reorderOutcomeOrRollback(previous: List<T>, optimistic: List<T>, success: Boolean): List<T> =
+    if (success) optimistic else previous
+
 // ---------- 数据加载 ----------
 
 internal fun VaultActivity.loadSeries(after: (List<VaultSeries>) -> Unit = {}) {
@@ -138,28 +175,67 @@ internal fun VaultActivity.openSeries(s: VaultSeriesItem) {
  */
 private suspend fun VaultActivity.buildSeriesRows(token: String, s: VaultSeries): List<OrderedVaultItem> {
     val byPath = enrichEntries(token, s.paths)
-    val total = s.paths.size
-    return s.paths.mapIndexed { idx, p ->
+    val entries = s.paths.map { p ->
         val rel = seriesRel(p)
-        val e = byPath[rel]
-        val isDir = seriesRowIsDir(p, e?.isDir)
+        rel to seriesRowIsDir(p, byPath[rel]?.isDir)
+    }
+    // 文件夹条目:各列一次子项,交给纯函数决定「先 A 后 B」的展开顺序。
+    val childEntries = HashMap<String, List<VaultEntry>>()
+    for ((rel, isDir) in entries) {
+        if (isDir) childEntries[rel] = listSeriesChildren(token, rel)
+    }
+    val plans = planSeriesEntries(entries) { rel ->
+        childEntries[rel].orEmpty().map { seriesRel(it.path.ifBlank { it.name }) }
+    }
+    val total = plans.size
+    return plans.mapIndexed { idx, plan ->
+        val e = byPath[plan.rel]
         val item = VaultItem(
-            rel = rel,
-            name = e?.name ?: rel.substringAfterLast('/'),
-            meta = if (isDir) "" else e?.let { FileFormat.size(it.size) } ?: "",
-            isDir = isDir,
-            thumbUrl = if (isDir) null else e?.let { thumbFor(token, rel, it) },
+            rel = plan.rel,
+            name = e?.name ?: plan.rel.substringAfterLast('/'),
+            meta = if (plan.isDir) "" else e?.let { FileFormat.size(it.size) } ?: "",
+            isDir = plan.isDir,
+            thumbUrl = if (plan.isDir) null else e?.let { thumbFor(token, plan.rel, it) },
         )
         OrderedVaultItem(
             item = item,
             order = idx + 1,
             canUp = idx > 0,
             canDown = idx < total - 1,
-            moveUp = { moveSeriesEntry(s, p, -1) },
-            moveDown = { moveSeriesEntry(s, p, 1) },
+            moveUp = { moveSeriesEntry(s, s.paths[idx], -1) },
+            moveDown = { moveSeriesEntry(s, s.paths[idx], 1) },
+            draggable = true,
+            children = childEntries[plan.rel].orEmpty().map { ce -> childRow(token, ce) },
         )
     }
 }
+
+/** 文件夹条目展开出来的一行(缩进、不可拖拽、无上移/下移),用于「先 A 的文件、再 B 的文件」。 */
+private fun VaultActivity.childRow(token: String, e: VaultEntry): OrderedVaultItem {
+    val rel = seriesRel(e.path.ifBlank { e.name })
+    val ext = e.name.substringAfterLast('.', "").lowercase()
+    val thumb = if (!e.isDir && (ext in FileKinds.VIDEO || ext in FileKinds.IMAGE)) client.vaultThumbUrl(token, rel) else null
+    return OrderedVaultItem(
+        item = VaultItem(
+            rel = rel,
+            name = e.name,
+            meta = if (e.isDir) "" else FileFormat.size(e.size),
+            isDir = e.isDir,
+            thumbUrl = thumb,
+        ),
+        order = 0,
+        canUp = false,
+        canDown = false,
+        moveUp = {},
+        moveDown = {},
+        draggable = false,
+        children = emptyList(),
+    )
+}
+
+/** 列某个文件夹条目的直接子项;失败按空处理(不影响其它条目的展开)。 */
+private suspend fun VaultActivity.listSeriesChildren(token: String, rel: String): List<VaultEntry> =
+    runCatching { withContext(Dispatchers.IO) { client.vaultList(token, rel) } }.getOrDefault(emptyList())
 
 /**
  * 系列行是不是目录:paths 里目录一律以 `/` 结尾(Web 端 `vaultSeriesPick` 同口径),
@@ -192,7 +268,7 @@ private suspend fun VaultActivity.drillRows(token: String, dir: String): List<Or
     val rows = ArrayList<OrderedVaultItem>(list.size + 1)
     rows += OrderedVaultItem(
         item = VaultItem(rel = "..", name = "..", meta = "", isDir = true, thumbUrl = null),
-        order = 0, canUp = false, canDown = false, moveUp = {}, moveDown = {},
+        order = 0, canUp = false, canDown = false, moveUp = {}, moveDown = {}, draggable = false,
     )
     list.forEachIndexed { i, e ->
         val rel = seriesRel(e.path.ifBlank { e.name })
@@ -204,7 +280,7 @@ private suspend fun VaultActivity.drillRows(token: String, dir: String): List<Or
                 isDir = e.isDir,
                 thumbUrl = if (e.isDir) null else thumbFor(token, rel, e),
             ),
-            order = i + 1, canUp = false, canDown = false, moveUp = {}, moveDown = {},
+            order = i + 1, canUp = false, canDown = false, moveUp = {}, moveDown = {}, draggable = false,
         )
     }
     return rows
@@ -234,6 +310,7 @@ private fun VaultActivity.orderedRow(
         canDown = idx < total - 1,
         moveUp = { moveSeriesEntry(series, rel, -1) },
         moveDown = { moveSeriesEntry(series, rel, 1) },
+        draggable = false,
     )
 }
 
@@ -556,6 +633,31 @@ internal fun VaultActivity.moveSeriesEntry(series: VaultSeries, rel: String, del
             refreshSeries(series.id)
         } catch (e: Exception) {
             toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+        }
+    }
+}
+
+/**
+ * 拖拽松手后的整表重排:先乐观更新本地顺序,再调 `vaultSeriesReorder` 落库;
+ * 失败回滚到拖拽前并提示(复用「我的合集」同款提示串,与拖拽手感一致)。
+ * [newItems] 是拖拽后的系列条目顺序(文件夹条目已带子项)。
+ */
+internal fun VaultActivity.reorderSeriesEntries(newItems: List<OrderedVaultItem>) {
+    val series = ui.seriesList.firstOrNull { it.id == ui.seriesId } ?: return
+    if (newItems.size != ui.seriesItems.size) return
+    val previous = ui.seriesItems
+    ui.seriesItems = newItems
+    val paths = seriesReorderPaths(newItems.map { it.item.rel to it.item.isDir })
+    val user = seriesUser()
+    lifecycleScope.launch {
+        val ok = runCatching {
+            withContext(Dispatchers.IO) { client.vaultSeriesReorder(user, series.id, paths) }
+        }.isSuccess
+        ui.seriesItems = reorderOutcomeOrRollback(previous, newItems, ok)
+        if (ok) {
+            refreshSeries(series.id)
+        } else {
+            toast(getString(R.string.ui_reorder_failed))
         }
     }
 }

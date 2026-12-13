@@ -184,6 +184,7 @@ class VaultActivity : AppCompatActivity() {
                     onSeriesEntryOpen = { o -> openSeriesEntry(o) },
                     onSeriesEntryLongPress = { o -> o.item.rel.takeIf { it != ".." }?.let { toggleVaultSelection(it) } },
                     onSeriesEntryMore = { o -> showSeriesEntryMenu(o) },
+                    onSeriesEntryReorder = { items -> reorderSeriesEntries(items) },
                     onSeriesDrillTo = { d -> seriesDrillTo(d) },
                     onOpenRoot = { root -> openVaultRoot(root) },
                     onOverview = { goOverview() },
