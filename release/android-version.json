@@ -1,10 +1,22 @@
 {
-    "versionName":  "2.4.67",
-    "versionCode":  278,
-    "file":  "linNasPro-2.4.67-release.apk",
-    "sha256":  "10cac55aeaf8094ac127b96a838932bb884f1acdb3d7da971593201e6b2ad54e",
-    "notes":  "**勾选框彻底去掉白边、默认隐藏**：选中态不再用 `check-square`（它自身的外框会在主色实底上再画一圈白边），改成裸对勾 `check` 图标 + 主色实底；文件网格 / 文件列表 / 合集条目 / 保险箱的勾选框平时隐藏，鼠标悬停、选中或键盘聚焦时才显现（触摸设备无悬停，仍常显）。\n**保险箱安全档位选到 B（二次口令 + 短期票据 + 闲置自动上锁 + 审计）**：保险箱票据从 24 小时缩短为 **20 分钟滑动窗口**，并**绑定签发它的登录会话**（换个登录会话拿同一票据会被拒）；Web 端再加一道「15 分钟无操作自动上锁」（只认真实指针/键盘/触摸，不把后台请求算活跃）；解锁/上锁/解锁失败写入 `数据目录/vault-audit.log`（只记时间、动作、结果、用户、IP，不含任何文件名或路径；1MB 轮转保留 3 份）。\n**多根安全加固（只读审计后的 6 项修复）**：① `vault/delete` 以前只挡主根，`paths:[\"lib:\u003cid\u003e\"]` 会递归删掉整个二级根的 `.linNasVault`——现改为拦截**任何**保险箱根；② 建目录/上传/删除/移动/复制/重命名统一校验根可写，**只读存储库的保险箱不再可写**；③ 导出任务在源库被移除/禁用时**明确失败**，不再记满进度假装成功；④ 导入去重改为「同名且同大小」（此前只比名字，同名的合法新文件会被静默跳过；自动改名产生的 `x (1).txt` 也能认出）；⑤ 存储库 ID **永不复用**（删库后新库不再拿到同一个 `libN`，避免旧书签/旧任务跨库读甚至覆盖别的库）；⑥ 存储库列表读写加锁（并发增删库不再有数据竞争/panic/写坏 config.json），并修掉「改保险箱目录后仍写旧目录」的问题。新增 `server/vault_hardening_test.go` 5 例 + `vault_ticket_test.go` 3 例（含并发增删库回归）。\n**Android 保险箱对齐多根协议**：`VaultEntry` 增加 `lib/libName`；新增 `vaultParentPath`/`vaultEntryRel`，`lib:\u003cid\u003e` 锚点的上一级是空串而不是被当成文件夹；目录选择器/上传目标/面包屑把 `lib:\u003cid\u003e` 显示成存储库名字，根层文件用服务端返回的 `path` 回传，不再把文件塞进主根；`lib:` 路径遇 4xx（库被禁用/移除）提示「存储库不可用」并退回上一层，不再白屏。新增 `VaultMultiRootTest` 6 例。",
+    "versionName":  "2.4.68",
+    "versionCode":  279,
+    "file":  "linNasPro-2.4.68-release.apk",
+    "sha256":  "d47b4f5a6d31d204a9c693f567be7cd96a859253dfcc43ddac1d1ae35eabc2ec",
+    "notes":  "**保险箱先看「存储库」，再看库内保险箱**：Web / Android 进入保险箱的第一层现在是存储库总览卡片（每张卡显示该库保险箱的「保险箱已占用 X / 共 Y」、文件数、占用条、不可用徽标）；点进去才列该库保险箱里的文件。导入到保险箱默认落在**源文件所在存储库自己的**保险箱根（主根卡片点进去是「默认保险箱」）。新增 `GET /api/vault/roots`（未解锁 401；用量 20 秒缓存）。回归上保留旧路径：接口拿不到数据时前端回落到原来的根列表，不会出现打不开保险箱 / 打不开文件。\n**修掉全站容量偏小约 4.9%**：服务端一直用 `÷ 1e6` 却声称单位是 MB，而 Web（`fmtSize`）与 Android（`size`）都按 1024 还原。`disks.go` / `fsops.go` / `overview.go` 统一改为 `÷ (1 \u003c\u003c 20)`，磁盘用量、存储分析、概览统计与客户端显示现在一致。\n**勾选改为悬停显现**：「我的合集」条目、「文件分享」卡片、回收站行默认隐藏勾选框，鼠标移上去 / 选中 / 键盘聚焦才显现（触摸设备常显）。\n**侧栏收起时的悬浮标题变小**：气泡字号从 `--fs-md` 降到 `--fs-sm`，内边距与圆角收紧，不再压过标题。\n**合集拖拽更耐看**：其他卡片让位的 FLIP 动画 180ms→260ms、缓动改为先快后稳，被拖起的卡片轻微放大 + 阴影 + 半透明，拖起来不再「一闪而过」。\n**Android 弹窗文字看得清了**：确认 / 提示弹窗、头像裁剪、会话卡片统一走 `LinNasTheme` 的 surfaceHigh / text / textDim 配色，不再出现「字与背景太接近」。\n新增 `server/vault_roots_api.go`、`TestVaultRootsOverview`、`TestOverviewCapacityIsBinaryMB`、`web/e2e/vault-roots.spec.ts`、Android `VaultOverviewTest`（5 例）。",
     "history":  [
+                    {
+                        "version":  "2.4.68",
+                        "notes":  [
+                                      "**保险箱先看「存储库」，再看库内保险箱**：Web / Android 进入保险箱的第一层现在是存储库总览卡片（每张卡显示该库保险箱的「保险箱已占用 X / 共 Y」、文件数、占用条、不可用徽标）；点进去才列该库保险箱里的文件。导入到保险箱默认落在**源文件所在存储库自己的**保险箱根（主根卡片点进去是「默认保险箱」）。新增 `GET /api/vault/roots`（未解锁 401；用量 20 秒缓存）。回归上保留旧路径：接口拿不到数据时前端回落到原来的根列表，不会出现打不开保险箱 / 打不开文件。",
+                                      "**修掉全站容量偏小约 4.9%**：服务端一直用 `÷ 1e6` 却声称单位是 MB，而 Web（`fmtSize`）与 Android（`size`）都按 1024 还原。`disks.go` / `fsops.go` / `overview.go` 统一改为 `÷ (1 \u003c\u003c 20)`，磁盘用量、存储分析、概览统计与客户端显示现在一致。",
+                                      "**勾选改为悬停显现**：「我的合集」条目、「文件分享」卡片、回收站行默认隐藏勾选框，鼠标移上去 / 选中 / 键盘聚焦才显现（触摸设备常显）。",
+                                      "**侧栏收起时的悬浮标题变小**：气泡字号从 `--fs-md` 降到 `--fs-sm`，内边距与圆角收紧，不再压过标题。",
+                                      "**合集拖拽更耐看**：其他卡片让位的 FLIP 动画 180ms→260ms、缓动改为先快后稳，被拖起的卡片轻微放大 + 阴影 + 半透明，拖起来不再「一闪而过」。",
+                                      "**Android 弹窗文字看得清了**：确认 / 提示弹窗、头像裁剪、会话卡片统一走 `LinNasTheme` 的 surfaceHigh / text / textDim 配色，不再出现「字与背景太接近」。",
+                                      "新增 `server/vault_roots_api.go`、`TestVaultRootsOverview`、`TestOverviewCapacityIsBinaryMB`、`web/e2e/vault-roots.spec.ts`、Android `VaultOverviewTest`（5 例）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.67",
                         "notes":  [
@@ -98,17 +110,6 @@
                                       "「减少动画」开启时 chrome 直接切终态，不再淡入淡出；顶栏/底栏内边距改用 Compose `WindowInsets` 处理系统栏。",
                                       "新增 `ImageScreenTest` 4 例（名称/计数、保存可用性、四个动作回调）、`ImageComposeGuardTest` 4 例（禁回退 View、布局文件不得复活、行数上限、主题与字号）。",
                                       "回归：Android 全量单测 **815 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.57-release.apk`（vc268）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.56",
-                        "notes":  [
-                                      "新增 `CollectionsScreen.kt`：`CollectionsHeader`（标题单行省略、动作限宽）、`CollectionsListScreen`（2 列卡片：封面/名称/「N 项 · 更新于 …」+ 空态）、`CollectionDetailScreen`（类型分段条 + 播放全部 + 计数 + 2 列媒体网格 + 按类型空态）、`CoilThumb`（AndroidView 包 `loadThumb`，不新增 coil-compose 依赖）。",
-                                      "`CollectionsActivity` 只留状态（`UiState` + `mutableStateOf`）与动作：数据加载、长按操作单、新建/重命名/删除、管理条目、播放列表拼接、打开图片查看器全部原样保留。",
-                                      "全部文案进 `strings.xml` / `values-en/strings.xml`（6 条新增），不再硬编码中文。",
-                                      "新护栏 `CollectionsComposeGuardTest`（3 例）：Activity 不得出现 `RecyclerView`/`buildListGrid`、必须引用两个 Screen、行数 ≤ 520；Screen 必须走主题色、复用 `EmptyStateView`、缩略图走 `loadThumb`、不得写死 ARGB。",
-                                      "新单测 `CollectionsScreenTest`（5 例）：空态文案、卡片名称与 meta、点卡片回传 id、详情空态按类型、详情渲染条目 + 类型切换回调。",
-                                      "回归：Android 全量单测 **807 例 0 失败**、截图比对与 lint 通过。产物 `release/linNasPro-2.4.56-release.apk`（vc267）。"
                                   ]
                     }
                 ]

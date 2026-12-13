@@ -13,6 +13,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,6 +70,8 @@ import com.linnaspro.app.compose.linCardBackground
 import com.linnaspro.app.compose.linPressScale
 import com.linnaspro.app.compose.rememberPressSource
 import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.FileFormat
+import com.linnaspro.app.VaultRoot
 
 /** 保险箱列表的一行;`up` 为「返回上级」伪条目。 */
 data class VaultItem(
@@ -138,6 +141,18 @@ class VaultUiState {
 
     /** 系列列表是否已加载过(区分「还没拉」与「确实是空的」)。 */
     var seriesLoaded by mutableStateOf(false)
+
+    /**
+     * 根层「存储库总览」:true 时中间区域显示存储库卡片列表,而不是某个目录的条目。
+     * 与「主根目录(path == "")」区分开——总览是进入保险箱后的最外层。
+     */
+    var overview by mutableStateOf(false)
+
+    /** 总览卡片数据(/api/vault/roots),已过滤掉空的默认根。 */
+    var roots by mutableStateOf<List<VaultRoot>>(emptyList())
+
+    /** 当前进入的存储库名(主根为空),库根面包屑第二级展示用。 */
+    var rootName by mutableStateOf("")
 }
 
 /** 系列列表里的一张卡。 */
@@ -193,6 +208,10 @@ fun VaultScreen(
     onSeriesEntryLongPress: (OrderedVaultItem) -> Unit = {},
     onSeriesEntryMore: (OrderedVaultItem) -> Unit = {},
     onSeriesDrillTo: (String) -> Unit = {},
+    /** 总览里点某张存储库卡片:进入该根的保险箱。 */
+    onOpenRoot: (VaultRoot) -> Unit = {},
+    /** 面包屑第一级「保险箱」:从库根回到存储库总览。 */
+    onOverview: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
@@ -220,8 +239,23 @@ fun VaultScreen(
             onCreateFolder = onCreateFolder,
             onChangePassword = onChangePassword,
         )
-        if (unlocked && !inSeries && path.isNotBlank()) {
-            VaultBreadcrumb(path = path, libNames = ui.libNames, onNavigate = onNavigatePath)
+        if (unlocked && !inSeries) {
+            if (ui.overview) {
+                VaultBreadcrumb(
+                    path = "",
+                    libNames = ui.libNames,
+                    onNavigate = onNavigatePath,
+                    overview = true,
+                    onOverview = onOverview,
+                )
+            } else if (path.isNotBlank()) {
+                VaultBreadcrumb(
+                    path = path,
+                    libNames = ui.libNames,
+                    onNavigate = onNavigatePath,
+                    onOverview = onOverview,
+                )
+            }
         }
         if (unlocked && ui.seriesMode == 2 && ui.seriesDrill.isNotBlank()) {
             SeriesCrumbRow(
@@ -271,6 +305,12 @@ fun VaultScreen(
                     )
                 }
             }
+        } else if (ui.overview) {
+            VaultOverview(
+                roots = ui.roots,
+                onOpenRoot = onOpenRoot,
+                modifier = Modifier.weight(1f),
+            )
         } else {
             Column(Modifier.weight(1f)) {
                 if (path.isBlank()) VaultHeroHeader(count = ui.items.size)
@@ -333,11 +373,16 @@ private fun vaultPathLabel(path: String, libNames: Map<String, String>): String 
 }
 
 @Composable
-private fun VaultBreadcrumb(path: String, libNames: Map<String, String>, onNavigate: (String) -> Unit) {
+private fun VaultBreadcrumb(
+    path: String,
+    libNames: Map<String, String>,
+    onNavigate: (String) -> Unit,
+    overview: Boolean = false,
+    onOverview: () -> Unit = {},
+) {
     val colors = LocalLinNasColors.current
-    if (path.isBlank()) return
-    val segs = path.trim('/').split('/').filter { it.isNotBlank() }
-    if (segs.isEmpty()) return
+    val segs = if (overview) emptyList() else path.trim('/').split('/').filter { it.isNotBlank() }
+    if (!overview && segs.isEmpty()) return
     Row(
         Modifier
             .fillMaxWidth()
@@ -345,7 +390,8 @@ private fun VaultBreadcrumb(path: String, libNames: Map<String, String>, onNavig
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        CrumbChip(stringResource(R.string.vault_title), false) { onNavigate("") }
+        // 第一级恒为「保险箱」:在总览时是当前层,在库内时点击回到总览。
+        CrumbChip(stringResource(R.string.vault_title), overview) { onOverview() }
         segs.forEachIndexed { i, name ->
             Icon(
                 painterResource(R.drawable.ic_chevron), null,
@@ -858,6 +904,130 @@ private fun SelectionBar(count: Int, onBatch: () -> Unit, onCancel: () -> Unit) 
         }
         TextButton(onClick = onCancel, modifier = Modifier.padding(start = 2.dp)) {
             Text(stringResource(R.string.action_cancel), color = colors.textDim, fontSize = LinNasType.BODY_SMALL.sp)
+        }
+    }
+}
+
+/**
+ * 保险箱最外层「存储库总览」:一张卡一个存储库(或主根「默认保险箱」)。
+ * 卡上显示库名、`保险箱已占用 X / 共 Y`、文件数与已用进度条,点卡片进入该根的保险箱目录。
+ */
+@Composable
+private fun VaultOverview(
+    roots: List<VaultRoot>,
+    onOpenRoot: (VaultRoot) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLinNasColors.current
+    if (roots.isEmpty()) {
+        Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(
+                text = stringResource(R.string.vault_overview_empty),
+                color = colors.textDim,
+                fontSize = LinNasType.BODY.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(24.dp),
+            )
+        }
+        return
+    }
+    LazyColumn(
+        modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(roots, key = { it.id.ifBlank { "main" } }) { root ->
+            VaultRootCard(root = root, onClick = { onOpenRoot(root) })
+        }
+    }
+}
+
+@Composable
+private fun VaultRootCard(root: VaultRoot, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    // 主根显示「默认保险箱」;存储库根优先库名,再退回服务端给的名字。
+    val title = if (root.isMain) {
+        stringResource(R.string.vault_default_root)
+    } else {
+        root.libName.ifBlank { root.name.ifBlank { stringResource(R.string.vault_title) } }
+    }
+    val cardModifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .background(linCardBackground())
+        .then(if (root.available) Modifier else Modifier.alpha(0.5f))
+        .clickableNoRipple(onClick)
+    Column(
+        cardModifier.padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painterResource(R.drawable.ic_folder), null,
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = LinNasType.SUBTITLE.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (!root.available) {
+                Text(
+                    stringResource(R.string.vault_root_unavailable),
+                    color = colors.danger,
+                    fontSize = LinNasType.CAPTION.sp,
+                )
+                Spacer(Modifier.width(6.dp))
+            }
+            Icon(
+                painterResource(R.drawable.ic_chevron), null,
+                tint = colors.textDim,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Text(
+            text = stringResource(
+                R.string.vault_used_of_total,
+                FileFormat.size(root.usedBytes),
+                FileFormat.size(root.totalBytes),
+            ),
+            color = colors.textDim,
+            fontSize = LinNasType.CAPTION.sp,
+        )
+        // 已用进度条(自绘,避免 M3 LinearProgressIndicator 默认色与主题不符)。
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(colors.surfaceHigh),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(root.usedFraction())
+                    .fillMaxHeight()
+                    .background(colors.primary),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.vault_file_count, root.files),
+                color = colors.textDim,
+                fontSize = LinNasType.CAPTION.sp,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = stringResource(R.string.vault_open_store),
+                color = colors.primary,
+                fontSize = LinNasType.CAPTION.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }

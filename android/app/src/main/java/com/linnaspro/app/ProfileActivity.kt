@@ -357,7 +357,7 @@ class ProfileActivity : ScreenScaffold() {
                     .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(stringResource(R.string.profile_crop_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.profile_crop_title), style = MaterialTheme.typography.titleMedium, color = LocalLinNasColors.current.text)
                 Spacer(Modifier.height(12.dp))
                 Image(
                     bitmap = cropped.asImageBitmap(),
@@ -367,7 +367,7 @@ class ProfileActivity : ScreenScaffold() {
                 )
                 Spacer(Modifier.height(8.dp))
                 Slider(value = zoom, onValueChange = { cropZoom.value = it }, valueRange = 1f..3f)
-                Text("${stringResource(R.string.profile_zoom)} ${zoom.format1()}×", style = MaterialTheme.typography.bodySmall)
+                Text("${stringResource(R.string.profile_zoom)} ${zoom.format1()}×", style = MaterialTheme.typography.bodySmall, color = LocalLinNasColors.current.textDim)
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { cropSource.value = null }, modifier = Modifier.weight(1f)) {

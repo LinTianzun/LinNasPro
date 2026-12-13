@@ -15,8 +15,10 @@ export function captureFlip(selector: string): RectMap {
   return map
 }
 
-/** 与 captureFlip 配对:重排渲染完成后调用,按位移差播放 180ms 的过渡。 */
-export function playFlip(selector: string, before: RectMap, duration = 180): void {
+/** 与 captureFlip 配对:重排渲染完成后调用,按位移差播放 260ms 的过渡。
+ *  时长落在 220–280ms 区间、用 (.2,.8,.2,1) 的缓出曲线,让「其它条目让位」慢一点、顺一点,
+ *  不再出现 180ms 那种一眨眼就到位的跳变感。 */
+export function playFlip(selector: string, before: RectMap, duration = 260): void {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   document.querySelectorAll<HTMLElement>(selector).forEach((el) => {
@@ -29,7 +31,7 @@ export function playFlip(selector: string, before: RectMap, duration = 180): voi
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return
     el.animate(
       [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
-      { duration, easing: 'cubic-bezier(.2,.7,.3,1)' },
+      { duration, easing: 'cubic-bezier(.2,.8,.2,1)' },
     )
   })
 }

@@ -97,8 +97,15 @@ const emit = defineEmits<{
 .trash__row.is-sel { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
 /* R07:选中态去阴影,改 outline(不占布局宽度)。 */
 .trash__row.is-cur { outline: 1px solid var(--l-primary); outline-offset: -1px; }
-.trash__check { display: inline-flex; align-items: center; justify-content: center; }
+/* 勾选框默认隐藏:hover / 已选中 / 键盘聚焦才显现,触摸设备常显(与 FileEntry opacity 方案一致)。
+   回收站是密集交互行,用 opacity 而非 visibility/display,保持布局列宽稳定、不产生行高跳动。 */
+.trash__check { display: inline-flex; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .trash__check input { width: 15px; height: 15px; accent-color: var(--l-primary); cursor: pointer; }
+.trash__row:hover .trash__check,
+.trash__row.is-sel .trash__check,
+.trash__check:focus-within { opacity: 1; }
+@media (hover: none) { .trash__check { opacity: 1; } }
 .trash__name { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .trash__ic { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: none;
   border-radius: 8px; background: var(--l-surface-high); color: var(--l-primary); }

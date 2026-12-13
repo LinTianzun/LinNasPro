@@ -232,6 +232,13 @@
     <string name="action_unfavorite">取消收藏</string>
     <string name="action_show">查看</string>
     <string name="vault_title">保险箱</string>
+    <string name="vault_default_root">默认保险箱</string>
+    <string name="vault_overview_hint">选择一个存储库，查看其中的保险箱</string>
+    <string name="vault_overview_empty">还没有可用的存储库保险箱</string>
+    <string name="vault_used_of_total">保险箱已占用 %1$s / 共 %2$s</string>
+    <string name="vault_pick_store_first">请先从上方选择存储库，再导入文件</string>
+    <string name="vault_root_unavailable">不可用</string>
+    <string name="vault_open_store">查看</string>
     <string name="vault_hero_unlocked">已解锁 · %1$d 项</string>
     <string name="vault_hero_hint">内容仅在本机加密保存</string>
     <string name="vault_menu">保险箱菜单</string>

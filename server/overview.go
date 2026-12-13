@@ -184,8 +184,8 @@ func (s *Server) buildOverview(r *http.Request) overviewResp {
 			log.Printf("总览:读取库 %s 容量失败: %v", lib.Name, err)
 			ol.Offline = true
 		} else {
-			ol.FreeMB = int64(free / 1e6)
-			ol.TotalMB = int64(total / 1e6)
+			ol.FreeMB = int64(free / (1 << 20))
+			ol.TotalMB = int64(total / (1 << 20))
 		}
 		resp.Libs = append(resp.Libs, ol)
 	}

@@ -45,6 +45,29 @@ internal fun LinNasProClient.vaultList(vt: String, path: String = ""): List<Vaul
     }
 }
 
+/**
+ * 保险箱根层「存储库总览」(/api/vault/roots)。返回主根 + 各存储库的保险箱用量卡片。
+ * 字段缺失一律按默认值容错(used/total/files → 0,available → true)。
+ */
+internal fun LinNasProClient.vaultRoots(vt: String): List<VaultRoot> {
+    val arr = JSONObject(get("/api/vault/roots", mapOf("vt" to vt))).optJSONArray("roots")
+        ?: return emptyList()
+    return (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        VaultRoot(
+            id = o.optString("id"),
+            name = o.optString("name"),
+            libId = o.optString("libId"),
+            libName = o.optString("libName"),
+            usedBytes = o.optLong("usedBytes"),
+            totalBytes = o.optLong("totalBytes"),
+            freeBytes = o.optLong("freeBytes"),
+            files = o.optInt("files"),
+            available = o.optBoolean("available", true),
+        )
+    }
+}
+
 internal fun LinNasProClient.vaultRawUrl(vt: String, name: String, download: Boolean = false): String =
     url("/api/vault/raw", buildMap {
         put("vt", vt); put("name", name)

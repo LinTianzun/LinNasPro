@@ -22,7 +22,7 @@ func (s *Server) handleDisks(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			continue
 		}
-		out = append(out, diskInfo{ID: lib.ID, Name: lib.Name, Path: lib.Path, FreeMB: free / 1e6, TotalMB: total / 1e6})
+		out = append(out, diskInfo{ID: lib.ID, Name: lib.Name, Path: lib.Path, FreeMB: free / (1 << 20), TotalMB: total / (1 << 20)})
 	}
 	writeJSON(w, 200, out)
 }

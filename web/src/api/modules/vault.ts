@@ -152,6 +152,24 @@ function vtOpts(vt: string, opts: ApiOptions = {}): ApiOptions {
   return { ...opts, headers: { ...(opts.headers ?? {}), 'X-Vault-Token': vt } }
 }
 
+/** 保险箱「存储库总览」：最外层做库卡片时用，usage 都是字节。 */
+export interface VaultRootStat {
+  /** "" = 主根（默认保险箱） */
+  id: string
+  libId: string
+  name: string
+  libName: string
+  usedBytes: number
+  totalBytes: number
+  freeBytes: number
+  files: number
+  available: boolean
+}
+
+export function vaultRoots(vt: string): Promise<{ roots: VaultRootStat[] }> {
+  return api('/api/vault/roots', vtOpts(vt))
+}
+
 export function vaultLs(vt: string, path: string): Promise<VaultEntry[]> {
   return api(`/api/vault/ls?path=${encodeURIComponent(path)}`, vtOpts(vt))
 }

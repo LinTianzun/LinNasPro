@@ -367,3 +367,33 @@ func TestBuildOverviewAlertsIndex(t *testing.T) {
 		t.Errorf("告警条数应不超过 %d,得到 %d", overviewMaxAlerts, len(alerts))
 	}
 }
+
+// TestOverviewCapacityIsBinaryMB 容量换算必须是 1024 进制(MiB 记为 MB)。
+// 前端 (web/src/lib/format.ts fmtSize / Android FileRows.sizeMB) 都按 1024 还原,
+// 服务端若用 1e6 会整体偏小约 4.9%(3TB 盘少显示 ~150GB)。
+func TestOverviewCapacityIsBinaryMB(t *testing.T) {
+	s, _ := newOverviewTestServer(t)
+	rec := httptest.NewRecorder()
+	s.handleOverview(rec, overviewRequest("admin", "admin"))
+	var raw map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	libs, _ := raw["libs"].([]any)
+	if len(libs) == 0 {
+		t.Fatal("libs empty")
+	}
+	lib0 := libs[0].(map[string]any)
+	free, total, err := diskUsage(s.cfg.Libraries[0].Path)
+	if err != nil {
+		t.Skipf("diskUsage unavailable: %v", err)
+	}
+	gotFree := int64(lib0["freeMB"].(float64))
+	gotTotal := int64(lib0["totalMB"].(float64))
+	if diff := gotFree - int64(free>>20); diff < -1 || diff > 1 {
+		t.Errorf("freeMB = %d, want %d (bytes>>20)", gotFree, free>>20)
+	}
+	if diff := gotTotal - int64(total>>20); diff < -1 || diff > 1 {
+		t.Errorf("totalMB = %d, want %d (bytes>>20)", gotTotal, total>>20)
+	}
+}

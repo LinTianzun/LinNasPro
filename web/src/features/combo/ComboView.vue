@@ -1520,13 +1520,21 @@ async function deleteCombo() {
   box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 75%, transparent);
 }
 .crow--sel .crow__nm { color: var(--l-primary); font-weight: var(--fw-semibold); }
-/* 被拖起的条目:轻微抬起 + 虚描边,和「让位中的其它条目」区分开。 */
+/* 被拖起的源卡片:轻微放大 + 抬升阴影 + 半透明 + 虚描边,和「让位中的其它条目」区分开。
+   transform / opacity / box-shadow 走与 FLIP 同量级的缓动,抬起与落下都不生硬。 */
 .crow--dragging {
-  opacity: 0.9;
+  position: relative;
+  z-index: 3;
+  opacity: 0.86;
+  transform: scale(1.015);
   outline: 1px dashed var(--l-primary);
   outline-offset: -1px;
   background: var(--l-surface);
   background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--l-ink) 16%, transparent);
+  transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
 }
 .crow--dragging .crow__nm { color: var(--l-primary); }
 .crow--missing .crow__nm { color: var(--l-text-dim); text-decoration: line-through; }
@@ -1568,7 +1576,7 @@ async function deleteCombo() {
 .combo__body--grid .crow__ic { width: 36px; height: 36px; }
 .combo__body--grid .crow__main { width: 100%; flex: 1 1 auto; }
 /* 勾选框:默认隐藏(visibility + opacity 双保险,不占焦点),仅在行 hover / 键盘聚焦 /
-   已选中时显示;网格模式同样规则。回收站(.trash / TrashRow)不使用本样式,保持常显。 */
+   已选中时显示;网格模式同样规则。回收站/分享的勾选各自在 TrashRow / ShareCard 内,同样默认隐藏。 */
 .combo__body--grid .crow__check { position: absolute; top: 8px; right: 8px; }
 .combo__body--grid .crow:hover .crow__check,
 .combo__body--grid .crow:focus-within .crow__check,

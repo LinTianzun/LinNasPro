@@ -56,7 +56,9 @@ import {
   vaultSeriesDelete,
   vaultSeriesAdd,
   vaultSeriesRemove,
+  vaultRoots,
   type VaultEntry,
+  type VaultRootStat,
   type VaultMigratePlan,
   type VaultSeriesItem,
 } from '@/api/modules/vault'
@@ -83,6 +85,21 @@ function loadView(): ViewMode {
 
 const path = ref('') // 相对保险箱根(""=根)
 const entries = ref<VaultEntry[]>([])
+// 保险箱最外层「存储库总览」：根层先列出参与保险箱的存储库卡片，
+// 点卡片才进入该库的保险箱；主根卡进入后用 rootFocus='primary' 区分（逻辑路径仍是 ""）。
+const roots = ref<VaultRootStat[]>([])
+const rootsLoading = ref(false)
+const rootFocus = ref<'all' | 'primary'>('all')
+// 只有服务端确认有多根信息时才显示总览;老服务端 / 不含该接口的 mock 回落到传统根列表,
+// 这样旧数据、旧客户端与既有 e2e 都不受影响。
+const isRootOverview = computed(
+  () =>
+    scope.value === 'dir' &&
+    path.value === '' &&
+    rootFocus.value === 'all' &&
+    roots.value.length > 0 &&
+    !vaultQuery.value.trim(),
+)
 const loading = ref(false)
 const error = ref('')
 const view = ref<ViewMode>(loadView())
@@ -227,8 +244,11 @@ const displayEntries = computed<VaultEntry[]>(() => {
   const byName = (a: VaultEntry, b: VaultEntry) =>
     a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1
   if (scope.value === 'dir') {
-    if (!q) return entries.value
-    return entries.value.filter((e) => e.name.toLowerCase().includes(q)).sort(byName)
+    // 主根视图只显示主根条目：服务端 ls("") 会把所有存储库的保险箱汇总在一起,
+    // 按 lib 字段过滤后才是「默认保险箱」自己的内容。
+    const base = rootFocus.value === 'primary' && path.value === '' ? entries.value.filter((e) => !e.lib) : entries.value
+    if (!q) return base
+    return base.filter((e) => e.name.toLowerCase().includes(q)).sort(byName)
   }
   if (scope.value === 'series') return []
   if (String(scope.value).startsWith('s:')) return seriesEntries.value
@@ -903,6 +923,10 @@ function errText(e: unknown, fallback: string): string {
 const dirReturn = ref<{ scope: string; path: string } | null>(null)
 
 function backFromDir() {
+  if (rootFocus.value === 'primary' && path.value === '') {
+    backToRoots()
+    return
+  }
   const back = dirReturn.value
   dirReturn.value = null
   scope.value = 'dir'
@@ -1052,6 +1076,7 @@ async function load() {
   error.value = ''
   try {
     entries.value = await vaultLs(vault.vt, path.value)
+    if (path.value === '') void loadRoots()
   } catch (e) {
     const msg = e instanceof Error ? e.message : '读取失败'
     if ((e as { status?: number }).status === 401) {
@@ -1064,6 +1089,53 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+async function loadRoots() {
+  if (!vault.vt) return
+  rootsLoading.value = true
+  try {
+    const r = await vaultRoots(vault.vt)
+    roots.value = r.roots ?? []
+  } catch {
+    roots.value = []
+  } finally {
+    rootsLoading.value = false
+  }
+}
+
+/** 从总览进入某个存储库的保险箱根。 */
+function enterRoot(r: VaultRootStat) {
+  rootFocus.value = r.id ? 'all' : 'primary'
+  path.value = r.id ? `lib:${r.id}` : ''
+  scope.value = 'dir'
+  sel.value = ''
+  cursor.value = -1
+  selection.clear()
+  vaultQuery.value = ''
+  void load()
+}
+
+/** 回到存储库总览。 */
+function backToRoots() {
+  rootFocus.value = 'all'
+  path.value = ''
+  scope.value = 'dir'
+  sel.value = ''
+  cursor.value = -1
+  selection.clear()
+  void load()
+}
+
+/** 总览卡片的容量文案:保险箱已占用 X / 共 Y。 */
+function rootUsageText(r: VaultRootStat): string {
+  if (!r.available) return '暂不可用'
+  const used = fmtSize(r.usedBytes || 0)
+  return r.totalBytes > 0 ? `保险箱已占用 ${used} / 共 ${fmtSize(r.totalBytes)}` : `保险箱已占用 ${used}`
+}
+function rootPct(r: VaultRootStat): number {
+  if (!r.totalBytes || r.totalBytes <= 0) return 0
+  return Math.min(100, Math.round(((r.usedBytes || 0) / r.totalBytes) * 100))
 }
 
 function joinRel(name: string): string {
@@ -1764,7 +1836,7 @@ useHotkeys(
       <div class="vault__bar">
         <div class="vault__bar-context">
         <LnBtn
-          v-if="scope === 'dir'"
+          v-if="scope === 'dir' && !isRootOverview"
           variant="ghost"
           size="sm"
           icon="prev"
@@ -1772,6 +1844,9 @@ useHotkeys(
           @click="backFromDir"
         >上一级</LnBtn>
         <Breadcrumb :path="crumbPath" :lib-name="'保险箱'" :segment-labels="crumbLabels" @navigate="goSeg" />
+        <div v-if="rootFocus === 'primary' && path === ''" class="vault__scopechip" data-testid="vault-primary-head">
+          <LnIcon name="folder" :size="14" />默认保险箱
+        </div>
         <div v-if="scope === 'series'" class="vault__scopechip" data-testid="series-list-head">
           <LnIcon name="film" :size="14" />我的系列 · {{ series.length }} 个
         </div>
@@ -1825,7 +1900,7 @@ useHotkeys(
             <button class="vault__seg-btn" data-testid="vault-view-list" :class="{ 'vault__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>
             <button class="vault__seg-btn" data-testid="vault-view-grid" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
           </div>
-          <template v-if="!inSeries">
+          <template v-if="!inSeries && !isRootOverview">
             <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
             <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="openImportFromLib">导入加密</LnBtn>
             <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传加密</LnBtn>
@@ -1904,6 +1979,40 @@ useHotkeys(
         <div v-else-if="inSeries && seriesDrill && seriesDrillError" class="vault__drill-state vault__drill-state--err" data-testid="series-drill-error">
           <span>{{ seriesDrillError }}</span>
           <LnBtn variant="tonal" size="sm" data-testid="series-drill-retry" @click="loadSeriesDrill(seriesDrill?.path ?? '')">重试</LnBtn>
+        </div>
+        <!-- 最外层:存储库总览(与「我的文件」一致:先选库,再进库里的保险箱) -->
+        <div v-else-if="isRootOverview" class="vroots" data-testid="vault-roots">
+          <LnSpinner v-if="rootsLoading && !roots.length" />
+          <p v-if="!rootsLoading && !roots.length" class="vroots__hint">
+            还没有可用的存储库保险箱。先在「我的文件」里添加存储库,再回到这里。
+          </p>
+          <article
+            v-for="r in roots"
+            :key="r.id || 'primary'"
+            class="vroot"
+            :class="{ 'vroot--off': !r.available }"
+            tabindex="0"
+            role="button"
+            :data-testid="'vault-root-' + (r.id || 'primary')"
+            :aria-label="`打开 ${r.name} 的保险箱`"
+            @click="enterRoot(r)"
+            @keydown.enter.prevent="enterRoot(r)"
+          >
+            <div class="vroot__icon" :class="{ 'vroot__icon--primary': !r.id }">
+              <LnIcon name="folder" :size="26" />
+            </div>
+            <div class="vroot__main">
+              <div class="vroot__name">{{ r.id ? r.name : '默认保险箱' }}</div>
+              <div class="vroot__usage">{{ rootUsageText(r) }}</div>
+              <div class="vroot__bar"><span :style="{ width: rootPct(r) + '%' }" /></div>
+              <div class="vroot__meta">
+                <span>{{ r.files }} 个文件</span>
+                <span>{{ rootPct(r) }}%</span>
+              </div>
+            </div>
+            <span v-if="!r.available" class="vroot__badge">不可用</span>
+            <LnIcon v-else name="next" :size="18" class="vroot__chev" />
+          </article>
         </div>
         <LnEmptyState v-else-if="displayEntries.length === 0" icon="lock" :title="String(scope).startsWith('s:') ? '这个系列还是空的' : '这里还没有内容'" hint="上传文件,或切换到「目录浏览」新建文件夹" />
 
@@ -2482,6 +2591,92 @@ useHotkeys(
 </template>
 
 <style scoped>
+
+/* 保险箱最外层:存储库总览卡片(与「我的文件」存储库卡同构) */
+.vroots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  padding: 16px;
+  align-content: start;
+}
+.vroots__hint {
+  grid-column: 1 / -1;
+  margin: 8px 4px;
+  color: var(--l-text-dim);
+  font-size: var(--fs-sm);
+}
+.vroot {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-lg);
+  background: var(--l-surface);
+  cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.vroot:hover,
+.vroot:focus-visible {
+  border-color: var(--l-primary);
+  background: var(--l-surface-high);
+  outline: 2px solid var(--l-primary-weak, rgb(40 91 200 / .18));
+  outline-offset: 1px;
+}
+.vroot--off { cursor: not-allowed; opacity: .55; }
+.vroot__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--l-primary);
+  background: var(--l-primary-weak, rgb(40 91 200 / .12));
+}
+.vroot__icon--primary { color: var(--l-text-dim); background: var(--l-surface-high); }
+.vroot__main { flex: 1; min-width: 0; }
+.vroot__name {
+  font-weight: 600;
+  font-size: var(--fs-md, 14px);
+  color: var(--l-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vroot__usage {
+  margin-top: 3px;
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vroot__bar {
+  margin-top: 8px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--l-outline);
+  overflow: hidden;
+}
+.vroot__bar > span { display: block; height: 100%; border-radius: 999px; background: var(--l-primary); }
+.vroot__meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: var(--fs-xs, 12px);
+  color: var(--l-text-dim);
+}
+.vroot__badge {
+  align-self: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--fs-xs, 12px);
+  color: var(--l-text-dim);
+  background: var(--l-surface-high);
+}
+.vroot__chev { align-self: center; color: var(--l-text-3, var(--l-text-dim)); }
 /* 键盘光标 */
 .is-cursor {
   outline: 2px solid var(--l-primary);

@@ -262,6 +262,10 @@ import java.io.File
         ui.items = emptyList()
         ui.empty = false
         ui.selection = emptySet()
+        // 重新解锁后又是最外层「存储库总览」。
+        ui.overview = true
+        ui.roots = emptyList()
+        ui.rootName = ""
         // 临时明文目录(vault_dl:下载/导出中转)必须一起清掉,否则锁定后文件仍躺在缓存目录里。
         runCatching { File(cacheDir, "vault_dl").deleteRecursively() }
         // 手动锁定只清会话,不清已保存的指纹密码:重进保险箱仍可自动弹指纹。

@@ -163,9 +163,16 @@ function onAction(key: string): void {
 .sharecard { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 10px 12px 12px; cursor: pointer; }
 /* 顶部一行:勾选在左、状态标在右。都不再绝对定位,不会压住下面的图标。 */
 .sharecard__top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; min-height: 20px; }
-/* 勾选框在两种模式里共用同一个钩子(.sharecard__check),列表里只是不再绝对定位。 */
-.sharecard__check { display: inline-flex; align-items: center; cursor: pointer; }
+/* 勾选框在两种模式里共用同一个钩子(.sharecard__check),列表里只是不再绝对定位。
+   默认隐藏(hover / 已选中 / 键盘聚焦才显现),触摸设备常显;opacity 方案见 FileEntry。 */
+.sharecard__check { display: inline-flex; align-items: center; cursor: pointer;
+  opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .sharecard__check input { accent-color: var(--l-primary); width: 17px; height: 17px; }
+.aggcard--share:hover .sharecard__check,
+.aggcard--sel .sharecard__check,
+.sharecard__check:focus-within { opacity: 1; }
+@media (hover: none) { .sharecard__check { opacity: 1; } }
+/* showFilters 关闭时的占位:保留 17px 让顶部一行高度不跳。 */
 .sharecard__check-ph { display: inline-block; width: 17px; height: 17px; }
 .sharecard__status { display: inline-flex; flex: none; }
 .sharecard__ic { margin-top: 8px; width: 42px; height: 42px; flex: none; display: inline-flex; align-items: center; justify-content: center;

@@ -181,3 +181,62 @@ func TestVaultRootsConcurrentWithLibraryChanges(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// TestVaultRootsOverview 校验「存储库总览」接口:未解锁 401;解锁后主根排第一,
+// 用量按根内真实文件统计,且容量口径返回字节。
+func TestVaultRootsOverview(t *testing.T) {
+	s := newVaultTestServer(t)
+	if rec := callVaultHandler(t, s.handleVaultRoots, http.MethodGet, "/api/vault/roots", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("locked roots status = %d, want 401", rec.Code)
+	}
+	mustSetupVault(t, s, "pw1234")
+	tok := mustUnlockVault(t, s, "pw1234")
+
+	root := s.vaultRoots()[0]
+	if err := os.MkdirAll(root.Dir, 0o755); err != nil {
+		t.Fatalf("mkdir root: %v", err)
+	}
+	payload := bytes.Repeat([]byte("x"), 4096)
+	if err := os.WriteFile(filepath.Join(root.Dir, "a.bin"), payload, 0o600); err != nil {
+		t.Fatalf("write file: %v", err)
+	}
+
+	rec := callVaultHandler(t, s.handleVaultRoots, http.MethodGet, "/api/vault/roots?vt="+tok, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("roots status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Roots []struct {
+			ID         string `json:"id"`
+			Name       string `json:"name"`
+			LibID      string `json:"libId"`
+			UsedBytes  int64  `json:"usedBytes"`
+			TotalBytes int64  `json:"totalBytes"`
+			FreeBytes  int64  `json:"freeBytes"`
+			Files      int64  `json:"files"`
+			Available  bool   `json:"available"`
+		} `json:"roots"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode roots: %v", err)
+	}
+	if len(resp.Roots) == 0 {
+		t.Fatal("roots empty")
+	}
+	if first := resp.Roots[0]; first.ID != "" {
+		t.Fatalf("primary root should be first, got id=%q", first.ID)
+	}
+	first := resp.Roots[0]
+	if first.UsedBytes < int64(len(payload)) {
+		t.Fatalf("usedBytes = %d, want >= %d", first.UsedBytes, len(payload))
+	}
+	if first.Files < 1 {
+		t.Fatalf("files = %d, want >= 1", first.Files)
+	}
+	if !first.Available {
+		t.Fatal("primary root should be available")
+	}
+	if first.TotalBytes <= 0 {
+		t.Fatalf("totalBytes = %d, want > 0", first.TotalBytes)
+	}
+}

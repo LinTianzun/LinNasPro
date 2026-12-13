@@ -6,7 +6,7 @@
 
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**——在保留原版「局域网本地云盘 + 单 exe 服务端 + Android 客户端」核心能力的基础上，服务端持续完善（增量索引 / 存储分析 / 安全与分享增强等），Web 管理端重写为 Vue 3 版本，Android 端渐进式现代化（分层 + 状态机 + Jetpack Compose 试点）。仓库历史保留原版提交，原版仓库地址见上。
 
-> 当前组件版本：Windows 服务端 **1.18.77**；Android 客户端 **2.4.67**（`versionCode` 278）；Web 管理端 **2.5.45**（Vue 3 + Vite + TS 重构版,已切换为内嵌 UI）。组件独立演进，版本号不要求一致。发布说明见 [RELEASING.md](RELEASING.md)。
+> 当前组件版本：Windows 服务端 **1.18.78**；Android 客户端 **2.4.68**（`versionCode` 279）；Web 管理端 **2.5.46**（Vue 3 + Vite + TS 重构版,已切换为内嵌 UI）。组件独立演进，版本号不要求一致。发布说明见 [RELEASING.md](RELEASING.md)。
 
 ## 组成
 

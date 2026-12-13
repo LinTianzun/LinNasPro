@@ -232,6 +232,13 @@
     <string name="action_unfavorite">Remove from favorites</string>
     <string name="action_show">View</string>
     <string name="vault_title">Vault</string>
+    <string name="vault_default_root">Default vault</string>
+    <string name="vault_overview_hint">Pick a storage to view the vault inside it</string>
+    <string name="vault_overview_empty">No storage vaults available yet</string>
+    <string name="vault_used_of_total">Vault used %1$s / %2$s total</string>
+    <string name="vault_pick_store_first">Pick a storage above before importing files</string>
+    <string name="vault_root_unavailable">Unavailable</string>
+    <string name="vault_open_store">View</string>
     <string name="vault_hero_unlocked">Unlocked · %1$d items</string>
     <string name="vault_hero_hint">Encrypted and stored on your own disk</string>
     <string name="vault_menu">Vault menu</string>

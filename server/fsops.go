@@ -54,8 +54,8 @@ func logicalDrives() []map[string]any {
 		}
 		m := map[string]any{"letter": letter, "name": letter, "type": typ}
 		if free, total, derr := diskUsage(letter); derr == nil {
-			m["freeMB"] = free / 1e6
-			m["totalMB"] = total / 1e6
+			m["freeMB"] = free / (1 << 20)
+			m["totalMB"] = total / (1 << 20)
 		}
 		out = append(out, m)
 	}

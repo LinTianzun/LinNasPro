@@ -474,19 +474,20 @@ function onAddLib() {
   background: color-mix(in srgb, var(--l-primary) 18%, transparent);
 }
 .sidenav--collapsed .sidenav__item--active::before { display: none; }
-/* 折叠态:JS 驱动的即时悬浮提示(侧栏 overflow:hidden,不能靠 ::after 溢出) */
+/* 折叠态:JS 驱动的即时悬浮提示(侧栏 overflow:hidden,不能靠 ::after 溢出)。
+   字号对齐全局 --fs-sm(此前用 --fs-md 在收起态显得过大),配合更紧凑的内边距/行高,悬浮层更干净。 */
 .sidenav__tip {
   position: fixed;
   z-index: 90;
   transform: translateY(-50%);
-  padding: 7px 12px;
-  border-radius: 10px;
+  padding: 5px 10px;
+  border-radius: 8px;
   background: var(--l-surface-high);
   border: var(--stroke) solid var(--l-outline);
   color: var(--l-text);
-  font-size: var(--fs-md);
-  font-weight: 600;
-  line-height: 1.25;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  line-height: 1.4;
   white-space: nowrap;
   box-shadow: var(--card-shadow);
   pointer-events: none;

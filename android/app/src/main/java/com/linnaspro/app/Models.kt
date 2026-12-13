@@ -103,6 +103,41 @@ data class VaultEntry(
     val libName: String = "",
 )
 
+/**
+ * 保险箱根层「存储库总览」的一张卡(/api/vault/roots)。
+ *
+ * `id == ""` 表示主根(默认保险箱);其余每项对应一个存储库的保险箱根 `lib:<libId>`。
+ * 服务端字段全部按容错处理:缺失即为 0 / false 之外的默认值。
+ */
+data class VaultRoot(
+    val id: String = "",
+    val name: String = "",
+    val libId: String = "",
+    val libName: String = "",
+    val usedBytes: Long = 0,
+    val totalBytes: Long = 0,
+    val freeBytes: Long = 0,
+    val files: Int = 0,
+    val available: Boolean = true,
+) {
+    /** 主根(默认保险箱):id 为空。 */
+    val isMain: Boolean get() = id.isBlank()
+
+    /** 进入该根保险箱的逻辑路径:存储库为 `lib:<libId>`,主根为空串。 */
+    val entryPath: String get() = if (libId.isNotBlank()) "lib:$libId" else ""
+
+    /** 已用占比 0..1(总量未知时按 0)。 */
+    fun usedFraction(): Float =
+        if (totalBytes > 0) (usedBytes.toDouble() / totalBytes).coerceIn(0.0, 1.0).toFloat() else 0f
+}
+
+/**
+ * 总览里实际显示的卡片:主根仅当其中确有内容(有文件或已占用字节)时出现;
+ * 存储库根始终显示。避免一个空的「默认保险箱」永久占位。
+ */
+internal fun visibleVaultRoots(roots: List<VaultRoot>): List<VaultRoot> =
+    roots.filter { !it.isMain || it.files > 0 || it.usedBytes > 0 }
+
 /** 磁盘/存储库剩余空间(/api/disks)。 */
 data class DiskInfo(
     val id: String,

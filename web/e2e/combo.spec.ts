@@ -109,7 +109,9 @@ test.describe('合集与收藏夹', () => {
   test('合集打开页:标题、计数、失效标记,点目录回到所在库', async ({ page }) => {
     await page.goto('/#/combo?kind=collection&id=c1&name=春节合集')
     await expect(page.getByTestId('combo-title')).toContainText('春节合集')
-    await expect(page.locator('.combo__sub')).toContainText('3 项')
+    // 副标题口径已改为「文件夹/文件」计数(与文件浏览一致),不再用笼统的「N 项」。
+    await expect(page.locator('.combo__sub')).toContainText('1 个文件夹')
+    await expect(page.locator('.combo__sub')).toContainText('1 个文件')
     await expect(page.locator('.combo__sub')).toContainText('1 项已失效')
     await expect(page.getByTestId('combo-entry')).toHaveCount(3)
 
@@ -132,11 +134,13 @@ test.describe('合集与收藏夹', () => {
     await expect(page.getByTestId('combo-flat-files')).toBeVisible()
     const flat = page.getByTestId('combo-flat-file')
     await expect(flat).toHaveCount(4)
+    // 合集内顺序跟随用户手动排序(entries 顺序),不再强制自然序:
+    // 这里 mock 的合集条目顺序是 第二季(11/12)在前、第一季(01/02)在后。
     expect(await flat.locator('.crow__nm').allTextContents()).toEqual([
-      '第01集.mp4',
-      '第02集.mp4',
       '第11集.mp4',
       '第12集.mp4',
+      '第01集.mp4',
+      '第02集.mp4',
     ])
     // 视觉顺序:文件夹区在上,展平区在下
     const dirBox = (await page.getByTestId('combo-entry-body').boundingBox())!
@@ -172,10 +176,14 @@ test.describe('合集与收藏夹', () => {
     await page.locator('.aggcard').first().dblclick()
     const row = page.getByTestId('combo-flat-file').filter({ hasText: '第01集.mp4' })
 
-    // 单击只勾选/高亮,不切页
-    await row.locator('.crow__main').click()
+    // 单击正文只「定位/看详情」,不勾选也不切页;勾选走行首复选框(悬停才显现)。
+    const check = row.locator('input[type=checkbox]')
+    await expect(check).toHaveCSS('visibility', 'hidden')
+    await row.hover()
+    await expect(check).toHaveCSS('visibility', 'visible')
+    await check.check()
     await expect(row).toHaveClass(/crow--sel/)
-    await expect(row.locator('input[type=checkbox]')).toBeChecked()
+    await expect(check).toBeChecked()
     await expect(page).toHaveURL(/#\/browse\?scope=collections/)
 
     // 双击直接进媒体库页内播放器
@@ -185,7 +193,8 @@ test.describe('合集与收藏夹', () => {
     expect(q.get('type')).toBe('video')
     expect(q.get('play')).toBe(`${SEASON1}/第01集.mp4`)
     const list = JSON.parse(q.get('list') || '[]') as { path: string; name: string }[]
-    expect(list.map((x) => x.name)).toEqual(['第01集.mp4', '第02集.mp4', '第11集.mp4', '第12集.mp4'])
+    // 播单顺序同样跟随合集手动顺序(第二季在前)。
+    expect(list.map((x) => x.name)).toEqual(['第11集.mp4', '第12集.mp4', '第01集.mp4', '第02集.mp4'])
 
     await expect(page.getByTestId('media-player-inline-video')).toBeVisible()
     await expect(page.getByTestId('media-playlist').locator('.med__listrow')).toHaveCount(4)
@@ -224,7 +233,7 @@ test.describe('合集与收藏夹', () => {
     await expect(page.getByTestId('agg-combo')).toBeVisible()
     await expect(page.getByTestId('combo-title')).toContainText('旅行照片')
     // 返回按钮退出下钻并摘掉 drill
-    await page.getByTitle(/返回我的收藏/).click()
+    await page.getByTitle(/返回我的收藏/).first().click()
     await expect(page.getByTestId('agg-combo')).toHaveCount(0)
     await expect(page).not.toHaveURL(/drill=/)
     await expect(page).toHaveURL(/scope=favorites/)

@@ -293,8 +293,15 @@ function setRoot(el: unknown): void {
 .aggcard__more:focus-visible { opacity: 1; }
 @media (hover: none) { .aggcard__more { opacity: 1; } }
 .aggcard__more:hover { color: var(--l-primary); border-color: var(--l-primary); }
-.aggcard__check { position: absolute; top: 6px; left: 6px; z-index: 2; cursor: pointer; }
+/* 勾选框默认隐藏:仅卡片 hover / 已选中 / 键盘聚焦时淡入显现(与 FileEntry 的 .fe__check /
+   .feg__check 同一套 opacity 方案)。触摸设备没有 hover,用 @media(hover:none) 常显。 */
+.aggcard__check { position: absolute; top: 6px; left: 6px; z-index: 2; cursor: pointer;
+  opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .aggcard__check input { accent-color: var(--l-primary); width: 17px; height: 17px; }
+.aggcard:hover .aggcard__check,
+.aggcard--sel .aggcard__check,
+.aggcard__check:focus-within { opacity: 1; }
+@media (hover: none) { .aggcard__check { opacity: 1; } }
 /* 列表模式:勾选框从「浮在封面左上」改为行内首列——绝对定位会压住 34px 缩略图(用户报重合)。 */
 .aggcard--list .aggcard__check { position: static; flex: none; order: -1; margin-right: var(--sp-2); }
 /* 列表模式:卡片压成行(与 BrowseView 既有 .agg__grid--list 视觉一致)。 */

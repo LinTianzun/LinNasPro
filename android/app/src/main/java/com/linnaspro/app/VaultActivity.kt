@@ -130,8 +130,14 @@ class VaultActivity : AppCompatActivity() {
                     onFavorites = { if (vt == null) toast(getString(R.string.vault_please_unlock)) else showVaultFavorites() },
                     onCreateFolder = { if (vt == null) toast(getString(R.string.vault_please_unlock)) else showMkdir() },
                     onChangePassword = { if (vt == null) toast(getString(R.string.vault_please_unlock)) else showChangePassword() },
-                    onUpload = { withVaultToken { pickFile.launch(arrayOf("*/*")) } },
-                    onImport = { withVaultToken { pickLibraryFiles { vps -> importPaths(vps) } } },
+                    onUpload = {
+                        if (ui.overview) toast(getString(R.string.vault_pick_store_first))
+                        else withVaultToken { pickFile.launch(arrayOf("*/*")) }
+                    },
+                    onImport = {
+                        if (ui.overview) toast(getString(R.string.vault_pick_store_first))
+                        else withVaultToken { pickLibraryFiles { vps -> importPaths(vps) } }
+                    },
                     onExport = {
                         toast(getString(R.string.vault_batch_hint))
                     },
@@ -179,6 +185,8 @@ class VaultActivity : AppCompatActivity() {
                     onSeriesEntryLongPress = { o -> o.item.rel.takeIf { it != ".." }?.let { toggleVaultSelection(it) } },
                     onSeriesEntryMore = { o -> showSeriesEntryMenu(o) },
                     onSeriesDrillTo = { d -> seriesDrillTo(d) },
+                    onOpenRoot = { root -> openVaultRoot(root) },
+                    onOverview = { goOverview() },
                 )
             }
         }
@@ -187,6 +195,8 @@ class VaultActivity : AppCompatActivity() {
         })
         // 进程被系统杀掉后从最近任务回来:回到上次所在的子目录(解锁后 loadList 直接用 vaultPath)。
         vaultPath = savedInstanceState?.getString(STATE_VAULT_PATH) ?: ""
+        // 首次进入:最外层是「存储库总览」(除非从最近任务恢复到某个子目录)。
+        ui.overview = vaultPath.isBlank()
         enter()
     }
 
@@ -199,14 +209,41 @@ class VaultActivity : AppCompatActivity() {
         when {
             ui.seriesMode == 2 -> if (ui.seriesDrill.isNotBlank()) seriesDrillUp() else goSeriesList()
             ui.seriesMode == 1 -> goVaultRoot()
+            // 总览是最外层:再返回就退出页面。
+            ui.overview -> finish()
             vaultPath.isNotEmpty() -> {
-                vaultPath = vaultParentPath(vaultPath)
-                loadList()
+                val parent = vaultParentPath(vaultPath)
+                // 从「库根」(lib:<id>)再往上 = 回到存储库总览;从子目录退到库根仍是库根。
+                if (parent.isEmpty() && vaultPath.startsWith("lib:")) {
+                    goOverview()
+                } else {
+                    vaultPath = parent
+                    loadList()
+                }
             }
             // 根目录直接退出:不锁屏。保险箱的解锁状态跟着「这次登录的进程会话」走,
             // 只有退出 App / 重新登录才需要再验证;lockNow() 现在是顶栏的显式「锁定」按钮。
             else -> finish()
         }
+    }
+
+    /** 从总览进入某个存储库(或主根)的保险箱目录。 */
+    private fun openVaultRoot(root: VaultRoot) {
+        ui.overview = false
+        ui.rootName = if (root.isMain) "" else root.libName
+        vaultPath = root.entryPath
+        // 清掉上一层遗留的选中项,再按新路径加载(exitVaultSelection 内部会 loadList)。
+        exitVaultSelection()
+    }
+
+    /** 回到「存储库总览」:从库根面包屑或返回键触发。 */
+    private fun goOverview() {
+        ui.overview = true
+        ui.rootName = ""
+        vaultPath = ""
+        ui.items = emptyList()
+        ui.roots = emptyList()
+        exitVaultSelection()
     }
 
     // 评审 P2 曾加过「退到后台就自锁」,按用户 2026-12-08 反馈撤掉:

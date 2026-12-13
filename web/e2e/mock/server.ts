@@ -370,6 +370,9 @@ export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> 
     status: 200, body: { confirm: false, files: 0, bytes: 0, plaintext: 0, legacyContainers: 0 },
   }))
   await mock(page, '/api/vault/lock', () => ({ status: 200, body: { ok: true } }))
+  // 默认不提供多根总览(空数组):老 spec 保持「根层直接列文件」的既有行为;
+  // 需要覆盖总览的 spec 用 extraRoutes 覆盖这个端点。
+  await mock(page, '/api/vault/roots*', () => ({ status: 200, body: { roots: [] } }))
   await mock(page, '/api/vault/ls*', () => ({
     status: 200, body: [
       { name: '加密文档.txt', path: '加密文档.txt', size: 4096, modTime: 1735689600, isDir: false },

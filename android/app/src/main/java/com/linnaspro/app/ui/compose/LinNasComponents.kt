@@ -74,16 +74,16 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
 ) {
     val lin = LocalLinNasColors.current
-    AlertDialog(
+    LinAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
+        title = { Text(title, color = lin.text) },
+        text = { Text(text, color = lin.textDim) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text(confirmText, color = if (destructive) lin.danger else lin.primary)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = lin.primary) } },
     )
 }
 
@@ -125,10 +125,10 @@ fun InfoDialog(
     onDismiss: () -> Unit,
 ) {
     val lin = LocalLinNasColors.current
-    AlertDialog(
+    LinAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
+        title = { Text(title, color = lin.text) },
+        text = { Text(text, color = lin.textDim) },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(closeText, color = lin.primary) }
         },

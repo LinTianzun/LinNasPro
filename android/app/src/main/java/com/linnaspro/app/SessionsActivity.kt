@@ -85,7 +85,6 @@ class SessionsActivity : ComponentActivity() {
                     onChangePassword = { showChangePassword = true },
                     onClick = { revokeTarget = it },
                 )
-            }
             if (showChangePassword) ChangePasswordDialog(
                 onToast = { toast(it) },
                 onDismiss = { showChangePassword = false },
@@ -125,6 +124,7 @@ class SessionsActivity : ComponentActivity() {
                         }
                     },
                 )
+            }
             }
         }
         load()

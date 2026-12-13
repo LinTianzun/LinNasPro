@@ -94,6 +94,11 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
 
     internal fun VaultActivity.loadList() {
         val token = vt ?: return
+        // 根层总览:不拉目录条目,改拉存储库卡片。
+        if (ui.overview) {
+            loadRoots(token)
+            return
+        }
         lifecycleScope.launch {
             val entries = try {
                 withContext(Dispatchers.IO) { client.vaultList(token, vaultPath) }
@@ -159,6 +164,43 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
             // 目录已变:丢掉上一层遗留的选中项,避免批量操作作用到已经看不见的条目上。
             validateSelection()
             syncActiveVaultTasks(token)
+        }
+    }
+
+    /**
+     * 加载保险箱根层「存储库总览」卡片(/api/vault/roots)。
+     * 与 [loadList] 共用同一套会话失效兜底:从免密会话恢复后首次失败 → 退回解锁。
+     */
+    internal fun VaultActivity.loadRoots(token: String) {
+        lifecycleScope.launch {
+            val roots = try {
+                withContext(Dispatchers.IO) { client.vaultRoots(token) }
+            } catch (e: Exception) {
+                if (resumedFromSession) {
+                    resumedFromSession = false
+                    vt = null
+                    VaultSession.lock()
+                    toast(getString(R.string.vault_session_expired))
+                    promptUnlock()
+                } else {
+                    toast(getString(R.string.vault_read_failed, e.message ?: ""))
+                }
+                return@launch
+            }
+            resumedFromSession = false
+            // 记住存储库 id → 名,供库根面包屑把 `lib:<id>` 显示成真实库名。
+            val knownLibs = LinkedHashMap(ui.libNames)
+            for (r in roots) {
+                if (r.libId.isNotBlank() && r.libName.isNotBlank()) knownLibs[r.libId] = r.libName
+            }
+            if (knownLibs != ui.libNames) ui.libNames = knownLibs
+            val visible = visibleVaultRoots(roots)
+            ui.roots = visible
+            ui.items = emptyList()
+            ui.empty = visible.isEmpty()
+            ui.hint = if (visible.isEmpty()) getString(R.string.vault_empty) else getString(R.string.vault_overview_hint)
+            vaultSelected.clear()
+            applyVaultSelectionBar()
         }
     }
 
