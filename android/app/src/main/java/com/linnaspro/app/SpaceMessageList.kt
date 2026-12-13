@@ -48,6 +48,7 @@ import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
 import com.linnaspro.app.ui.sheet.SheetHost
+import com.linnaspro.app.ui.space.SpaceConversation
 import com.linnaspro.app.ui.space.SwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -165,6 +166,16 @@ import java.util.UUID
         }
         m.attachments.forEach { a ->
             bubble.addView(attachmentView(a, fgAttr))
+        }
+        // 群聊里对端消息在气泡上方标出发送者名 + 设备名，避免同一条消息看不出是谁发的。
+        if (convKind == SpaceConversation.GROUP && !mine) {
+            val device = m.deviceName
+            val senderLine = if (device.isNotBlank()) "${senderName(m)} · $device" else senderName(m)
+            wrap.addView(
+                ScreenUi.text(this, senderLine, R.dimen.text_caption, R.attr.lTextDim, maxLines = 1, ellipsize = true).apply {
+                    setPadding(dp(4), 0, dp(4), dp(2))
+                },
+            )
         }
         wrap.addView(bubble)
         if (selecting) {
@@ -295,7 +306,7 @@ import java.util.UUID
     internal fun SpaceActivity.attachmentView(a: SpaceAttachment, fgAttr: Int): View {
         return if (a.mime.startsWith("image/")) {
             ImageView(this).apply {
-                load(client.spaceAttachmentUrl(a.id))
+                load(client.spaceAttachmentUrl(a))
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 contentDescription = a.name
                 layoutParams = LinearLayout.LayoutParams(dp(210), dp(150)).apply {

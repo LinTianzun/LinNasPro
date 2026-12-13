@@ -95,6 +95,12 @@ import java.util.UUID
 
     internal fun SpaceActivity.copySelected() {
         val picked = messages.filter { it.seq in selectedSeqs }
+        // 仅选中一条纯图片消息时,优先把图片本身写进剪贴板(FileProvider content URI)。
+        val images = picked.flatMap { it.attachments }.filter { it.mime.startsWith("image/") }
+        if (picked.size == 1 && images.size == 1 && summaryOf(picked[0]).isBlank()) {
+            copyImageToClipboard(images[0])
+            return
+        }
         val text = spaceJoinCopiedText(picked.map { summaryOf(it) })
         if (text.isBlank()) {
             toast(getString(R.string.ui_no_text_to_copy))
@@ -104,6 +110,43 @@ import java.util.UUID
         val n = picked.size
         exitSelect()
         toast(if (n > 1) "已复制 $n 条消息" else "已复制")
+    }
+
+    /**
+     * 复制图片:下载到 cache/share 并生成 FileProvider content URI 放进 ClipData;
+     * 任一步失败都回落到复制链接并 Snackbar 提示。
+     */
+    internal fun SpaceActivity.copyImageToClipboard(a: SpaceAttachment) {
+        val link = a.url.ifBlank { client.spaceAttachmentUrl(a.id) }
+        lifecycleScope.launch {
+            val uri = withContext(Dispatchers.IO) {
+                try {
+                    val dir = java.io.File(cacheDir, "share").apply { if (!exists()) mkdirs() }
+                    val safe = a.name.ifBlank { "image" }.replace('/', '_')
+                    val file = java.io.File(dir, if (safe.contains('.')) safe else "$safe.jpg")
+                    file.outputStream().use { out ->
+                        client.spaceDownloadAttachmentTo(a.id, a.url, out)
+                    }
+                    androidx.core.content.FileProvider.getUriForFile(
+                        this@copyImageToClipboard,
+                        "$packageName.fileprovider",
+                        file,
+                    )
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            if (uri != null && cm != null) {
+                cm.setPrimaryClip(ClipData.newUri(contentResolver, a.name.ifBlank { "image" }, uri))
+                exitSelect()
+                toast(getString(R.string.space_copied_image))
+                return@launch
+            }
+            copyToClipboard(link)
+            exitSelect()
+            toast(getString(R.string.space_copy_image_failed))
+        }
     }
 
     internal fun SpaceActivity.openSearch() {
@@ -146,7 +189,7 @@ import java.util.UUID
         searchJob = lifecycleScope.launch {
             delay(300)
             try {
-                val r = withContext(Dispatchers.IO) { client.spaceMessages(limit = 100, q = keyword) }
+                val r = withContext(Dispatchers.IO) { client.spaceMessages(limit = 100, q = keyword, conv = activeConv) }
                 if (keyword != searchInput.text?.toString()?.trim()) return@launch
                 searchQuery = keyword
                 searchResults.clear()
@@ -263,7 +306,7 @@ import java.util.UUID
             if (messages.none { it.seq == m.seq }) {
                 try {
                     val r = withContext(Dispatchers.IO) {
-                        client.spaceMessages(before = m.seq + 1, limit = 50)
+                        client.spaceMessages(before = m.seq + 1, limit = 50, conv = activeConv)
                     }
                     merge(r.messages)
                     cursor = maxOf(cursor, r.latest, r.messages.maxOfOrNull { it.seq } ?: 0L)
@@ -285,7 +328,7 @@ import java.util.UUID
         }
         lifecycleScope.launch {
             try {
-                val r = withContext(Dispatchers.IO) { client.spaceMessages(before = seq + 1, limit = 50) }
+                val r = withContext(Dispatchers.IO) { client.spaceMessages(before = seq + 1, limit = 50, conv = activeConv) }
                 merge(r.messages)
                 cursor = maxOf(cursor, r.latest, r.messages.maxOfOrNull { it.seq } ?: 0L)
                 render()

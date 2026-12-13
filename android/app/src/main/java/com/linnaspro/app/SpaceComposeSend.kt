@@ -48,6 +48,7 @@ import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
 import com.linnaspro.app.ui.sheet.SheetHost
+import com.linnaspro.app.ui.space.SpaceConversation
 import com.linnaspro.app.ui.space.SwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -74,7 +75,7 @@ import java.util.UUID
         lifecycleScope.launch {
             try {
                 val m = withContext(Dispatchers.IO) {
-                    client.spaceSend(text, clientId = clientId, replyTo = replyTo)
+                    client.spaceSend(text, clientId = clientId, replyTo = replyTo, conv = activeConv)
                 }
                 sentSeqs.add(m.seq)
                 input.setText("")
@@ -125,7 +126,7 @@ import java.util.UUID
             }
             att = uploaded
             val m = withContext(Dispatchers.IO) {
-                client.spaceSend(text, listOf(uploaded.id), clientId, replyTo)
+                client.spaceSend(text, listOf(uploaded.id), clientId, replyTo, conv = activeConv)
             }
             sentSeqs.add(m.seq)
             input.setText("")
@@ -188,7 +189,7 @@ import java.util.UUID
                 }
                 val ids = listOfNotNull(att?.id?.takeIf { it.isNotBlank() })
                 val m = withContext(Dispatchers.IO) {
-                    client.spaceSend(p.text, ids, p.clientId, p.replyTo)
+                    client.spaceSend(p.text, ids, p.clientId, p.replyTo, conv = activeConv)
                 }
                 sentSeqs.add(m.seq)
                 pending.remove(p)
@@ -253,6 +254,11 @@ import java.util.UUID
     /** 首屏加载完成后建立 SSE;失败或断开时由前台轮询兜底。 */
     internal fun SpaceActivity.startSse() {
         if (sse != null || isFinishing || isDestroyed) return
+        // 多会话下仅自会话走 SSE(服务端事件流以会话为维度);其余会话靠前台轮询补齐。
+        if (convKind != SpaceConversation.SELF) {
+            sseActive = false
+            return
+        }
         val gen = ++sseGeneration
         sseActive = true
         sse = client.spaceSubscribe(
@@ -294,7 +300,7 @@ import java.util.UUID
         val seq = cursor
         if (seq <= 0 || seq <= reportedSeq) return
         try {
-            withContext(Dispatchers.IO) { client.spaceMarkRead(seq) }
+            withContext(Dispatchers.IO) { client.spaceMarkRead(seq, conv = activeConv) }
             reportedSeq = maxOf(reportedSeq, seq)
         } catch (_: Exception) {
             // 已读上报失败不影响收发,下一轮前台同步继续尝试。
@@ -303,7 +309,7 @@ import java.util.UUID
 
     internal suspend fun SpaceActivity.loadLatest() {
         try {
-            val r = withContext(Dispatchers.IO) { client.spaceMessages(limit = 50) }
+            val r = withContext(Dispatchers.IO) { client.spaceMessages(limit = 50, conv = activeConv) }
             messages.clear()
             messages.addAll(r.messages)
             cursor = maxOf(r.latest, messages.maxOfOrNull { it.seq } ?: 0L)
@@ -320,7 +326,7 @@ import java.util.UUID
         if (!loaded || sending || pulling) return
         pulling = true
         try {
-            val r = withContext(Dispatchers.IO) { client.spaceMessages(after = cursor, limit = 50) }
+            val r = withContext(Dispatchers.IO) { client.spaceMessages(after = cursor, limit = 50, conv = activeConv) }
             if (r.messages.isNotEmpty()) {
                 merge(r.messages)
                 cursor = maxOf(cursor, r.latest, r.messages.maxOf { it.seq })

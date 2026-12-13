@@ -2134,4 +2134,39 @@
     <string name="inbox_pending_selected">%1$d selected</string>
     <string name="inbox_expires_value">Expires in</string>
     <string name="inbox_need_name">Please enter an inbox name</string>
+    <!-- Conversations / new conversation / management -->
+    <string name="space_conversations_title">Conversations</string>
+    <string name="action_new_conversation">New conversation</string>
+    <string name="space_conversation_manage">Conversation settings</string>
+    <string name="space_self_devices">My devices</string>
+    <string name="space_conv_unread_count">%1$d unread</string>
+    <string name="space_conv_load_failed">Could not load conversations: %1$s</string>
+    <string name="space_conv_new_title">New conversation</string>
+    <string name="space_conv_kind_direct">Direct</string>
+    <string name="space_conv_kind_group">Group</string>
+    <string name="space_conv_group_title_hint">Group title (optional)</string>
+    <string name="space_conv_need_one">A direct chat takes exactly 1 account</string>
+    <string name="space_conv_need_two">A group needs at least 2 accounts</string>
+    <string name="space_conv_no_peers">No accounts available</string>
+    <string name="space_conv_created">Conversation created</string>
+    <string name="space_conv_create_failed">Could not create: %1$s</string>
+    <string name="space_conv_rename_title">Rename conversation</string>
+    <string name="space_conv_rename_hint">Conversation name</string>
+    <string name="space_conv_renamed">Renamed</string>
+    <string name="space_conv_rename_failed">Could not rename: %1$s</string>
+    <string name="space_conv_leave">Leave conversation</string>
+    <string name="space_conv_leave_title">Leave this conversation?</string>
+    <string name="space_conv_leave_subtitle">It is removed from your list only; messages stay for other members.</string>
+    <string name="space_conv_leave_done">Left the conversation</string>
+    <string name="space_conv_delete_title">Delete this conversation?</string>
+    <string name="space_conv_delete_subtitle">Only the owner can delete it; afterwards no member can see it.</string>
+    <string name="space_conv_delete_done">Conversation deleted</string>
+    <string name="space_conv_op_failed">Action failed: %1$s</string>
+    <!-- Bulk download / copy image -->
+    <string name="space_bulk_download">Download</string>
+    <string name="space_bulk_downloading">Downloading %1$d/%2$d: %3$s</string>
+    <string name="space_bulk_summary">Download finished: %1$d succeeded, %2$d failed</string>
+    <string name="space_bulk_nothing">No attachments to download</string>
+    <string name="space_copied_image">Image copied</string>
+    <string name="space_copy_image_failed">Could not copy image; link copied instead</string>
 </resources>

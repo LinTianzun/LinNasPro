@@ -92,6 +92,7 @@ class StorageActivity : ScreenScaffold() {
                 onShowFile = { showPath(it) },
                 onScanDup = { startDupScan() },
                 onShowDupGroups = { showDupGroups(it) },
+                onCleanSuggestion = { cleanSuggestion(it) },
             )
         }
         load()
@@ -110,7 +111,8 @@ class StorageActivity : ScreenScaffold() {
             val jobs = if (canOrganize) fetch { client.organizeJobs() } else null
             val trend = fetch { client.storageTrend(30) }
             val kinds = fetch { client.storageBreakdown("kind", 8) }
-            page.value = StoragePage(summary, disks, large, dup, patrol, history, rules, jobs, trend, kinds)
+            val suggestions = fetch { client.storageSuggestions() }
+            page.value = StoragePage(summary, disks, large, dup, patrol, history, rules, jobs, trend, kinds, suggestions)
         }
     }
 
@@ -171,6 +173,33 @@ class StorageActivity : ScreenScaffold() {
             } catch (e: Exception) {
                 toast(getString(R.string.storage_scan_start_failed, e.message ?: ""))
             }
+        }
+    }
+
+    /** 一键清理建议:确认后逐条移入回收站(只发该建议的 paths),有失败则提示并刷新。 */
+    private fun cleanSuggestion(paths: List<String>) {
+        if (paths.isEmpty()) return
+        lifecycleScope.launch {
+            val failed = withContext(Dispatchers.IO) {
+                var bad = 0
+                for (p in paths) {
+                    try {
+                        client.delete(p)
+                    } catch (_: Exception) {
+                        bad++
+                    }
+                }
+                bad
+            }
+            val done = paths.size - failed
+            toast(
+                if (failed == 0) {
+                    getString(R.string.storage_suggest_cleaned, done)
+                } else {
+                    getString(R.string.storage_suggest_clean_partial, done, failed)
+                },
+            )
+            load()
         }
     }
 

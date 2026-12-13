@@ -343,6 +343,19 @@ internal fun LinNasProClient.organizeJobs(): JSONObject = JSONObject(get("/api/o
 internal fun LinNasProClient.disksHealth(lib: String = ""): JSONObject =
     JSONObject(get("/api/disks/health", if (lib.isBlank()) emptyMap() else mapOf("lib" to lib)))
 
+/**
+ * 一键清理建议(GET /api/storage/suggestions):聚合重复文件 / 大文件 / 长期未动三类建议,
+ * 响应 {items:[{id,kind,title,detail,bytes,count,paths[]}],totalReclaimBytes,generatedAt}。
+ * lib 为空表示全部库。
+ */
+internal fun LinNasProClient.storageSuggestions(lib: String? = null): JSONObject =
+    JSONObject(
+        get(
+            "/api/storage/suggestions",
+            if (lib.isNullOrBlank()) emptyMap() else mapOf("lib" to lib),
+        ),
+    )
+
 /** 内容索引状态(/api/content/status)。 */
 /** 内容索引状态(/api/content/status)。 */
 

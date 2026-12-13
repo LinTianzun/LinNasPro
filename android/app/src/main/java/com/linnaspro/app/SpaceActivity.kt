@@ -53,6 +53,7 @@ import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
 import com.linnaspro.app.ui.sheet.SheetHost
+import com.linnaspro.app.ui.space.SpaceConversation
 import com.linnaspro.app.ui.space.SwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -96,6 +97,14 @@ class SpaceActivity : AppCompatActivity() {
     internal var pulling = false
     internal var sending = false
     internal var reportedSeq = 0L
+
+    // ---- 会话(多会话) ----
+    /** 当前会话 id:自会话为 "" 或 "self:<owner>"，单聊/群聊为对应 id。 */
+    internal var activeConv = ""
+    internal var convKind = SpaceConversation.SELF
+    internal var convTitleText = ""
+    internal val conversations = mutableListOf<SpaceConversation>()
+    internal lateinit var titleView: TextView
 
     // ---- 搜索 ----
     internal var searchJob: Job? = null
@@ -171,11 +180,13 @@ class SpaceActivity : AppCompatActivity() {
             ScreenUi.headerTextButton(this, "返回") { finish() },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
         )
+        titleView = ScreenUi.text(this, "对话空间", R.dimen.text_lg, R.attr.lText, bold = true, maxLines = 1, ellipsize = true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(4), 0)
+            setOnClickListener { openConversationSheet() }
+        }
         bar.addView(
-            ScreenUi.text(this, "对话空间", R.dimen.text_lg, R.attr.lText, bold = true, maxLines = 1, ellipsize = true).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), 0, dp(4), 0)
-            },
+            titleView,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
         bar.addView(
@@ -283,6 +294,7 @@ class SpaceActivity : AppCompatActivity() {
             selectLabel,
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
         )
+        selectBar.addView(ScreenUi.headerTextButton(this, getString(R.string.space_bulk_download)) { bulkDownloadSelected() })
         selectBar.addView(ScreenUi.headerTextButton(this, "复制") { copySelected() })
         selectBar.addView(ScreenUi.headerTextButton(this, "取消") { exitSelect() })
         root.addView(selectBar)

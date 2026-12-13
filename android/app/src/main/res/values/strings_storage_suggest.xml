@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 存储页「一键清理建议」文案(前缀 storage_suggest_),不改动既有 strings.xml。 -->
+<resources>
+    <string name="storage_suggest_section">清理建议</string>
+    <string name="storage_suggest_title">一键清理建议</string>
+    <string name="storage_suggest_reclaim">可回收 %1$s</string>
+    <string name="storage_suggest_error">加载失败，可点右上角刷新重试</string>
+    <string name="storage_suggest_empty">暂无清理建议</string>
+    <string name="storage_suggest_clean">清理</string>
+    <string name="storage_suggest_row_meta">%1$s · %2$d 项</string>
+    <string name="storage_suggest_more_paths">还有 %1$d 条…</string>
+    <string name="storage_suggest_confirm_title">确认清理</string>
+    <string name="storage_suggest_confirm_text">将把 %1$d 个文件（%2$s）移入回收站，之后可从回收站恢复。</string>
+    <string name="storage_suggest_confirm_ok">移入回收站</string>
+    <string name="storage_suggest_cleaned">已清理 %1$d 个文件</string>
+    <string name="storage_suggest_clean_partial">已清理 %1$d 个，%2$d 个失败</string>
+</resources>

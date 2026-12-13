@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.FileFormat
@@ -44,6 +47,7 @@ import com.linnaspro.app.ui.common.SubKV
 import com.linnaspro.app.ui.common.SubLoading
 import com.linnaspro.app.ui.common.SubNote
 import com.linnaspro.app.ui.common.SubSection
+import com.linnaspro.app.ui.compose.ConfirmDialog
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -59,6 +63,7 @@ internal class StoragePage(
     val jobs: JSONObject?,
     val trend: JSONObject?,
     val kinds: JSONObject?,
+    val suggestions: JSONObject? = null,
 )
 
     // ---------- Compose ----------
@@ -72,6 +77,7 @@ internal class StoragePage(
         onShowFile: (JSONObject) -> Unit,
         onScanDup: () -> Unit,
         onShowDupGroups: (JSONArray) -> Unit,
+        onCleanSuggestion: (List<String>) -> Unit = {},
     ) {
         SubColumn {
             val data = page
@@ -82,6 +88,7 @@ internal class StoragePage(
                 TrendCard(data.trend)
                 KindCard(data.kinds)
                 CleanupCard(data.dup, data.large, onShowFile, onScanDup, onOpenTrash)
+                SuggestCard(data.suggestions, onShowFile, onCleanSuggestion)
                 OverviewCard(data.summary)
                 DisksCard(data.disks)
                 LargeCard(data.large, onShowFile)
@@ -90,6 +97,176 @@ internal class StoragePage(
                 if (canOrganize) {
                     RulesCard(data.rules)
                     JobsCard(data.jobs)
+                }
+            }
+        }
+    }
+
+    /** 一键清理建议:顶部可回收总量 + 每行(图标/标题/detail/体积/条数),点行展开 paths,行尾清理走二次确认。 */
+    @Composable
+    private fun SuggestCard(
+        suggestions: JSONObject?,
+        onShowFile: (JSONObject) -> Unit,
+        onClean: (List<String>) -> Unit,
+    ) {
+        SubSection(stringResource(R.string.storage_suggest_section))
+        SubCard {
+            val parsed = parseSuggestions(suggestions)
+            CardHead(
+                stringResource(R.string.storage_suggest_title),
+                stringResource(R.string.storage_suggest_reclaim, suggestBytesText(parsed.totalReclaimBytes)),
+            )
+            if (suggestions == null) {
+                SubNote(stringResource(R.string.storage_suggest_error))
+                return@SubCard
+            }
+            if (parsed.isEmpty) {
+                SubNote(stringResource(R.string.storage_suggest_empty))
+                return@SubCard
+            }
+            val pending = remember { mutableStateOf<StorageSuggestion?>(null) }
+            sortSuggestions(parsed.items).forEach { item ->
+                SuggestRow(item, onShowFile = onShowFile, onClean = { pending.value = item })
+                Spacer(Modifier.height(2.dp))
+            }
+            pending.value?.let { target ->
+                ConfirmDialog(
+                    title = stringResource(R.string.storage_suggest_confirm_title),
+                    text = stringResource(
+                        R.string.storage_suggest_confirm_text,
+                        target.count,
+                        suggestBytesText(target.bytes),
+                    ),
+                    confirmText = stringResource(R.string.storage_suggest_confirm_ok),
+                    destructive = true,
+                    onDismiss = { pending.value = null },
+                    onConfirm = {
+                        pending.value = null
+                        onClean(target.paths)
+                    },
+                )
+            }
+        }
+    }
+
+    private fun suggestKindIcon(kind: String): Int = when (kind) {
+        SUGGEST_KIND_DUPLICATE -> R.drawable.ic_sweep
+        SUGGEST_KIND_STALE -> R.drawable.ic_history
+        else -> R.drawable.ic_file
+    }
+
+    @Composable
+    private fun suggestKindTint(kind: String): Color = when (kind) {
+        SUGGEST_KIND_DUPLICATE -> LinNasAccents.amber
+        SUGGEST_KIND_STALE -> LinNasAccents.lilac
+        else -> LocalLinNasColors.current.primary
+    }
+
+    /** 单条建议:点整行展开/收起 paths(最多 5 条),点 path 跳转文件,右侧「清理」触发二次确认。 */
+    @Composable
+    private fun SuggestRow(
+        item: StorageSuggestion,
+        onShowFile: (JSONObject) -> Unit,
+        onClean: () -> Unit,
+    ) {
+        val colors = LocalLinNasColors.current
+        val expanded = remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { expanded.value = !expanded.value }
+                    .padding(vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.surfaceHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(suggestKindIcon(item.kind)),
+                        contentDescription = null,
+                        tint = suggestKindTint(item.kind),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        item.title,
+                        fontSize = LinNasType.BODY_SMALL.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.text,
+                        maxLines = 2,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.storage_suggest_row_meta,
+                            suggestBytesText(item.bytes),
+                            item.count,
+                        ),
+                        fontSize = LinNasType.CAPTION.sp,
+                        color = colors.textDim,
+                    )
+                    if (item.detail.isNotBlank()) {
+                        Text(
+                            item.detail,
+                            fontSize = LinNasType.CAPTION.sp,
+                            color = colors.textDim,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(colors.danger.copy(alpha = 0.14f))
+                        .clickable { onClean() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.storage_suggest_clean),
+                        fontSize = LinNasType.CAPTION.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.danger,
+                    )
+                }
+            }
+            if (expanded.value) {
+                val shown = item.paths.take(5)
+                shown.forEach { path ->
+                    Text(
+                        path,
+                        fontSize = LinNasType.CAPTION.sp,
+                        color = colors.textDim,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                onShowFile(
+                                    JSONObject()
+                                        .put("path", path)
+                                        .put("name", path.trimEnd('/').substringAfterLast('/')),
+                                )
+                            }
+                            .padding(start = 40.dp, top = 6.dp, bottom = 6.dp),
+                    )
+                }
+                if (item.paths.size > shown.size) {
+                    Text(
+                        stringResource(R.string.storage_suggest_more_paths, item.paths.size - shown.size),
+                        fontSize = LinNasType.CAPTION.sp,
+                        color = colors.textDim,
+                        modifier = Modifier.padding(start = 40.dp, top = 2.dp, bottom = 6.dp),
+                    )
                 }
             }
         }

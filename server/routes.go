@@ -79,6 +79,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/storage/summary", accessUser, (*Server).handleStorageSummary},
 	{http.MethodGet, "/api/storage/large", accessUser, (*Server).handleStorageLarge},
 	{http.MethodGet, "/api/storage/breakdown", accessUser, (*Server).handleStorageBreakdown},
+	// 一键清理建议(重复/大文件/长期未动聚合,只读)
+	{http.MethodGet, "/api/storage/suggestions", accessUser, (*Server).handleStorageSuggestions},
 	{http.MethodPost, "/api/storage/duplicates/scan", accessUser, (*Server).handleStorageDupScan},
 	{http.MethodGet, "/api/storage/duplicates", accessUser, (*Server).handleStorageDupStatus},
 	// 存储空间趋势(按小时快照)与物理磁盘健康(支持 ?lib=<库ID> 按存储库过滤)
@@ -326,4 +328,12 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/space/attachments/save", accessUser, (*Server).handleSpaceAttachmentSave},
 	// 后续分块 / 完成仍复用 /api/upload/chunk、/api/upload/complete
 	{http.MethodPost, "/api/space/upload/init", accessUser, (*Server).handleSpaceUploadInit},
+	// 会话 / 群聊(P2):会话列表与创建、成员管理、设备候选、下载审计
+	{http.MethodGet, "/api/space/conversations", accessUser, (*Server).handleSpaceConversations},
+	{http.MethodPost, "/api/space/conversations", accessUser, (*Server).handleSpaceCreateConversation},
+	{http.MethodPost, "/api/space/conversations/update", accessUser, (*Server).handleSpaceUpdateConversation},
+	{http.MethodPost, "/api/space/conversations/leave", accessUser, (*Server).handleSpaceLeaveConversation},
+	{http.MethodDelete, "/api/space/conversations", accessUser, (*Server).handleSpaceDeleteConversation},
+	{http.MethodGet, "/api/space/peers", accessUser, (*Server).handleSpacePeers},
+	{http.MethodGet, "/api/space/downloads", accessUser, (*Server).handleSpaceDownloads},
 }

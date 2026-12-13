@@ -9,6 +9,11 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import com.linnaspro.app.ui.space.SpaceConversation
+import com.linnaspro.app.ui.space.SpaceConversationLast
+import com.linnaspro.app.ui.space.SpaceConversationMember
+import com.linnaspro.app.ui.space.SpacePeer
+import com.linnaspro.app.ui.space.SpacePeerDevice
 
 // ---------- 对话空间(Space)API:C② 从 LinNasClient.kt 拆出 ----------
 
@@ -45,12 +50,21 @@ internal fun JSONObject.toSpaceMessage(): SpaceMessage {
 /** 按游标拉取消息:after 增量补齐,before 向前翻历史,都为 0 取最近一页;q 非空时按正文/附件名搜索。 */
 
 /** 按游标拉取消息:after 增量补齐,before 向前翻历史,都为 0 取最近一页;q 非空时按正文/附件名搜索。 */
-internal fun LinNasProClient.spaceMessages(after: Long = 0, before: Long = 0, limit: Int = 50, q: String = ""): SpaceListResp {
+internal fun LinNasProClient.spaceMessages(
+    after: Long = 0,
+    before: Long = 0,
+    limit: Int = 50,
+    q: String = "",
+    conv: String = "",
+): SpaceListResp {
     val query = mutableMapOf("limit" to limit.toString())
     if (after > 0) query["after"] = after.toString()
     if (before > 0) query["before"] = before.toString()
     val keyword = q.trim()
     if (keyword.isNotEmpty()) query["q"] = keyword
+    // 自会话 id 形如 self:<owner>,等价于「不带 conv」;直接省略,兼容旧服务端。
+    val convParam = if (conv.startsWith("${SpaceConversation.SELF}:")) "" else conv.trim()
+    if (convParam.isNotEmpty()) query["conv"] = convParam
     val o = JSONObject(get("/api/space/messages", query))
     val arr = o.optJSONArray("messages") ?: JSONArray()
     val msgs = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.toSpaceMessage() }
@@ -70,11 +84,14 @@ internal fun LinNasProClient.spaceSend(
     attachments: List<String> = emptyList(),
     clientId: String = "",
     replyTo: Long = 0,
+    conv: String = "",
 ): SpaceMessage {
     val body = JSONObject().put("text", text)
     if (clientId.isNotBlank()) body.put("clientId", clientId)
     if (attachments.isNotEmpty()) body.put("attachments", JSONArray(attachments))
     if (replyTo > 0) body.put("replyTo", replyTo)
+    val convParam = if (conv.startsWith("${SpaceConversation.SELF}:")) "" else conv.trim()
+    if (convParam.isNotEmpty()) body.put("conv", convParam)
     return JSONObject(post("/api/space/messages", body.toString())).toSpaceMessage()
 }
 
@@ -174,9 +191,12 @@ internal fun JSONObject.toSpaceStatus(): SpaceStatus = SpaceStatus(
 
 internal fun LinNasProClient.spaceStatus(): SpaceStatus = JSONObject(get("/api/space/status")).toSpaceStatus()
 
-internal fun LinNasProClient.spaceMarkRead(seq: Long): SpaceStatus = JSONObject(
-    post("/api/space/read", JSONObject().put("seq", seq).toString()),
-).toSpaceStatus()
+internal fun LinNasProClient.spaceMarkRead(seq: Long, conv: String = ""): SpaceStatus {
+    val body = JSONObject().put("seq", seq)
+    val convParam = if (conv.startsWith("${SpaceConversation.SELF}:")) "" else conv.trim()
+    if (convParam.isNotEmpty()) body.put("conv", convParam)
+    return JSONObject(post("/api/space/read", body.toString())).toSpaceStatus()
+}
 
 internal fun LinNasProClient.spaceCleanup(all: Boolean = true): SpaceCleanupResp {
     val o = JSONObject(post("/api/space/cleanup", JSONObject().put("all", all).toString()))
@@ -288,3 +308,139 @@ internal fun LinNasProClient.spaceUpload(
 // ---- v1.7.0:打包下载 / 会话 / 用户 / 维护 / 索引 / 网络唤醒 ----
 
 /** 文件夹/文件打包成 zip 的下载地址(/api/zip?vpaths=a,b&name=x.zip)。 */
+
+
+// ---- 会话 / 端账号(SPACE_CONVERSATIONS 多会话) ----
+
+internal fun JSONObject.toSpacePeerDevice(): SpacePeerDevice = SpacePeerDevice(
+    id = optString("id"),
+    name = optString("name"),
+    platform = optString("platform"),
+    lastSeen = optString("lastSeen"),
+)
+
+internal fun JSONObject.toSpacePeer(): SpacePeer {
+    val arr = optJSONArray("devices") ?: JSONArray()
+    return SpacePeer(
+        key = optString("key"),
+        name = optString("name"),
+        self = optBoolean("self"),
+        devices = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.toSpacePeerDevice() },
+    )
+}
+
+internal fun JSONObject.toSpaceConvMember(): SpaceConversationMember = SpaceConversationMember(
+    key = optString("key"),
+    name = optString("name"),
+    isMe = optBoolean("isMe"),
+)
+
+internal fun JSONObject.toSpaceConvLast(): SpaceConversationLast? {
+    val o = optJSONObject("last") ?: return null
+    val seq = o.optLong("seq")
+    if (seq <= 0) return null
+    return SpaceConversationLast(
+        seq = seq,
+        text = o.optString("text"),
+        kind = o.optString("kind"),
+        created = o.optLong("created"),
+        sender = o.optString("sender"),
+    )
+}
+
+internal fun JSONObject.toSpaceConversation(): SpaceConversation {
+    val arr = optJSONArray("members") ?: JSONArray()
+    return SpaceConversation(
+        id = optString("id"),
+        kind = optString("kind", SpaceConversation.SELF),
+        title = optString("title"),
+        members = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.toSpaceConvMember() },
+        last = toSpaceConvLast(),
+        unread = optInt("unread"),
+        updated = optString("updated"),
+        owner = optBoolean("owner"),
+    )
+}
+
+/** GET /api/space/conversations:当前账号可见的全部会话(含隐式自会话)。 */
+internal fun LinNasProClient.spaceConversations(): List<SpaceConversation> {
+    val o = JSONObject(get("/api/space/conversations"))
+    val arr = o.optJSONArray("items") ?: JSONArray()
+    return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.toSpaceConversation() }
+}
+
+/** GET /api/space/peers:可对话的账号及其设备。 */
+internal fun LinNasProClient.spacePeers(): List<SpacePeer> {
+    val o = JSONObject(get("/api/space/peers"))
+    val arr = o.optJSONArray("accounts") ?: o.optJSONArray("items") ?: JSONArray()
+    return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.toSpacePeer() }
+}
+
+/** POST /api/space/conversations:新建单聊(kind=direct,1 个成员)或群聊(kind=group,>=2 个成员)。 */
+internal fun LinNasProClient.spaceCreateConversation(
+    kind: String,
+    members: List<String>,
+    title: String = "",
+): SpaceConversation {
+    val body = JSONObject().put("kind", kind).put("members", JSONArray(members))
+    if (title.isNotBlank()) body.put("title", title)
+    return JSONObject(post("/api/space/conversations", body.toString())).toSpaceConversation()
+}
+
+/** POST /api/space/conversations/update:群主改标题(成员增删接口预留)。 */
+internal fun LinNasProClient.spaceUpdateConversation(id: String, title: String): SpaceConversation {
+    val body = JSONObject().put("id", id).put("title", title)
+    return JSONObject(post("/api/space/conversations/update", body.toString())).toSpaceConversation()
+}
+
+/** POST /api/space/conversations/leave:退出会话(自会话不可退)。 */
+internal fun LinNasProClient.spaceLeaveConversation(id: String) {
+    post("/api/space/conversations/leave", JSONObject().put("id", id).toString())
+}
+
+/** DELETE /api/space/conversations?id=:群主删除会话。 */
+internal fun LinNasProClient.spaceDeleteConversation(id: String) {
+    val req = Request.Builder()
+        .url(url("/api/space/conversations", mapOf("id" to id)))
+        .delete()
+        .withSession()
+        .build()
+    http.newCall(req).execute().use { resp ->
+        if (!resp.isSuccessful) throw ApiException(parseErr(resp.body?.string().orEmpty(), resp.code))
+    }
+}
+
+/** 附件直链:优先用服务端随消息返回的签名 url(带 exp/sig),为空时才按 id 回落拼接。 */
+internal fun LinNasProClient.spaceAttachmentUrl(a: SpaceAttachment, download: Boolean = false): String =
+    a.url.ifBlank { spaceAttachmentUrl(a.id, download) }
+
+/**
+ * 下载附件字节写入 [out](批量下载),signedUrl 非空时直接用(签名已在 URL 里),否则按 id 生成带令牌直链。
+ * onProgress 回传(已读字节, 总字节;未知时为负)。
+ */
+internal fun LinNasProClient.spaceDownloadAttachmentTo(
+    id: String,
+    signedUrl: String,
+    out: java.io.OutputStream,
+    onProgress: (Long, Long) -> Unit = { _, _ -> },
+) {
+    val target = signedUrl.ifBlank { spaceAttachmentUrl(id, download = true, withToken = true) }
+    val req = Request.Builder().url(target).get().build()
+    http.newCall(req).execute().use { resp ->
+        if (!resp.isSuccessful) throw ApiException(parseErr(resp.body?.string().orEmpty(), resp.code))
+        val body = resp.body ?: throw IOException("empty response")
+        val total = body.contentLength()
+        var read = 0L
+        body.byteStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+                read += n
+                onProgress(read, if (total > 0) total else -1L)
+            }
+        }
+        out.flush()
+    }
+}

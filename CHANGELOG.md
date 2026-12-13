@@ -1,3 +1,14 @@
+## 服务端 1.18.84 / Android 2.4.76 / Web 2.5.52（2026-12-13）对话空间会话与群聊 · 附件签名与审计 · 存储清理建议
+
+- **对话空间升级为「会话」模型**（服务端 `server/space_conversations.go`）：新增 `space_conversations / space_members / space_downloads / space_meta` 四张表，`space_messages` 增加 `conv_id`；**旧消息自动归入各自的「我的设备」会话**（`self:<accountKey>`，历史不丢）。接口：`GET/POST /api/space/conversations`、`POST .../update`、`.../leave`、`DELETE ?id=`、`GET /api/space/peers`（账号 + 设备候选）；`messages/read/status` 支持 `conv` 并做**服务端成员校验（非成员 403）**，`status` 新增 `unreadByConv`。单聊按成员集合幂等（`direct:<a|b>`），群聊 owner 可改名/增删成员/解散，成员可退出；单机模式（只有自己）创建会话返回 400 并给中文原因。
+- **附件下载时效签名 + 审计**：列表/发送返回的 `attachment.url` 为 `/api/space/attachment?id=&exp=&sig=`（HMAC-SHA256，TTL 30 分钟，密钥首次随机生成存 `space_meta`）；过期或篡改 403，成功下载写 `space_downloads`（下载者/时间/IP/UA），`GET /api/space/downloads` 管理员看全量、普通用户只看自己。未带签名的旧链接仍按原逻辑放行，老版本 App 不会突然打不开。
+- **发送限流**：每账号 60 秒最多 60 条，超限 `429` + `retryAfter`。
+- **Web 对话空间**：会话侧栏分组「我的设备 / 单聊 / 群聊」+ 未读角标 + 新建会话（选账号自动带出其设备，群聊≥2 人、单聊恰 1 人、标题可选）+ 重命名/退出/删除；群聊消息显示「发送者 · 设备名」；消息多选新增「批量下载」（逐条下载并汇总成功/失败）；**复制图片按钮优先把图片本身写入剪贴板**（`ClipboardItem`），非安全上下文/无权限时回落复制链接并提示。纯逻辑在 `web/src/features/space/spaceModel.ts`（17 例）。
+- **Android 对话空间**：标题点开会话弹层（我的设备置顶、未读副标题）、新建会话账号多选、会话设置（重命名/退出/删除）；群聊消息带发送者与设备名；多选「下载」按 seq 顺序批量落盘（Android 10+ MediaStore.Downloads，旧系统走 DownloadManager，逐条进度与失败汇总）；复制图片走 FileProvider content URI，失败回落链接；新增 `SpaceConversations.kt`、`SpaceBulkOps.kt`、`SpaceConversationFlows.kt` 与 10 例单测。
+- **存储一键清理建议**：服务端新增只读 `GET /api/storage/suggestions?lib=`（`server/analysis_suggest.go`）：复用最近一次重复扫描缓存（按浪费体积 Top10）、≥500MB 大文件 Top10、≥100MB 且 730 天未改动 Top10，返回 `items[{kind,title,detail,bytes,count,paths}]` 与 `totalReclaimBytes`（只累计重复/陈旧，大文件不重复计入）；7 例单测。Web 存储页新增「清理建议」页签（可回收汇总、展开路径、查看文件、二次确认清理进回收站）；Android 存储页 `CleanupCard` 下新增建议卡（同口径，文案走 `strings_storage_suggest.xml`），6 例单测。
+- **跨设备播放进度（BL-013）复验**：服务端 `playback.json` 按账号保存（已在备份清单），`/api/playback`、`/api/playback/recent` 与 Web `PlayerModal/audioController`、Android `PlayerProgressTranscode/PlayerPlaylistFlow` 读写链路完整，本轮双端复验通过，无缺口。
+- 测试：服务端 `go vet` + `go test ./...` 全绿（新增 `TestSpaceConv*` 9 例、`analysis_suggest` 7 例）；Web Vitest **538 例** + `vue-tsc`/`vite build` 通过；Android 全量单测 **925 例** 绿（含 SpaceSplit/I18n/ColorToken/Typography 护栏）。
+
 ## 服务端 1.18.83 / Android 2.4.75 / Web 2.5.51（2026-12-13）Android 上传收集箱 · 分享访问明细审计
 
 - **Android「上传收集箱」补齐完整管理**（服务端 M56 起就有接口，Android 端此前完全没有页面）：「我的」页安全组新增入口 → 收集箱列表（名称、目标目录、有效期剩余、已接收数、待审核文件数与体积、是否设密码）；新建表单走 `DirBrowserSheet` 选目标目录，可设有效期（1–8760 小时）、最多文件数（1–200）、单文件上限（1–10240 MB）、允许的扩展名、可选密码，创建后直接给出链接与二维码；卡片可复制链接、查看二维码、删除（二次确认）；「待审核」列表支持多选，归档到目标目录或丢弃（均二次确认）。页面按现有拆分习惯：`InboxActivity` 只留状态机与骨架（≤420 行），逻辑在 `ui/inbox/InboxLogic.kt`（`inboxExpiry/inboxSizeText/inboxParseExts/inboxToggleAllVisible/inboxValidateCreate`），另有 `InboxCreate.kt`、`InboxActions.kt`、`InboxScreen.kt`、`InboxPendingScreen.kt`；新增 `InboxSplitGuardTest`、`InboxLogicTest`、`InboxScreenTest`。文案中英各一份、FLAG_SECURE、颜色走主题 token。

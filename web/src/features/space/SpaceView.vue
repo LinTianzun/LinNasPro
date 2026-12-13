@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// 对话空间:单账号收件箱。Web 与 Android 共享同一份消息,
-// 打开时拉最近 50 条,之后通过 SSE 实时补齐;连接不可用时回退 10 秒轮询。
+// 对话空间:支持「我的设备 / 单聊 / 群聊」多会话。Web 与 Android 共享同一份消息,
+// 打开时按 conv 拉最近 50 条,之后通过 SSE 实时补齐;连接不可用时回退 10 秒轮询。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -8,17 +8,20 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
+import SpaceConversations from './SpaceConversations.vue'
 import {
+  conversations,
   deleteSpaceMessage,
   listSpaceMessages,
   openSpaceEvents,
+  readCursor,
   saveSpaceAttachment,
   sendSpaceMessage,
   uploadSpaceAttachment,
   type SpaceAttachment,
+  type SpaceConversation,
   type SpaceMessage,
 } from '@/api/modules/space'
-import { streamUrl } from '@/api/client'
 import { fmtSize, fmtTime, fileIcon } from '@/lib/format'
 import { highlightParts } from '@/lib/highlight'
 import {
@@ -32,11 +35,20 @@ import {
   messageCopyText,
   messageSnippet,
   newClientId,
-  sourceLabel,
 } from '@/lib/space'
 import { localDeviceId } from '@/lib/device'
 import { toast } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
+import {
+  attachmentUrl,
+  canCopyImage,
+  collectAttachments,
+  conversationSubtitle,
+  conversationTitle,
+  downloadSummary,
+  memberName,
+  toggleSelected,
+} from './spaceModel'
 
 const PAGE = 50
 const POLL_MS = 10000
@@ -47,47 +59,80 @@ const app = useAppStore()
 /** 本机浏览器设备 ID:用于把「自己发的」放右侧,对端发的放左侧。 */
 const myDeviceId = localDeviceId()
 
-/**
- * 会话列表:服务端的对话空间是「同一账号的收件箱」,所以这里按发送设备聚合成会话,
- * 默认展示「全部消息」;点某台设备只看它发的消息。
- */
-const activeThread = ref<string>('all')
-/** 搜索框常驻在头部,输入即过滤。 */
+// ---------- 会话（我的设备 / 单聊 / 群聊） ----------
+const convs = ref<SpaceConversation[]>([])
+const activeConvId = ref('')
+const convLoading = ref(true)
 
+const activeConv = computed(() => convs.value.find((c) => c.id === activeConvId.value) ?? null)
 
-const threads = computed(() => {
-  const map = new Map<string, { count: number; last: number }>()
-  for (const m of msgs.value) {
-    const name = sourceLabel(m)
-    const cur = map.get(name)
-    if (cur) {
-      cur.count += 1
-      cur.last = Math.max(cur.last, m.created)
-    } else {
-      map.set(name, { count: 1, last: m.created })
-    }
-  }
-  const list = [...map.entries()].sort((a, b) => b[1].last - a[1].last)
-  return [
-    { id: 'all', name: '全部消息', meta: `${msgs.value.length} 条 · 与所有设备互通`, initial: '全' },
-    ...list.map(([name, v]) => ({
-      id: name,
-      name,
-      meta: `${v.count} 条 · 最近 ${fmtTime(v.last)}`,
-      initial: name.slice(0, 1),
-    })),
-  ]
-})
-
-const visibleMsgs = computed(() =>
-  activeThread.value === 'all' ? msgs.value : msgs.value.filter((m) => sourceLabel(m) === activeThread.value),
-)
-
-const chatTitle = computed(() => threads.value.find((t) => t.id === activeThread.value)?.name ?? '对话空间')
-const chatMeta = computed(
-  () => threads.value.find((t) => t.id === activeThread.value)?.meta ?? '与所有设备互通',
-)
+const chatTitle = computed(() => (activeConv.value ? conversationTitle(activeConv.value) : '对话空间'))
+const chatMeta = computed(() => (activeConv.value ? conversationSubtitle(activeConv.value) : ''))
 const chatInitial = computed(() => (chatTitle.value || '对话空间').slice(0, 1))
+
+/** conv 省略 = 我的设备（self），保持旧接口兼容。 */
+function convParam(id = activeConvId.value): string | undefined {
+  return id && !id.startsWith('self') ? id : undefined
+}
+
+async function loadConversations(): Promise<void> {
+  convLoading.value = true
+  try {
+    const r = await conversations()
+    convs.value = r.items ?? []
+  } catch {
+    // 服务端尚未提供多会话接口时回落到「我的设备」单会话，保持旧行为仍可用。
+    convs.value = [{ id: 'self', kind: 'self', title: '', members: [], last: null, unread: 0, updated: 0 }]
+  } finally {
+    convLoading.value = false
+  }
+  if (!activeConvId.value || !convs.value.some((c) => c.id === activeConvId.value)) {
+    const self = convs.value.find((c) => c.kind === 'self')
+    activeConvId.value = self?.id ?? convs.value[0]?.id ?? 'self'
+  }
+}
+
+function senderLabel(m: SpaceMessage): string {
+  const c = activeConv.value
+  if (c && c.kind !== 'self') return memberName(c.members, m.sender)
+  return m.sender || '我'
+}
+
+/** 消息落款：群聊/单聊显示「发送者名 · 设备名」，我的设备保持设备维度。 */
+function metaWho(m: SpaceMessage): string {
+  const who = senderLabel(m)
+  const dev = (m.deviceName || '').trim()
+  if (!activeConv.value || activeConv.value.kind === 'self') return who
+  return dev ? `${who} · ${dev}` : who
+}
+
+function showMembers(): void {
+  const c = activeConv.value
+  if (!c || c.kind === 'self') {
+    toast('我的设备：同一账号的 Web 与手机共用这条会话', 'ok')
+    return
+  }
+  const names = c.members.map((mm) => mm.name || mm.key).join('、')
+  toast(`${c.kind === 'group' ? '群聊成员' : '单聊'}：${names}`, 'ok')
+}
+
+function clearThread(): void {
+  msgs.value = []
+  cursor.value = 0
+  reportedSeq = 0
+  searchQ.value = ''
+  searchHits.value = []
+  failed.value = []
+  exitSelect()
+}
+
+function selectConv(id: string): void {
+  if (!id || id === activeConvId.value) return
+  activeConvId.value = id
+  clearThread()
+  loading.value = true
+  void loadLatest()
+}
 
 const AV_TONES = [
   'linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #7c3aed))',
@@ -168,8 +213,10 @@ function errText(e: unknown, fallback = '操作失败'): string {
 async function reportRead(seq: number) {
   if (seq <= 0 || seq <= reportedSeq) return
   try {
-    await app.readSpace(seq)
+    await readCursor(convParam() ?? '', seq)
     reportedSeq = Math.max(reportedSeq, seq)
+    if (activeConv.value) activeConv.value.unread = 0
+    void app.refreshSpaceUnread()
   } catch {
     /* 已读上报失败不影响消息收发,下一次同步会重试 */
   }
@@ -199,7 +246,7 @@ function setMsgRef(seq: number, el: unknown) {
 async function loadLatest() {
   syncState.value = 'syncing'
   try {
-    const r = await listSpaceMessages({ limit: PAGE })
+    const r = await listSpaceMessages({ limit: PAGE, conv: convParam() })
     msgs.value = r.messages
     cursor.value = Math.max(r.latest, maxSeq(r.messages))
     hasOlder.value = r.messages.length >= PAGE && (r.messages[0]?.seq ?? 0) > 1
@@ -219,7 +266,7 @@ async function pull() {
   if (loading.value || syncState.value === 'syncing') return
   syncState.value = 'syncing'
   try {
-    const r = await listSpaceMessages({ after: cursor.value, limit: PAGE })
+    const r = await listSpaceMessages({ after: cursor.value, limit: PAGE, conv: convParam() })
     if (r.messages.length > 0) {
       msgs.value = mergeMessages(msgs.value, r.messages)
       cursor.value = Math.max(cursor.value, r.latest, maxSeq(r.messages))
@@ -242,7 +289,7 @@ async function loadOlder() {
   const prevHeight = el?.scrollHeight ?? 0
   const prevTop = el?.scrollTop ?? 0
   try {
-    const r = await listSpaceMessages({ before: first.seq, limit: PAGE })
+    const r = await listSpaceMessages({ before: first.seq, limit: PAGE, conv: convParam() })
     msgs.value = mergeMessages(msgs.value, r.messages)
     hasOlder.value = r.messages.length >= PAGE && (msgs.value[0]?.seq ?? 0) > 1
     await nextTick()
@@ -340,7 +387,7 @@ async function sendText() {
   const replyTo = replyTarget.value?.seq
   sending.value = true
   try {
-    const m = await sendSpaceMessage({ text, clientId, replyTo })
+    const m = await sendSpaceMessage({ text, clientId, replyTo, conv: convParam() })
     draft.value = ''
     replyTarget.value = null
     applySent(m)
@@ -379,7 +426,7 @@ async function uploadAndSend(file: File) {
     att = await uploadSpaceAttachment(file, (p) => {
       if (uploading.value) uploading.value.pct = p
     })
-    const m = await sendSpaceMessage({ text, clientId, replyTo, attachments: [att.id] })
+    const m = await sendSpaceMessage({ text, clientId, replyTo, conv: convParam(), attachments: [att.id] })
     draft.value = ''
     replyTarget.value = null
     applySent(m)
@@ -408,7 +455,13 @@ async function retryFailed(f: FailedSend) {
       f.attachmentIds = ids
       f.file = undefined
     }
-    const m = await sendSpaceMessage({ text: f.text, clientId: f.clientId, replyTo: f.replyTo, attachments: ids })
+    const m = await sendSpaceMessage({
+      text: f.text,
+      clientId: f.clientId,
+      replyTo: f.replyTo,
+      conv: convParam(),
+      attachments: ids,
+    })
     failed.value = failed.value.filter((x) => x !== f)
     if (replyTarget.value && replyTarget.value.seq === f.replyTo) replyTarget.value = null
     applySent(m)
@@ -430,26 +483,88 @@ function beginReply(m: SpaceMessage) {
 }
 
 // ---------- 复制 / 多选 ----------
+/** ClipboardItem 仅在安全上下文可用；用于给按钮标注「复制图片 / 复制链接」。 */
+const copyImageSupported = canCopyImage()
+
+async function writeClipboardText(value: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(value)
+    return true
+  } catch {
+    // 非安全上下文 / 旧浏览器:退回到临时 textarea。
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = value
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      const ok = document.execCommand('copy')
+      ta.remove()
+      return ok
+    } catch {
+      return false
+    }
+  }
+}
+
 async function copyText(text: string, ok = '已复制') {
   const value = text.trim()
   if (!value) {
     toast('没有可复制的文字', 'info')
     return
   }
+  const done = await writeClipboardText(value)
+  toast(done ? ok : '复制失败，请手动选择文字', done ? 'ok' : 'err')
+}
+
+function absoluteUrl(u: string): string {
   try {
-    await navigator.clipboard.writeText(value)
+    return new URL(u, window.location.origin).toString()
   } catch {
-    // 非安全上下文 / 旧浏览器:退回到临时 textarea。
-    const ta = document.createElement('textarea')
-    ta.value = value
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.select()
-    document.execCommand('copy')
-    ta.remove()
+    return u
   }
-  toast(ok, 'ok')
+}
+
+/** 把任意图片 blob 转成 PNG，ClipboardItem 对 image/png 兼容性最好。 */
+async function blobToPng(blob: Blob): Promise<Blob> {
+  if (blob.type === 'image/png') return blob
+  const bmp = await createImageBitmap(blob)
+  const canvas = document.createElement('canvas')
+  canvas.width = bmp.width
+  canvas.height = bmp.height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return blob
+  ctx.drawImage(bmp, 0, 0)
+  return await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b ?? blob), 'image/png'))
+}
+
+/**
+ * 复制图片：优先把附件当 blob 拉回后写剪贴板；不支持 / 无权限（含非 HTTPS 局域网）
+ * 时回落到复制图片链接，并用 Toast 说明原因。
+ */
+async function copyImage(a: SpaceAttachment): Promise<void> {
+  const url = attachmentUrl(a)
+  if (copyImageSupported) {
+    try {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const png = await blobToPng(await res.blob())
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+      toast('图片已复制到剪贴板', 'ok')
+      return
+    } catch {
+      /* 写入失败，继续回落复制链接 */
+    }
+  }
+  const done = await writeClipboardText(absoluteUrl(url))
+  if (!done) {
+    toast('复制图片失败，请打开图片后手动保存', 'err')
+  } else if (copyImageSupported) {
+    toast('无法写入剪贴板图片，已复制图片链接', 'info')
+  } else {
+    toast('当前环境不支持复制图片（需 HTTPS），已复制图片链接', 'info')
+  }
 }
 
 function copyMessage(m: SpaceMessage) {
@@ -462,8 +577,7 @@ function enterSelect(seq = 0) {
 }
 
 function toggleSelect(seq: number) {
-  const cur = selectedSeqs.value
-  selectedSeqs.value = cur.includes(seq) ? cur.filter((s) => s !== seq) : [...cur, seq]
+  selectedSeqs.value = toggleSelected(selectedSeqs.value, seq)
   if (!selectedSeqs.value.length) exitSelect()
 }
 
@@ -480,6 +594,46 @@ function copySelected() {
   exitSelect()
 }
 
+const batchBusy = ref(false)
+
+function saveBlob(blob: Blob, name: string) {
+  const href = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = href
+  a.download = name || 'attachment'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(href), 1000)
+}
+
+/** 批量下载：逐条拉签名 url 下载，全部结束后汇总成功 / 失败数。 */
+async function batchDownloadSelected(): Promise<void> {
+  if (batchBusy.value) return
+  const list = msgs.value.filter((m) => selectedSeqs.value.includes(m.seq))
+  const atts = collectAttachments(list)
+  if (!atts.length) {
+    toast('所选消息没有附件', 'info')
+    return
+  }
+  batchBusy.value = true
+  let ok = 0
+  let fail = 0
+  for (const a of atts) {
+    try {
+      const res = await fetch(attachmentUrl(a))
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      saveBlob(await res.blob(), a.name)
+      ok += 1
+    } catch {
+      fail += 1
+    }
+  }
+  batchBusy.value = false
+  toast(downloadSummary(ok, fail), fail ? (ok ? 'info' : 'err') : 'ok')
+  if (!fail) exitSelect()
+}
+
 // 消息被删除 / 重载后,清掉已不存在的选中项。
 watch(msgs, (list) => {
   if (!selectMode.value) return
@@ -492,7 +646,7 @@ async function jumpToSeq(seq: number) {
   if (seq <= 0) return
   if (!msgs.value.some((x) => x.seq === seq)) {
     try {
-      const r = await listSpaceMessages({ before: seq + 1, limit: PAGE })
+      const r = await listSpaceMessages({ before: seq + 1, limit: PAGE, conv: convParam() })
       msgs.value = mergeMessages(msgs.value, r.messages)
     } catch (e) {
       toast(errText(e, '加载原消息失败'), 'err')
@@ -525,7 +679,7 @@ async function runSearch(q: string) {
   const token = ++searchToken
   searching.value = true
   try {
-    const r = await listSpaceMessages({ q, limit: 100 })
+    const r = await listSpaceMessages({ q, limit: 100, conv: convParam() })
     if (token === searchToken && searchQ.value.trim()) searchHits.value = r.messages
   } catch (e) {
     if (token === searchToken) toast(errText(e, '搜索消息失败'), 'err')
@@ -552,12 +706,12 @@ watch(searchQ, () => {
 
 // ---------- 附件 ----------
 function openImage(a: SpaceAttachment) {
-  window.open(streamUrl('/api/space/attachment', { id: a.id }), '_blank', 'noopener')
+  window.open(attachmentUrl(a), '_blank', 'noopener')
 }
 
-/** 音视频直接走 streamUrl(带 token 查询参数),保留 Range 拖动,避免大文件整读进内存。 */
+/** 音视频直接走附件流(带 token 查询参数),保留 Range 拖动,避免大文件整读进内存。 */
 function mediaSrc(a: SpaceAttachment): string {
-  return streamUrl('/api/space/attachment', { id: a.id })
+  return attachmentUrl(a)
 }
 
 function beginSave(a: SpaceAttachment) {
@@ -609,6 +763,7 @@ function onVisibility() {
 }
 
 onMounted(async () => {
+  await loadConversations()
   await loadLatest()
   connectEvents()
   document.addEventListener('visibilitychange', onVisibility)
@@ -629,40 +784,18 @@ onBeforeUnmount(() => {
     <header class="space__head">
       <div class="space__intro">
         <h1 class="space__title">对话空间</h1>
-        <p class="space__sub">房内即时沟通，附件直接落到对应存储库；消息不做端到端加密，勿传敏感凭据。</p>
+        <p class="space__sub">支持「我的设备 / 单聊 / 群聊」，附件直接落到对应存储库；消息不做端到端加密，勿传敏感凭据。</p>
       </div>
     </header>
 
     <div class="sp2">
-      <aside class="sp2__list">
-        <div class="sp2__list-hd">
-          <span>对话空间</span>
-          <button
-            class="sp2__add"
-            type="button"
-            title="同一账号的 Web 与手机共用一条会话流"
-            @click="toast('当前版本：同一账号共用一条会话流', 'ok')"
-          >
-            <LnIcon name="plus" :size="15" />
-          </button>
-        </div>
-        <div class="sp2__threads">
-          <button
-            v-for="t in threads"
-            :key="t.id"
-            class="sp2__thread"
-            :class="{ on: t.id === activeThread }"
-            type="button"
-            @click="activeThread = t.id"
-          >
-            <span class="sp2__av" :style="{ background: avTone(t.name) }">{{ t.initial }}</span>
-            <span class="sp2__tx">
-              <b>{{ t.name }}</b>
-              <small>{{ t.meta }}</small>
-            </span>
-          </button>
-        </div>
-      </aside>
+      <SpaceConversations
+        :conversations="convs"
+        :active-id="activeConvId"
+        :loading="convLoading"
+        @select="selectConv"
+        @changed="loadConversations"
+      />
 
       <div class="sp2__chat">
         <div class="sp2__chat-hd">
@@ -679,7 +812,7 @@ onBeforeUnmount(() => {
                 <LnIcon name="x" :size="13" />
               </button>
             </label>
-            <button class="sp2__icon" type="button" title="成员与配额" @click="toast('同一账号的 Web 与手机共用这条会话，暂不支持多人房间', 'ok')">
+            <button class="sp2__icon" type="button" title="会话成员" @click="showMembers">
               <LnIcon name="users" :size="16" />
             </button>
           </div>
@@ -701,7 +834,7 @@ onBeforeUnmount(() => {
             @click="openSearchHit(m)"
           >
             <span class="sh__top">
-              <span class="sh__who">{{ sourceLabel(m) }}</span>
+              <span class="sh__who">{{ metaWho(m) }}</span>
               <span class="sh__time">{{ fmtTime(m.created) }}</span>
             </span>
             <span class="sh__text">
@@ -728,7 +861,7 @@ onBeforeUnmount(() => {
 
           <template v-else>
             <article
-              v-for="m in visibleMsgs"
+              v-for="m in msgs"
               :key="m.seq"
               :ref="(el) => setMsgRef(m.seq, el)"
               class="msg"
@@ -758,7 +891,7 @@ onBeforeUnmount(() => {
                 <div v-if="m.attachments?.length" class="msg__atts">
                   <template v-for="a in m.attachments" :key="a.id">
                     <button v-if="isImageAttachment(a)" class="att-img" type="button" @click="openImage(a)">
-                      <img decoding="async" :src="streamUrl('/api/space/attachment', { id: a.id })" :alt="a.name" loading="lazy" />
+                      <img decoding="async" :src="attachmentUrl(a)" :alt="a.name" loading="lazy" />
                     </button>
                     <div v-else-if="isAudioAttachment(a)" class="att-media" :title="a.name">
                       <audio controls preload="metadata" :src="mediaSrc(a)" />
@@ -774,9 +907,18 @@ onBeforeUnmount(() => {
                       </span>
                     </div>
                     <div class="att-actions">
-                      <a class="att-act" :href="streamUrl('/api/space/attachment', { id: a.id, dl: '1' })" :download="a.name" title="下载">
+                      <a class="att-act" :href="attachmentUrl(a, true)" :download="a.name" title="下载">
                         <LnIcon name="download" :size="15" />
                       </a>
+                      <button
+                        v-if="isImageAttachment(a)"
+                        class="att-act"
+                        type="button"
+                        :title="copyImageSupported ? '复制图片' : '复制图片链接'"
+                        @click="copyImage(a)"
+                      >
+                        <LnIcon name="copy" :size="15" />
+                      </button>
                       <button class="att-act" type="button" title="保存到存储库" @click="beginSave(a)">
                         <LnIcon name="folder-plus" :size="15" />
                       </button>
@@ -785,7 +927,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
               <div class="msg__meta">
-                <span class="msg__time">{{ m.sender || '我' }} · {{ fmtTime(m.created) }}</span>
+                <span class="msg__time">{{ metaWho(m) }} · {{ fmtTime(m.created) }}</span>
                 <button v-if="!selectMode" class="msg__act" type="button" title="复制" @click.stop="copyMessage(m)">
                   <LnIcon name="copy" :size="14" />
                 </button>
@@ -820,6 +962,7 @@ onBeforeUnmount(() => {
         <div v-if="selectMode" class="composer__select">
           <span class="composer__select-n">已选 {{ selectedSeqs.length }} 条</span>
           <LnBtn size="sm" variant="tonal" :disabled="!selectedSeqs.length" @click="copySelected">复制</LnBtn>
+          <LnBtn size="sm" variant="tonal" :loading="batchBusy" :disabled="!selectedSeqs.length" @click="batchDownloadSelected">批量下载</LnBtn>
           <LnBtn size="sm" variant="ghost" @click="exitSelect">取消</LnBtn>
         </div>
         <div v-if="uploading" class="composer__prog">
@@ -828,7 +971,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="replyTarget" class="composer__reply">
           <div class="composer__reply-main">
-            <span class="composer__reply-who">回复 {{ sourceLabel(replyTarget) }}</span>
+            <span class="composer__reply-who">回复 {{ senderLabel(replyTarget) }}</span>
             <span class="composer__reply-text">{{ messageSnippet(replyTarget) }}</span>
           </div>
           <button class="composer__reply-x" type="button" title="取消引用" @click="replyTarget = null">

@@ -19,6 +19,7 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -38,6 +39,11 @@ const (
 	spaceMaxPage     = 200
 	// spaceOrphanTTL 是未关联到消息的附件保留时间,超时由后台维护清理。
 	spaceOrphanTTL = 24 * time.Hour
+	// spaceAttachmentTTL 是附件下载签名 URL 的有效期,每次列表/发送重新签发。
+	spaceAttachmentTTL = 30 * time.Minute
+	// spaceSendWindow / spaceSendLimit 是每账号发送限流的滑动窗口与上限。
+	spaceSendWindow = 60 * time.Second
+	spaceSendLimit  = 60
 )
 
 // errSpaceReplyMissing 表示引用回复指向的消息不存在或不属于当前账号。
@@ -87,6 +93,8 @@ type spaceStatus struct {
 	Latest          int64 `json:"latest"`
 	ReadSeq         int64 `json:"readSeq"`
 	Unread          int64 `json:"unread"`
+	// UnreadByConv 是分会话未读数(键为会话 id),Unread 为各会话之和。
+	UnreadByConv map[string]int64 `json:"unreadByConv"`
 	MessageCount    int64 `json:"messageCount"`
 	AttachmentBytes int64 `json:"attachmentBytes"`
 	QuotaBytes      int64 `json:"quotaBytes"`
@@ -108,6 +116,11 @@ type spaceStore struct {
 	// uploadMu 串行化对话附件的容量预检、分块写入与完成入库,
 	// 使并发上传不能把同一账号的实际占用推过配额。
 	uploadMu sync.Mutex
+	// secretMu / secret 缓存附件下载签名密钥(space_meta,首次随机生成)。
+	secretMu sync.Mutex
+	secret   []byte
+	// sendLimiter 是每账号发送限流(内存滑动窗口,进程重启清零)。
+	sendLimiter *spaceSendLimiter
 }
 
 func openSpaceStore(dataDir string) (*spaceStore, error) {
@@ -126,13 +139,28 @@ func openSpaceStore(dataDir string) (*spaceStore, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(4)
-	if err := applySchemaMigrations(db, "space", dbPath, []schemaMigration{
-		{version: 1, name: "baseline", apply: spaceSchemaV1},
-	}); err != nil {
+	if err := applySchemaMigrations(db, "space", dbPath, spaceMigrations); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	return &spaceStore{db: db, filesDir: filesDir}, nil
+	// 会话/成员/下载审计/元数据表:幂等 DDL,老库(已登记 v1)打开时也会补齐。
+	if err := spaceSchemaV2(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	st := &spaceStore{db: db, filesDir: filesDir, sendLimiter: newSpaceSendLimiter(spaceSendLimit, spaceSendWindow)}
+	if err := st.loadOrCreateAttachmentSecret(); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return st, nil
+}
+
+// spaceMigrations 是对话空间数据库的版本化迁移清单(version 从 1 连续递增)。
+// 会话/成员/下载审计/元数据这几张表用幂等 DDL,由 spaceSchemaV2 在打开库时统一补齐,
+// 因此基线之后无需再登记新版本(老库同样在每次打开时被补齐)。
+var spaceMigrations = []schemaMigration{
+	{version: 1, name: "baseline", apply: spaceSchemaV1},
 }
 
 // spaceSchemaV1 是对话空间的基线结构(幂等 DDL):
@@ -142,6 +170,7 @@ func spaceSchemaV1(ex schemaExecer) error {
 		`CREATE TABLE IF NOT EXISTS space_messages (
 			seq       INTEGER PRIMARY KEY AUTOINCREMENT,
 			owner     TEXT NOT NULL,
+			conv_id   TEXT NOT NULL DEFAULT '',
 			kind      TEXT NOT NULL,
 			body      TEXT NOT NULL,
 			sender    TEXT NOT NULL,
@@ -211,6 +240,7 @@ func ensureSpaceMessageColumns(db schemaExecer) error {
 		return err
 	}
 	for _, col := range []struct{ name, ddl string }{
+		{"conv_id", "TEXT NOT NULL DEFAULT ''"},
 		{"device_id", "TEXT NOT NULL DEFAULT ''"},
 		{"device_name", "TEXT NOT NULL DEFAULT ''"},
 		{"platform", "TEXT NOT NULL DEFAULT ''"},
@@ -390,19 +420,29 @@ func (s *Server) spaceStore() *spaceStore {
 // spaceOwner 返回当前请求的账号隔离键。
 func spaceOwner(r *http.Request) string { return playbackUserKey(r) }
 
+// attachURL 生成带过期时间与 HMAC 签名的附件下载地址。
+// 签名让同一附件的其他会话成员也能下载(不再按 owner 校验),而 URL 被篡改或过期即拒绝。
 func (st *spaceStore) attachURL(id string) string {
-	return "/api/space/attachment?id=" + id
+	exp := time.Now().Add(spaceAttachmentTTL).Unix()
+	return "/api/space/attachment?id=" + url.QueryEscape(id) +
+		"&exp=" + strconv.FormatInt(exp, 10) + "&sig=" + st.signAttachment(id, exp)
 }
 
 // send 追加一条消息,并把指定附件关联到该消息。
 // clientID 非空时按 (owner, clientID) 幂等,重复提交返回已有消息。
 func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string, dev spaceDevice, replyTo int64) (spaceMessage, error) {
+	return st.sendConv("", owner, text, sender, clientID, attIDs, dev, replyTo)
+}
+
+// sendConv 在指定会话里追加一条消息;convID 为空表示账号默认(self)会话。
+// owner 是发送者账号(也是消息归属),会话成员可见性由上层会话成员校验保证。
+func (st *spaceStore) sendConv(convID, owner, text, sender, clientID string, attIDs []string, dev spaceDevice, replyTo int64) (spaceMessage, error) {
 	if clientID != "" {
 		var seq int64
 		err := st.db.QueryRow(`SELECT seq FROM space_messages WHERE owner = ? AND client_id = ?`,
 			owner, clientID).Scan(&seq)
 		if err == nil {
-			return st.messageBySeq(owner, seq)
+			return st.messageBySeq(seq)
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return spaceMessage{}, err
@@ -442,8 +482,15 @@ func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string
 	var replySender, replyText string
 	if replyTo > 0 {
 		var origSender, origBody string
-		err := tx.QueryRow(`SELECT sender, body FROM space_messages WHERE owner = ? AND seq = ?`,
-			owner, replyTo).Scan(&origSender, &origBody)
+		// self 会话仍按账号隔离(不能引用他人消息);群聊/单聊内可引用同会话任意成员的消息。
+		replyWhere := "owner = ? AND conv_id = ''"
+		replyArg := any(owner)
+		if convID != "" {
+			replyWhere = "conv_id = ?"
+			replyArg = convID
+		}
+		err := tx.QueryRow(`SELECT sender, body FROM space_messages WHERE `+replyWhere+` AND seq = ?`,
+			replyArg, replyTo).Scan(&origSender, &origBody)
 		if errors.Is(err, sql.ErrNoRows) {
 			return spaceMessage{}, errSpaceReplyMissing
 		}
@@ -455,9 +502,9 @@ func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string
 	}
 	created := time.Now().Unix()
 	res, err := tx.Exec(`INSERT INTO space_messages
-		(owner, kind, body, sender, client_id, device_id, device_name, platform, created, reply_to, reply_sender, reply_text)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		owner, kind, text, sender, clientID, dev.ID, dev.Name, dev.Platform, created,
+		(conv_id, owner, kind, body, sender, client_id, device_id, device_name, platform, created, reply_to, reply_sender, reply_text)
+		VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		convID, owner, kind, text, sender, clientID, dev.ID, dev.Name, dev.Platform, created,
 		replyTo, replySender, replyText)
 	if err != nil {
 		// 并发重复提交:唯一索引冲突后回读已存在的那条。
@@ -465,7 +512,7 @@ func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string
 			var seq int64
 			if qerr := st.db.QueryRow(`SELECT seq FROM space_messages WHERE owner = ? AND client_id = ?`,
 				owner, clientID).Scan(&seq); qerr == nil {
-				return st.messageBySeq(owner, seq)
+				return st.messageBySeq(seq)
 			}
 		}
 		return spaceMessage{}, err
@@ -482,11 +529,19 @@ func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string
 	}
 	// 发送者已经在会话里,本机游标随新消息前进,不给自己显示未读角标。
 	if dev.ID != "" {
-		if _, err := tx.Exec(`INSERT INTO space_read_cursors(owner, device_id, read_seq, updated)
-			VALUES(?, ?, ?, ?)
-			ON CONFLICT(owner, device_id) DO UPDATE SET
-				read_seq = MAX(space_read_cursors.read_seq, excluded.read_seq),
-				updated = excluded.updated`, owner, dev.ID, seq, created); err != nil {
+		if convID == "" {
+			if _, err := tx.Exec(`INSERT INTO space_read_cursors(owner, device_id, read_seq, updated)
+				VALUES(?, ?, ?, ?)
+				ON CONFLICT(owner, device_id) DO UPDATE SET
+					read_seq = MAX(space_read_cursors.read_seq, excluded.read_seq),
+					updated = excluded.updated`, owner, dev.ID, seq, created); err != nil {
+				return spaceMessage{}, err
+			}
+		} else if _, err := tx.Exec(`INSERT INTO space_conv_read(owner, device_id, conv_id, read_seq, updated)
+			VALUES(?, ?, ?, ?, ?)
+			ON CONFLICT(owner, device_id, conv_id) DO UPDATE SET
+				read_seq = MAX(space_conv_read.read_seq, excluded.read_seq),
+				updated = excluded.updated`, owner, dev.ID, convID, seq, created); err != nil {
 			return spaceMessage{}, err
 		}
 	}
@@ -503,11 +558,16 @@ func (st *spaceStore) send(owner, text, sender, clientID string, attIDs []string
 
 // shareFile 把存储库文件作为链接附件发送到对话空间,不复制文件、不占对话空间配额。
 func (st *spaceStore) shareFile(owner, vpath, name string, size int64, mimeType, sender, clientID string, dev spaceDevice) (spaceMessage, error) {
+	return st.shareFileConv("", owner, vpath, name, size, mimeType, sender, clientID, dev)
+}
+
+// shareFileConv 在指定会话里分享存储库文件;convID 为空表示 self 会话。
+func (st *spaceStore) shareFileConv(convID, owner, vpath, name string, size int64, mimeType, sender, clientID string, dev spaceDevice) (spaceMessage, error) {
 	if clientID != "" {
 		var seq int64
 		if err := st.db.QueryRow(`SELECT seq FROM space_messages WHERE owner = ? AND client_id = ?`,
 			owner, clientID).Scan(&seq); err == nil {
-			return st.messageBySeq(owner, seq)
+			return st.messageBySeq(seq)
 		}
 	}
 	kind := "file"
@@ -521,9 +581,9 @@ func (st *spaceStore) shareFile(owner, vpath, name string, size int64, mimeType,
 	defer func() { _ = tx.Rollback() }()
 	created := time.Now().Unix()
 	res, err := tx.Exec(`INSERT INTO space_messages
-		(owner, kind, body, sender, client_id, device_id, device_name, platform, created)
-		VALUES(?, ?, '', ?, ?, ?, ?, ?, ?)`,
-		owner, kind, sender, clientID, dev.ID, dev.Name, dev.Platform, created)
+		(conv_id, owner, kind, body, sender, client_id, device_id, device_name, platform, created)
+		VALUES(?, ?, ?, '', ?, ?, ?, ?, ?, ?)`,
+		convID, owner, kind, sender, clientID, dev.ID, dev.Name, dev.Platform, created)
 	if err != nil {
 		return spaceMessage{}, err
 	}
@@ -541,11 +601,19 @@ func (st *spaceStore) shareFile(owner, vpath, name string, size int64, mimeType,
 		return spaceMessage{}, err
 	}
 	if dev.ID != "" {
-		if _, err := tx.Exec(`INSERT INTO space_read_cursors(owner, device_id, read_seq, updated)
-			VALUES(?, ?, ?, ?)
-			ON CONFLICT(owner, device_id) DO UPDATE SET
-				read_seq = MAX(space_read_cursors.read_seq, excluded.read_seq),
-				updated = excluded.updated`, owner, dev.ID, seq, created); err != nil {
+		if convID == "" {
+			if _, err := tx.Exec(`INSERT INTO space_read_cursors(owner, device_id, read_seq, updated)
+				VALUES(?, ?, ?, ?)
+				ON CONFLICT(owner, device_id) DO UPDATE SET
+					read_seq = MAX(space_read_cursors.read_seq, excluded.read_seq),
+					updated = excluded.updated`, owner, dev.ID, seq, created); err != nil {
+				return spaceMessage{}, err
+			}
+		} else if _, err := tx.Exec(`INSERT INTO space_conv_read(owner, device_id, conv_id, read_seq, updated)
+			VALUES(?, ?, ?, ?, ?)
+			ON CONFLICT(owner, device_id, conv_id) DO UPDATE SET
+				read_seq = MAX(space_conv_read.read_seq, excluded.read_seq),
+				updated = excluded.updated`, owner, dev.ID, convID, seq, created); err != nil {
 			return spaceMessage{}, err
 		}
 	}
@@ -597,36 +665,42 @@ func spaceReplySnippet(body string) string {
 	return s
 }
 
-// list 按游标拉取消息,返回消息列表与当前最大 seq。
-//   - before > 0:返回 seq < before 的最近 limit 条(升序),用于向前翻历史;
-//   - after  > 0:返回 seq > after 的最早 limit 条(升序),用于增量补消息;
-//   - 两者都为 0:返回最近 limit 条(升序),用于首屏。
+// list 按游标拉取 self 会话消息(兼容旧调用)。
 func (st *spaceStore) list(owner string, after, before int64, limit int) ([]spaceMessage, int64, error) {
+	return st.listConv("", owner, after, before, limit)
+}
+
+// listConv 按会话拉取消息,返回消息列表与当前最大 seq。
+//   - convID 为空(或 self:<owner>)表示账号默认会话,按 owner 隔离;
+//   - 其他会话按 conv_id 过滤,成员可见性由上层校验。
+//   - before > 0:seq < before 的最近 limit 条(升序);after > 0:seq > after 的最早 limit 条(升序);
+//   - 两者都为 0:最近 limit 条(升序)。
+func (st *spaceStore) listConv(convID, owner string, after, before int64, limit int) ([]spaceMessage, int64, error) {
 	if limit <= 0 {
 		limit = spaceDefaultPage
 	}
 	if limit > spaceMaxPage {
 		limit = spaceMaxPage
 	}
-	var latest int64
-	if err := st.db.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM space_messages WHERE owner = ?`, owner).
-		Scan(&latest); err != nil {
+	where, args := spaceConvWhere(convID, owner)
+	latest, err := st.convLatest(convID, owner)
+	if err != nil {
 		return nil, 0, err
 	}
 	var rows *sql.Rows
-	var err error
 	switch {
 	case before > 0:
 		rows, err = st.db.Query(`SELECT `+spaceMessageColumns+`
-			FROM space_messages WHERE owner = ? AND seq < ? ORDER BY seq DESC LIMIT ?`,
-			owner, before, limit)
+			FROM space_messages WHERE `+where+` AND seq < ? ORDER BY seq DESC LIMIT ?`,
+			append(args, before, limit)...)
 	case after > 0:
 		rows, err = st.db.Query(`SELECT `+spaceMessageColumns+`
-			FROM space_messages WHERE owner = ? AND seq > ? ORDER BY seq ASC LIMIT ?`,
-			owner, after, limit)
+			FROM space_messages WHERE `+where+` AND seq > ? ORDER BY seq ASC LIMIT ?`,
+			append(args, after, limit)...)
 	default:
 		rows, err = st.db.Query(`SELECT `+spaceMessageColumns+`
-			FROM space_messages WHERE owner = ? ORDER BY seq DESC LIMIT ?`, owner, limit)
+			FROM space_messages WHERE `+where+` ORDER BY seq DESC LIMIT ?`,
+			append(args, limit)...)
 	}
 	if err != nil {
 		return nil, 0, err
@@ -649,16 +723,17 @@ func (st *spaceStore) list(owner string, after, before int64, limit int) ([]spac
 			msgs[i], msgs[j] = msgs[j], msgs[i]
 		}
 	}
-	if err := st.attachAll(owner, msgs); err != nil {
+	if err := st.attachAll("", msgs); err != nil {
 		return nil, 0, err
 	}
 	return msgs, latest, nil
 }
 
-func (st *spaceStore) messageBySeq(owner string, seq int64) (spaceMessage, error) {
+// messageBySeq 按全局唯一序号读取一条消息(seq 跨账号唯一,无需 owner 过滤)。
+func (st *spaceStore) messageBySeq(seq int64) (spaceMessage, error) {
 	var m spaceMessage
 	err := st.db.QueryRow(`SELECT `+spaceMessageColumns+`
-		FROM space_messages WHERE owner = ? AND seq = ?`, owner, seq).
+		FROM space_messages WHERE seq = ?`, seq).
 		Scan(&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID,
 			&m.DeviceID, &m.DeviceName, &m.Platform, &m.Created,
 			&m.ReplyTo, &m.ReplySender, &m.ReplyText)
@@ -666,7 +741,7 @@ func (st *spaceStore) messageBySeq(owner string, seq int64) (spaceMessage, error
 		return spaceMessage{}, err
 	}
 	msgs := []spaceMessage{m}
-	if err := st.attachAll(owner, msgs); err != nil {
+	if err := st.attachAll("", msgs); err != nil {
 		return spaceMessage{}, err
 	}
 	m.Attachments = msgs[0].Attachments
@@ -724,20 +799,19 @@ func (st *spaceStore) search(owner, q string, limit int) ([]spaceMessage, error)
 }
 
 // attachAll 一次性把附件挂到消息列表上,避免逐条查询。
-func (st *spaceStore) attachAll(owner string, msgs []spaceMessage) error {
+func (st *spaceStore) attachAll(_ string, msgs []spaceMessage) error {
 	if len(msgs) == 0 {
 		return nil
 	}
 	bySeq := make(map[int64]int, len(msgs))
-	args := make([]any, 0, len(msgs)+1)
-	args = append(args, owner)
+	args := make([]any, 0, len(msgs))
 	for i := range msgs {
 		bySeq[msgs[i].Seq] = i
 		args = append(args, msgs[i].Seq)
 	}
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(msgs)), ",")
 	rows, err := st.db.Query(`SELECT message_seq, id, name, size, mime, created
-		FROM space_attachments WHERE owner = ? AND message_seq IN (`+placeholders+`)
+		FROM space_attachments WHERE message_seq IN (`+placeholders+`)
 		ORDER BY created ASC, id ASC`, args...)
 	if err != nil {
 		return err
@@ -890,20 +964,69 @@ func (s *Server) spaceMaxFileBytes() int64 {
 	return spaceMBToBytes(s.effectiveSpaceMaxFileMB())
 }
 
-// status 返回当前账号的未读数与实际附件占用(包含尚未发送的孤立附件)。
+// status 返回当前账号各会话的未读数与实际附件占用(包含尚未发送的孤立附件)。
+// Unread 为各会话未读之和,UnreadByConv 键为会话 id(self 会话用 self:<owner>)。
 func (st *spaceStore) status(owner, deviceID string, quotaBytes, maxFileBytes int64, retentionDays int) (spaceStatus, error) {
-	out := spaceStatus{QuotaBytes: quotaBytes, MaxFileBytes: maxFileBytes, RetentionDays: retentionDays}
+	out := spaceStatus{QuotaBytes: quotaBytes, MaxFileBytes: maxFileBytes, RetentionDays: retentionDays,
+		UnreadByConv: map[string]int64{}}
+	// 默认(self)会话沿用「按设备全局已读游标」。
 	err := st.db.QueryRow(`SELECT read_seq FROM space_read_cursors WHERE owner = ? AND device_id = ?`,
 		owner, deviceID).Scan(&out.ReadSeq)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return spaceStatus{}, err
 	}
+	var selfLatest, selfCount, selfUnread int64
 	if err := st.db.QueryRow(`SELECT COALESCE(MAX(seq), 0), COUNT(*),
 		COALESCE(SUM(CASE WHEN seq > ? THEN 1 ELSE 0 END), 0)
-		FROM space_messages WHERE owner = ?`, out.ReadSeq, owner).
-		Scan(&out.Latest, &out.MessageCount, &out.Unread); err != nil {
+		FROM space_messages WHERE owner = ? AND conv_id = ''`, out.ReadSeq, owner).
+		Scan(&selfLatest, &selfCount, &selfUnread); err != nil {
 		return spaceStatus{}, err
 	}
+	latest := selfLatest
+	out.MessageCount = selfCount
+	out.Unread = selfUnread
+	out.UnreadByConv[spaceSelfConvID(owner)] = selfUnread
+	// 其他会话按 (owner, device, conv) 已读游标统计。
+	rows, err := st.db.Query(`SELECT c.id FROM space_conversations c
+		JOIN space_members m ON m.conv_id = c.id WHERE m.member = ?`, owner)
+	if err != nil {
+		return spaceStatus{}, err
+	}
+	var convIDs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return spaceStatus{}, err
+		}
+		convIDs = append(convIDs, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return spaceStatus{}, err
+	}
+	for _, convID := range convIDs {
+		var convRead int64
+		if err := st.db.QueryRow(`SELECT read_seq FROM space_conv_read
+			WHERE owner = ? AND device_id = ? AND conv_id = ?`,
+			owner, deviceID, convID).Scan(&convRead); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return spaceStatus{}, err
+		}
+		var cLatest, cCount, cUnread int64
+		if err := st.db.QueryRow(`SELECT COALESCE(MAX(seq), 0), COUNT(*),
+			COALESCE(SUM(CASE WHEN seq > ? THEN 1 ELSE 0 END), 0)
+			FROM space_messages WHERE conv_id = ?`, convRead, convID).
+			Scan(&cLatest, &cCount, &cUnread); err != nil {
+			return spaceStatus{}, err
+		}
+		out.UnreadByConv[convID] = cUnread
+		out.Unread += cUnread
+		out.MessageCount += cCount
+		if cLatest > latest {
+			latest = cLatest
+		}
+	}
+	out.Latest = latest
 	if err := st.db.QueryRow(`SELECT COALESCE(SUM(size), 0) FROM space_attachments
 		WHERE owner = ? AND vpath = ''`, owner).
 		Scan(&out.AttachmentBytes); err != nil {
@@ -1089,14 +1212,23 @@ func (s *Server) handleSpaceRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Seq int64 `json:"seq"`
+		Conv string `json:"conv"`
+		Seq  int64  `json:"seq"`
 	}
 	if err := readJSON(r, &req); err != nil || req.Seq < 0 {
 		writeErr(w, http.StatusBadRequest, "已读序号无效")
 		return
 	}
 	owner := spaceOwner(r)
-	if err := sp.markRead(owner, spaceDeviceOf(r).ID, req.Seq); err != nil {
+	conv := strings.TrimSpace(req.Conv)
+	if ok, err := sp.convMember(conv, owner); err != nil {
+		writeErr(w, http.StatusInternalServerError, "校验会话失败: "+err.Error())
+		return
+	} else if !ok {
+		writeErr(w, http.StatusForbidden, "无权访问该会话")
+		return
+	}
+	if err := sp.markReadConv(conv, owner, spaceDeviceOf(r).ID, req.Seq); err != nil {
 		writeErr(w, http.StatusInternalServerError, "保存已读状态失败: "+err.Error())
 		return
 	}
@@ -1158,14 +1290,22 @@ func (s *Server) handleSpaceMessages(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
 	owner := spaceOwner(r)
+	conv := strings.TrimSpace(r.URL.Query().Get("conv"))
+	if ok, cerr := sp.convMember(conv, owner); cerr != nil {
+		writeErr(w, http.StatusInternalServerError, "校验会话失败: "+cerr.Error())
+		return
+	} else if !ok {
+		writeErr(w, http.StatusForbidden, "无权访问该会话")
+		return
+	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	if query != "" {
-		msgs, serr := sp.search(owner, query, limit)
+		msgs, serr := sp.searchConv(conv, owner, query, limit)
 		if serr != nil {
 			writeErr(w, http.StatusInternalServerError, "搜索消息失败: "+serr.Error())
 			return
 		}
-		latest, _ := sp.latest(owner)
+		latest, _ := sp.convLatest(conv, owner)
 		s.applySpaceAliases(msgs)
 		writeJSON(w, http.StatusOK, map[string]any{
 			"messages":   msgs,
@@ -1176,7 +1316,7 @@ func (s *Server) handleSpaceMessages(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	msgs, latest, err := sp.list(owner, after, before, limit)
+	msgs, latest, err := sp.listConv(conv, owner, after, before, limit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "读取消息失败: "+err.Error())
 		return
@@ -1197,6 +1337,7 @@ func (s *Server) handleSpaceSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
+		Conv        string   `json:"conv"`
 		Text        string   `json:"text"`
 		ClientID    string   `json:"clientId"`
 		Attachments []string `json:"attachments"`
@@ -1224,8 +1365,20 @@ func (s *Server) handleSpaceSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner := spaceOwner(r)
-	msg, err := sp.send(owner, text, currentUserName(r), strings.TrimSpace(req.ClientID),
-		req.Attachments, spaceDeviceOf(r), req.ReplyTo)
+	conv := strings.TrimSpace(req.Conv)
+	if ok, cerr := sp.convMember(conv, owner); cerr != nil {
+		writeErr(w, http.StatusInternalServerError, "校验会话失败: "+cerr.Error())
+		return
+	} else if !ok {
+		writeErr(w, http.StatusForbidden, "无权访问该会话")
+		return
+	}
+	if ok, retry := sp.sendLimiter.allow(owner, time.Now()); !ok {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": "发送过于频繁", "retryAfter": retry})
+		return
+	}
+	msg, err := sp.sendConv(spaceNormConvID(conv, owner), owner, text, currentUserName(r),
+		strings.TrimSpace(req.ClientID), req.Attachments, spaceDeviceOf(r), req.ReplyTo)
 	if errors.Is(err, errSpaceAttachmentBusy) || errors.Is(err, errSpaceReplyMissing) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
@@ -1234,7 +1387,7 @@ func (s *Server) handleSpaceSend(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "发送失败: "+err.Error())
 		return
 	}
-	s.publishSpaceEvent(owner, "message", msg.Seq)
+	s.publishSpaceConvEvent(sp, conv, owner, "message", msg.Seq)
 	out := []spaceMessage{msg}
 	s.applySpaceAliases(out)
 	writeJSON(w, http.StatusOK, out[0])
@@ -1327,7 +1480,31 @@ func (s *Server) handleSpaceAttachment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, "对话空间不可用")
 		return
 	}
-	att, err := sp.attachment(spaceOwner(r), r.URL.Query().Get("id"))
+	owner := spaceOwner(r)
+	q := r.URL.Query()
+	id := strings.TrimSpace(q.Get("id"))
+	if id == "" {
+		writeErr(w, http.StatusBadRequest, "缺少附件标识")
+		return
+	}
+	var att spaceAttachment
+	var err error
+	if q.Get("sig") != "" || q.Get("exp") != "" {
+		// 新协议:签名 URL,任何人凭有效签名可下载(同一会话成员共享),过期/篡改一律拒绝。
+		exp, _ := strconv.ParseInt(q.Get("exp"), 10, 64)
+		if exp <= 0 || !sp.verifyAttachment(id, exp, q.Get("sig")) {
+			writeErr(w, http.StatusForbidden, "附件链接无效")
+			return
+		}
+		if exp < time.Now().Unix() {
+			writeErr(w, http.StatusForbidden, "附件链接已过期")
+			return
+		}
+		att, err = sp.attachmentByID(id)
+	} else {
+		// 旧客户端/直连兼容:无签名时按当前账号归属校验。
+		att, err = sp.attachment(owner, id)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		writeErr(w, http.StatusNotFound, "附件不存在")
 		return
@@ -1336,6 +1513,7 @@ func (s *Server) handleSpaceAttachment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "读取附件失败: "+err.Error())
 		return
 	}
+	sp.recordDownload(att.ID, owner, clientIP(r), r.UserAgent())
 	f, modTime, err := s.openSpaceAttachment(sp, att)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "附件文件不存在")

@@ -2134,4 +2134,39 @@
     <string name="inbox_pending_selected">已选 %1$d 项</string>
     <string name="inbox_expires_value">有效期剩余</string>
     <string name="inbox_need_name">请填写收集箱名称</string>
+    <!-- 会话列表 / 新建会话 / 会话管理 -->
+    <string name="space_conversations_title">会话</string>
+    <string name="action_new_conversation">新建会话</string>
+    <string name="space_conversation_manage">会话设置</string>
+    <string name="space_self_devices">我的设备</string>
+    <string name="space_conv_unread_count">%1$d 条未读</string>
+    <string name="space_conv_load_failed">读取会话失败：%1$s</string>
+    <string name="space_conv_new_title">新建会话</string>
+    <string name="space_conv_kind_direct">单聊</string>
+    <string name="space_conv_kind_group">群聊</string>
+    <string name="space_conv_group_title_hint">群标题（可选）</string>
+    <string name="space_conv_need_one">单聊只能选择 1 个账号</string>
+    <string name="space_conv_need_two">群聊至少选择 2 个账号</string>
+    <string name="space_conv_no_peers">暂无可选账号</string>
+    <string name="space_conv_created">已创建会话</string>
+    <string name="space_conv_create_failed">创建失败：%1$s</string>
+    <string name="space_conv_rename_title">重命名会话</string>
+    <string name="space_conv_rename_hint">会话名称</string>
+    <string name="space_conv_renamed">已重命名</string>
+    <string name="space_conv_rename_failed">重命名失败：%1$s</string>
+    <string name="space_conv_leave">退出会话</string>
+    <string name="space_conv_leave_title">退出这个会话？</string>
+    <string name="space_conv_leave_subtitle">仅从你的会话列表移除，聊天记录仍保留给其他成员。</string>
+    <string name="space_conv_leave_done">已退出会话</string>
+    <string name="space_conv_delete_title">删除这个会话？</string>
+    <string name="space_conv_delete_subtitle">仅群主可删除，删除后所有成员都将无法再看到它。</string>
+    <string name="space_conv_delete_done">已删除会话</string>
+    <string name="space_conv_op_failed">操作失败：%1$s</string>
+    <!-- 消息多选批量下载 / 复制图片 -->
+    <string name="space_bulk_download">下载</string>
+    <string name="space_bulk_downloading">正在下载 %1$d/%2$d：%3$s</string>
+    <string name="space_bulk_summary">下载完成：成功 %1$d，失败 %2$d</string>
+    <string name="space_bulk_nothing">没有可下载的附件</string>
+    <string name="space_copied_image">已复制图片</string>
+    <string name="space_copy_image_failed">复制图片失败，已复制链接</string>
 </resources>

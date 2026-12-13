@@ -45,6 +45,8 @@ export interface SpaceListParams {
   before?: number
   limit?: number
   q?: string
+  /** 会话 ID；省略等价账号默认会话（self，UI 显示「我的设备」）。 */
+  conv?: string
 }
 
 export interface SpaceStatus {
@@ -86,6 +88,7 @@ export function listSpaceMessages(params: SpaceListParams = {}): Promise<SpaceLi
   if (params.limit && params.limit > 0) q.set('limit', String(params.limit))
   const query = (params.q ?? '').trim()
   if (query) q.set('q', query)
+  if (params.conv) q.set('conv', params.conv)
   const qs = q.toString()
   return api(`/api/space/messages${qs ? `?${qs}` : ''}`)
 }
@@ -95,6 +98,8 @@ export interface SendSpaceMessage {
   clientId?: string
   attachments?: string[]
   replyTo?: number
+  /** 目标会话；省略等价账号默认会话（self）。 */
+  conv?: string
 }
 
 export function sendSpaceMessage(body: SendSpaceMessage): Promise<SpaceMessage> {
@@ -186,4 +191,119 @@ export async function uploadSpaceAttachment(
   })
   onProgress?.(1)
   return done.attachment
+}
+
+// ---------- 会话 / 群聊（第四批：多账号会话） ----------
+// 与 docs/SPACE_CONVERSATIONS.md 契约一致：会话分 self（我的设备）/ direct（单聊）/ group（群聊），
+// 旧消息一律归 self。所有接口沿用 request 封装（X-Token）。
+
+export interface SpaceConversationMember {
+  key: string
+  name: string
+  isMe: boolean
+}
+
+export interface SpaceConversationLast {
+  seq: number
+  text: string
+  kind: string
+  created: number
+  sender: string
+}
+
+export interface SpaceConversation {
+  id: string
+  kind: 'self' | 'direct' | 'group'
+  title: string
+  members: SpaceConversationMember[]
+  last: SpaceConversationLast | null
+  unread: number
+  updated: number
+}
+
+export interface SpaceConversationList {
+  items: SpaceConversation[]
+}
+
+export interface SpaceConversationCreate {
+  kind: 'direct' | 'group'
+  /** 其他成员 accountKey（不含自己，服务端自动加入自己）。 */
+  members: string[]
+  title?: string
+}
+
+export interface SpaceConversationUpdate {
+  id: string
+  title?: string
+  addMembers?: string[]
+  removeMembers?: string[]
+}
+
+export interface SpacePeerDevice {
+  id: string
+  name: string
+  platform: string
+  lastSeen: number
+}
+
+export interface SpacePeerAccount {
+  key: string
+  name: string
+  /** 当前登录账号本身（不能拉自己）。 */
+  self: boolean
+  devices: SpacePeerDevice[]
+}
+
+export interface SpacePeerList {
+  accounts: SpacePeerAccount[]
+}
+
+export interface SpaceDownloadRecord {
+  id: number
+  attachment: string
+  account: string
+  ip: string
+  ua: string
+  at: number
+}
+
+/** 会话列表：服务端按 updated 降序返回，分组由前端 spaceModel 完成。 */
+export function conversations(signal?: AbortSignal): Promise<SpaceConversationList> {
+  return api('/api/space/conversations', { signal })
+}
+
+/** 新建会话：direct 只能 1 人（幂等）；group 至少 2 人。members 不含自己。 */
+export function createConversation(body: SpaceConversationCreate): Promise<SpaceConversation> {
+  return api('/api/space/conversations', { method: 'POST', body })
+}
+
+/** 更新会话：仅 owner；可改标题、增删成员。 */
+export function updateConversation(body: SpaceConversationUpdate): Promise<SpaceConversation> {
+  return api('/api/space/conversations/update', { method: 'POST', body })
+}
+
+/** 退出会话：成员退出；owner 退出即删除群。self 不可退（服务端 400）。 */
+export function leaveConversation(id: string): Promise<{ ok: boolean }> {
+  return api('/api/space/conversations/leave', { method: 'POST', body: { id } })
+}
+
+/** 删除会话：仅 owner；self 返回 400。 */
+export function deleteConversation(id: string): Promise<{ ok: boolean }> {
+  return api(`/api/space/conversations?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
+
+/** 可发起会话的账号与设备候选（新建单聊/群聊选人用）。 */
+export function spacePeers(signal?: AbortSignal): Promise<SpacePeerList> {
+  return api('/api/space/peers', { signal })
+}
+
+/** 已读游标：只更新自己在该会话的游标；conv 省略等价 self。 */
+export function readCursor(conv: string, seq: number): Promise<SpaceStatus> {
+  return api('/api/space/read', { method: 'POST', body: { conv: conv || undefined, seq } })
+}
+
+/** 附件下载审计：管理员看全部，普通用户只看自己。 */
+export function spaceDownloads(limit = 50, signal?: AbortSignal): Promise<{ items: SpaceDownloadRecord[] }> {
+  const q = limit > 0 ? `?limit=${limit}` : ''
+  return api(`/api/space/downloads${q}`, { signal })
 }

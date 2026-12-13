@@ -1,0 +1,194 @@
+import { describe, expect, it } from 'vitest'
+import type {
+  SpaceAttachment,
+  SpaceConversation,
+  SpaceConversationMember,
+  SpaceMessage,
+} from '@/api/modules/space'
+import {
+  attachmentUrl,
+  canCopyImage,
+  collectAttachments,
+  conversationSubtitle,
+  conversationTitle,
+  downloadSummary,
+  groupConversations,
+  lastMessageSnippet,
+  memberName,
+  sumUnread,
+  toggleSelected,
+} from './spaceModel'
+
+function member(key: string, name: string, isMe = false): SpaceConversationMember {
+  return { key, name, isMe }
+}
+
+function conv(over: Partial<SpaceConversation>): SpaceConversation {
+  return {
+    id: 'c',
+    kind: 'group',
+    title: '',
+    members: [],
+    last: null,
+    unread: 0,
+    updated: 0,
+    ...over,
+  }
+}
+
+describe('groupConversations', () => {
+  it('按 self / direct / group 分组，并在组内按 updated 降序', () => {
+    const list = [
+      conv({ id: 'g1', kind: 'group', updated: 10 }),
+      conv({ id: 's1', kind: 'self', updated: 5 }),
+      conv({ id: 'd1', kind: 'direct', updated: 30 }),
+      conv({ id: 'g2', kind: 'group', updated: 50 }),
+      conv({ id: 'd2', kind: 'direct', updated: 1 }),
+    ]
+    const g = groupConversations(list)
+    expect(g.self.map((c) => c.id)).toEqual(['s1'])
+    expect(g.direct.map((c) => c.id)).toEqual(['d1', 'd2'])
+    expect(g.group.map((c) => c.id)).toEqual(['g2', 'g1'])
+  })
+})
+
+describe('sumUnread', () => {
+  it('累加正数未读，忽略 0 与负值', () => {
+    expect(sumUnread([conv({ unread: 3 }), conv({ unread: 0 }), conv({ unread: -2 }), conv({ unread: 4 })])).toBe(7)
+    expect(sumUnread([])).toBe(0)
+  })
+})
+
+describe('conversationTitle', () => {
+  it('self 恒为「我的设备」', () => {
+    expect(conversationTitle(conv({ kind: 'self', title: '忽略' }))).toBe('我的设备')
+  })
+
+  it('direct 用对方名字，找不到时回落标题/单聊', () => {
+    expect(
+      conversationTitle(conv({ kind: 'direct', members: [member('me', '我', true), member('a', '张三')] })),
+    ).toBe('张三')
+    expect(conversationTitle(conv({ kind: 'direct', members: [], title: '老同学' }))).toBe('老同学')
+    expect(conversationTitle(conv({ kind: 'direct', members: [] }))).toBe('单聊')
+  })
+
+  it('group 优先自定义标题，否则按成员自动生成', () => {
+    const members = [member('me', '我', true), member('a', '张三'), member('b', '李四')]
+    expect(conversationTitle(conv({ kind: 'group', title: '项目组', members }))).toBe('项目组')
+    expect(conversationTitle(conv({ kind: 'group', members }))).toBe('张三、李四')
+  })
+
+  it('group 成员超过 3 人时折叠为「等 N 人」', () => {
+    const members = [
+      member('me', '我', true),
+      member('a', 'A'),
+      member('b', 'B'),
+      member('c', 'C'),
+      member('d', 'D'),
+    ]
+    expect(conversationTitle(conv({ kind: 'group', members }))).toBe('A、B、C 等4人')
+  })
+})
+
+describe('conversationSubtitle', () => {
+  it('self 描述互通，group 显示人数，direct 显示单聊', () => {
+    expect(conversationSubtitle(conv({ kind: 'self' }))).toBe('与我的所有设备互通')
+    expect(conversationSubtitle(conv({ kind: 'group', members: [member('me', '我', true), member('a', 'A')] }))).toBe('2 人')
+    expect(conversationSubtitle(conv({ kind: 'direct', members: [member('a', 'A')] }))).toBe('单聊')
+  })
+})
+
+describe('memberName', () => {
+  it('命中返回姓名，未命中回落 key', () => {
+    const members = [member('a', '张三')]
+    expect(memberName(members, 'a')).toBe('张三')
+    expect(memberName(members, 'x')).toBe('x')
+  })
+})
+
+describe('toggleSelected', () => {
+  it('未选中则追加，已选中则移除，返回新数组', () => {
+    const a: number[] = [1, 2]
+    const b = toggleSelected(a, 3)
+    expect(b).toEqual([1, 2, 3])
+    expect(a).toEqual([1, 2]) // 不可变
+    expect(toggleSelected(b, 2)).toEqual([1, 3])
+  })
+})
+
+describe('attachmentUrl', () => {
+  const att = (over: Partial<SpaceAttachment>): SpaceAttachment => ({
+    id: 'att1',
+    name: 'a.png',
+    size: 1,
+    mime: 'image/png',
+    created: 0,
+    url: '',
+    ...over,
+  })
+
+  it('优先使用服务端签名 URL', () => {
+    expect(attachmentUrl(att({ url: '/api/space/attachment?id=att1&exp=1&sig=ab' }))).toBe(
+      '/api/space/attachment?id=att1&exp=1&sig=ab',
+    )
+  })
+
+  it('缺 url 时按 id 回落', () => {
+    expect(attachmentUrl(att({ id: 'x y' }))).toBe('/api/space/attachment?id=x%20y')
+  })
+
+  it('download 追加 dl=1（有无 query 都正确）', () => {
+    expect(attachmentUrl(att({ url: '/api/space/attachment?id=att1&sig=ab' }), true)).toBe(
+      '/api/space/attachment?id=att1&sig=ab&dl=1',
+    )
+    expect(attachmentUrl(att({ id: 'a' }), true)).toBe('/api/space/attachment?id=a&dl=1')
+  })
+})
+
+describe('collectAttachments', () => {
+  it('按消息顺序扁平化并按 id 去重', () => {
+    const a1 = { id: '1', name: 'a', size: 1, mime: 'image/png', created: 0, url: '' }
+    const a2 = { id: '2', name: 'b', size: 1, mime: 'file', created: 0, url: '' }
+    const messages = [
+      { seq: 1, kind: 'image', text: '', sender: '', created: 0, attachments: [a1] },
+      { seq: 2, kind: 'file', text: 'hi', sender: '', created: 0, attachments: [a2, a1] },
+      { seq: 3, kind: 'text', text: 'no-att', sender: '', created: 0 },
+    ] as SpaceMessage[]
+    expect(collectAttachments(messages).map((x) => x.id)).toEqual(['1', '2'])
+  })
+})
+
+describe('downloadSummary', () => {
+  it('覆盖全部成功 / 部分失败 / 全部失败 / 空', () => {
+    expect(downloadSummary(3, 0)).toBe('批量下载完成：成功 3 个')
+    expect(downloadSummary(2, 1)).toBe('批量下载完成：成功 2 个，失败 1 个')
+    expect(downloadSummary(0, 2)).toBe('批量下载失败：2 个文件都没能下载')
+    expect(downloadSummary(0, 0)).toBe('没有可下载的附件')
+  })
+})
+
+describe('canCopyImage', () => {
+  const fakeClipboard = { write: async () => {} } as unknown as Pick<Clipboard, 'write'>
+  const FakeClipboardItem = class {} as unknown as typeof ClipboardItem
+
+  it('安全上下文 + write + ClipboardItem 才为 true', () => {
+    expect(canCopyImage(fakeClipboard, true, FakeClipboardItem)).toBe(true)
+  })
+
+  it('非安全上下文 / 无 clipboard.write / 无 ClipboardItem 都为 false', () => {
+    expect(canCopyImage(fakeClipboard, false, FakeClipboardItem)).toBe(false)
+    expect(canCopyImage(undefined, true, FakeClipboardItem)).toBe(false)
+    expect(canCopyImage(fakeClipboard, true, undefined)).toBe(false)
+  })
+})
+
+describe('lastMessageSnippet', () => {
+  it('正文优先，纯附件给类型占位，长文截断', () => {
+    const last = (text: string, kind = 'text') => ({ seq: 1, text, kind, created: 0, sender: '' })
+    expect(lastMessageSnippet(conv({ last: last('你好世界') }))).toBe('你好世界')
+    expect(lastMessageSnippet(conv({ last: last('', 'image') }))).toBe('[图片]')
+    expect(lastMessageSnippet(conv({ last: last('') }))).toBe('[附件]')
+    expect(lastMessageSnippet(conv({ last: last('abcdefghij') }), 4)).toBe('abcd…')
+    expect(lastMessageSnippet(conv({ last: null }))).toBe('')
+  })
+})
