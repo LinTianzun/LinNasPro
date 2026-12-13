@@ -274,6 +274,9 @@
     <string name="vault_series_op_failed">Series action failed: %1$s</string>
     <string name="vault_series_need_file">Pick files or folders (folders contribute their files)</string>
     <string name="vault_series_target_none">Nothing selected can be added to a series</string>
+    <string name="vault_series_remove_confirm">Remove the %1$d selected items from this series? (They stay in the vault.)</string>
+    <string name="vault_select">Select</string>
+    <string name="vault_select_done">Done</string>
     <string name="vault_favorites_recent">Favorites &amp; recent</string>
     <string name="vault_new_folder">New folder</string>
     <string name="vault_change_password">Change password</string>

@@ -70,7 +70,15 @@ import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { useHotkeys } from '@/lib/hotkeys'
 import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
 import { shouldOpenOnClick } from './vaultClick'
-import { dirMapOf, findRootByKey, isRootSelected, moveRootCursor, rootKey } from './vaultRootSelect'
+import {
+  dirMapOf,
+  findRootByKey,
+  isRootSelected,
+  moveRootCursor,
+  rootCapacityText,
+  rootKey,
+  rootUsedPct,
+} from './vaultRootSelect'
 
 const vault = useVaultStore()
 const auth = useAuthStore()
@@ -1223,15 +1231,12 @@ function backToRoots() {
   void load()
 }
 
-/** 总览卡片的容量文案:保险箱已占用 X / 共 Y。 */
+/** 总览卡片的容量文案:保险箱已占用 X / 共 Y(纯逻辑见 vaultRootSelect.rootCapacityText)。 */
 function rootUsageText(r: VaultRootStat): string {
-  if (!r.available) return '暂不可用'
-  const used = fmtSize(r.usedBytes || 0)
-  return r.totalBytes > 0 ? `保险箱已占用 ${used} / 共 ${fmtSize(r.totalBytes)}` : `保险箱已占用 ${used}`
+  return rootCapacityText(r, fmtSize)
 }
 function rootPct(r: VaultRootStat): number {
-  if (!r.totalBytes || r.totalBytes <= 0) return 0
-  return Math.min(100, Math.round(((r.usedBytes || 0) / r.totalBytes) * 100))
+  return rootUsedPct(r)
 }
 
 function joinRel(name: string): string {
@@ -2859,13 +2864,18 @@ useHotkeys(
   outline-offset: 1px;
 }
 .vroots--grid .vroot:hover { transform: translateY(-1px); }
-/* 选中态:描边 + 底色(扁平,与内部条目 .vrow--sel 同口径,不加 box-shadow) */
+/* 选中态:复用「我的文件」FileEntry 的选中视觉(.fe--selected:主色 14% 底 + 55% 主色内描边 + 名称主色加粗),
+   扁平不加 box-shadow,与内部条目 .vrow--sel 同口径。 */
 .vroot.is-sel {
   border-color: var(--l-primary);
-  background: var(--l-surface-high);
-  outline: 1px solid var(--l-primary);
+  border-color: color-mix(in srgb, var(--l-primary) 55%, transparent);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface));
+  outline: var(--stroke) solid var(--l-primary);
+  outline: var(--stroke) solid color-mix(in srgb, var(--l-primary) 55%, transparent);
   outline-offset: -1px;
 }
+.vroot.is-sel .vroot__name { color: var(--l-primary); font-weight: 600; }
 .vroot.is-cursor { outline: 2px solid var(--l-primary); outline-offset: -2px; }
 .vroot--off { cursor: not-allowed; opacity: .55; }
 .vroot__icon {

@@ -168,7 +168,7 @@ class VaultActivity : AppCompatActivity() {
                     },
                     onMore = { item -> vaultEntries[item.rel]?.let { e -> showEntryMenu(e, item.rel) } },
                     onToggle = { item -> if (!item.up) toggleVaultSelection(item.rel) },
-                    onCancelSelection = { exitVaultSelection() },
+                    onCancelSelection = { if (ui.seriesMode == 2) exitSeriesSelection() else exitVaultSelection() },
                     onBatchActions = { showBatchActions() },
                     path = vaultPath,
                     onNavigatePath = { target ->
@@ -186,6 +186,8 @@ class VaultActivity : AppCompatActivity() {
                     onSeriesEntryMore = { o -> showSeriesEntryMenu(o) },
                     onSeriesEntryReorder = { items -> reorderSeriesEntries(items) },
                     onSeriesDrillTo = { d -> seriesDrillTo(d) },
+                    onSeriesToggleSelecting = { toggleSeriesSelection() },
+                    onSeriesToggleSelect = { rel -> toggleVaultSelection(rel) },
                     onOpenRoot = { root -> openVaultRoot(root) },
                     onOverview = { goOverview() },
                 )

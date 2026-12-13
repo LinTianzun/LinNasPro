@@ -123,16 +123,26 @@ func (s *Server) handleVaultRoots(w http.ResponseWriter, r *http.Request) {
 		if fi, err := os.Stat(root.Dir); err == nil && fi.IsDir() {
 			available = true
 		}
+		// 主根总是可写；库根取决于该库是否只读/被禁用（与写入路径的校验口径一致）。
+		writable := root.ID == ""
+		for _, l := range s.libraries() {
+			if l.ID == root.ID {
+				writable = l.Enabled && !l.ReadOnly
+				break
+			}
+		}
 		item := map[string]any{
 			"id":         root.ID,
 			"libId":      root.ID,
 			"name":       root.Name,
 			"libName":    root.Name,
+			"dir":        root.Dir,
 			"usedBytes":  u.UsedBytes,
 			"totalBytes": u.TotalBytes,
 			"freeBytes":  u.FreeBytes,
 			"files":      u.Files,
 			"available":  available,
+			"writable":   writable,
 		}
 		if root.ID == "" {
 			// 主根：如果它物理上就在某个存储库里（旧版默认落点），带上库信息便于前端展示卷容量归属。

@@ -187,21 +187,32 @@ fun collectionBlocks(nodes: List<CollectionRowNode>): List<CollectionBlock> {
 
 /**
  * 把「拖拽后的块顺序」翻译成合集条目 vpath 列表(供 collectionReorder)。
- * 只取可拖拽块(对应真实条目);未出现在块里的条目按原顺序追加到末尾,避免丢条目。
+ *
+ * 只重排「可见块」对应的条目;未出现在可见块里的条目(例如搜索过滤隐藏掉的)保持它们在
+ * [entries] 中的**原始槽位**不动——过滤态拖拽不会把隐藏条目挤到末尾,隐藏条目彼此相对位置不变。
+ * 结果始终包含 [entries] 的全部 vpath,不丢条目;无过滤(全部可见)时结果就等于可见块顺序。
  */
 fun entryOrderFromBlocks(blocks: List<CollectionBlock>, entries: List<CollectionEntry>): List<String> {
     val known = entries.map { norm(it.vpath) }.toHashSet()
-    val out = ArrayList<String>()
+    // 1) 可见块的新顺序(仅可拖拽、属于真实条目、去重)。
+    val visibleOrder = ArrayList<String>()
     val seen = HashSet<String>()
     for (b in blocks) {
         if (!b.reorderable) continue
         val key = norm(b.ownerVpath)
-        if (key.isNotEmpty() && key in known && seen.add(key)) out += b.ownerVpath
+        if (key.isNotEmpty() && key in known && seen.add(key)) visibleOrder += b.ownerVpath
     }
-    for (e in entries) {
-        if (seen.add(norm(e.vpath))) out += e.vpath
+    val visibleKeys = visibleOrder.mapTo(HashSet()) { norm(it) }
+    // 2) 按原始 entries 顺序把可见条目占用的槽位依次回填为新顺序;隐藏条目槽位原样保留。
+    val result = entries.map { it.vpath }.toMutableList()
+    var vi = 0
+    for (i in entries.indices) {
+        if (norm(entries[i].vpath) in visibleKeys && vi < visibleOrder.size) {
+            result[i] = visibleOrder[vi]
+            vi++
+        }
     }
-    return out
+    return result
 }
 
 /**

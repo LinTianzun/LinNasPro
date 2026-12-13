@@ -272,23 +272,9 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
         val token = vt ?: return
         val rels = vaultSelected.toList()
         if (rels.isEmpty()) return
-        // 系列详情里的多选只需要「移出系列」,别的(导出/移动/删除)在目录页做更合适。
+        // 系列详情里的多选只需要「移出系列」,且要二次确认(ConfirmSheet),别的动作在目录页做更合适。
         if (ui.seriesMode == 2) {
-            val items = listOf(
-                ActionItem(getString(R.string.vault_series_remove), destructive = true, iconRes = R.drawable.ic_close) {
-                    batchRemoveFromSeries(rels)
-                },
-            )
-            sheets.show {
-                ActionSheet(
-                    state = ActionSheetState(
-                        title = ui.seriesName,
-                        items = items,
-                        subtitle = getString(R.string.vault_selected_count, rels.size),
-                    ),
-                    onDismiss = { sheets.dismiss() },
-                )
-            }
+            confirmBatchRemoveFromSeries(rels)
             return
         }
         val items = listOf(

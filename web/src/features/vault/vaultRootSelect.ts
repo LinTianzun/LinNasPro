@@ -45,3 +45,40 @@ export function moveRootCursor(cur: number, delta: number, len: number): number 
   const base = cur < 0 ? (delta > 0 ? -1 : 0) : cur
   return Math.max(0, Math.min(base + delta, len - 1))
 }
+
+/** 占用百分比(0–100 整数);容量未知 / 为 0 时返回 0(用于进度条宽度,详情文案另用 rootPctText)。 */
+export function rootUsedPct(
+  root: Pick<VaultRootStat, 'usedBytes' | 'totalBytes'> | null | undefined,
+): number {
+  if (!root || !root.totalBytes || root.totalBytes <= 0) return 0
+  return Math.min(100, Math.round(((root.usedBytes || 0) / root.totalBytes) * 100))
+}
+
+/** 占用比例的展示文案:0 容量 / 未知时显示「—」(任务口径:0 容量不给 0%)。 */
+export function rootPctText(pct: number, totalBytes: number): string {
+  return totalBytes > 0 ? `${pct}%` : '—'
+}
+
+/**
+ * 根卡 / 根详情的容量文案,一律「保险箱已占用 X / 共 Y」,保持单一措辞。
+ * 容量未知给「保险箱已占用 X」,不可用给「暂不可用」。
+ */
+export function rootCapacityText(
+  root: Pick<VaultRootStat, 'available' | 'usedBytes' | 'totalBytes'> | null | undefined,
+  fmt: (bytes: number) => string,
+): string {
+  if (!root) return '—'
+  if (!root.available) return '暂不可用'
+  const used = fmt(root.usedBytes || 0)
+  return root.totalBytes > 0 ? `保险箱已占用 ${used} / 共 ${fmt(root.totalBytes)}` : `保险箱已占用 ${used}`
+}
+
+/**
+ * 可写性文案。优先用接口的 writable;未下发时按可用性兜底:
+ * 不可用 → 未知「—」,可用且未标只读 → 「可写」。只读给「只读」。
+ */
+export function rootWritableText(writable: boolean | undefined | null, available: boolean): string {
+  if (writable === false) return '只读'
+  if (writable === true) return '可写'
+  return available ? '可写' : '—'
+}

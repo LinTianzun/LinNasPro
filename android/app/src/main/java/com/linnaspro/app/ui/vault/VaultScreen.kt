@@ -142,6 +142,9 @@ class VaultUiState {
     /** 系列列表是否已加载过(区分「还没拉」与「确实是空的」)。 */
     var seriesLoaded by mutableStateOf(false)
 
+    /** 系列详情是否处于「选择」多选模式(此时禁用拖拽,每行显示勾选框)。 */
+    var seriesSelecting by mutableStateOf(false)
+
     /**
      * 根层「存储库总览」:true 时中间区域显示存储库卡片列表,而不是某个目录的条目。
      * 与「主根目录(path == "")」区分开——总览是进入保险箱后的最外层。
@@ -218,6 +221,10 @@ fun VaultScreen(
     /** 拖拽松手后的系列条目新顺序(整表重排);只在系列根生效。 */
     onSeriesEntryReorder: (List<OrderedVaultItem>) -> Unit = {},
     onSeriesDrillTo: (String) -> Unit = {},
+    /** 系列详情顶栏「选择 / 完成」:切换多选模式。 */
+    onSeriesToggleSelecting: () -> Unit = {},
+    /** 选择模式下勾选/取消一个系列条目。 */
+    onSeriesToggleSelect: (String) -> Unit = {},
     /** 总览里点某张存储库卡片:进入该根的保险箱。 */
     onOpenRoot: (VaultRoot) -> Unit = {},
     /** 面包屑第一级「保险箱」:从库根回到存储库总览。 */
@@ -248,6 +255,9 @@ fun VaultScreen(
             onSeries = onOpenSeries,
             onCreateFolder = onCreateFolder,
             onChangePassword = onChangePassword,
+            canSelectSeries = unlocked && ui.seriesMode == 2 && ui.seriesDrill.isBlank(),
+            seriesSelecting = ui.seriesSelecting,
+            onToggleSeriesSelect = onSeriesToggleSelecting,
         )
         if (unlocked && !inSeries) {
             if (ui.overview) {
@@ -306,6 +316,9 @@ fun VaultScreen(
                     onOpen = onSeriesEntryOpen,
                     onLongPress = onSeriesEntryLongPress,
                     onMore = onSeriesEntryMore,
+                    onToggleSelect = onSeriesToggleSelect,
+                    selecting = ui.seriesSelecting,
+                    selected = ui.selection,
                     onReorder = onSeriesEntryReorder,
                     modifier = Modifier.weight(1f),
                 )
@@ -495,8 +508,12 @@ private fun VaultTopBar(
     onSeries: () -> Unit,
     onCreateFolder: () -> Unit,
     onChangePassword: () -> Unit,
+    canSelectSeries: Boolean = false,
+    seriesSelecting: Boolean = false,
+    onToggleSeriesSelect: () -> Unit = {},
 ) {
     val colors = LocalLinNasColors.current
+    val view = LocalView.current
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     Row(
         Modifier
@@ -516,6 +533,24 @@ private fun VaultTopBar(
                 .weight(1f)
                 .padding(start = 4.dp),
         )
+        if (unlocked && canSelectSeries) {
+            Text(
+                text = stringResource(if (seriesSelecting) R.string.vault_select_done else R.string.vault_select),
+                color = if (seriesSelecting) colors.primary else colors.textDim,
+                fontSize = LinNasType.BODY_SMALL.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .widthIn(max = 88.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .clickable {
+                        Haptics.tap(view)
+                        onToggleSeriesSelect()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
         // 顶栏只留「锁定」和「更多」两个动作,其余收进溢出菜单,避免一排圆钮把标题挤成一条缝。
         if (unlocked) {
             HeaderIcon(R.drawable.ic_lock, stringResource(R.string.action_lock), colors.textDim, onLock)

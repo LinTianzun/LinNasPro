@@ -4,7 +4,11 @@ import {
   findRootByKey,
   isRootSelected,
   moveRootCursor,
+  rootCapacityText,
   rootKey,
+  rootPctText,
+  rootUsedPct,
+  rootWritableText,
 } from './vaultRootSelect'
 import type { VaultRootStat } from '@/api/modules/vault'
 
@@ -83,5 +87,44 @@ describe('moveRootCursor(方向键在根卡间移动)', () => {
   })
   it('空列表返回 -1', () => {
     expect(moveRootCursor(-1, 1, 0)).toBe(-1)
+  })
+})
+
+describe('rootCapacityText(容量文案统一为「保险箱已占用」)', () => {
+  const fmt = (n: number) => `${n}B`
+  it('有总容量时给出「保险箱已占用 X / 共 Y」,措辞统一', () => {
+    const text = rootCapacityText(stat({ usedBytes: 2048, totalBytes: 10240 }), fmt)
+    expect(text).toBe('保险箱已占用 2048B / 共 10240B')
+  })
+  it('容量未知 / 为 0 时只给「保险箱已占用 X」', () => {
+    expect(rootCapacityText(stat({ usedBytes: 512, totalBytes: 0 }), fmt)).toBe('保险箱已占用 512B')
+  })
+  it('不可用给「暂不可用」,空输入给「—」', () => {
+    expect(rootCapacityText(stat({ available: false, usedBytes: 1, totalBytes: 2 }), fmt)).toBe('暂不可用')
+    expect(rootCapacityText(null, fmt)).toBe('—')
+  })
+})
+
+describe('rootUsedPct / rootPctText(占用条与比例)', () => {
+  it('按 used/total 取整并封顶 100', () => {
+    expect(rootUsedPct(stat({ usedBytes: 5, totalBytes: 10 }))).toBe(50)
+    expect(rootUsedPct(stat({ usedBytes: 99, totalBytes: 10 }))).toBe(100)
+  })
+  it('0 容量 / 空输入的比例为 0,展示文案给「—」', () => {
+    expect(rootUsedPct(stat({ usedBytes: 5, totalBytes: 0 }))).toBe(0)
+    expect(rootUsedPct(null)).toBe(0)
+    expect(rootPctText(0, 0)).toBe('—')
+    expect(rootPctText(50, 100)).toBe('50%')
+  })
+})
+
+describe('rootWritableText(可写 / 只读)', () => {
+  it('接口给了 writable 就照它', () => {
+    expect(rootWritableText(true, true)).toBe('可写')
+    expect(rootWritableText(false, true)).toBe('只读')
+  })
+  it('未下发 writable 时按可用性兜底:可用视为可写,不可用未知', () => {
+    expect(rootWritableText(undefined, true)).toBe('可写')
+    expect(rootWritableText(undefined, false)).toBe('—')
   })
 })

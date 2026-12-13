@@ -90,7 +90,7 @@ internal fun FavColActivity.CollectionDetail(col: Collection) {
         CollectionDetailGrid(col, nodes)
         return
     }
-    CollectionDetailList(col, nodes, draggable = ui.query.isBlank())
+    CollectionDetailList(col, nodes)
 }
 
 @Composable
@@ -122,12 +122,11 @@ private fun FavColActivity.CollectionDetailGrid(col: Collection, nodes: List<Col
 private fun FavColActivity.CollectionDetailList(
     col: Collection,
     nodes: List<CollectionRowNode>,
-    draggable: Boolean,
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val baseBlocks = remember(nodes, draggable) { collectionBlocks(nodes) }
+    val baseBlocks = remember(nodes) { collectionBlocks(nodes) }
     var working by remember(baseBlocks) { mutableStateOf(baseBlocks) }
     var draggingOwner by remember { mutableStateOf<String?>(null) }
     var draggingIndex by remember { mutableStateOf(-1) }
@@ -157,7 +156,7 @@ private fun FavColActivity.CollectionDetailList(
             working,
             key = { _, b -> blockKey(b) },
         ) { _, block ->
-            val canDrag = draggable && block.reorderable
+            val canDrag = block.reorderable
             val isDragging = canDrag && draggingOwner == block.ownerVpath
             val placement = if (isDragging) Modifier else Modifier.animateItem()
             val drag = if (canDrag) {

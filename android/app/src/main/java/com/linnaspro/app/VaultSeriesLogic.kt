@@ -41,6 +41,7 @@ internal fun VaultActivity.toggleSeriesView() {
 internal fun VaultActivity.goVaultRoot() {
     ui.seriesMode = 0
     ui.seriesDrill = ""
+    ui.seriesSelecting = false
     ui.selection = emptySet()
     exitVaultSelection()
     loadList()
@@ -51,6 +52,7 @@ internal fun VaultActivity.goSeriesList() {
     ui.seriesId = ""
     ui.seriesName = ""
     ui.seriesDrill = ""
+    ui.seriesSelecting = false
     ui.selection = emptySet()
     ui.seriesItems = emptyList()
     applyVaultSelectionBar()
@@ -85,6 +87,37 @@ internal fun planSeriesEntries(
     entries.map { (rel, isDir) ->
         SeriesEntryPlan(rel = rel, isDir = isDir, childRels = if (isDir) childrenOf(rel) else emptyList())
     }
+
+/** 系列详情 / 播放队列递归展开的最大层数(系列根条目算第 1 层)。 */
+internal const val SERIES_MAX_DEPTH = 5
+
+/** 递归展开后的一行:文件/目录 + 它的子项(≤[SERIES_MAX_DEPTH] 层)。 */
+internal data class SeriesRowPlan(
+    val rel: String,
+    val isDir: Boolean,
+    val children: List<SeriesRowPlan> = emptyList(),
+)
+
+/**
+ * 递归展开计划(纯函数):目录按 [childrenOf] 逐层展开,到 [maxDepth] 层停止。
+ * 与只展开一层的 [planSeriesEntries] 并存——老的递归单测还钉着那个口径。
+ */
+internal fun planSeriesRows(
+    entries: List<Pair<String, Boolean>>,
+    childrenOf: (String) -> List<Pair<String, Boolean>> = { emptyList() },
+    depth: Int = 1,
+    maxDepth: Int = SERIES_MAX_DEPTH,
+): List<SeriesRowPlan> = entries.map { (rel, isDir) ->
+    SeriesRowPlan(
+        rel = rel,
+        isDir = isDir,
+        children = if (isDir && depth < maxDepth) {
+            planSeriesRows(childrenOf(rel), childrenOf, depth + 1, maxDepth)
+        } else {
+            emptyList()
+        },
+    )
+}
 
 /** 把一项从 from 移到 to(纯函数);越界或原地不动原样返回。 */
 internal fun <T> moveEntry(list: List<T>, from: Int, to: Int): List<T> {
@@ -146,6 +179,7 @@ internal fun VaultActivity.decorateSeries(token: String, list: List<VaultSeries>
 internal fun VaultActivity.openSeries(s: VaultSeriesItem) {
     val token = vt ?: return
     val user = seriesUser()
+    ui.seriesSelecting = false
     ui.selection = emptySet()
     applyVaultSelectionBar()
     ui.seriesMode = 2
@@ -179,59 +213,81 @@ private suspend fun VaultActivity.buildSeriesRows(token: String, s: VaultSeries)
         val rel = seriesRel(p)
         rel to seriesRowIsDir(p, byPath[rel]?.isDir)
     }
-    // 文件夹条目:各列一次子项,交给纯函数决定「先 A 后 B」的展开顺序。
-    val childEntries = HashMap<String, List<VaultEntry>>()
-    for ((rel, isDir) in entries) {
-        if (isDir) childEntries[rel] = listSeriesChildren(token, rel)
+    // 逐层列目录(≤ SERIES_MAX_DEPTH 层),每个目录只列一次,缓存后交给纯函数递归展开。
+    val childCache = HashMap<String, List<VaultEntry>>()
+    prefetchSeriesChildren(token, entries, 1, SERIES_MAX_DEPTH, childCache)
+    val entryByRel = HashMap<String, VaultEntry>(byPath)
+    childCache.values.forEach { list ->
+        list.forEach { e -> entryByRel[seriesRel(e.path.ifBlank { e.name })] = e }
     }
-    val plans = planSeriesEntries(entries) { rel ->
-        childEntries[rel].orEmpty().map { seriesRel(it.path.ifBlank { it.name }) }
-    }
+    val plans = planSeriesRows(entries, childrenOf = { rel ->
+        childCache[rel].orEmpty().map { seriesRel(it.path.ifBlank { it.name }) to it.isDir }
+    })
     val total = plans.size
     return plans.mapIndexed { idx, plan ->
-        val e = byPath[plan.rel]
-        val item = VaultItem(
-            rel = plan.rel,
-            name = e?.name ?: plan.rel.substringAfterLast('/'),
-            meta = if (plan.isDir) "" else e?.let { FileFormat.size(it.size) } ?: "",
-            isDir = plan.isDir,
-            thumbUrl = if (plan.isDir) null else e?.let { thumbFor(token, plan.rel, it) },
-        )
         OrderedVaultItem(
-            item = item,
+            item = seriesRowItem(token, plan.rel, plan.isDir, entryByRel[plan.rel]),
             order = idx + 1,
             canUp = idx > 0,
             canDown = idx < total - 1,
             moveUp = { moveSeriesEntry(s, s.paths[idx], -1) },
             moveDown = { moveSeriesEntry(s, s.paths[idx], 1) },
             draggable = true,
-            children = childEntries[plan.rel].orEmpty().map { ce -> childRow(token, ce) },
+            children = plan.children.map { seriesChildRow(token, it, entryByRel) },
         )
     }
 }
 
-/** 文件夹条目展开出来的一行(缩进、不可拖拽、无上移/下移),用于「先 A 的文件、再 B 的文件」。 */
-private fun VaultActivity.childRow(token: String, e: VaultEntry): OrderedVaultItem {
-    val rel = seriesRel(e.path.ifBlank { e.name })
-    val ext = e.name.substringAfterLast('.', "").lowercase()
-    val thumb = if (!e.isDir && (ext in FileKinds.VIDEO || ext in FileKinds.IMAGE)) client.vaultThumbUrl(token, rel) else null
-    return OrderedVaultItem(
-        item = VaultItem(
-            rel = rel,
-            name = e.name,
-            meta = if (e.isDir) "" else FileFormat.size(e.size),
-            isDir = e.isDir,
-            thumbUrl = thumb,
-        ),
+/** 预取目录树:每个目录只列一次,失败按空处理(不影响其它分支)。 */
+private suspend fun VaultActivity.prefetchSeriesChildren(
+    token: String,
+    entries: List<Pair<String, Boolean>>,
+    depth: Int,
+    maxDepth: Int,
+    cache: MutableMap<String, List<VaultEntry>>,
+) {
+    if (depth >= maxDepth) return
+    for ((rel, isDir) in entries) {
+        if (!isDir) continue
+        val kids = listSeriesChildren(token, rel)
+        if (kids.isEmpty()) continue
+        cache[rel] = kids
+        prefetchSeriesChildren(
+            token,
+            kids.map { seriesRel(it.path.ifBlank { it.name }) to it.isDir },
+            depth + 1,
+            maxDepth,
+            cache,
+        )
+    }
+}
+
+/** 系列行 → VaultItem:名字/大小/缩略图尽量取自真实条目,取不到就按路径兜底。 */
+private fun VaultActivity.seriesRowItem(token: String, rel: String, isDir: Boolean, e: VaultEntry?): VaultItem =
+    VaultItem(
+        rel = rel,
+        name = e?.name ?: rel.substringAfterLast('/'),
+        meta = if (isDir) "" else e?.let { FileFormat.size(it.size) } ?: "",
+        isDir = isDir,
+        thumbUrl = if (isDir) null else e?.let { thumbFor(token, rel, it) },
+    )
+
+/** 递归把子项计划转成行(缩进、不可拖拽、无上移/下移)。 */
+private fun VaultActivity.seriesChildRow(
+    token: String,
+    plan: SeriesRowPlan,
+    entryByRel: Map<String, VaultEntry>,
+): OrderedVaultItem =
+    OrderedVaultItem(
+        item = seriesRowItem(token, plan.rel, plan.isDir, entryByRel[plan.rel]),
         order = 0,
         canUp = false,
         canDown = false,
         moveUp = {},
         moveDown = {},
         draggable = false,
-        children = emptyList(),
+        children = plan.children.map { seriesChildRow(token, it, entryByRel) },
     )
-}
 
 /** 列某个文件夹条目的直接子项;失败按空处理(不影响其它条目的展开)。 */
 private suspend fun VaultActivity.listSeriesChildren(token: String, rel: String): List<VaultEntry> =
@@ -643,6 +699,8 @@ internal fun VaultActivity.moveSeriesEntry(series: VaultSeries, rel: String, del
  * [newItems] 是拖拽后的系列条目顺序(文件夹条目已带子项)。
  */
 internal fun VaultActivity.reorderSeriesEntries(newItems: List<OrderedVaultItem>) {
+    // 选择模式下拖拽已禁用,这里再兜一层,避免误触整表重排。
+    if (ui.seriesSelecting) return
     val series = ui.seriesList.firstOrNull { it.id == ui.seriesId } ?: return
     if (newItems.size != ui.seriesItems.size) return
     val previous = ui.seriesItems
@@ -671,7 +729,7 @@ internal fun VaultActivity.removeFromSeries(seriesId: String, name: String, rels
         try {
             withContext(Dispatchers.IO) { client.vaultSeriesRemove(user, seriesId, targets) }
             toast(getString(R.string.vault_series_removed, name, targets.size))
-            exitVaultSelection()
+            exitSeriesSelection()
             refreshSeries(seriesId)
         } catch (e: Exception) {
             toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
@@ -683,6 +741,43 @@ internal fun VaultActivity.removeFromSeries(seriesId: String, name: String, rels
 internal fun VaultActivity.batchRemoveFromSeries(rels: List<String>) {
     if (rels.isEmpty()) return
     removeFromSeries(ui.seriesId, ui.seriesName, rels)
+}
+
+/** 进入系列多选模式:清空旧选择,禁用拖拽。 */
+internal fun VaultActivity.enterSeriesSelection() {
+    ui.seriesSelecting = true
+    vaultSelected.clear()
+    applyVaultSelectionBar()
+}
+
+/** 退出系列多选模式:恢复拖拽;不清列表,避免误触目录重载。 */
+internal fun VaultActivity.exitSeriesSelection() {
+    vaultSelected.clear()
+    applyVaultSelectionBar()
+    ui.seriesSelecting = false
+}
+
+/** 顶栏「选择 / 完成」:切换系列多选模式。 */
+internal fun VaultActivity.toggleSeriesSelection() {
+    if (ui.seriesSelecting) exitSeriesSelection() else enterSeriesSelection()
+}
+
+/** 批量移除前的二次确认(危险操作统一走 ConfirmSheet,不用 AppCompat AlertDialog)。 */
+internal fun VaultActivity.confirmBatchRemoveFromSeries(rels: List<String>) {
+    if (rels.isEmpty()) return
+    seriesSheets().show {
+        ConfirmSheet(
+            state = ConfirmSheetState(
+                title = getString(R.string.vault_series_remove),
+                subtitle = getString(R.string.vault_series_remove_confirm, rels.size),
+                confirmLabel = getString(R.string.vault_series_remove),
+                cancelLabel = getString(R.string.action_cancel),
+                destructive = true,
+                onConfirm = { batchRemoveFromSeries(rels) },
+            ),
+            onDismiss = { seriesSheets().dismiss() },
+        )
+    }
 }
 
 /** 在系列里打开条目:目录就进入保险箱对应目录;文件走保险箱原有的播放 / 预览。 */
@@ -732,6 +827,54 @@ internal fun seriesQueueOf(items: List<VaultItem>): List<Pair<String, String>> =
             x in FileKinds.VIDEO || x in FileKinds.AUDIO
         }
         .map { it.rel to it.name }
+
+/**
+ * 递归收集可播放项(纯函数):目录用 [childrenOf] 展开(≤[maxDepth] 层),文件夹自身不入队;
+ * 只保留视频/音频,顺序即「先 A 的文件、再 B 的,逐层」。
+ */
+internal fun seriesQueueFlat(
+    entries: List<Triple<String, String, Boolean>>,
+    childrenOf: (String) -> List<Triple<String, String, Boolean>> = { emptyList() },
+    depth: Int = 1,
+    maxDepth: Int = SERIES_MAX_DEPTH,
+): List<Pair<String, String>> {
+    val out = ArrayList<Pair<String, String>>()
+    for ((rel, name, isDir) in entries) {
+        if (isDir) {
+            if (depth < maxDepth) out += seriesQueueFlat(childrenOf(rel), childrenOf, depth + 1, maxDepth)
+        } else {
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (ext in FileKinds.VIDEO || ext in FileKinds.AUDIO) out += rel to name
+        }
+    }
+    return out
+}
+
+/** 系列播放队列(递归列目录版):≤ SERIES_MAX_DEPTH 层,文件夹自身不入队;列目录失败降级为只取根条目。 */
+internal suspend fun VaultActivity.seriesQueueDeep(token: String): List<Pair<String, String>> {
+    val roots = ui.seriesItems.map { Triple(it.item.rel, it.item.name, it.item.isDir) }
+    val cache = HashMap<String, List<Triple<String, String, Boolean>>>()
+    prefetchQueueChildren(token, roots, 1, cache)
+    return seriesQueueFlat(roots, childrenOf = { rel -> cache[rel].orEmpty() })
+}
+
+private suspend fun VaultActivity.prefetchQueueChildren(
+    token: String,
+    entries: List<Triple<String, String, Boolean>>,
+    depth: Int,
+    cache: MutableMap<String, List<Triple<String, String, Boolean>>>,
+) {
+    if (depth >= SERIES_MAX_DEPTH) return
+    for ((rel, _, isDir) in entries) {
+        if (!isDir) continue
+        val kids = runCatching { withContext(Dispatchers.IO) { client.vaultList(token, rel) } }
+            .getOrDefault(emptyList())
+        if (kids.isEmpty()) continue
+        val triples = kids.map { Triple(seriesRel(it.path.ifBlank { it.name }), it.name, it.isDir) }
+        cache[rel] = triples
+        prefetchQueueChildren(token, triples, depth + 1, cache)
+    }
+}
 
 /** 系列内跳到任意一层(面包屑用);空串回系列根。 */
 internal fun VaultActivity.seriesDrillTo(dir: String) {

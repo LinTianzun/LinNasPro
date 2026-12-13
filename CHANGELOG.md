@@ -1,3 +1,11 @@
+## 服务端 1.18.82 / Android 2.4.74 / Web 2.5.50（2026-12-13）合集筛选下仍可拖拽 · 保险箱根层详情补全 · 系列多选与递归播放
+
+- **Android 合集在搜索/筛选状态下也能拖拽排序**：此前一旦有筛选就整列禁用拖拽（`draggable = ui.query.isBlank()`），用户只能清空筛选才能调顺序。现在按「当前可见的块」拖：`CollectionDetailList` 用 `canDrag = block.reorderable`，松手后由新纯函数 `entryOrderFromBlocks(blocks, entries)` 只重排可见且可拖的条目，**被筛掉的条目保持原槽位**，不会被挤到末尾。
+- **Web 保险箱根层（存储库总览）详情补全**：右侧详情栏现在显示名称、绝对路径、文件数、保险箱已占用 / 总容量、占用百分比与占用条、是否可写、可用状态；不可用的存储库「打开保险箱」按钮置灰并给出原因。根卡选中态与文件卡统一（主色 14% 底 + 55% 主色内描边、无 box-shadow）；键盘 ↑↓ 移动、Home/End 首尾、Enter 进入、空格选中。
+- **服务端 `/api/vault/roots` 补两个字段**：每根新增 `dir`（该保险箱根的绝对路径）与 `writable`（主根恒 true；库根 = 该库已启用且非只读），前端不再靠 `/api/settings` 二次合并才能拿到路径。
+- **Android 保险箱「我的系列」**：系列详情根层新增「选择 / 完成」，勾选后批量「移除」（二次确认，走已有 `POST /api/vault/series/entries/remove`）；「播放全部」改为递归展开文件夹（最多 5 层，只收音视频，文件夹本身不入队，按系列条目顺序原位展开）；详情行也递归展开子目录（缩进、子行不可拖、不带序号与更多按钮）。
+- 测试：服务端 `go vet` + `go test ./...` 全绿；Android 全量单测 **899 例**绿（含新增 `entryOrderFromBlocks_*`、`planSeriesRows_*`、`seriesQueueFlat_*`）；Web Vitest **516 例** + `vue-tsc` + Playwright 13 例绿。
+
 ## Android 2.4.73（2026-12-13）修复进合集崩溃（LazyColumn key 重复）
 
 - **修「进入合集直接崩」**：`java.lang.IllegalArgumentException: Key "blk:/lib1/..." was already used`。两段式排列后，同一个文件夹既有「文件夹块」又有「该文件夹的文件分组块」，两者 `ownerVpath` 相同，`LazyColumn` 的 key 直接用了它，撞 key 崩溃。

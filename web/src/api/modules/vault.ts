@@ -164,6 +164,8 @@ export interface VaultRootStat {
   freeBytes: number
   files: number
   available: boolean
+  /** 该根是否可写。旧版服务端不下发时为空,前端按可用性兜底展示(见 vaultRootSelect.rootWritableText)。 */
+  writable?: boolean
 }
 
 export function vaultRoots(vt: string): Promise<{ roots: VaultRootStat[] }> {

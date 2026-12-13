@@ -1,11 +1,14 @@
 <script setup lang="ts">
 // 保险箱「存储库总览」右侧详情面板:选中一张根卡时展示该存储库保险箱的
-// 名称 / 状态 / 已占用 / 文件数 / 占用比例 / 绝对目录,并提供「打开保险箱 / 刷新」。
-// 与 VaultDetail.vue(条目语义)分开承载,避免把「条目」硬塞进「存储库」概念里。
+// 名称 / 绝对路径 / 文件数 / 已占用 / 总容量 / 占用比例 / 可写性 / 可用状态,
+// 并提供「打开保险箱 / 刷新」。与 VaultDetail.vue(条目语义)分开承载,
+// 避免把「条目」硬塞进「存储库」概念里。
 import { computed } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import type { VaultRootStat } from '@/api/modules/vault'
+import { fmtSize } from '@/lib/format'
+import { rootCapacityText, rootPctText, rootUsedPct, rootWritableText } from './vaultRootSelect'
 
 const props = defineProps<{
   /** 当前选中的存储库;为空时显示总览摘要 */
@@ -14,7 +17,7 @@ const props = defineProps<{
   dir: string
   /** 已占用量文案(父级 rootUsageText:保险箱已占用 X / 共 Y) */
   usageText: string
-  /** 占用百分比 0-100 */
+  /** 占用百分比 0-100(父级 rootPct;0 容量时为 0) */
   pct: number
   /** 总存储库数量(未选中摘要用) */
   total?: number
@@ -28,8 +31,33 @@ const emit = defineEmits<{
 
 const title = computed(() => (props.root ? (props.root.id ? props.root.name : '默认保险箱') : '存储库总览'))
 const statusText = computed(() => (props.root ? (props.root.available ? '可用' : '不可用') : ''))
-const filesText = computed(() => (props.root ? `${props.root.files} 个文件` : '—'))
-const pctText = computed(() => (props.root ? `${props.pct}%` : '—'))
+/** 不可用时给出原因文案(存储库被移除 / 目录不存在都无法访问)。 */
+const reasonText = computed(() =>
+  props.root && !props.root.available ? '目录不存在或无法访问(存储库可能已移除)' : '',
+)
+const filesText = computed(() => {
+  if (!props.root) return '—'
+  return props.root.available ? `${props.root.files} 个文件` : '—'
+})
+const usedText = computed(() => {
+  if (!props.root) return '—'
+  return props.root.available ? fmtSize(props.root.usedBytes || 0) : '—'
+})
+const totalText = computed(() => {
+  if (!props.root || !props.root.available || props.root.totalBytes <= 0) return '—'
+  return fmtSize(props.root.totalBytes)
+})
+/** 占用比例:0 容量 / 不可用都显示「—」(任务口径)。 */
+const pctText = computed(() =>
+  props.root && props.root.available ? rootPctText(props.pct, props.root.totalBytes) : '—',
+)
+/** 容量一句话:与卡片同一口径「保险箱已占用 X / 共 Y」,保持单一措辞。 */
+const capacityText = computed(() => (props.root ? rootCapacityText(props.root, fmtSize) : props.usageText))
+const writableText = computed(() =>
+  props.root ? rootWritableText(props.root.writable, props.root.available) : '—',
+)
+/** 占用条宽度:按纯函数算,避免父级 pct 与本地 total 不一致。 */
+const barPct = computed(() => (props.root ? rootUsedPct(props.root) : 0))
 const whereText = computed(() => props.dir || '—')
 </script>
 
@@ -55,7 +83,8 @@ const whereText = computed(() => props.dir || '—')
           <LnIcon name="folder" :size="26" />
         </span>
         <div class="vrd__hero-main">
-          <div class="vrd__name" :title="title">{{ title }}</div>
+          <div class="vrd__name" :title="title" data-testid="vault-root-detail-name">{{ title }}</div>
+          <div class="vrd__cap" data-testid="vault-root-detail-usage">{{ capacityText }}</div>
           <span
             class="vrd__status"
             :class="{ 'vrd__status--off': !root.available }"
@@ -65,13 +94,17 @@ const whereText = computed(() => props.dir || '—')
       </div>
 
       <dl class="vrd__rows">
-        <div><dt>保险箱已占用</dt><dd data-testid="vault-root-detail-usage">{{ usageText }}</dd></div>
+        <div><dt>绝对路径</dt><dd class="vrd__path" data-testid="vault-root-detail-dir" :title="whereText">{{ whereText }}</dd></div>
         <div><dt>文件数</dt><dd data-testid="vault-root-detail-files">{{ filesText }}</dd></div>
+        <div><dt>已占用</dt><dd data-testid="vault-root-detail-used">{{ usedText }}</dd></div>
+        <div><dt>总容量</dt><dd data-testid="vault-root-detail-total">{{ totalText }}</dd></div>
         <div><dt>占用比例</dt><dd data-testid="vault-root-detail-pct">{{ pctText }}</dd></div>
-        <div><dt>目录</dt><dd class="vrd__path" data-testid="vault-root-detail-dir" :title="whereText">{{ whereText }}</dd></div>
+        <div><dt>可写性</dt><dd data-testid="vault-root-detail-writable">{{ writableText }}</dd></div>
       </dl>
 
-      <div class="vrd__bar"><span :style="{ width: pct + '%' }" /></div>
+      <p v-if="reasonText" class="vrd__reason" data-testid="vault-root-detail-reason">{{ reasonText }}</p>
+
+      <div class="vrd__bar"><span :style="{ width: barPct + '%' }" /></div>
 
       <div class="vrd__grid">
         <LnBtn
@@ -143,6 +176,14 @@ const whereText = computed(() => props.dir || '—')
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.vrd__cap {
+  margin-top: 2px;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .vrd__status {
   display: inline-block;
   margin-top: 4px;
@@ -175,6 +216,16 @@ const whereText = computed(() => props.dir || '—')
   white-space: nowrap;
 }
 .vrd__path { font-size: var(--fs-caption); }
+.vrd__reason {
+  margin: var(--sp-2) var(--sp-4) 0;
+  padding: 6px 10px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+}
 .vrd__bar {
   margin: var(--sp-2) var(--sp-4) 0;
   height: 5px;

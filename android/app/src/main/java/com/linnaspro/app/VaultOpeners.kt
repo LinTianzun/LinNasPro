@@ -95,25 +95,25 @@ import java.io.File
         }
     }
 
-    internal fun VaultActivity.seriesPlayable(): List<Pair<String, String>> =
-        seriesQueueOf(ui.seriesItems.map { it.item })
-
     internal fun VaultActivity.startSeriesPlayer(rel: String) {
         val token = vt ?: return
-        val queue = seriesPlayable()
-        val idx = queue.indexOfFirst { it.first == rel }.coerceAtLeast(0)
-        val target = queue.getOrNull(idx) ?: (rel to (ui.seriesItems.firstOrNull { it.item.rel == rel }?.item?.name ?: rel))
-        val playlist = queue.joinToString(",", prefix = "[", postfix = "]") { (r, name) ->
-            "{\"name\":\"" + jsonEsc(name) + "\",\"vpath\":\"" + jsonEsc(vaultKeyOf(r)) + "\"}"
+        // 递归列目录组队列(≤5 层,只有媒体文件):在协程里拉目录,失败自动降级为根条目。
+        lifecycleScope.launch {
+            val queue = this@startSeriesPlayer.seriesQueueDeep(token)
+            val idx = queue.indexOfFirst { it.first == rel }.coerceAtLeast(0)
+            val target = queue.getOrNull(idx) ?: (rel to (this@startSeriesPlayer.ui.seriesItems.firstOrNull { it.item.rel == rel }?.item?.name ?: rel))
+            val playlist = queue.joinToString(",", prefix = "[", postfix = "]") { (r, name) ->
+                "{\"name\":\"" + this@startSeriesPlayer.jsonEsc(name) + "\",\"vpath\":\"" + this@startSeriesPlayer.jsonEsc(this@startSeriesPlayer.vaultKeyOf(r)) + "\"}"
+            }
+            startActivity(Intent(this@startSeriesPlayer, PlayerActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(PlayerActivity.EXTRA_URL, this@startSeriesPlayer.client.vaultRawUrl(token, target.first))
+                putExtra(PlayerActivity.EXTRA_TITLE, target.second)
+                putExtra(PlayerActivity.EXTRA_VPATH, this@startSeriesPlayer.vaultKeyOf(target.first))
+                putExtra(PlayerActivity.EXTRA_PLAYLIST, playlist)
+                putExtra(PlayerActivity.EXTRA_PLAY_INDEX, idx)
+            })
         }
-        startActivity(Intent(this, PlayerActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            putExtra(PlayerActivity.EXTRA_URL, client.vaultRawUrl(token, target.first))
-            putExtra(PlayerActivity.EXTRA_TITLE, target.second)
-            putExtra(PlayerActivity.EXTRA_VPATH, vaultKeyOf(target.first))
-            putExtra(PlayerActivity.EXTRA_PLAYLIST, playlist)
-            putExtra(PlayerActivity.EXTRA_PLAY_INDEX, idx)
-        })
     }
 
     internal fun VaultActivity.openSeriesImages(rel: String) {

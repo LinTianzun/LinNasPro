@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -221,6 +222,9 @@ fun VaultSeriesDetail(
     onOpen: (OrderedVaultItem) -> Unit,
     onLongPress: (OrderedVaultItem) -> Unit,
     onMore: (OrderedVaultItem) -> Unit,
+    onToggleSelect: (String) -> Unit = {},
+    selecting: Boolean = false,
+    selected: Set<String> = emptySet(),
     onReorder: (List<OrderedVaultItem>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -252,7 +256,7 @@ fun VaultSeriesDetail(
             val isDragging = key == draggingKey
             // 被拖的条目跟随手指(自己平移),其它条目用 animateItem 平滑让位。
             val placement = if (isDragging) Modifier else Modifier.animateItem()
-            val dragModifier = if (o.draggable) {
+            val dragModifier = if (o.draggable && !selecting) {
                 Modifier
                     .zIndex(if (isDragging) 1f else 0f)
                     .graphicsLayer {
@@ -318,17 +322,56 @@ fun VaultSeriesDetail(
                     }
             } else Modifier
             Column(placement.then(dragModifier).fillMaxWidth()) {
-                SeriesEntryRow(o, moreLabel, moveUpLabel, moveDownLabel, onOpen, onLongPress, onMore)
-                // 文件夹条目:紧跟其后展开它的文件,让「先 A 的文件、再 B 的文件」一目了然。
-                o.children.forEach { child ->
-                    SeriesEntryRow(child, moreLabel, moveUpLabel, moveDownLabel, onOpen, onLongPress, onMore, child = true)
-                }
+                // 递归展开:文件夹逐层缩进,只有根条目参与拖拽重排。
+                SeriesRowTree(
+                    o,
+                    depth = 0,
+                    selecting = selecting,
+                    selected = selected,
+                    onToggleSelect = onToggleSelect,
+                    moreLabel = moreLabel,
+                    moveUpLabel = moveUpLabel,
+                    moveDownLabel = moveDownLabel,
+                    onOpen = onOpen,
+                    onLongPress = onLongPress,
+                    onMore = onMore,
+                )
             }
         }
     }
 }
 
-/** 条目行:序号 + 名称/副标题 + 上移/下移/更多;[child] 为文件夹展开出来的子项(缩进、无序号与按钮)。 */
+/** 递归渲染一行及它的子项(子项靠 depth 递增缩进,只有根行可拖)。 */
+@Composable
+private fun SeriesRowTree(
+    o: OrderedVaultItem,
+    depth: Int,
+    selecting: Boolean,
+    selected: Set<String>,
+    onToggleSelect: (String) -> Unit,
+    moreLabel: String,
+    moveUpLabel: String,
+    moveDownLabel: String,
+    onOpen: (OrderedVaultItem) -> Unit,
+    onLongPress: (OrderedVaultItem) -> Unit,
+    onMore: (OrderedVaultItem) -> Unit,
+) {
+    SeriesEntryRow(
+        o, moreLabel, moveUpLabel, moveDownLabel, onOpen, onLongPress, onMore,
+        depth = depth,
+        selecting = selecting,
+        selected = o.item.rel in selected,
+        onToggleSelect = onToggleSelect,
+    )
+    o.children.forEach { child ->
+        SeriesRowTree(
+            child, depth + 1, selecting, selected, onToggleSelect,
+            moreLabel, moveUpLabel, moveDownLabel, onOpen, onLongPress, onMore,
+        )
+    }
+}
+
+/** 条目行:序号/勾选框 + 名称/副标题 + 上移/下移/更多;[depth]>0 为展开的子项(缩进、无序号与按钮)。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SeriesEntryRow(
@@ -339,30 +382,40 @@ private fun SeriesEntryRow(
     onOpen: (OrderedVaultItem) -> Unit,
     onLongPress: (OrderedVaultItem) -> Unit,
     onMore: (OrderedVaultItem) -> Unit,
-    child: Boolean = false,
+    depth: Int = 0,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: (String) -> Unit = {},
 ) {
     val colors = LocalLinNasColors.current
     val view = LocalView.current
+    val isChild = depth > 0
     Row(
         Modifier
             .fillMaxWidth()
             .combinedClickable(
                 onClick = {
                     Haptics.tap(view)
-                    onOpen(o)
+                    if (selecting) onToggleSelect(o.item.rel) else onOpen(o)
                 },
-                // 长按留给「拖拽重排」(与「我的合集」一致):这里不再挂长按多选,否则会与拖拽手势抢事件。
+                // 长按留给「拖拽重排」;选择模式下拖拽已关闭,点按/勾选框负责多选。
                 onLongClick = null,
             )
             .padding(
-                start = if (child) 42.dp else 16.dp,
+                start = (16 + depth * 18).dp,
                 end = 16.dp,
-                top = if (child) 4.dp else 10.dp,
-                bottom = if (child) 4.dp else 10.dp,
+                top = if (isChild) 4.dp else 10.dp,
+                bottom = if (isChild) 4.dp else 10.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!child) {
+        if (selecting) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = { onToggleSelect(o.item.rel) },
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        } else if (!isChild) {
             Text(
                 text = o.order.toString(),
                 color = colors.textDim.copy(alpha = 0.7f),
@@ -375,8 +428,8 @@ private fun SeriesEntryRow(
         Column(Modifier.weight(1f)) {
             Text(
                 text = o.item.name,
-                color = if (child) colors.textDim else colors.text,
-                fontSize = if (child) LinNasType.CAPTION.sp else LinNasType.BODY.sp,
+                color = if (isChild) colors.textDim else colors.text,
+                fontSize = if (isChild) LinNasType.CAPTION.sp else LinNasType.BODY.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -391,7 +444,7 @@ private fun SeriesEntryRow(
                 )
             }
         }
-        if (!child) {
+        if (!selecting && !isChild) {
             SeriesOrderButton(R.drawable.ic_sort_up, moveUpLabel, o.canUp, o.moveUp)
             SeriesOrderButton(R.drawable.ic_sort_down, moveDownLabel, o.canDown, o.moveDown)
             Box(

@@ -22,7 +22,7 @@ async function mockRoots(page: any) {
       body: JSON.stringify({
         roots: [
           { id: '', libId: '', name: '保险箱', libName: '保险箱', usedBytes: 0, totalBytes: 0, freeBytes: 0, files: 0, available: false },
-          { id: 'lib1', libId: 'lib1', name: '家庭影音', libName: '家庭影音', usedBytes: 2048 * 1024 * 1024, totalBytes: 10 * 1024 * 1024 * 1024, freeBytes: 8 * 1024 * 1024 * 1024, files: 3, available: true },
+          { id: 'lib1', libId: 'lib1', name: '家庭影音', libName: '家庭影音', usedBytes: 2048 * 1024 * 1024, totalBytes: 10 * 1024 * 1024 * 1024, freeBytes: 8 * 1024 * 1024 * 1024, files: 3, available: true, writable: true },
         ],
       }),
     }),
@@ -70,15 +70,24 @@ test.describe('保险箱存储库总览', () => {
     await expect(detail).toContainText('默认保险箱')
     await expect(page.getByTestId('vault-root-detail-status')).toContainText('不可用')
     await expect(page.getByTestId('vault-root-detail-dir')).toContainText('D:/vault/default')
+    // 不可用时给出原因文案,容量 / 比例 / 可写性都显示「—」
+    await expect(page.getByTestId('vault-root-detail-reason')).toContainText('无法访问')
+    await expect(page.getByTestId('vault-root-detail-total')).toContainText('—')
+    await expect(page.getByTestId('vault-root-detail-pct')).toContainText('—')
+    await expect(page.getByTestId('vault-root-detail-writable')).toContainText('—')
     // 不可用存储库的「打开保险箱」禁用
     await expect(page.getByTestId('vault-root-open')).toBeDisabled()
 
-    // 单击「家庭影音」:详情更新为它的用量 / 文件数 / 目录,仍在总览
+    // 单击「家庭影音」:详情更新为它的用量 / 文件数 / 容量 / 比例 / 目录,仍在总览
     await card.click()
     await expect(roots).toBeVisible()
     await expect(detail).toContainText('家庭影音')
     await expect(page.getByTestId('vault-root-detail-status')).toContainText('可用')
     await expect(page.getByTestId('vault-root-detail-files')).toContainText('3 个文件')
+    await expect(page.getByTestId('vault-root-detail-used')).toContainText('2')
+    await expect(page.getByTestId('vault-root-detail-total')).toContainText('10')
+    await expect(page.getByTestId('vault-root-detail-pct')).toContainText('20%')
+    await expect(page.getByTestId('vault-root-detail-writable')).toContainText('可写')
     await expect(page.getByTestId('vault-root-detail-usage')).toContainText('保险箱已占用')
     await expect(page.getByTestId('vault-root-detail-dir')).toContainText('E:/media/.linNasVault')
     await expect(page.getByTestId('vault-root-open')).toBeEnabled()
@@ -113,6 +122,38 @@ test.describe('保险箱存储库总览', () => {
     await expect(crumbs).toContainText('家庭影音')
     await crumbs.getByRole('button', { name: '保险箱' }).click()
     await expect(page.getByTestId('vault-roots')).toBeVisible()
+  })
+})
+
+test.describe('保险箱存储库总览:键盘导航', () => {
+  test('↑↓ 移动选中并同步右侧详情,Enter 进入', async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user', extraRoutes: [(p) => mockRoots(p)] })
+    await unlockVault(page)
+
+    const card = page.getByTestId('vault-root-lib1')
+    const detail = page.getByTestId('vault-root-detail')
+    const roots = page.getByTestId('vault-roots')
+    await expect(card).toBeVisible({ timeout: 5_000 })
+    await expect(roots).toBeVisible()
+
+    // ↓ 从「未选中」落到第一张(默认保险箱),右侧详情同步
+    await page.keyboard.press('ArrowDown')
+    await expect(detail).toContainText('默认保险箱')
+    // 再 ↓ 到「家庭影音」,选中态高亮 + 详情同步
+    await page.keyboard.press('ArrowDown')
+    await expect(detail).toContainText('家庭影音')
+    await expect(card).toHaveClass(/is-sel/)
+    // ↑ 回到默认保险箱
+    await page.keyboard.press('ArrowUp')
+    await expect(detail).toContainText('默认保险箱')
+    await expect(card).not.toHaveClass(/is-sel/)
+
+    // 再 ↓ 选回「家庭影音」,Enter 进入该库保险箱
+    await page.keyboard.press('ArrowDown')
+    await expect(detail).toContainText('家庭影音')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('加密视频.mp4')).toBeVisible({ timeout: 5_000 })
+    await expect(roots).toHaveCount(0)
   })
 })
 

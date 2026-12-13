@@ -2,6 +2,7 @@ package com.linnaspro.app.ui.favcol
 
 import com.linnaspro.app.CollectionEntry
 import com.linnaspro.app.Entry
+import com.linnaspro.app.ui.collections.moveItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -157,5 +158,70 @@ class CollectionOrderTest {
         val blocks = collectionBlocks(collectionDisplayOrder(entries, media, isMedia))
         val keys = blocks.map { blockKey(it) }
         assertEquals(keys.size, keys.distinct().size)
+    }
+
+    // 9) 过滤状态拖拽:可见文件夹块中把中间块移到最前,只重排可见块,隐藏条目原位。
+    @Test
+    fun entryOrderFromBlocks_filteredMoveMiddleBlock() {
+        val entries = listOf(
+            dir("/lib/Movies"), // 无命中,被过滤隐藏
+            dir("/lib/Photos"),
+            dir("/lib/Music"),
+            dir("/lib/Anime"),
+        )
+        val media = listOf(
+            media("/lib/Photos/a.jpg"),
+            media("/lib/Music/s.mp3"),
+            media("/lib/Anime/e.mkv"),
+        )
+        val match = { n: String -> n == "a.jpg" || n == "s.mp3" || n == "e.mkv" }
+        val nodes = collectionDisplayOrder(entries, media, match)
+        val blocks = collectionBlocks(nodes)
+        // 上段只留命中的三个文件夹;可拖拽块顺序 = Photos, Music, Anime。
+        assertEquals(
+            listOf("/lib/Photos", "/lib/Music", "/lib/Anime"),
+            blocks.filter { it.reorderable }.map { it.ownerVpath },
+        )
+        // 可见块索引命中 + moveItem,把中间块 Music 移到最前(与 UI 拖拽一致)。
+        val from = blocks.indexOfFirst { it.reorderable && it.ownerVpath == "/lib/Music" }
+        val to = blocks.indexOfFirst { it.reorderable && it.ownerVpath == "/lib/Photos" }
+        val moved = moveItem(blocks, from, to)
+        // 隐藏的 Movies 保持原位(索引 0);可见块按 Music, Photos, Anime 回填原可见槽位。
+        assertEquals(
+            listOf("/lib/Movies", "/lib/Music", "/lib/Photos", "/lib/Anime"),
+            entryOrderFromBlocks(moved, entries),
+        )
+    }
+
+    // 10) 过滤状态拖拽:未匹配条目(隐藏根文件)保持原槽位,只有可见条目之间重排。
+    @Test
+    fun entryOrderFromBlocks_hiddenEntriesKeepTheirSlots() {
+        val entries = listOf(
+            file("/lib/a.png"), // 隐藏
+            file("/lib/b.png"),
+            file("/lib/c.png"), // 隐藏
+            file("/lib/d.png"),
+            file("/lib/e.png"), // 隐藏
+        )
+        val match = { n: String -> n == "b.png" || n == "d.png" }
+        val nodes = collectionDisplayOrder(entries, emptyList(), match)
+        val blocks = collectionBlocks(nodes)
+        assertEquals(
+            listOf("/lib/b.png", "/lib/d.png"),
+            blocks.filter { it.reorderable }.map { it.ownerVpath },
+        )
+        // 把 d.png 块移到 b.png 前面。
+        val moved = moveItem(blocks, 1, 0)
+        val out = entryOrderFromBlocks(moved, entries)
+        // 隐藏 a/c/e 仍在索引 0/2/4;可见 b/d 交换后回填到索引 1/3。
+        assertEquals(
+            listOf("/lib/a.png", "/lib/d.png", "/lib/c.png", "/lib/b.png", "/lib/e.png"),
+            out,
+        )
+        // 隐藏条目彼此相对位置不变。
+        assertEquals(
+            listOf("/lib/a.png", "/lib/c.png", "/lib/e.png"),
+            out.filter { it == "/lib/a.png" || it == "/lib/c.png" || it == "/lib/e.png" },
+        )
     }
 }

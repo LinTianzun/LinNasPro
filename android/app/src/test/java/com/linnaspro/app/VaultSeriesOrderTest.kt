@@ -1,6 +1,7 @@
 package com.linnaspro.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -64,5 +65,67 @@ class VaultSeriesOrderTest {
         val optimistic = listOf("C", "A", "B")
         assertEquals(optimistic, reorderOutcomeOrRollback(previous, optimistic, success = true))
         assertEquals(previous, reorderOutcomeOrRollback(previous, optimistic, success = false))
+    }
+
+    @Test
+    fun planSeriesRows_recursesUpToFiveLevelsThenStops() {
+        // A/B/C/D/E 五层目录;第 5 层(E)是叶子,不再展开。
+        val children = mapOf(
+            "A" to listOf("A/B" to true),
+            "A/B" to listOf("A/B/C" to true),
+            "A/B/C" to listOf("A/B/C/D" to true),
+            "A/B/C/D" to listOf("A/B/C/D/E" to true),
+            "A/B/C/D/E" to listOf("A/B/C/D/E/F.mp4" to false),
+        )
+        val plans = planSeriesRows(listOf("A" to true), childrenOf = { rel -> children[rel].orEmpty() })
+        fun depthOf(p: SeriesRowPlan): Int = 1 + (p.children.maxOfOrNull { depthOf(it) } ?: 0)
+        assertEquals(5, depthOf(plans[0]))
+        var node = plans[0]
+        repeat(4) { node = node.children.first() }
+        assertEquals("A/B/C/D/E", node.rel)
+        assertTrue(node.children.isEmpty())
+    }
+
+    @Test
+    fun planSeriesRows_filesHaveNoChildren() {
+        val plans = planSeriesRows(listOf("a.mp4" to false, "b.mp4" to false))
+        assertEquals(listOf("a.mp4", "b.mp4"), plans.map { it.rel })
+        assertTrue(plans.all { it.children.isEmpty() })
+    }
+
+    @Test
+    fun seriesQueueFlat_recursesFoldersAndDropsFolderItself() {
+        val entries = listOf(
+            Triple("A", "A", true),
+            Triple("top.mp4", "top.mp4", false),
+        )
+        val children = mapOf(
+            "A" to listOf(
+                Triple("A/1.mp4", "1.mp4", false),
+                Triple("A/sub", "sub", true),
+                Triple("A/note.txt", "note.txt", false),
+            ),
+            "A/sub" to listOf(Triple("A/sub/2.mkv", "2.mkv", false)),
+        )
+        val q = seriesQueueFlat(entries, childrenOf = { rel -> children[rel].orEmpty() })
+        // 文件夹展开后原位入队(按系列条目顺序),文件夹自身不入队,只保留视频/音频。
+        assertEquals(
+            listOf("A/1.mp4" to "1.mp4", "A/sub/2.mkv" to "2.mkv", "top.mp4" to "top.mp4"),
+            q,
+        )
+    }
+
+    @Test
+    fun seriesQueueFlat_stopsAtMaxDepth() {
+        // 文件在第 6 层深处,超过 5 层上限,不应入队。
+        val entries = listOf(Triple("A", "A", true))
+        val children = mapOf(
+            "A" to listOf(Triple("A/B", "B", true)),
+            "A/B" to listOf(Triple("A/B/C", "C", true)),
+            "A/B/C" to listOf(Triple("A/B/C/D", "D", true)),
+            "A/B/C/D" to listOf(Triple("A/B/C/D/E", "E", true)),
+            "A/B/C/D/E" to listOf(Triple("A/B/C/D/E/deep.mp4", "deep.mp4", false)),
+        )
+        assertEquals(emptyList<Pair<String, String>>(), seriesQueueFlat(entries, childrenOf = { rel -> children[rel].orEmpty() }))
     }
 }
