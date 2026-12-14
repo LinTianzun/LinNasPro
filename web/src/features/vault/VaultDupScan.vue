@@ -55,9 +55,9 @@ async function refresh() {
     lastOk = true
     if (st.value.running) schedulePoll()
     else stopPoll()
-  } catch (e: any) {
+  } catch (e: unknown) {
     lastOk = false
-    err.value = e?.message || '读取扫描状态失败'
+    err.value = e instanceof Error ? e.message : '读取扫描状态失败'
     schedulePoll()
   }
 }
@@ -73,8 +73,8 @@ async function runScan() {
   try {
     await vaultDupScan(props.vt)
     await refresh()
-  } catch (e: any) {
-    err.value = e?.message || '启动扫描失败'
+  } catch (e: unknown) {
+    err.value = e instanceof Error ? e.message : '启动扫描失败'
   } finally {
     starting.value = false
   }

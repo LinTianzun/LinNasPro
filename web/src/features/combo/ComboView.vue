@@ -806,7 +806,7 @@ async function addEntries(vpaths: string[]) {
 async function removeOne(e: FolderEntryMeta) {
   // 单条移除也不允许「hover 一个裸 X 就误删」:统一走确认框。
   const ok = await askConfirm({
-    title: `从${kindLabel}移除`,
+    title: `从${kindLabel.value}移除`,
     text: `将「${e.name}」从「${name.value}」中移除,原文件不会被删除。`,
     confirmText: '移除',
   })

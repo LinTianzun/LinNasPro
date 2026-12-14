@@ -31,7 +31,7 @@ beforeEach(() => {
 
 describe('OfflineCache 基本读写', () => {
   it('写入后可读回值与时间戳', () => {
-    let t = 1000
+    const t = 1000
     const c = new OfflineCache({ storage, now: () => t })
     expect(c.write('dir:/lib1/a', { entries: [1, 2, 3] })).toBe(true)
     const rec = c.read<{ entries: number[] }>('dir:/lib1/a')

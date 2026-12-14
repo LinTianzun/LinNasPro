@@ -153,7 +153,7 @@ export class OfflineCache {
     const size = json.length
     if (size > this.maxBytesPerEntry) return false
 
-    let metas = this.readIndex().filter((m) => m.key !== key)
+    const metas = this.readIndex().filter((m) => m.key !== key)
     metas.push({ key, size, at, access: at })
     // LRU:按访问时间从旧到新淘汰,直到满足「条数」与「总大小」两个上限。
     metas.sort((a, b) => a.access - b.access)
