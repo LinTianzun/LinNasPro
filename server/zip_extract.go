@@ -18,12 +18,14 @@ import (
 	"archive/zip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -309,11 +311,26 @@ func (s *Server) handleZipList(w http.ResponseWriter, r *http.Request) {
 type zipJobManager struct {
 	mu   sync.Mutex
 	jobs map[string]*zipExtractJob
-	seq  int
+	// destUse 登记「哪些任务往某个目录写过」(目标目录 → 任务 ID 集合)。
+	// 一个任务失败后的清理,不得删掉别的任务已经写进同一目录的产物:
+	// 集合里还有别的任务,说明这个目录被共用,谁都不得整体删除它。
+	// 登记发生在任务创建时(落盘之前),释放在任务结束时。
+	destUse map[string]map[string]bool
+	// parts 登记「正在写入」的临时文件(.part):路径 → 持有该路径的任务 ID。
+	// 重试清理时,别的任务正在写的 .part 必须留着,只有无主的残留才允许删。
+	parts map[string]string
+	// targets 登记「已被占用的产物文件名」:绝对路径 → 持有该名字的任务 ID。
+	// 并发解压到同一目录时避免两个任务算出同一个改名结果、互相覆盖。
+	targets map[string]string
 }
 
 func newZipJobManager() *zipJobManager {
-	return &zipJobManager{jobs: map[string]*zipExtractJob{}}
+	return &zipJobManager{
+		jobs:    map[string]*zipExtractJob{},
+		destUse: map[string]map[string]bool{},
+		parts:   map[string]string{},
+		targets: map[string]string{},
+	}
 }
 
 type zipExtractJob struct {
@@ -337,6 +354,10 @@ type zipExtractJob struct {
 	Retries    int         // 已重试次数
 	cancel     context.CancelFunc
 	ended      time.Time
+	// OwnerKey 是创建该任务的账号隔离键(playbackUserKey)。解压任务 ID 是
+	// 访问凭据:status / cancel / retry 三处都必须校验归属,别的账号拿到
+	// ID 也按「不存在」处理,免得泄露任务是否存在或跨账号取消别人任务。
+	OwnerKey string
 }
 
 type zipExtractStatus struct {
@@ -427,6 +448,208 @@ func (m *zipJobManager) get(id string) *zipExtractJob {
 	return m.jobs[id]
 }
 
+// ---------------------------- 并发写入登记 ----------------------------
+//
+// 同一个目标目录可能被多个解压任务同时使用(同名子目录、同一批文件)。
+// 下面几张登记表让并发任务互相看得见,免得一个任务的失败清理把另一个
+// 任务的临时文件 / 产物删掉:
+//
+//	destUse —— 目标目录 → 使用该目录的任务数(>1 说明目录被多个任务共用);
+//	parts   —— 正在写入的临时文件(.part):路径 → 持有该路径的任务 ID;
+//	targets —— 已被占用的产物文件名:绝对路径 → 持有该名字的任务 ID。
+//
+// 登记都发生在真正落盘之前,清理都在锁内判断之后。
+
+// zipPathKey 归一化路径用于登记表的键:Windows 上大小写不敏感,其余平台保持原样。
+func zipPathKey(p string) string {
+	p = filepath.Clean(strings.TrimSpace(p))
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(p)
+	}
+	return p
+}
+
+// registerDestUse 登记「任务往该目录写过」。返回 true 表示这个目录此前
+// 没有别的任务用过(只有本任务用,失败时才允许清理自己建的那个空目录)。
+func (m *zipJobManager) registerDestUse(destAbs, jobID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.destUse == nil {
+		m.destUse = map[string]map[string]bool{}
+	}
+	key := zipPathKey(destAbs)
+	set := m.destUse[key]
+	first := len(set) == 0
+	if set == nil {
+		set = map[string]bool{}
+		m.destUse[key] = set
+	}
+	set[jobID] = true
+	return first
+}
+
+// releaseDestUse 注销目录占用登记(任务结束时调用)。
+func (m *zipJobManager) releaseDestUse(destAbs, jobID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := zipPathKey(destAbs)
+	set := m.destUse[key]
+	if set == nil {
+		return
+	}
+	delete(set, jobID)
+	if len(set) == 0 {
+		delete(m.destUse, key)
+	}
+}
+
+// otherDestUsers 判断除 selfID 外是否还有别的任务往该目录写过。
+func (m *zipJobManager) otherDestUsers(destAbs, selfID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id := range m.destUse[zipPathKey(destAbs)] {
+		if id != selfID {
+			return true
+		}
+	}
+	return false
+}
+
+// claimPart 为本次写入占一个临时文件路径:若该路径正被别的任务占用,
+// 返回一个带任务 ID 的独立路径,免得两个任务写同一个临时文件。
+// 检查与登记在同一把锁内完成,避免两个任务同时抢到同一个路径。
+func (m *zipJobManager) claimPart(base, jobID string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.parts == nil {
+		m.parts = map[string]string{}
+	}
+	key := zipPathKey(base)
+	if owner, ok := m.parts[key]; ok && owner != jobID {
+		alt := base + "." + jobID + ".part"
+		m.parts[zipPathKey(alt)] = jobID
+		return alt
+	}
+	m.parts[key] = jobID
+	return base
+}
+
+// registerPart 登记正在写入的临时文件路径。
+func (m *zipJobManager) registerPart(p, jobID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.parts == nil {
+		m.parts = map[string]string{}
+	}
+	m.parts[zipPathKey(p)] = jobID
+}
+
+// claimTarget 为解压产物占一个最终文件名。两个任务同时解压到同一目录时,
+// 若不登记就会算出同一个 "name (1).ext",后写的那份把先写好的覆盖掉。
+// 登记后,后来者会自动挑下一个名字。第二个返回值为 false 表示按「跳过」处理。
+func (m *zipJobManager) claimTarget(parent, name, jobID, mode string) (string, bool) {
+	ext := filepath.Ext(name)
+	base := strings.TrimSuffix(name, ext)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.targets == nil {
+		m.targets = map[string]string{}
+	}
+	for i := 0; i < 10000; i++ {
+		cand := name
+		if i > 0 {
+			cand = fmt.Sprintf("%s (%d)%s", base, i, ext)
+		}
+		full := filepath.Join(parent, cand)
+		key := zipPathKey(full)
+		owner, taken := m.targets[key]
+		if taken && owner != jobID {
+			// 别的任务正在写这个名字。
+			if mode == "skip" {
+				return "", false // 跳过模式:不跟人抢
+			}
+			if mode == "overwrite" {
+				// 覆盖模式:仍写同一个名字(最终文件一定是某一方写完的完整文件)。
+				m.targets[key] = jobID
+				return cand, true
+			}
+			continue // rename:同名就换名
+		}
+		if _, err := os.Stat(full); err == nil {
+			if mode == "skip" {
+				return "", false
+			}
+			if mode != "overwrite" {
+				continue // rename:同名就换名
+			}
+		}
+		m.targets[key] = jobID
+		return cand, true
+	}
+	return "", false
+}
+
+// releaseTarget 释放某个产物名的占用(写完或失败后调用)。
+func (m *zipJobManager) releaseTarget(parent, name, jobID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := zipPathKey(filepath.Join(parent, name))
+	if owner, ok := m.targets[key]; ok && owner == jobID {
+		delete(m.targets, key)
+	}
+}
+
+// releaseJobTargets 释放某个任务占用的所有产物名(任务结束时调用)。
+func (m *zipJobManager) releaseJobTargets(jobID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for k, owner := range m.targets {
+		if owner == jobID {
+			delete(m.targets, k)
+		}
+	}
+}
+
+// releasePart 注销临时文件路径(写完或失败后调用)。
+func (m *zipJobManager) releasePart(p string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.parts, zipPathKey(p))
+}
+
+// partOwner 返回正在占用该临时文件的任务 ID(空串表示无主)。
+func (m *zipJobManager) partOwner(p string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.parts[zipPathKey(p)]
+}
+
+// newZipJobID 生成一个不可猜的任务 ID。旧实现是自增序号("zj1"、"zj2"…),
+// 拿到一个就能顺着猜出后面所有任务 ID;这里改用随机串,并在管理器内查重。
+func (m *zipJobManager) newZipJobID() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.jobs == nil {
+		m.jobs = map[string]*zipExtractJob{}
+	}
+	for i := 0; i < 8; i++ {
+		id := "zj" + randHex(12)
+		if _, exists := m.jobs[id]; !exists {
+			return id
+		}
+	}
+	return "zj" + randHex(16)
+}
+
+// zipJobOwned 确认解压任务属于当前账号。别的账号拿到 ID 一律按「不存在」
+// 处理(与 uploadOwned 同一口径),避免泄露任务是否存在。
+func zipJobOwned(r *http.Request, job *zipExtractJob) bool {
+	if job == nil {
+		return false
+	}
+	return job.OwnerKey == playbackUserKey(r)
+}
+
 // zipJobsMgr 懒初始化任务管理器(测试里手工构造的 Server 没有走 NewServer)。
 func (s *Server) zipJobsMgr() *zipJobManager {
 	if s.zipJobs == nil {
@@ -454,7 +677,7 @@ func (s *Server) handleZipExtract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if id := strings.TrimSpace(req.RetryOf); id != "" {
-		s.retryZipExtract(w, id)
+		s.retryZipExtract(w, r, id)
 		return
 	}
 	srcLib, srcAbs, err := s.cfg.Resolve(req.VPath)
@@ -519,12 +742,10 @@ func (s *Server) handleZipExtract(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "子文件夹路径无效")
 			return
 		}
-		si, statErr := os.Stat(subAbs)
-		if statErr == nil && !si.IsDir() {
+		if si, statErr := os.Stat(subAbs); statErr == nil && !si.IsDir() {
 			writeErr(w, 409, "同名文件已存在,无法创建子文件夹")
 			return
 		}
-		createdDir = os.IsNotExist(statErr)
 		destAbs = subAbs
 		destVPath = VirtualPath(destLib, destAbs)
 	}
@@ -580,26 +801,39 @@ func (s *Server) handleZipExtract(w http.ResponseWriter, r *http.Request) {
 		skipped, fileTotal, bytesTotal = res.Skipped, res.Files, res.Bytes
 	}
 	// 校验通过后再创建目标子文件夹,避免失败时留下空目录。
+	// 用 Mkdir(而非 MkdirAll)判定「是不是本任务创建的」:目录已存在就说明
+	// 别的任务(或用户)先建好了,本任务不得在失败时把它整个删掉。
 	if subAbs != "" {
-		if err := os.MkdirAll(subAbs, 0o755); err != nil {
-			writeErr(w, 500, "创建子文件夹失败: "+err.Error())
-			return
+		if err := os.Mkdir(subAbs, 0o755); err != nil {
+			if !os.IsExist(err) {
+				writeErr(w, 500, "创建子文件夹失败: "+err.Error())
+				return
+			}
+		} else {
+			createdDir = true
 		}
 	}
 
 	mgr := s.zipJobsMgr()
 	ctx, cancel := context.WithCancel(context.Background())
-	mgr.mu.Lock()
-	mgr.seq++
-	id := "zj" + itoa(mgr.seq)
-	mgr.mu.Unlock()
+	id := mgr.newZipJobID()
 	job := &zipExtractJob{
 		ID: id, State: "running", Total: fileTotal, BytesTotal: bytesTotal,
 		Skipped: skipped, Dest: destAbs, DestVPath: destVPath, CreatedDir: createdDir,
 		Entries: req.Entries, cancel: cancel,
 		SrcAbs: srcAbs, Kind: kind, Mode: mode,
+		OwnerKey: playbackUserKey(r),
 	}
 	mgr.add(job)
+	// 登记目标目录占用:同目录的并发任务据此互不干扰(一个任务失败时不删别人的产物)。
+	// 登记在接口层同步完成(而不是等后台 goroutine 起来),免得两个任务几乎同时启动时,
+	// 双方都以为目录只有自己在用。
+	if !mgr.registerDestUse(destAbs, id) {
+		// 目录此前已有别的任务在写:本任务失败时不得清理这个目录。
+		job.mu.Lock()
+		job.CreatedDir = false
+		job.mu.Unlock()
+	}
 	go s.runZipExtractJob(ctx, job, kind, srcAbs, destAbs, mode)
 	writeJSON(w, 200, map[string]any{"id": id, "dest": destVPath, "total": fileTotal, "bytesTotal": bytesTotal, "skipped": skipped})
 }
@@ -613,6 +847,11 @@ func appendSkip(list []string, msg string) []string {
 
 // runZipExtractJob 在后台执行解压:先统计选中条目,再逐条目写 `.part` → 校验 → 改名。
 func (s *Server) runZipExtractJob(ctx context.Context, job *zipExtractJob, kind archiveKind, srcAbs, destAbs, mode string) {
+	mgr := s.zipJobsMgr()
+	defer mgr.releaseJobTargets(job.ID)
+	// 目录占用登记在任务结束时释放(放在失败清理之后执行,
+	// 免得清理时看不到「还有别的任务在写这个目录」)。
+	defer mgr.releaseDestUse(destAbs, job.ID)
 	if err := os.MkdirAll(destAbs, 0o755); err != nil {
 		job.finish("error", "创建目标目录失败: "+err.Error())
 		return
@@ -622,7 +861,15 @@ func (s *Server) runZipExtractJob(ctx context.Context, job *zipExtractJob, kind 
 		state, created := job.State, job.CreatedDir
 		job.mu.Unlock()
 		if created && state != "done" {
-			_ = os.Remove(destAbs) // 失败 / 取消:仅当子文件夹为空时移除
+			// 别的任务也在往同一目录写时,连目录本身都不能动。
+			if mgr.otherDestUsers(destAbs, job.ID) {
+				return
+			}
+			// 仅当目录仍为空时才移除:别的任务可能已经把产物写进来了,
+			// 这种情况绝不能把人家的文件一起删掉。
+			if err := os.Remove(destAbs); err != nil && !os.IsExist(err) {
+				log.Printf("解压失败后清理空目录 %s 失败: %v", destAbs, err)
+			}
 		}
 	}()
 
@@ -724,22 +971,23 @@ func (s *Server) runZipExtractJob(ctx context.Context, job *zipExtractJob, kind 
 }
 
 // extractOne 解压单个文件:同名策略处理 → 写临时 .part → 原子改名。
+// 并发安全:产物名与临时文件名都先在管理器里登记,两个任务同时解压到同一
+// 目录时不会算出同一个名字、互相覆盖,也不会写坏对方写到一半的临时文件。
 func (s *Server) extractOne(ctx context.Context, job *zipExtractJob, src io.Reader, target, mode string, buf []byte) error {
 	parent := filepath.Dir(target)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return err
 	}
+	mgr := s.zipJobsMgr()
 	name := filepath.Base(target)
-	if _, err := os.Stat(target); err == nil {
-		switch mode {
-		case "skip":
-			return errors.New("同名文件已存在,已跳过")
-		case "rename":
-			target = filepath.Join(parent, uniqueName(parent, name))
-		}
+	cand, ok := mgr.claimTarget(parent, name, job.ID, mode)
+	if !ok {
+		return errors.New("同名文件已存在,已跳过")
 	}
+	target = filepath.Join(parent, cand)
 
-	part := target + ".part"
+	part := mgr.claimPart(target+".part", job.ID)
+	defer mgr.releasePart(part)
 	_ = os.Remove(part) // 清理上次遗留
 	dst, err := os.OpenFile(part, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
@@ -751,6 +999,7 @@ func (s *Server) extractOne(ctx context.Context, job *zipExtractJob, src io.Read
 		if !success {
 			_ = os.Remove(part)
 		}
+		mgr.releaseTarget(parent, cand, job.ID)
 	}()
 
 	job.mu.Lock()
@@ -794,11 +1043,11 @@ func (s *Server) extractOne(ctx context.Context, job *zipExtractJob, src io.Read
 	return nil
 }
 
-// handleZipExtractStatus GET /api/zip/extract/status?id=zj1
+// handleZipExtractStatus GET /api/zip/extract/status?id=zj...
 func (s *Server) handleZipExtractStatus(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.URL.Query().Get("id"))
 	job := s.zipJobsMgr().get(id)
-	if job == nil {
+	if job == nil || !zipJobOwned(r, job) {
 		writeErr(w, 404, "任务不存在")
 		return
 	}
@@ -815,7 +1064,7 @@ func (s *Server) handleZipExtractCancel(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	job := s.zipJobsMgr().get(strings.TrimSpace(req.ID))
-	if job == nil {
+	if job == nil || !zipJobOwned(r, job) {
 		writeErr(w, 404, "任务不存在")
 		return
 	}
@@ -832,10 +1081,16 @@ func (s *Server) handleZipExtractCancel(w http.ResponseWriter, r *http.Request) 
 
 // retryZipExtract 对失败的解压任务发起重试:复用其原始参数,重试前清理残留的
 // .part 文件 / 临时子目录,并在同一任务对象上累加 Retries。最多 zipExtractMaxRetries 次。
-func (s *Server) retryZipExtract(w http.ResponseWriter, id string) {
+//
+// 三道防线:
+//  1. 归属校验——任务 ID 只是创建者本人的凭据,别的账号拿到也按不存在处理;
+//  2. 状态 / 重试上限校验——沿用旧口径;
+//  3. 目标目录复核——库被停用 / 路径被移走 / 目标进了回收站或排除区时,
+//     一律拒绝重试,并且不清理、不写入(免得清掉别的目录)。
+func (s *Server) retryZipExtract(w http.ResponseWriter, r *http.Request, id string) {
 	mgr := s.zipJobsMgr()
 	job := mgr.get(id)
-	if job == nil {
+	if job == nil || !zipJobOwned(r, job) {
 		writeErr(w, 404, "任务不存在")
 		return
 	}
@@ -856,6 +1111,18 @@ func (s *Server) retryZipExtract(w http.ResponseWriter, id string) {
 		writeErr(w, 400, "该任务重试次数已达上限(最多 3 次),请重新发起解压")
 		return
 	}
+	srcAbs, kind, mode := job.SrcAbs, job.Kind, job.Mode
+	created := job.CreatedDir
+
+	// 复核目标目录:只有确认它仍落在某个可用存储库的库根内,才允许清理与写入。
+	// 复核在锁内完成,免得两个并发重试请求同时通过检查。
+	safeDest, ok := s.zipExtractDestCheck(job.DestVPath, job.Dest)
+	if !ok {
+		job.mu.Unlock()
+		writeErr(w, 409, "任务目标目录已不可用,请重新发起解压")
+		return
+	}
+
 	job.Retries++
 	job.State = "running"
 	job.Done = 0
@@ -864,39 +1131,79 @@ func (s *Server) retryZipExtract(w http.ResponseWriter, id string) {
 	job.Err = ""
 	job.Skipped = nil
 	job.ended = time.Time{}
-	srcAbs, destAbs, kind, mode := job.SrcAbs, job.Dest, job.Kind, job.Mode
-	created := job.CreatedDir
 	ctx, cancel := context.WithCancel(context.Background())
 	job.cancel = cancel
 	retries := job.Retries
 	job.mu.Unlock()
 
 	// 清理上一次失败留下的 .part / 临时目录,保证重试从干净状态开始。
-	s.cleanupExtractResidue(destAbs, created)
+	s.cleanupExtractResidue(safeDest, created, job.ID)
 
-	go s.runZipExtractJob(ctx, job, kind, srcAbs, destAbs, mode)
+	// 重试同样要登记目录占用:重试期间若有别的任务写同一目录,
+	// 双方都得知道「这个目录不止我一个人在用」。
+	mgr.registerDestUse(safeDest, job.ID)
+
+	go s.runZipExtractJob(ctx, job, kind, srcAbs, safeDest, mode)
 	writeJSON(w, 200, map[string]any{"id": job.ID, "state": "running", "retries": retries})
 }
 
+// zipExtractDestCheck 重试前复核任务的目标目录:
+// 存储库仍在且启用、虚拟路径仍解析到任务记录里的那个绝对路径、
+// 目标没进回收站 / 保险箱 / 排除区。返回复核后的绝对路径;
+// 第二个返回值为 false 时表示目标已不可用,调用方不得清理或写入。
+func (s *Server) zipExtractDestCheck(vpath, recordedAbs string) (string, bool) {
+	vpath = strings.TrimSpace(vpath)
+	recordedAbs = strings.TrimSpace(recordedAbs)
+	if vpath == "" || recordedAbs == "" {
+		return "", false
+	}
+	lib, abs, err := s.cfg.Resolve(vpath)
+	if err != nil || lib == nil || !lib.Enabled {
+		return "", false
+	}
+	// 路径必须仍指向任务记录里的同一目录,防止库被换路径后写到别处。
+	if !strings.EqualFold(filepath.Clean(abs), filepath.Clean(recordedAbs)) {
+		return "", false
+	}
+	if !withinRoot(lib.Path, abs) {
+		return "", false
+	}
+	if s.inVault(abs) || s.inTrash(abs) || s.excluded(lib, abs) {
+		return "", false
+	}
+	return abs, true
+}
+
 // cleanupExtractResidue 清理失败解压任务残留的临时产物。
-// createdDir=true 时目标子目录由任务创建,整体删除后重试会重新建;否则仅删除 *.part。
-func (s *Server) cleanupExtractResidue(destAbs string, createdDir bool) {
+// selfID 是发起清理的任务 ID:清理只针对本任务的产物,不得动别的任务的东西。
+//
+// createdDir=true 时目标子目录由任务创建,整体删除后重试会重新建;
+// 但只要还有别的任务往同一目录写过,就不能整体删除(会连人家的产物一起删),
+// 只能删掉「无主且不在途」的 .part 残留。
+func (s *Server) cleanupExtractResidue(destAbs string, createdDir bool, selfID string) {
 	if strings.TrimSpace(destAbs) == "" {
 		return
 	}
-	if createdDir {
+	mgr := s.zipJobsMgr()
+	shared := mgr.otherDestUsers(destAbs, selfID)
+	if createdDir && !shared {
 		if err := os.RemoveAll(destAbs); err != nil {
 			log.Printf("解压重试清理临时目录 %s 失败: %v", destAbs, err)
 		}
 		return
 	}
+	// 目录与别的任务共用(或不是本任务创建的):只删无主、也不在途的 .part。
 	err := filepath.Walk(destAbs, func(p string, info os.FileInfo, walkErr error) error {
 		if walkErr != nil || info == nil || info.IsDir() {
 			return nil
 		}
-		if strings.HasSuffix(strings.ToLower(info.Name()), ".part") {
-			_ = os.Remove(p)
+		if !strings.HasSuffix(strings.ToLower(info.Name()), ".part") {
+			return nil
 		}
+		if owner := mgr.partOwner(p); owner != "" {
+			return nil // 别的任务正在写这个临时文件,不能删
+		}
+		_ = os.Remove(p)
 		return nil
 	})
 	if err != nil {

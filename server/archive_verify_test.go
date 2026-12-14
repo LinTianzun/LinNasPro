@@ -159,6 +159,7 @@ func TestZipExtractRetrySucceedsAfterFailure(t *testing.T) {
 		ID: "zjretry1", State: "error", Err: "模拟失败",
 		Dest: outDir, DestVPath: "/lib1/out",
 		SrcAbs: srcAbs, Kind: archiveZip, Mode: "rename",
+		OwnerKey: "guest",
 	}
 	s.zipJobsMgr().add(job)
 
@@ -203,6 +204,7 @@ func TestZipExtractRetryCleansCreatedDir(t *testing.T) {
 		ID: "zjclean1", State: "error", Err: "boom",
 		Dest: destDir, DestVPath: "/lib1/created",
 		SrcAbs: srcAbs, Kind: archiveZip, Mode: "rename", CreatedDir: true,
+		OwnerKey: "guest",
 	}
 	s.zipJobsMgr().add(job)
 
@@ -233,6 +235,7 @@ func TestZipExtractRetryExceedsLimit(t *testing.T) {
 		Retries: zipExtractMaxRetries,
 		Dest:    outDir, DestVPath: "/lib1/out",
 		SrcAbs: filepath.Join(libDir, "arc.zip"), Kind: archiveZip, Mode: "rename",
+		OwnerKey: "guest",
 	}
 	s.zipJobsMgr().add(job)
 
@@ -259,6 +262,7 @@ func TestZipExtractRetryRejectsNonFailed(t *testing.T) {
 		ID: "zjrun", State: "running",
 		Dest: outDir, DestVPath: "/lib1/out",
 		SrcAbs: filepath.Join(libDir, "arc.zip"), Kind: archiveZip, Mode: "rename",
+		OwnerKey: "guest",
 	}
 	s.zipJobsMgr().add(job)
 

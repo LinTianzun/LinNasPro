@@ -1,9 +1,11 @@
-# LinNasPro 全项目审查报告（2026-12-14）
+# LinNasPro 全项目审查报告（2026-12-14 · 合并终版）
 
+> **本文是唯一权威版本**：由同日「初始审查」与「二次核对（复审）」合并而成。复审对初版 39 条发现的判定为 **32 属实 / 6 部分属实 / 1 误报**，并新增 13 条（1 个 P0、4 个 P1、8 个 P2）。本文以复审判定为准修正所有条目，剔除误报，并入新增项，重排优先级。单独的复审文档已删除，避免结论冲突；修订记录见 §八。
+>
 > 审查范围：`server/`（Go 服务端，306 个 .go）、`web/`（Vue 3 + TS 管理端，317 个 .ts/.vue）、`android/`（Kotlin + Compose 客户端，577 个 .kt/.xml）。
-> 审查方式：三位审查员分别实读源码 + Grep 定位 + 实跑测试/类型检查；主理人对 5 条关键发现逐行交叉验证。所有结论以**当前工作区源码**为准，历史文档（`docs/TODO_2026-12-11.md` 等）仅作参考。
+> 审查方式：三位审查员分平台实读源码 + Grep 定位 + 实跑测试/类型检查；主理人对 11 条关键发现逐行交叉验证。所有结论以**当前工作区源码**为准，历史文档（`docs/TODO_2026-12-11.md` 等）仅作参考。
 > 性质：**只读审查，未修改任何项目代码**。
-> 严重度定义：**P0** = 数据丢失 / 严重越权 / 配置损坏；**P1** = 安全问题 / 高频路径正确性 / 测试门禁失效；**P2** = 边界健壮性 / 一致性 / 可维护性。
+> 严重度：**P0** = 数据丢失 / 严重越权 / 配置损坏；**P1** = 安全问题 / 高频路径正确性 / 测试门禁失效；**P2** = 边界健壮性 / 一致性 / 可维护性。
 
 ---
 
@@ -11,11 +13,14 @@
 
 | 平台 | 评分 | P0 | P1 | P2 | 质量门禁实测 |
 |---|---|---|---|---|---|
-| 服务端 Go | 7 / 10 | 2 | 6 | 9 | 791 个 Test 函数，CI 竞态门禁 |
-| Web Vue3 | 8 / 10 | 0 | 2 | 7 | 655 例单测全绿，vue-tsc / eslint 0 错 |
-| Android | 7 / 10 | 0 | 3 | 9 | 173 个 test 文件，30+ 棘轮护栏 |
+| 服务端 Go | 7 / 10 | 3 | 10 | 8 | 791 个 Test 函数，CI 竞态门禁 |
+| Web Vue3 | 8 / 10 | 0 | 1 | 13 | 655 例单测全绿，vue-tsc / eslint 0 错 |
+| Android | 7 / 10 | 0 | 5 | 10 | 173 个 test 文件，30+ 棘轮护栏 |
+| **合计** | — | **3** | **16** | **31** | — |
 
-**一句话结论**：功能与通用性问题集中在服务端（唯一有数据丢失风险的 P0 在此）；性能短板集中在 Android（主线程阻塞）；布局/样式三端都较成熟，问题多为护栏基线漂移而非视觉缺陷。投入优先级应为「服务端 P0 → Android 性能 P1 → 三端护栏校准」。
+> 计数口径：P0 含合并进来的 N-S-2；P1/P2 已剔除 1 条误报（原 W-07）、移除 1 条时点性项（原 S-P2-9），并纳入 13 条新增。服务端 P2 从 9 降为 8（移除 S-P2-9）。
+
+**一句话结论**：功能与通用性问题集中在服务端（数据丢失 / 配置损坏风险全部在此）；性能短板集中在 Android（主线程阻塞、进程重启任务卡死）；布局/样式三端都较成熟，问题多为护栏基线漂移而非视觉缺陷。投入优先级：**服务端 P0（含新增的修复范围不全）→ 服务端/ Android 数据丢失 P1 → Web 高频体验 bug → 三端护栏校准**。
 
 **横向维度评分**（相对刻度；服务端布局/样式指其内嵌 UI，与 Web 同源）：
 
@@ -27,193 +32,258 @@
 | 样式 | — | 8 | 7 |
 | 通用性 | 7 | 7 | 7 |
 
+**复审总体判断**：初版报告可信度高（39 条仅 1 条误报、0 条「已修复仍报」），可作为整改依据；但复审暴露出「修复清单不完整」这一更深层问题——新增 P0（N-S-2）说明仅按初版 P0-2 的方案整改仍会漏掉三个同样的竞态写入点，必须与原文合并为一个改动批次。
+
 ---
 
-## 二、P0 严重问题（2 项，均在服务端）
+## 二、P0 严重问题（3 项，均在服务端）
 
 ### P0-1 解压任务无账号归属 + ID 可预测 → 跨账号取消/重试，可删除他人目录
 
-- **位置**：`server/zip_extract.go:319-340`（`zipExtractJob` 无 Owner 字段）、`:594`（`id := "zj" + itoa(mgr.seq)` 自增可猜）、`:797-805`（status）、`:808-831`（cancel）、`:835-879`（retry）三处只按 id 取 job 无归属校验、`:887-890`（`os.RemoveAll(destAbs)`）；`server/api.go:471`（extract/cancel 在 `nonAdminWritePaths`）、`:452`（status 在 `nonAdminReadPaths`）。
+> **✅ 已修复（服务端 1.18.92）**：`zipExtractJob` 加 `OwnerKey`（创建时取 `playbackUserKey(r)`）；status / cancel / retry 三处统一校验归属，不匹配一律 404；任务 ID 改为 `randHex(12)` 随机串（不再是自增序号）；重试前用 `zipExtractDestCheck` 复核目标目录仍落在可用库根内，不可用则 409 且**不清理不写入**；并发写入登记（目录占用 / 在途 `.part` / 产物名）落地，两个任务同目录并发解压不再互删产物或临时文件。回归见 `server/zip_extract_owner_test.go`、`server/zip_extract_concurrency_test.go`。
+
+- **位置**：`server/zip_extract.go:319-340`（`zipExtractJob` 无 Owner 字段）、`:594`（`id := "zj" + itoa(mgr.seq)` 自增可猜）、`:798-806`（status）、`:809-831`（cancel）、`:835-879`（retry，入口 `handleZipExtract:456-458` 的 `retryOf`）三处只按 id 取 job 无归属校验、`:888`（`os.RemoveAll(destAbs)`）；`server/api.go:471`（extract/cancel 在 `nonAdminWritePaths`）、`:452`（status 在 `nonAdminReadPaths`）；`routes.go:278-280`。
 - **影响**：账号 A 发起目录解压失败后，任意登录账号猜到 `zjN` 即可读取 A 的任务详情与绝对路径、取消 A 正在跑的解压、对失败任务发起 retry 触发 `os.RemoveAll(A 的目标子目录)`，并以 job 保存的 `Mode`（可能 `overwrite`）把归档重新解压进 A 的目录——**跨租户破坏性写入 + 数据丢失**。同账号多设备也互相干扰。
 - **解决方案**：
   1. `zipExtractJob` 增加 `OwnerKey string`，创建时用 `playbackUserKey(r)`（`server/playback.go:108-118`）写入。
   2. status / cancel / retry 三个 handler 统一加 `if job.OwnerKey != playbackUserKey(r) { 404 }`（与 `uploadOwned`，`upload.go:294-296` 同口径）。
   3. ID 改用 `randHex(16)`（`server/util.go` 已有随机 hex），不要自增序号。
   4. `cleanupExtractResidue` 前复核 `destAbs` 仍在当前配置库根内，且仅允许归属者触发。
-  5. 补测试：两账号互查/互 cancel/互 retry 均 404（现有 `archive_verify_test.go:144-260` 只测单账号语义）。
+  5. **合并新增项 N-S-3**：为 job 分配唯一临时子目录（或 `O_EXCL` 锁文件），仅当本任务是唯一创建者才置 `CreatedDir=true`——否则同账号多设备对同一 `dest+subdir` 并发解压，`os.RemoveAll` 仍会删掉对方正在写的 `.part`。
+  6. 补测试：两账号互查/互 cancel/互 retry 均 404；两任务同目录并发解压后 retry 不误删对方 `.part`。
 
 ### P0-2 `config.json` 固定临时文件并发保存 → 配置损坏 / 库列表丢失
 
-- **位置**：`server/config_store.go:147-169`（`SaveConfig()` 固定写 `config.json.tmp` → Sync → Rename，自身无锁）；`server/settings.go:136-392`（约 30 处裸写 `s.cfg.X` 后调 `SaveConfig()`，全程不持 `cfgMu`）；`server/wol.go:115/139`（`s.cfg.WolHosts` append/keep 后保存，无锁）；对照 `server/api.go:780/827`（加/删库持 `cfgMu`）；读侧 `api.go:362/382-390`、`settings.go:15-61`、`housekeeping.go:29-44` 与裸写构成 data race。
-- **影响**：管理员在设置页保存的同时另一请求加/删库或加 WoL 主机，两个 goroutine 同时 `O_TRUNC` 同一个 `config.json.tmp` 并各自 rename，可能把**半写文件**提升为 `config.json` → 存储库列表、端口、口令签发时间丢失。`WolHosts` slice 头并发写还有撕裂风险。这是 NAS 应用的配置命门。
+- **位置**：
+  - `server/config_store.go:142-172`（`:148` 固定写 `config.json.tmp` → Sync → Rename，`SaveConfig()` 自身无锁）；
+  - 初版点出的裸写点：`settings.go:93-395`（约 30 处裸写 `s.cfg.X`，`:395` SaveConfig，不持 `cfgMu`）、`wol.go:115-116/139-140`（`WolHosts` append/keep 后保存，无锁）；
+  - **复审新增的同类裸写点（N-S-2，已逐行验证）**：`fsops.go:85-139`（`lib := s.cfg.LibraryByID()` 指针，`:107-137` 改 `lib.Path/ReadOnly/Exclude/MediaHide`，`:139` SaveConfig，全程无 `cfgMu`）、`vault.go:262-269`（`:263` 裸写 `s.cfg.VaultDir`，`:266-268` 只锁 `s.vaultRoot` 容易误判已安全，`:269` SaveConfig 无锁且 `_ =` 吞错）、`media_hide.go:73/106`（写 `lib.MediaHide` 后 SaveConfig，无锁）；
+  - 对照：`api.go:25-28/780-781/827-828`（加/删库持 `cfgMu`）；读侧 `api.go:362/382-390`、`settings.go:15-61`、`housekeeping.go:29-44` 与裸写构成 data race。
+- **影响**：管理员在设置页保存的同时另一请求加/删库、改库路径、建保险箱或加 WoL 主机，两个 goroutine 同时 `O_TRUNC` 同一个 `config.json.tmp` 并各自 rename，可能把**半写文件**提升为 `config.json` → 存储库列表、端口、口令签发时间丢失。`WolHosts` slice 头并发写还有撕裂风险。这是 NAS 应用的配置命门。**仅修 settings/WoL 不足以消除风险**。
 - **解决方案**：
-  1. 把锁下沉到 `Config`：`SaveConfig()` 内部 `mu.Lock()`，并提供 `Config.Update(func(*Config) error)`，所有 handler 改走它。
+  1. 把锁下沉到 `Config`：`SaveConfig()` 内部 `mu.Lock()`，并提供 `Config.Update(func(*Config) error)`，**所有** handler 改走它——一次性覆盖 `settings.go` / `wol.go` / `fsops.go` / `vault.go` / `media_hide.go` 五处。
   2. 临时文件改 `os.CreateTemp(dir, "config.json-*.tmp")`，写完 Sync+Close 再 rename，杜绝同名竞争（崩溃残留随机 tmp 由启动清理）。
-  3. 短期最小改法：`handleSettingsUpdate`、`handleWolAdd/Delete` 补 `s.cfgMu.Lock(); defer Unlock()`，并把 `api.go:25-28` 的 `cfgMu` 注释从「保护 Libraries/VaultDir」改为「保护所有 cfg 可变字段」。
-  4. 补 `-race` 用例：并发 `SaveConfig` + `handleSettingsUpdate`。
+  3. 短期最小改法：给上述五处的写路径补 `s.cfgMu.Lock(); defer Unlock()`，并把 `api.go:25-28` 注释从「保护 Libraries/VaultDir」改为「保护所有 cfg 可变字段」。
+  4. 补 `-race` 用例：并发 `SaveConfig` + `handleSettingsUpdate` + `handleLibUpdate` + `handleVaultSetup`。
+
+### P0-3（新增）后台维护按扩展名误删库中合法 `.part` 文件
+
+- **位置**：`server/housekeeping.go:100-133`（`:112` `filepath.WalkDir` 全库、`:119` 扩展名判断、`:122-127` 无条件 `os.Remove`），已逐行验证。
+- **问题→影响**：`cleanOrphanParts` 每 6 小时遍历所有存储库根目录，只要扩展名为 `.part` 且 mtime 早于 7 天就删除，**不核对是否属于活跃 uploadSession，也不排除 `.linNasTrash` / `.linNasVault`**。用户库里真实存在的 `xxx.part`（其他下载工具半成品、自有文件）7 天后被静默永久删除；耗时超 7 天的慢速大文件上传 `.part` 同样被删，complete 报「临时文件丢失」。与 P2 的 24h 会话清理（S-P2-1）叠加，扩大数据丢失面。
+- **解决方案**：以活跃 `uploadSession.DestAbs` 集合做白名单跳过；或只清理服务端自有临时目录（DataDir/transfers）而非全库遍历；删除至少先入回收站并写审计日志，不硬删。
 
 ---
 
-## 三、P1 重要问题（11 项）
+## 三、P1 重要问题（16 项）
 
-### 3.1 服务端（6 项）
+### 3.1 服务端（10 项）
 
 #### P1-1 分享页存储型 XSS：`esc()` 不转义单引号
 
-- **位置**：`server/security.go:2308`（`esc()` 只替换 `[&<>"]`）、`:2347`（`onclick="load('...'+up+'...')"`，`up` 完全未转义）、`:2350`（`esc(np)` 保留 `'`）；`server/store.go:183-190`（`SafeName` 允许单引号）；`server/api.go:238-248`（CSP 只给 `/ui/`）。
-- **影响**：上传名为 `x');alert(document.domain);//` 的文件（或父目录名含引号）并生成目录分享，受害者点击目录项即执行任意 JS。该页与 NAS 同源，脚本可读 localStorage 的 token 并以管理员身份发 API 请求，可升级为账号接管。
-- **解决方案**：`esc()` 增补 `'` → `&#39;`；`up` 同样过 `esc()`；更彻底方案是照 `:2351` 的 `data-p` 做法改为事件委托，不在 HTML 属性拼 JS 字符串字面量；给分享页补 CSP。
+- **位置**：`server/security.go:2308`（`esc()` 只替换 `[&<>"']` 中的 `[&<"]`，**无 `'`**）、`:2347`（`up` 完全未转义）、`:2350`（`esc(np)` 保留 `'`）、`:2351+2354`（文件项 data-p 事件委托，安全）；`server/store.go:179-191`（`:183` `SafeName` 允许 `'`）；`server/api.go:238-248`（CSP 只给 `/ui/`）。
+- **影响**：`:2347` 的 `up = p.split("/").slice(0,-1).join("/")` 直接来自用户可控的 `?p=`，**构造含单引号的分享 URL 即可注入，无需先上传特殊名文件**（复审已将初版「需上传特殊名文件」的门槛加重）。受害者点击「上一级」/目录项即执行任意 JS；该页与 NAS 同源，脚本可读 localStorage 的 token 并以管理员身份发 API 请求，可升级为账号接管。注意：**文件项分支走 data-p 事件委托，不受影响**。
+- **解决方案**：`esc()` 增补 `'` → `&#39;`；`up` 同样过 `esc()`；更彻底是照 `:2351` 的 `data-p` 做法全面改为事件委托，不在 HTML 属性拼 JS 字符串字面量；给分享页补 CSP。
 
-#### P1-2 后补媒体/辅助读接口未接 `excluded` / `inTrash` 守卫
+#### P1-2 后补媒体/辅助读接口未接 `excluded` / `inTrash` 守卫（复审收窄）
 
-- **位置**：`server/media.go:492-502`（handleStream）、`:92-101`（handleThumb）、`:377-385`（handleVideoFrame）、`server/subtitle.go:94-102`、`server/info.go:154-166`、`server/size.go:20-32` — 均只有 `inVault` 或只有 `excluded`；对照 `api.go:944-951`（handleRaw 三守卫齐全）、`dlticket.go:84-109`。
-- **影响**：`AGENTS.md:188` 明确「Exclude 完全隐藏并跳过索引」。任何登录用户知道虚拟路径即可用缩略图/转码流/字幕/元数据接口读到被 Exclude 的目录和回收站内容，绕过 Web 列表层隐藏，属产品硬约定被破坏 + 越权读。
-- **解决方案**：抽公共 `resolveReadable(vpath) (*Library, string, error)`（Resolve + inVault + excluded + inTrash），替换上述 6 处及 handleRaw/handleList/dlticket；补 handler 级守卫测试（现有 `thumb_cache_test.go:148`、`video_frame_test.go:105` 只测缓存/参数）。
+- **位置**：**缺双守卫 4 处** — `server/media.go:90-107`（handleThumb）、`:377-385`（handleVideoFrame）、`:492-502`（handleStream 转码分支）、`subtitle.go:92-102`；**仅缺 inTrash 2 处** — `info.go:152-166`、`size.go:18-32`（二者已有 `inVault` + `excluded`）。对照 `api.go:940-951`（handleRaw 三守卫齐全）、`dlticket.go:84-109`。
+- **影响**：`AGENTS.md:188` 明确「Exclude 完全隐藏并跳过索引」。4 处双守卫缺失的接口可被任意登录用户读到被 Exclude 的目录和回收站内容；info/size 仅能读到回收站内容（**不能**读 Exclude 目录，初版此处表述过宽已收窄）。handleStream 的原生播放走 handleRaw 有守卫，仅转码分支裸露。
+- **解决方案**：抽公共 `resolveReadable(vpath) (*Library, string, error)`（Resolve + inVault + excluded + inTrash），4 处全替换、2 处补 inTrash；补 handler 级守卫测试（现有 `thumb_cache_test.go:148`、`video_frame_test.go:105` 只测缓存/参数）。
 
-#### P1-3 分享 `?p=` 未做真实路径复核，也未拦保险箱
+#### P1-3 分享 `?p=` 未做真实路径复核，也未拦保险箱（复审收窄）
 
-- **位置**：`server/security.go:2037-2060`（`shareAbs` 仅 `filepath.Join` + 词法 `withinRoot` + 词法 excluded/inTrash，未调 `verifyRealPath`，未检查 `inVault`）、`:1867-1874`（只在分享根挡了 vault/trash）、`:2187-2189`（分享列表只跳过 `.` 开头条目）；下游 `share_ticket.go:114/163`、`security.go:2238` 全部复用该缺口函数。
+- **位置**：`server/security.go:2037-2060`（`shareAbs`：`:2046`/`:2057` 已有**词法** excluded+inTrash，但**无 verifyRealPath、无 inVault**）、`:1867-1874`（分享根挡了 vault/trash）、`:2190-2194`（分享列表**除 `.` 前缀外还有 excluded/inTrash 过滤**，初版「只跳过 `.` 开头条目」的说法已更正）；下游 `share_ticket.go:114/163`、`security.go:2238` 复用该缺口函数。
 - **影响**：对库根或其父目录的分享可被 `?p=.linNasVault/xxx.lvault` 直接读取保险箱加密容器（无需密码）；库内 junction / 符号链接可让 `?p=` 跳出分享根甚至跳出库，词法 `withinRoot` 无效。
 - **解决方案**：`shareAbs` 用 `verifyRealPath(shareRootReal, full)` 复核真实路径仍在分享根内，补 `s.inVault(full)`，inTrash/excluded 按真实路径再判一次。
 
 #### P1-4 任意登录角色可枚举全部会话
 
-- **位置**：`server/security.go:1630-1637`（handleAuthSessions）、`:908-937`（`Sessions()` 遍历全部会话，只标记 Current，无角色/账号过滤）；`server/api.go:458-461`（`/api/auth/` 在 `nonAdminReadPrefixes`）。正面：`Revoke` 在 `:942-972` 正确限制「非 admin 只能吊销自己会话」。
+- **位置**：`server/security.go:1630-1637`（handleAuthSessions）、`:910-940`（`Sessions()` 遍历全部会话，只标记 Current，无角色/账号过滤；初版写 908-937 已更正）；`server/api.go:458-461`（`/api/auth/` 在 `nonAdminReadPrefixes`）。正面：`Revoke` 在 `:942-972` 正确限制「非 admin 只能吊销自己会话」。
 - **影响**：低权限账号可拿到管理员会话的 ID、来源 IP、创建/活跃时间，为定向钓鱼/会话猜测提供情报。
 - **解决方案**：`Sessions(callerToken)` 同时传 `caller *Session`，非 admin 只返回 `s.UserID == caller.UserID` 的条目；或 handler 层过滤。
 
 #### P1-5 上传续传 `init` 与 `chunk` 并发读写同一 session 字段无锁
 
-- **位置**：`server/upload.go:376-421`（handleUploadInit 复用旧会话时读 `sess.Received`、写 `sess.TaskID`，均无 `sess.mu`）、`:466-467/594-598`（handleUploadChunk 持 `sess.mu` 读写同字段）、`:275-277`（cleanupIdle 持锁读 TaskID）；`upload_test.go:108` 只覆盖 chunk↔chunk。
+- **位置**：`server/upload.go:376-421`（`:400-420` 读 `sess.Received`、写 `sess.TaskID` 无锁）、`:466-467` + `:594-598`（chunk 持 `sess.mu` 读写同字段）、`:272-279`（cleanupIdle 持锁）；`upload_test.go:108` 只覆盖 chunk↔chunk。
 - **影响**：弱网下客户端在分片上传中重试 init（产品文档鼓励该行为）与在飞 chunk 并发 → `Received` 数据竞争、`TaskID` 竞态写、进度错乱；go-race CI 抓不到。
 - **解决方案**：init 里对旧会话字段读写包进 `sess.mu`（新增 `snapshotLocked()`），或把 `Received/TaskID` 改原子类型；补 init+chunk 并发的 `-race` 用例。
 
 #### P1-6 普通 `user` 可修改/创建全局共享保险箱密码
 
-- **位置**：`server/api.go:474-477`（`/api/vault/` 在 `nonAdminWritePrefixes`）、`server/vault.go:245-288`（handleVaultSetup）、`:292-332`（handleVaultChangePassword，均无角色检查）、`server/routes.go:184-187`（标注 accessUser）。
+- **位置**：`server/api.go:474-477`（实际前缀在 `:475`，`/api/vault/` 在 `nonAdminWritePrefixes`）、`vault.go:245-288`（handleVaultSetup）、`:292-332`（handleVaultChangePassword，均无角色检查）、`routes.go:184-186`（标注 accessUser）。
 - **影响**：保险箱是全局单实例（单一 `vault.json` + 单一密码），知道旧密码的 `user` 可改密码并 `clearVaultSessions()`（`:329`）把 admin 锁在外面，越权 DoS。
 - **解决方案**：`vault/setup`、`vault/password`、`vault/migrate`、`vault/import` 等全局配置类接口改 `accessAdmin` 并在 `authorize` 显式拒绝；`unlock/lock/ls/raw/upload` 等日常使用保留 `accessUser` / viewer 例外。
 
-### 3.2 Web（2 项）
+#### P1-7（新增）同名解压子目录竞态可删掉另一任务正在写的文件
 
-#### W-01 回收站时间筛选 `from` 每秒变化 → 结果被竞态守卫静默丢弃、缓存永不命中
+> 与 P0-1 同源，修复动作已合并进 P0-1 第 5 点，此处仅记录问题本体以便追溯。
+- **位置**：`server/zip_extract.go:512-530`（`createdDir = os.IsNotExist(statErr)` + MkdirAll）、`:622-627`（失败 defer Remove）、`:875/888`（retry → cleanupExtractResidue → `os.RemoveAll`）。
+- **影响**：两请求对同一 `dest + subdir` 并发解压，双方 Stat 均 not-exist → 双方 `CreatedDir=true` → 同一目录写 `.part`；一方失败后另一方 retry 会删掉对方正在写的 `.part`。**不依赖猜 job ID**，即使补了账号归属，同账号多设备仍可触发。
 
-- **位置**：`web/src/features/browse/useAggScope.ts:95-106`（`currentAggQuery()` 每次调用算 `from: trashTimeSince(...)`，且 `aggQueryKey()` 把 from 放进 key）、`trashFilter.ts:21-22`（`7d/30d` 返回 `Math.floor(Date.now()/1000) - N*86400`，每秒变化）、`useAggScope.ts:309/332/374`（守卫重算新 key，key 不等就 return，结果不落地）；e2e `browse-aggregate-consistency.spec.ts:289-310` 的 mock 完全忽略 `from`。
-- **影响**：选中「近 7 天/30 天」后只要请求跨秒边界，`seq` 一致但 `current()` 因 `from` 变了失败，响应被丢弃；`loadAgg` 开头不清空 `aggRows`，旧筛选 rows 留着、新关键词作用在旧 rows 上 → 显示「本有数据却空态」且无错误提示。key 每秒不同，`aggCache` 写入即过期，缓存策略完全失效。已逐行验证属实。
+#### P1-8（新增）WoL 设置页四处同步网络请求跑在主线程
+
+- **位置**：`WolActivity.kt:93-95`（wolAdd）、`:113-115`（wolDelete）、`:135-137`（wolList）、`:148-150`（wolSend）；`NasRepository.kt:38`（`raw get() = client`）；`ClientAdmin.kt:674-713`（同步 get/post/del）。
+- **影响**：四个回调 `lifecycleScope.launch` 直接调 `repo.raw.*`，无 `withContext(IO)`，OkHttp connectTimeout 8s（`HttpCore.kt:66`），服务端无响应时主线程阻塞最长 8 秒 → 掉帧/ANR。与 A-P1-1 同类但在 MainActivity 之外；`DataAccessGuardTest.kt:29-30` 正则只匹配 `client.`/`host.client.`，`repo.raw.*` 完全逃逸。
+- **解决方案**：`NasRepository` 增 `suspend fun wolList/wolAdd/wolDelete/wolSend = io { ... }` 并改调用点；守卫正则扩为 `(?:client|repo\.raw)\.(banned)`。
+
+#### P1-9（新增）进程被杀后 TransferService 的下载任务永久卡住且无法恢复（已验证）
+
+- **位置**：`LinNasApp.kt:101-102`（只调 `UploadService.restore()`，无 TransferService 对应恢复）；`TransferService.kt:92`（queue 为 companion 内存 `ConcurrentLinkedQueue`）、`:185-194`（onStartCommand 只启动 runQueue）、`:222-232`（队列空即 stopSelf）、`:115-123`（`resume()` 只接受 ST_PAUSED/ST_FAILED）；`TransferStore.kt:16`（ST_QUEUED）。
+- **影响**：下载进度/状态持久化在 Room，但待办队列只在内存。Android 回收后台进程后重启，`runQueue()` 面对空队列立刻 `stopSelf()`；DB 里 `ST_RUNNING`/`ST_QUEUED` 的下载永不重新入队，传输页显示「排队中」但永不下载；点「继续」被 `:117` 直接 return，只能取消后重加。对照 `OfflineDownloader` 有 `recoverInterrupted()`，而 `P2RegressionTest.kt:59-66` 只守 OfflineDownloader。
+- **解决方案**：仿 `UploadService.restore()`，在 `TransferService.onCreate()` 或 `LinNasApp.onCreate()` 扫描 `TransferStore.all()`，把 `ST_RUNNING/ST_QUEUED` 重新 enqueue（或统一置 ST_PAUSED 交用户续传）；放宽 `resume()` 接受 ST_QUEUED/ST_RUNNING；补「进程重启后队列自动重建」回归测试。
+
+#### P1-10（新增）CI 截图基线缺失导致跨 OS 像素回归无门禁（初版 A-P1-3，表述已修正）
+
+- **位置**：`app/src/test/snapshots/` 47 张 PNG，`app/src/test/snapshots-linux/` **目录不存在**；`build.gradle.kts:199-210`（`snapshotsDir` 按 `os.name` 选 Linux 目录）；`.github/workflows/android-ci.yml:80/85-102`；`ScreenshotBaselineGuardTest.kt:16-47` 只断言 Windows 目录及 gradle 字符串。
+- **影响**：Linux CI 永远没有可比对基线 → verify 每次失败走 fallback 录制并上传 artifact，但永不入库。**复审更正：CI 并非静默空转**——`:98-102` 汇总步骤会 `exit 1` 硬失败；准确说法是「门禁恒红、永远产生不了可比对基线」，任何界面改动在 CI 都无法被像素比对发现。
+- **解决方案**：① ubuntu 环境录一次基线并提交 `snapshots-linux/`（≥40 张、与 Windows 同名）；② 守卫增加双目录都存在、数量一致、关键页齐全的断言；③ 首次入库是一次性迁移，之后把 fallback 改 hard fail。
+
+### 3.2 Web（1 项 P1）
+
+#### W-01 回收站时间筛选 `from` 每秒变化 → 结果被竞态守卫静默丢弃、缓存跨秒失效
+
+- **位置**：`web/src/features/browse/useAggScope.ts:95-106`（`currentAggQuery()` 每次调用算 `from` 且 `aggQueryKey()` 纳入 key）、`:287-296`（inflight key 带 from）、`:303-336`（`current()` 守卫 `:309` / 落地 `:332`）、`:365-385`（loadMore 守卫 `:369/374`）；`trashFilter.ts:15-23`（`7d/30d` 用 `Math.floor(Date.now()/1000) - N*86400`，每秒变化）；`BrowseView.vue:111-119`；e2e `browse-aggregate-consistency.spec.ts:289-310` 的 mock 完全忽略 `from`。
+- **影响**：选中「近 7 天/30 天」后只要请求跨秒边界，`seq` 一致但 `current()` 用**新一秒的 from** 重算 key 而失败，响应被丢弃；`loadAgg` 开头不清空 `aggRows`，旧筛选 rows 留着、新关键词作用在旧 rows 上 → 「本有数据却空态」且无错误提示。key 含秒级 from 导致缓存跨秒必不命中（**同秒内仍可命中，复审已收窄「永不命中」的表述**）。
 - **解决方案**：把 `from` 做成筛选变更时计算一次并冻结的 ref（如 `trashSince`），`currentAggQuery()` / `aggQueryKey()` / `current()` 三处都读同一值；或把时间窗量化到「天」粒度。补 e2e：mock 按 `from` 过滤并断言 query 中 from 跨请求稳定。
 
-#### W-06 巨型单文件与页面级 CSS 未治理
+> 初版 Web 的第 2 个 P1（W-06 巨型组件）经复审判定为 P2 性质（可维护性问题，非功能 bug），已归入 §四。
 
-- **位置**：`web/src/features/vault/VaultView.vue:1`（3836 行）、`BrowseView.vue:1`（3726 行）、`MediaView.vue:1`（2599 行）、`StorageOverviewTab.vue`（2174 行）、`SpaceView.vue`（1987 行）；产物 `server/ui/dist/assets/BrowseView-*.css` 83,984 B、`AppLayout-*.css` 44,164 B（合计约 128 KB）。
-- **影响**：任何小改要通读 3000+ 行；多工作流并发编辑易冲突（文档已记录 Vault 并发导致 vue-tsc 60 错误）；CSS 体积接近 JS，首屏样式解析与缓存粒度吃亏。
-- **解决方案**：按 `WEB_MODERNIZATION_PLAN.md` W2a/W2d 继续抽 composable / 子组件；scoped CSS 按 block 拆到 `styles/features/*.css`；加「单文件 ≤500 行」棘轮测试，基线只减不增。
-
-### 3.3 Android（3 项）
+### 3.3 Android（5 项 P1）
 
 #### A-P1-1 主线程同步网络请求：`refreshMeDisks()` 里 `client.profile()` 跑在 Dispatchers.Main
 
-- **位置**：`android/.../MainActivity.kt:739-745`（`lifecycleScope.launch { client.profile() }`，默认 Main.immediate）、`ClientProfile.kt:12-13`（`profile()` → 同步 `get()`）、`LinNasClient.kt:113-124`（`execute()` 阻塞）、`HttpCore.kt:66`（connectTimeout 8s）；对照正确写法 `ProfileActivity.kt:107`（`withContext(Dispatchers.IO)`）。
-- **影响**：进入「我的」Tab（`MainActivity.kt:593`）及首次 `setupV4Pages`（`:750`）时，弱网/服务端无响应卡主线程最长 8 秒 → 掉帧甚至 ANR，debug 包 StrictMode 稳定报违规。已逐行验证属实。
-- **解决方案**：新增 `suspend fun NasRepository.profile() = io { client.profile() }`，改 `lifecycleScope.launch { runCatching { repo.profile() }... }`。
+- **位置**：`android/.../MainActivity.kt:739-745`（`lifecycleScope.launch { client.profile() }`，默认 `Main.immediate`）、`ClientProfile.kt:12-13`（`profile()` → 同步 `get()`）、`LinNasClient.kt:113-124`（`get()` 内部 `execute()` 阻塞）、`HttpCore.kt:66`（connectTimeout 8s）；对照正确写法 `ProfileActivity.kt:107`（`withContext(Dispatchers.IO)`）。
+- **影响**：进入「我的」Tab（`MainActivity.kt:593`）及首次 `setupV4Pages`（`:750`）时，弱网/服务端无响应卡主线程最长 8 秒 → 掉帧甚至 ANR，debug 包 StrictMode 稳定报违规。**已逐行验证**。
+- **解决方案**：新增 `suspend fun NasRepository.profile() = io { client.profile() }`，改为 `lifecycleScope.launch { runCatching { repo.profile() }... }`。
 
 #### A-P1-2 `findSubtitle()` 经 `repo.raw` 逃逸仓库层，且绕过 `DataAccessGuard`
 
-- **位置**：`MainActivity.kt:1039-1047`（同步调用 `repo.raw.subtitles(vpath)`）、`ClientMedia.kt:254-255`（同步 `get()`）；调用点 `FileTabController.kt:738-745`、`MediaTabController.kt:488-495` 在 `host.launch {}`（Main）内，`withContext(IO)` 只包了本地文件；`DataAccessGuardTest.kt:18-29` 的 bannedCalls 含 `subtitles` 但正则只匹配 `client.subtitles(`，改写 `repo.raw.subtitles(` 即绕过；对照正确写法 `CollectionsActivity.kt:398`。
-- **影响**：打开任意视频/音频时主线程发 HTTP（播放入口高频），弱网点开视频明显卡顿；层约束名存实亡，`repo.raw` 已成 `TransferTabController.kt:151/273/376-379`、`BackupActivity.kt:156` 的通用逃生口。
-- **解决方案**：`findSubtitle` 改 `suspend` 并在两处调用点整体 `withContext(Dispatchers.IO)`；`NasRepository` 增加 `suspend fun subtitles()`；扩展 `DataAccessGuardTest` 正则覆盖 `repo.raw.<banned>(` 与 `client.profile`、`authMe` 等方法名。
+- **位置**：`MainActivity.kt:1039-1048`（同步调用 `repo.raw.subtitles(vpath)`）、`ClientMedia.kt:254-255`（同步 `get()`）；调用点 `FileTabController.kt:738-745`、`MediaTabController.kt:488-495` 在 `host.launch {}`（Main）内，`withContext(IO)` 只包了本地文件；`DataAccessGuardTest.kt:18-29` 的正则 `\bclient\.(...)`（`:29`）匹配不到 `repo.raw.`；对照正确写法 `CollectionsActivity.kt:398`。复审确认：文档提到的 `TransferTabController.kt:151/273/376-379`、`BackupActivity.kt:156` 的 repo.raw 用法虽逃逸分层但**均已包 withContext(IO)**，不是主线程问题。
+- **影响**：打开任意视频/音频时主线程发 HTTP（播放入口高频），弱网点开视频明显卡顿；层约束名存实亡。
+- **解决方案**：`findSubtitle` 改 `suspend` 并在两处调用点整体 `withContext(Dispatchers.IO)`；`NasRepository` 增加 `suspend fun subtitles()`；守卫正则扩为 `(?:client|repo\.raw)\.<banned>(` 并覆盖 `client.profile`、`authMe`。
 
-#### A-P1-3 CI 截图门禁实际空转：`snapshots-linux/` 为 0 张
+#### A-P1-3 ~ A-P1-5
 
-- **位置**：`app/src/test/snapshots/` 47 张 PNG，`app/src/test/snapshots-linux/` **目录不存在**；`build.gradle.kts`（`snapshotsDir` 按 `os.name` 选 Linux 目录）；`.github/workflows/android-ci.yml:80`（ubuntu runner 跑 `verifyRoborazziDebug`）、`:86-101`（失败后 fallback `recordRoborazziDebug` + 上传 artifact）；`ScreenshotBaselineGuardTest.kt:16-25` 只断言 Windows 目录，`:29-35` 只检查 gradle 有 `snapshots-linux` 字样。已实测验证属实。
-- **影响**：Linux CI 永远没有可比对基线 → verify 每次失败走 fallback 录制，但永不自动入库 → 跨 OS 像素回归事实上**没有门禁**，任何界面改动在 CI 都无法被截图比对发现。
-- **解决方案**：① ubuntu 环境录一次基线并提交 `snapshots-linux/`（≥40 张、与 Windows 同名）；② `ScreenshotBaselineGuardTest` 增加双目录都存在、数量一致、关键页齐全的断言；③ CI 把 fallback 改 hard fail（首次入库是一次性迁移，不应长期兜底）。
+- **A-P1-3**（新增，Android）：ExoPlayer 允许跨协议重定向但携带 X-Token，无跨主机剥头 — `PlayerController.kt:463-476`（`setAllowCrossProtocolRedirects(true)` + `setDefaultRequestProperties` 带 X-Token）；对照 `HttpCore.kt:82-97` 的 `crossHostCredentialStripInterceptor()`。影响：服务端被劫持 302 到第三方域名时访问口令随重定向外泄；现有 `SecurityHardeningTest.kt:26-40` 只检查 HttpCore 链路，覆盖不到播放器。修复：用自定义 DataSource.Factory 按 host:port 条件附 X-Token，或改用挂了剥头拦截器的 OkHttp 数据源。
+- **A-P1-4**（新增，Android）：离线下载通知无权限守卫 — `OfflineDownloader.kt:1007-1011`（无 `POST_NOTIFICATIONS` 检查/try-catch）、`:660-662`（catch SecurityException → markFailed）、`:993`；对照 `UploadService.kt:493-501` 的 `canNotify()`。影响：Android 13+ 拒绝通知权限时 `notify()` 抛异常被 doWork 捕获并 markFailed，**下载被误判失败**。修复：抽同源 `canNotify(ctx)` + best-effort catch + 源码断言。
+- **A-P1-5**（原初版 Android 第三项 P1 已上移为本文 P1-10「CI 截图基线缺失」，故 Android P1 实际为 A-P1-1/2 + 新增 A-P1-8/9/10 共 5 项，编号见 §三 3.1 的 P1-8/9/10）。
 
----
-
-## 四、P2 改进项（25 项）
-
-### 4.1 服务端（9 项）
-
-| # | 位置 | 影响 | 解决方案 |
-|---|---|---|---|
-| S-P2-1 | `upload.go:259-266`（cleanupIdle 用 `StartedAt`；`:168/204` 仅创建时赋值） | 超 24h 的**活跃**大文件上传被 housekeeping 删 `.part`，进度丢失、任务标 failed（与 `housekeeping.go:51`「24h 没有活动」注释不符） | 新增 `LastActivity`，chunk 成功时更新；清理按 LastActivity，另设 7 天绝对上限 |
-| S-P2-2 | `api.go:909-924`（`end := off + limit` 溢出）；`:867-876`（atoiDefault 接受 MaxInt） | `?limit=9223372036854775807` → 切片越界 panic → recoverPanic 转 500，可刷错误日志 | 先判 `limit > len(ents)-off` 再算 end，或给 limit 上限（如 10000） |
-| S-P2-3 | `rate_limit.go:59-77`（压缩后 `oldest := hs[0]` 仍取原始切片首元素） | 窗口内有过期条目时首次 429 的 `Retry-After` 恒约 1s（实际更久），客户端高频重试 | 压缩已原地写回，直接用 `hs[0]`（或判 `n>0`），补单测 |
-| S-P2-4 | `space.go:1966-1974`（handleSpaceShare 只挡 vault/trash）、`:2064-2069`（下载只 Resolve 无二次守卫） | 被 Exclude 的文件可被链接分享；已移入回收站的文件旧空间链接仍可读 | 复用统一 `resolveReadable`，`openSpaceAttachment` 每次读盘前复核 |
-| S-P2-5 | `api.go:581-589`（viewer 写拦截只覆盖 POST/DELETE，漏 PUT/PATCH） | 目前路由声明 Method 被 ServeMux 405 挡住，但**新增 PUT 路由挂非 admin 写前缀会静默放行 viewer** | 改为 `m != GET && m != HEAD && m != OPTIONS`，补 `authorize_test.go` PUT 用例 |
-| S-P2-6 | `settings.go:15-61`（对 non-admin 清 dataDir/vaultDir/backupTarget，但 `:33` 的 `vaultRoots` 未清）；`api.go:733`、`overview.go:179` 全角色下发绝对 Path | 路径脱敏策略形同虚设，低权限账号可摸清宿主目录结构 | handler 出口统一脱敏；或明确「路径可见」是产品决策并删掉 settings 的半吊子脱敏 |
-| S-P2-7 | `upload.go:662-698`（complete 只复核库/目录存在）；`:129-143`（reserve 只在 init 查同名） | 长上传期间他人创建同名文件 → complete 静默覆盖，数据丢失；期间库被设只读/目录被 Exclude 也不拦 | complete 前 `os.Lstat(dest)` 存在即 409；复核 `lib.ReadOnly`/excluded |
-| S-P2-8 | `trash.go:501-533`（restore 用 meta 的 `it.OrigPath` 直接 MkdirAll + Rename，未校验仍在原库根内） | 库路径被改或 meta 被篡改时，恢复可写到库外任意路径 | 恢复前 `withinRoot(lib.Path, dst)` + `cfg.Resolve` 复核，越界 400 |
-| S-P2-9 | `git status --short server/`：8 个 .go modified + `ui/dist` 129 旧资源 deleted / 新资源 untracked | 此刻 `go build` 内嵌半新半旧 UI；`release/` 的 1.18.90 exe 与源码不一致，发布不可复现 | 提交前 `npm run build:embed` → `go build` → 确认 `git status` 干净再走 `scripts/release.ps1` |
-
-### 4.2 Web（7 项）
-
-| # | 位置 | 影响 | 解决方案 |
-|---|---|---|---|
-| W-02 | `useAggScope.ts:373/375-380`、`stores/browse.ts:191-195`（offset 取渲染数组长度） | 跨设备写入致分页位移时，fresh 全被去重 → 长度不增长 → `aggHasMore` 恒 true，「继续加载」空转并持续打接口 | 维护独立 `serverOffset`（成功请求 += pageSize），终止用 `offset >= total` 或空页；写操作后重置 0 并清缓存 |
-| W-03 | `BrowseView.vue:624-633`（只清内存 `aggCache`）；`useAggScope.ts:29/340-348`（离线缓存无失效入口） | 删除收藏/回收站条目后若断网或请求失败，旧数据从 localStorage 被画回，用户以为删除失败 | 导出 `invalidateAggOffline(sc)` 并在 `refreshAggAfterChange()` 一并调用 |
-| W-04 | `api/client.ts:30-31`（注释称不可覆盖鉴权头）、`:100`（`{..., authHeaders(), ...(opts.headers??{})}`，后展开覆盖前者） | 目前无滥用，但护栏纸面化：新代码误传 `X-Token` 会静默换身份，`X-Device-Id/Name` 可改写 | 调换展开顺序（opts.headers 在前、authHeaders 在后），仅白名单放行 `X-Vault-Token` |
-| W-05 | `stores/ui.ts:45-47/54-56/58-62`（`localStorage.getItem` 无 try/catch）；`main.ts:18`（挂载前 init） | Safari 隐私模式/企业策略禁用 storage 时挂载前抛 SecurityError → 整页白屏（无错误边界） | 三个读取函数包 try/catch 回默认值，`auth.ts:13-15` readToken 一并加固，或 `main.ts` 加 `app.config.errorHandler` |
-| W-07 | `MediaView.vue:2505-2513`（`.med__listrow` 用 `content-visibility:auto`），与 AGENTS.md:113 约束有张力 | 媒体队列行风险低于聚合密集行，不算真 bug；但文字约束与代码不一致易被误引用 | 在 AGENTS.md:113 明确约束仅针对聚合密集交互行，或补「滚动后点击命中正确行」e2e |
-| W-08 | `tokens.css:101`（`--page-max-fluid: clamp(1120px,84vw,1600px)`）vs `WEB_DESIGN_EVALUATION.md:15`（1920 下 ≤1280px） | 超宽屏行长过长、可读性下降 | 若为有意改 fluid，只需更新文档基线；否则把上限收敛到 1280 并改注释 |
-| W-09 | `e2e/mock/data.ts:67-69`、`performance.spec.ts:16`、`browse-sync.spec.ts:11-12` 用 `mtime`（性能 mock 给毫秒）；真实契约 `api/modules/files.ts:4-9` 是 `modTime`，服务端 `info.go:40` 是 `json:"modTime"` Unix 秒 | 所有基于条目修改时间的 e2e 都没真正测到该字段，毫秒/秒口径不一 | 全量替换 `mtime`→`modTime` 并统一 Unix 秒；加一条 mock 契约测试校验字段集 |
-
-> 补充一致性项：裸 `<button>` 实测基线 `styleGuard.test.ts:48-50` 为 **316**，而 `AGENTS.md:132` 写 **309**（多放行 7 个）；`styleGuard.test.ts` 报错文案仍沿用旧值，需统一。
-
-### 4.3 Android（9 项）
-
-| # | 位置 | 影响 | 解决方案 |
-|---|---|---|---|
-| A-P2-3 | `OfflineDownloader.kt:996-1011`（通知无 `POST_NOTIFICATIONS` 守卫/try-catch）；对照 `UploadService.kt:490-495` 的 `canNotify()` | Android 13+ 未授权时 `notify()` 抛 SecurityException 被 `doWork` catch（`:660-662`）→ `markFailed`，**下载被误判为失败** | 抽同源 `canNotify(ctx)`，`updateNotification` 前置守卫 + best-effort catch，补源码断言 |
-| A-P2-4 | `PlayerController.kt:463-476`（`setAllowCrossProtocolRedirects(true)` + `X-Token` 请求属性）；对照 `HttpCore.kt:82-97` 剥头拦截器 | ExoPlayer 默认数据源重定向不剥自定义头，服务端被劫持 302 到第三方域名时**访问口令随重定向外泄** | 用自定义 DataSource.Factory 按 host:port 条件附 X-Token，或改用挂了剥头拦截器的 OkHttp 数据源 |
-| A-P2-5 | `Discovery.kt:218-227`（`delay(3000)` 后 join，注释自称「快速通道 1~2 秒」） | 即使 200ms 内发现服务器也阻塞满 3 秒，`scan` 在 3 秒处强砍 254 并发请求；登录扫描体验迟滞 | 用 `select`/`Channel` 首个结果到达后给 300~500ms 聚合窗口即返回，完整 3 秒作显式选项 |
-| A-P2-6 | `AndroidManifest.xml:47` 等 29 处 `configChanges`，仅 `MainActivity.kt:475-479` 手动重算双栏；阈值写死 600/720dp（`:487-490`） | 折叠屏展开/多窗口下卡片过宽过密；200% 字体下 hero 自适应无测试（41 张基线无大字体变体） | 引入 `windowSizeClass` 并抽纯函数单测，补 200% 字体 Roborazzi 基线 |
-| A-P2-7 | `HomeTabController.kt:23-90`（overview→libs→playbackRecent→recents→backupDevices→serverTasks 全顺序 await）；对照 `MainActivity.kt:940-947` 已用 async | 每次切回首页等最慢接口，首屏状态延迟；弱网连续切 Tab 叠加请求 | 照 `loadAfterAuth` 用 `async` 并发；对成功结果做 `HomeUiState` 判等，未变不写状态 |
-| A-P2-8 | `ui/home/HomeScreen.kt:135/140/154` 等 15 个 UI 文件用 `Color.White`；`ColorTokenGuardTest.kt:46` 正则只匹配 `Color(0x…)` | hero 白字虽是刻意设计，但守卫给人「零硬编码」错觉；浅色新主色下白字对比度不达标（`ContrastTest.kt:160-163` 只校验 primary/onPrimary） | 把 `Color.White` 收进 `LinNasAccents.onHero` 令牌，扩展守卫正则覆盖 `Color.White/Black/Brush`，补 hero 渐变对比度断言 |
-| A-P2-9 | `FileTabController.kt` 1049 行（上限 1050，`FileTabSplitGuardTest`）、`PlayerController.kt` 1126 行（上限 1150） | 任何小改动触发红测，迫使逻辑塞进扩展文件，形成「主壳 + N 个隐式耦合扩展」 | 主动再拆 1~2 个纯逻辑文件（如 `playlistFor`/`jsonEscape`），把护栏余量恢复到 10% 以上 |
-| A-P2-11 | `setContentThemed` 仅 11 个测试文件用；10 个文件用裸 `setContent`（含 `FilesUiTest`/`PlayerSheetsUiTest` 等页面级）；`MainDispatcherRule` 仅 2 文件用 | 未套主题时 `LocalLinNasColors` 取 fallback 写死墨蓝色（`LinNasTheme.kt:16-20`），颜色断言与真机不符；协程页面偶发失败 | 10 个文件统一迁 `setContentThemed` + `MainDispatcherRule`，加 `TestKitAdoptionGuard` 禁页面级裸 setContent |
-| A-P2-12 | `androidTest/` 仅 3 个文件；`test/` 173 文件多为纯函数与源码文本护栏；BACKLOG 记载 Fake 网络层未建 | 登录→配对 claim→连接状态机→浏览/上传/下载→播放完整链路无端到端断言，行为回归不可见 | 先建 Fake `NasRepository`/固定 dispatcher 的 `TestAppModule`，补 `MainActivity.connectAndLoad` 成功/无网/401/403 四条 Robolectric 用例及上传失败 UI 反馈 |
+> 说明：为避免编号混乱，Android 的 P1 在 §3.1 中以 P1-8（WoL 主线程）、P1-9（TransferService 卡死）、P1-10（CI 截图）统一编号，与服务端 P1-1~7 并列；上表 A-P1-1/2 沿用初版编号便于追溯。
 
 ---
 
-## 五、做对了的地方（不要在重构中回退）
+## 四、P2 改进项（31 项）
 
-1. **服务端双层防穿越**：`store.go:61-118` 词法 `withinRoot` + `verifyRealPath` 解析符号链接/junction 复核，`cachedFinalRoot` 缓存库根真实路径且不缓存失败结果——全仓最扎实抽象。
-2. **服务端命令执行零 shell 注入面**：全仓 `exec.Command` 均 argv 切片；`disk_health.go:277-294` PowerShell 脚本是编译期常量；`hotspot.go` Target 枚举白名单后才拼 URI。
-3. **凭据生命周期治理**：会话只落 SHA-256（`security.go:66-81`）、闲置锁定 + 绝对寿命、全局口令 90 天硬上限（`config.go:102-112`）、配对码 120s 单次、登录指数退避且持久化、媒体 Cookie 只对 GET/HEAD 生效。
+### 4.1 服务端（8 项，原 S-P2-9 已移除）
+
+| # | 位置 | 影响 | 解决方案 |
+|---|---|---|---|
+| S-P2-1 | `upload.go:259-268`（cleanupIdle 用 `StartedAt`；`:168/205` 仅创建时赋值） | 超 24h 的**活跃**大文件上传被 housekeeping 删 `.part`，进度丢失、任务标 failed（与 `housekeeping.go:51`「24h 没有活动」注释不符） | 新增 `LastActivity`，chunk 成功时更新；清理按 LastActivity，另设 7 天绝对上限 |
+| S-P2-2 | `api.go:867-876`（atoiDefault 接受 MaxInt）、`:909-924`（`:917 end:=off+limit`） | `?limit=9223372036854775807` → end 溢出为负 → 切片越界 panic → recoverPanic 500，可刷错误日志 | 先判 `limit > len(ents)-off` 再算 end，或给 limit 上限（如 10000） |
+| S-P2-3 | `rate_limit.go:53-78`（`:60-66` 原地压缩、`:71 oldest := hs[0]` 仍取原切片首元素） | 窗口内有过期条目时首次 429 的 `Retry-After` 恒约 1s（实际更久），客户端高频重试 | 直接用 `hs[0]`（或判 `n>0`），补单测 |
+| S-P2-4 | `space.go:1966-1974`（`:1971` 挡 vault/trash 不挡 excluded）、`:2064-2069`（下载只 Resolve） | 被 Exclude 的文件可被链接分享；已移入回收站的文件旧空间链接仍可读 | 复用统一 `resolveReadable`，`openSpaceAttachment` 每次读盘前复核 |
+| S-P2-5 | `api.go:580-590`（`:581` 仅 POST/DELETE）、`:490-498`（nonAdminAllowed 接受 PUT/PATCH） | 目前无 PUT 路由被 ServeMux 405 挡住，但**新增 PUT 路由挂非 admin 写前缀会静默放行 viewer** | 改为 `m != GET && m != HEAD && m != OPTIONS`，补 `authorize_test.go` PUT 用例 |
+| S-P2-6 | `settings.go:10-81`（`:33` vaultRoots、`:75-79` 清三字段）、`api.go:732-734`、`overview.go:179` | 非 admin 清了 dataDir/vaultDir/backupTarget 却漏 vaultRoots；libs/overview 仍全角色下发绝对 Path | handler 出口统一脱敏；或明确「路径可见」是产品决策并删掉半吊子脱敏 |
+| S-P2-7 | `upload.go:662-704`（`:662-676` 只查库/目录）、`:129-146`（reserve 仅 init 查同名） | 长上传期间他人创建同名文件 → complete 静默覆盖，数据丢失；期间库被设只读/目录被 Exclude 也不拦 | complete 前 `os.Lstat(dest)` 存在即 409；复核 `lib.ReadOnly`/excluded |
+| S-P2-8 | `trash.go:501-533`（`:501 dst=it.OrigPath`、`:526 MkdirAll`、`:533 Rename`） | 默认恢复直接用 meta 的绝对路径，库路径被改或 meta 被篡改时可写到库外（仅显式传 Dest 时有校验 `:506-524`） | 恢复前 `withinRoot(lib.Path, dst)` + `cfg.Resolve` 复核，越界 400 |
+
+> **已移除**：原 S-P2-9「工作区不干净」经复审判定为时点性发布流程提醒（复审期间工作区被重置为干净，HEAD=`0f36dc29`），从代码缺陷清单移除；发布前仍应执行 `npm run build:embed` → `go build` → 确认 `git status` 干净。
+
+### 4.2 Web（13 项）
+
+| # | 位置 | 影响 | 解决方案 |
+|---|---|---|---|
+| W-02 | `useAggScope.ts:145/365-385`、`stores/browse.ts:181-200`（**后者是文件列表分页非聚合分页**，初版引用已更正） | 跨设备写入致分页位移时，fresh 全被去重 → 长度不增长 → `aggHasMore` 恒 true，「继续加载」空转并打接口（需并发写才触发，复审收窄） | 维护独立 `serverOffset`（成功请求 += pageSize），终止用 `offset >= total` 或空页；写操作后重置 0 并清缓存 |
+| W-03 | `BrowseView.vue:624-633`；`useAggScope.ts:28-29/147-151/340-348` | 写操作后只清内存 `aggCache`，`OfflineCache.remove()` 从未调用；当前会话内失败时因 `!aggRows.value.length` 不成立不读 localStorage，复现的是**内存旧行**，刷新后离线重进才从 localStorage 画回（复审收窄） | 导出 `invalidateAggOffline(sc)` 并在 `refreshAggAfterChange()` 一并调用 |
+| W-04 | `api/client.ts:30-31`（注释称不可覆盖鉴权头）、`:100`（`{...authHeaders(), ...(opts.headers??{})}`，后展开覆盖前者） | 目前无滥用但护栏纸面化：误传 `X-Token` 会静默换身份，`X-Device-Id/Name` 可改写 | 调换展开顺序（opts.headers 在前、authHeaders 在后），仅白名单放行 `X-Vault-Token` |
+| W-05 | `stores/ui.ts:45-63/106/111/118`、`stores/auth.ts:13-15/21-23/56-58/69-71`（**读写两侧均未 try/catch**，复审扩大范围）；`main.ts:18` | Safari 隐私模式/企业策略禁用 storage 时挂载前抛 SecurityError → 整页白屏（无错误边界） | 读写函数均包 try/catch 回默认值，或 `main.ts` 加 `app.config.errorHandler` |
+| W-06 | `VaultView.vue:3836` 行、`BrowseView.vue:3726`、`MediaView.vue:2599`、`StorageOverviewTab.vue:2174`、`SpaceView.vue:1987`；`BrowseView-*.css` 83,984 B + `AppLayout-*.css` 44,164 B | 巨型组件改一处要通读 3000+ 行、并发编辑易冲突；CSS 体积接近 JS，首屏解析与缓存粒度吃亏 | 按 `WEB_MODERNIZATION_PLAN.md` 抽 composable/子组件；scoped CSS 按 block 拆分；加「单文件 ≤500 行」棘轮 |
+| W-08 | `tokens.css:101`；`AppLayout.vue:253-258`（有注释说明是有意放宽）；`WEB_DESIGN_EVALUATION.md:13`（初版写 :15 已更正） | 1920 下实算约 1600px，与设计评估目标（≤1280）不一致——属**文档基线未更新**而非代码缺陷 | 若为有意 fluid，只需更新文档基线；否则收敛到 1280 并改注释 |
+| W-09 | `e2e/mock/data.ts:67-69`、`mock/server.ts:221-236`、`combo.spec.ts:277-281`、`qa-collage.spec.ts:19-25` 等**十余处**用 `mtime`（有秒也有毫秒）；契约 `api/modules/files.ts:4-9`、`server/info.go:40` 是 `modTime` Unix 秒 | 所有基于条目修改时间的 e2e 都没真正测到该字段，毫秒/秒口径不一 | 全量替换 `mtime`→`modTime` 并统一 Unix 秒；加 mock 契约测试校验字段集 |
+| 裸按钮基线 | `styleGuard.test.ts:48-50`（阈值与报错文案均为 316）、`AGENTS.md:132`（309） | 差异属实，当前正好卡在上限；「报错文案沿用旧值」不成立（测试两处均 316，旧值只在 AGENTS.md） | 统一为 316 并同步 AGENTS.md；迁移一批再下调 |
+| N-W-1 | `stores/auth.ts:92-94`（已验证） | `ensureInit()` 中 `authMe()` 的 catch 无条件 `clearSession()`，把网络级失败当凭据失效；LAN NAS 重启/弱网时刷新页面即永久删 token、强制重登 | 仅 `ApiError.status===401` 才 clearSession，其余保留 token 并置 `conn='down'`，由 `handleUnauthorized()` 统一处理真 401 |
+| N-W-2 | `api/client.ts:172-179` | 内部超时 `ctl.abort()` 时 `opts.signal` undefined，条件恒 false，把原始 AbortError 抛给 UI（英文提示），且 `recordRequestFailure()` 不被调用 → 离线误判为在线 | 用独立 `timedOut=true` 标记判定，而非反推 opts.signal |
+| N-W-3 | `index.html:6`、`main.ts:18`、`stores/ui.ts:96-103` | HTML 硬编码 `theme-color=#0b0d11`、`:root` 默认墨蓝，主题/ui-size 只在 JS 执行后写入 → 浅色主题首帧先深后浅闪烁（FOUC），移动端地址栏也闪 | `<head>` 加同步内联脚本预置 `data-theme`/`data-ui-size` 与 theme-color |
+| N-W-4 | `LnModal.vue:100`（a11y）、`:77-93`（滚动锁） | `role="dialog"` 无 aria-label/labelledby；`body.style.overflow='hidden'` 卸载时无恢复，多 modal/drawer 叠加时先关的清空 overflow → 后退卸载后整页无法滚动 | 绑定 `:aria-labelledby`，用计数器/栈管理 body scroll lock 并在 onBeforeUnmount 释放 |
+| N-W-5 | `stores/tasks.ts:91-93/99-102`、`lib/uploader.ts:157-161`（已验证） | 任务中心对 failed 任务显示「重试」，服务端支持 failed→pending（`server/tasks.go:628`），但 `resume()` 忽略 `driveLocalUploader()` 返回值；刷新后本地 UploadEngine 为空、File 不可恢复 → 点「重试」服务端进入 running 却永不分块，UI 假装在传 | 本地找不到执行器时不得置为可重试（提示「请在原设备重新选择文件」）；`resumeByTaskId()` 返回 false 时回滚/标失败 |
+| N-W-6 | `stores/app.ts:102` vs `router.ts:65-69` | 30s 健康轮询无条件把 `document.title` 重写成 `${serverName} · LinNasPro`，覆盖路由 afterEach 的标题 → 停留超 30s 标签页标题变回服务器名且不恢复 | 只在首次/服务名变化时更新 title base 段，或集中由 router 依据 app.serverName 计算 |
+| N-W-7 | `BrowseView.vue:1450-1465` + `useAggScope.ts:365-385` | `?id=` 深链回填 watcher 在行未找到且有更多页时反复 `loadMoreAgg()`，唯一退出条件是 hasMore 变 false；去重零增长时 hasMore 不变（W-02）、回收站 7d/30d 下被 W-01 秒级 key 守卫丢弃 → 坏深链触发无限翻页 | 给自动翻页加次数/进度上限（连续 2 页零增长即停）并清掉无效 id |
+
+> **已删除误报**：原 W-07（媒体队列行 `content-visibility`）经复审判定为误报——`AGENTS.md:113` 的约束原文限定「**聚合卡片**的 content-visibility 只给网格」，`.med__listrow`（媒体播放队列行，32px）不属聚合卡片，二者无冲突。
+
+### 4.3 Android（10 项）
+
+| # | 位置 | 影响 | 解决方案 |
+|---|---|---|---|
+| A-P2-3 | `OfflineDownloader.kt:1007-1011`（无 `POST_NOTIFICATIONS` 守卫）、`:660-662`（catch SecurityException → markFailed）、`:993`；对照 `UploadService.kt:493-501` | Android 13+ 未授权时 `notify()` 抛异常被 doWork 捕获并 markFailed，**下载被误判为失败** | 抽同源 `canNotify(ctx)` + best-effort catch + 源码断言 |
+| A-P2-4 | `PlayerController.kt:463-476`；对照 `HttpCore.kt:82-97`、`SecurityHardeningTest.kt:26-40` | ExoPlayer 重定向不剥 X-Token，服务端被劫持 302 到第三方域名时口令外泄；现有守卫覆盖不到播放器链路 | 自定义 DataSource.Factory 按 host:port 条件附 X-Token，或改用挂剥头拦截器的 OkHttp 数据源 |
+| A-P2-5 | `Discovery.kt:201-227`（`:223 delay(3000)`、`:225 c.cancel()`，注释自称「1~2 秒快速通道」且称扫描继续后台跑，自相矛盾） | 即使 200ms 内发现服务器也阻塞满 3 秒，scan 在 3 秒处强砍 254 并发请求；登录扫描迟滞 | 用 `select`/`Channel` 首个结果到达后给 300~500ms 聚合窗口即返回，完整 3 秒作显式选项 |
+| A-P2-6 | `AndroidManifest.xml:47` 起 29 处 configChanges；`MainActivity.kt:476-479`（初版 475-479 已更正）、`:487-491`（初版 487-490 已更正） | 折叠屏展开/多窗口下卡片过宽过密；200% 字体下 hero 自适应无测试（41 张基线无大字体变体） | 引入 `windowSizeClass` 并抽纯函数单测，补 200% 字体 Roborazzi 基线 |
+| A-P2-7 | `HomeTabController.kt:23-97`（`:26/29/30/32/39/51` 串行 await）；对照 `MainActivity.kt:940-955` 已用 async | 每次切回首页等最慢接口，首屏状态延迟；弱网连续切 Tab 叠加请求 | 用 `async` 并发；对成功结果做 `HomeUiState` 判等，未变不写状态 |
+| A-P2-8 | `ui/` 下 15 文件用 `Color.White`；`ColorTokenGuardTest.kt:46` 正则只匹配 `Color(0x…)`；`ContrastTest.kt:160-163` | hero 白字虽是刻意设计，但守卫给人「零硬编码」错觉；浅色新主色下白字对比度不达标 | 把 `Color.White` 收进 `LinNasAccents.onHero`，扩展守卫正则覆盖 `Color.White/Black/Brush`，补 hero 渐变对比度断言 |
+| A-P2-9 | `FileTabController.kt` 1049 行（上限 1050，`FileTabSplitGuardTest.kt:30`）、`PlayerController.kt` 1126 行（上限 1150，`PlayerControllerSplitGuardTest.kt:37`） | 任何小改动触发红测，迫使逻辑塞进扩展文件，形成「主壳 + N 个隐式耦合扩展」 | 主动再拆 1~2 个纯逻辑文件，把护栏余量恢复到 10% 以上 |
+| A-P2-11 | 11 文件用 `setContentThemed`；10 文件裸 `setContent`（含页面级 `FilesUiTest`/`PlayerSheetsUiTest` 等）；`MainDispatcherRule` 仅 2 文件；`LinNasTheme.kt:15-20` fallback 写死墨蓝 | 未套主题时颜色断言与真机不符；协程页面偶发失败 | 10 文件统一迁 `setContentThemed` + `MainDispatcherRule`，加 `TestKitAdoptionGuard` 禁页面级裸 setContent |
+| A-P2-12 | `androidTest/` 仅 3 文件；`test/` 173 文件多为纯函数与源码文本护栏；无 `TestAppModule`/Fake 网络层 | 登录→配对 claim→连接状态机→浏览/上传/下载→播放完整链路无端到端断言，行为回归不可见 | 建 Fake `NasRepository`/固定 dispatcher 的 `TestAppModule`，补 `MainActivity.connectAndLoad` 成功/无网/401/403 四条 Robolectric 用例及上传失败 UI 反馈 |
+| N-A-3（新增） | `OfflineDao.kt:20`（offline 主键仅 vpath）、`OfflineStore.kt:107-116`（缓存名 `stableId(vpath)` 不含 server/user）、`PlaybackDao.kt:14-20`、`FavoriteDao.kt:19-30`、`MainActivity.kt:443-446` | 本地缓存/续播/收藏按 vpath 全局主键，**跨服务器与跨账号串数据**：在服务器 A 缓存 `/lib1/movies/a.mp4`，切到 B（或换账号）后相同 vpath 命中 A 的本地文件直接 `file://` 播放，即使在线且 B 上同名内容不同；续播位置也串 | 主键与缓存路径加入 `serverKey(baseUrl)+user` 组合；或切换账号/服务器时清理隔离 OfflineStore/PlaybackStore；openFile 增加「在线时校验缓存归属」 |
+
+> 编号说明：初版 Android P2 从 A-P2-9 直接跳到 A-P2-11（缺 A-P2-10），本文按原编号保留并补入 N-A-3，未强行重编号，以免与历史审查记录失去对应关系。
+
+---
+
+## 五、按维度归责（功能 / 性能 / 布局 / 样式 / 通用性）
+
+| 维度 | 服务端 | Web | Android |
+|---|---|---|---|
+| 功能 | **最弱（6）**：P0-1/2/3、P1-1~7 几乎全是功能正确性与越权 | 8：唯一 P1 是回收站时间窗竞态；新增 N-W-1/5 影响体验 | 7：P1-9 下载卡死、P2-3 通知误判为功能中断 |
+| 性能 | **最强（8）**：索引/聚合/gzip 扎实，仅 P2 边界问题 | 7：W-06 巨型组件与 CSS | **最弱（6）**：P1-8/A-P1-1/A-P1-2 主线程网络、P2-7 首页串行 |
+| 布局 | —（内嵌 UI 同 Web） | 8：断点收敛，FAB 遮挡等小问题 | 6：折叠屏/200% 字体适配弱（A-P2-6） |
+| 样式 | —（内嵌 UI 同 Web） | 8：token 体系完整，基线漂移 | 7：十主题 token，白字绕过守卫（A-P2-8） |
+| 通用性 | 7：双层防穿越扎实，但读守卫未统一、配置写入点散乱 | 7：composable 化，重复逻辑仍在 | 7：分层扎实，但 `repo.raw` 逃生口、缓存主键缺隔离维度 |
+
+**结论**：功能与通用性问题集中在服务端；性能短板集中在 Android；布局/样式三端都较成熟。复审新增的 4 个 P1 中，3 个（N-S-1/N-S-3/N-A-2）是初版完全未覆盖的数据丢失/功能中断路径，说明「配置写入点散乱」和「后台任务恢复」是两个需要系统性梳理而非逐点打补丁的主题。
+
+---
+
+## 六、做对了的地方（不要在重构中回退）
+
+1. **服务端双层防穿越**：`store.go:61-118` 词法 `withinRoot` + `verifyRealPath` 解析符号链接/junction 复核，`cachedFinalRoot` 缓存库根真实路径且不缓存失败结果——全仓最扎实抽象（复审抽样复核成立）。
+2. **服务端命令执行零 shell 注入面**：全仓 `exec.Command` 均 argv 切片；`disk_health.go:277-294` PowerShell 脚本是编译期常量；`hotspot.go` Target 枚举白名单后才拼 URI（复审抽样复核成立）。
+3. **凭据生命周期治理**：会话只落 SHA-256（`security.go:66-81`）、闲置锁定 + 绝对寿命、全局口令 90 天硬上限（`config.go:102-112`）、配对码 120s 单次、登录指数退避且持久化、媒体 Cookie 只对 GET/HEAD 生效（复审抽样复核成立）。
 4. **Web 工程质量门禁**：655 单测全绿、vue-tsc / eslint 0 错、无 `as any`/`@ts-ignore`/空 catch；鉴权头统一 `authHeaders()`，媒体直链与 zip 下载走 HttpOnly Cookie 不入 URL；`useAggScope.ts:287-358` 竞态/缓存/三态防护完整。
 5. **Android 现代化与护栏**：仓库层 + 连接状态机 + 4 TabController + Room（6 实体）+ Hilt；三路发现端口/魔数/服务名与上游 LinNAS 隔离（`_linnaspro._tcp.`/52780/52781/`LINNASPRO_DISCOVER`）；断点续传异常路径细致；30+ 棘轮护栏 + lint `abortOnError`。
 
 ---
 
-## 六、项目后续可做（Roadmap）
+## 七、项目后续可做（Roadmap · 按复审更新）
 
 ### 阶段一 · 本周（安全与数据完整性，最高优先级）
 
 | 序 | 任务 | 关联问题 | 验收 |
 |---|---|---|---|
-| 1 | 解压任务加账号归属 + 随机 ID + 三处归属校验 + 清理前复核路径 | P0-1 | 两账号互查/互 cancel/互 retry 均 404 的测试 |
-| 2 | `SaveConfig` 锁下沉 + 随机临时文件 + settings/WoL 补锁 | P0-2 | 并发保存 `-race` 用例全绿 |
-| 3 | 分享页 XSS 转义 + 事件委托 + CSP | P1-1 | 含 `'` 文件名生成 HTML 不含裸单引号字面量的断言 |
-| 4 | `shareAbs` 补 `verifyRealPath` + `inVault` | P1-3 | `?p=.linNasVault/...` 与 junction 越界均被拒 |
-| 5 | 工作区收尾：`npm run build:embed` → `go build` → 确认 `git status` 干净 | S-P2-9 | 发版产物与源码一致 |
+| 1 | `SaveConfig` 锁下沉到 Config + `os.CreateTemp` 随机临时名，一次性覆盖 settings/wol/fsops/vault/media_hide 五处 | P0-2 + N-S-2 | 五处并发写 `-race` 用例全绿，不出现半写配置 |
+| 2 | ~~解压任务加账号归属 + 随机 ID + 三处归属校验 + 唯一临时子目录~~ **✅ 已完成（服务端 1.18.92）** | P0-1 + P1-7 | 两账号互查/互 cancel/互 retry 均 404；同目录并发解压 retry 不误删对方 `.part` |
+| 3 | `cleanOrphanParts` 按活跃 session 白名单跳过，不硬删用户 `.part` | P0-3 | 用户自有 `.part` 与活跃上传 `.part` 在 7 天后仍存在 |
+| 4 | 分享页 XSS：`esc()` 补 `'`、全面事件委托、分享页 CSP | P1-1 | 含 `'` 的 `?p=` 与文件名生成 HTML 不含裸单引号字面量 |
+| 5 | `shareAbs` 补 `verifyRealPath` + `inVault` | P1-3 | `?p=.linNasVault/...` 与 junction 越界均被拒 |
 
-### 阶段二 · 下一迭代（性能与高价值正确性）
+### 阶段二 · 下一迭代（数据丢失/功能中断与高价值正确性）
 
 | 序 | 任务 | 关联问题 | 验收 |
 |---|---|---|---|
-| 6 | 抽统一 `resolveReadable` 接入 6 处读接口 | P1-2 | 每个 handler 的 excluded/trash 守卫测试 |
-| 7 | Android 两处主线程网络调用迁仓库层 suspend | A-P1-1 / A-P1-2 | StrictMode 无违规，`DataAccessGuardTest` 覆盖 `repo.raw.*` |
-| 8 | Web 回收站时间窗 `from` 冻结 + e2e 按 from 过滤 | W-01 | 跨秒请求结果稳定、缓存命中 |
-| 9 | 会话列表按角色过滤 + 上传 init 加锁 + vault 配置类接口收 admin | P1-4 / P1-5 / P1-6 | 低权限枚举会话返回 403/仅自身；init+chunk `-race` 用例 |
-| 10 | CI 截图基线入库 `snapshots-linux/` + 双目录守卫 + fallback 改 hard fail | A-P1-3 | ubuntu runner `verifyRoborazziDebug` 真正比对通过 |
+| 6 | 抽统一 `resolveReadable`，4 处缺双守卫全替换、2 处补 inTrash | P1-2 | 每个 handler 的 excluded/trash 守卫测试（按 4+2 分层） |
+| 7 | `TransferService` 进程重启后队列重建 + 放宽 `resume()` 状态 | P1-9 | 进程重启后 ST_RUNNING/ST_QUEUED 下载自动续传的回归测试 |
+| 8 | Android 主线程网络调用迁仓库层 suspend（profile / subtitles / WoL 四处） | A-P1-1 / A-P1-2 / P1-8 | StrictMode 无违规，`DataAccessGuardTest` 覆盖 `repo.raw.*` |
+| 9 | Web 回收站时间窗 `from` 冻结 + e2e 按 from 过滤 | W-01 | 跨秒请求结果稳定、缓存跨秒命中 |
+| 10 | 会话列表按角色过滤 + 上传 init 加锁 + vault 配置类接口收 admin + ExoPlayer/通知守卫 | P1-4 / P1-5 / P1-6 / A-P1-3 / A-P1-4 | 低权限枚举会话仅返回自身；init+chunk `-race` 用例；播放器跨主机不携 token |
+| 11 | CI 截图基线入库 `snapshots-linux/` + 双目录守卫 + fallback 改 hard fail | P1-10 | ubuntu runner `verifyRoborazziDebug` 真正比对通过 |
 
 ### 阶段三 · 批量一致性（低成本高收益，可一次提交）
 
 - 服务端 P2：`LastActivity`、limit 溢出、`Retry-After`、viewer PUT/PATCH、路径脱敏、complete 防覆盖、trash 恢复越界（S-P2-1~8）。
-- Web P2：分页 `serverOffset`、离线缓存失效、鉴权头顺序、storage try/catch、e2e mock `mtime`→`modTime`、裸按钮基线 316/309 统一（W-02~05/09 + 补充项）。
-- Android P2：通知权限守卫、ExoPlayer 剥头、发现快速返回、首页请求并发、Color token 化、巨型控制器再拆（A-P2-3/4/5/7/8/9）。
-- 改完统一跑：`go test ./...`、`go vet ./...`、`npm run test` + `vue-tsc` + 相关 e2e、`:app:testDebugUnitTest` + `:app:verifyRoborazziDebug`。
+- Web P2：分页 `serverOffset`、离线缓存失效、鉴权头顺序、storage 读写 try/catch、e2e mock `mtime`→`modTime`、裸按钮基线统一；**优先处理 N-W-1（网络抖动即登出）与 N-W-5（重试后假传输）**，二者优先级高于原报告部分 P2；N-W-7 与 W-01/W-02 同源一并修。
+- Android P2：通知权限守卫（已上移 P1-4，此处仅剩其余）、发现快速返回、首页请求并发、Color token 化、巨型控制器再拆、缓存主键加 server/user 维度（N-A-3）。
+- 一致性修订：按 §八 清单同步 AGENTS.md 与相关文档的基线/行号。
+- 改完统一跑：`go test ./...`、`go vet ./...`、`go test -race ./...`、`npm run test` + `vue-tsc` + 相关 e2e、`:app:testDebugUnitTest` + `:app:verifyRoborazziDebug`。
 
 ### 阶段四 · 长期技术债（按季度排期）
 
@@ -225,9 +295,30 @@
 
 ---
 
-## 七、审查方法与口径说明
+## 八、修订记录（合并时的判定变更，供追溯）
 
-- 「已验证」= 主理人逐行读取源码确认的行号与逻辑（P0-1、P0-2、P1-1、W-01、A-P1-1、A-P1-3），非转述。
+| # | 原条目 | 合并处理 |
+|---|---|---|
+| 1 | W-07（媒体队列 content-visibility） | **删除**（误报）：AGENTS.md:113 约束仅针对聚合卡片，媒体队列行不属其列。 |
+| 2 | P1-1 影响描述 | **加重**：`up` 直接来自可控 `?p=`，构造 URL 即可注入，无需先上传特殊名文件；注明文件项 data-p 分支安全。 |
+| 3 | P1-2 「6 处同等暴露」 | **收窄**：改为 4 处缺双守卫 + 2 处（info/size）仅缺 inTrash；Roadmap 同步按 4+2 分层。 |
+| 4 | P1-3 「分享列表只跳过 `.`」 | **更正**：`:2190-2194` 已有 excluded/inTrash 词法过滤；核心缺陷（无 verifyRealPath/inVault）不变。 |
+| 5 | A-P1-3 影响描述 | **更正**：CI 是 `exit 1` 硬失败而非静默空转，改为「门禁恒红、无有效像素比对」。 |
+| 6 | W-01「缓存永不命中」 | **收窄**：同秒内仍可命中，改为「缓存跨秒失效」。 |
+| 7 | W-02 / W-03 | 标注**部分属实**并修正引用（W-02 的 `stores/browse.ts` 是文件列表分页）与复现路径（W-03 以内存旧行为主）。 |
+| 8 | W-05 / W-09 / 裸按钮 | W-05 扩大到读写两侧；W-09 补充十余处同类 mock；裸按钮「报错文案沿用旧值」更正为测试两处均 316、旧值只在 AGENTS.md。 |
+| 9 | W-08 行号 | `WEB_DESIGN_EVALUATION.md:15` → `:13`；标注属文档基线未更新而非代码缺陷。 |
+| 10 | 行号修正 | P1-4 Sessions `:910-940`；S-P2-1 `upload.go:205`；P0-1 status `:798`/cancel `:809`/RemoveAll `:888`；A-P2-6 `:476-479`/`:487-491`。 |
+| 11 | S-P2-9 工作区不干净 | **移除**（时点性）：复审期间工作区被重置为干净（HEAD=`0f36dc29`）；发布前流程要求保留在阶段一说明中。 |
+| 12 | Android P2 编号 | 原 A-P2-9 直接跳 A-P2-11（缺 A-P2-10），保留原编号并补 N-A-3，未强行重编号。 |
+| 13 | 新增 13 条 | N-S-2（P0）、N-S-1/N-S-3/P1-8/P1-9（P1）、N-A-3 与 Web 7 条（P2）已并入对应章节与 Roadmap。 |
+
+---
+
+## 九、审查方法与口径说明
+
+- **已验证** = 主理人或复审员逐行读取源码确认的行号与逻辑，非转述；两轮共验证 11 条高价值项（P0-1、P0-2、P1-1、W-01、A-P1-1、A-P1-3、N-S-2、N-S-1、N-W-1、N-W-5、N-A-2）。
 - 评分是三端**相对刻度**，用于横向比较投入优先级，不是官方质量分。
-- 历史待办 `docs/TODO_2026-12-11.md` 部分条目已滞后（例：N-34 已修复），本报告以当前工作区源码为准。
+- 历史待办 `docs/TODO_2026-12-11.md` 部分条目已滞后（例：N-34 已修复并有 `config_max_file_test.go`），本报告以当前工作区源码为准。
+- 两份原始报告（初版 + 复审）已合并入本文并删除，本文为唯一权威版本。
 - 本轮为只读审查；所有修复建议均为方案设计，未落地代码。需要补丁 diff 或 PoC 验证思路时可基于本报告继续。
