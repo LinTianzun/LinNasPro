@@ -8,9 +8,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.89 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.18.91 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 2.4.79（versionCode 290，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.56（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Web 管理端 | 2.5.57（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -31,6 +31,27 @@
 - CI：`.github/workflows/ci.yml` **六个任务** —— `go-windows`（测试 / 55% 覆盖门禁 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`design-tokens`（`design/tokens.json` → `tokens.css` / `colors.xml` 漂移门禁）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）、`vuln-scan`（`govulncheck`）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；另有 `android-ci.yml`（仅 `android/**` 改动触发：单测 / lint / debug 打包）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
+
+### 2026-12-14 跨平台构建修复：Windows 专有符号隔离到平台文件 · 新增源文本护栏挡住回退 · CI 先产出 Linux 二进制（服务端 1.18.91 / Android 2.4.79 / Web 2.5.57）
+
+- **根因**：`GOOS=linux go build` 一直编译失败——服务端代码里有三处 Windows 专有符号**没有 build tag**（`syscall.NewLazyDLL` / `syscall.UTF16PtrFromString` / `syscall.SysProcAttr{HideWindow:...}`）。Windows 用户不受影响（目标平台就是 Windows），但服务端因此**无法交叉编译、无法在 Linux 上跑单测**，「服务端单测必须在 Windows 与 Linux 都能过」这条约定事实上落不了地。
+- **平台差异落到平台文件**（新增 8 个文件）：`server/win32_windows.go`（`//go:build windows`，`modkernel32`）；`server/disks_windows.go`（`GetDiskFreeSpaceExW` 探测磁盘余量）/ `server/disks_unix.go`（`//go:build linux || darwin`，`unix.Statfs`）/ `server/disks_other.go`（其他平台回退「不支持探测」）；`server/fsops_windows.go`（`GetLogicalDrives` + `GetDriveTypeW` 枚举盘符，跳过光驱与未知类型，带 freeMB/totalMB）/ `server/fsops_other.go`（非 Windows 返回空列表）；`server/realpath_other.go`（`//go:build !windows`，`finalPath` 用 `filepath.EvalSymlinks`，保留 `errors.Is(err, os.ErrNotExist)` 语义——`resolveRealPath` 依赖它）；既有 `server/realpath_windows.go` 补上显式 `//go:build windows` tag。
+- **去 Windows 化**：`server/disks.go` / `server/fsops.go` 删掉 syscall / unsafe import 与内联 Win32 代码；`server/hotspot.go` 两处隐藏控制台的写法统一改成 `cmd.SysProcAttr = hiddenProcAttr()`，不再各自拼 syscall 结构体。
+- **新增源文本护栏 `server/platform_guard_test.go`（2 例）**：`TestWindowsOnlySymbolsArePlatformScoped` 扫 `server/*.go`，Windows 专有符号必须带 `//go:build windows` 约束或 `_windows.go` 后缀，否则失败并指明文件与符号；`TestPlatformStubFilesAreComplete` 逐平台核对桩文件符号齐全，防止平台文件被删成半个实现。
+- **CI `go-race` job 前置 Linux 构建**：race 之前先 `go build -trimpath -ldflags "-s -w" -o linNasPro-server-linux-amd64 .`，Linux 构建坏掉时不必等 race 跑完才发现。
+- **验证**：Linux / Darwin / Windows 三平台交叉编译 + `go vet` + `go test -c` 全部 exit 0；Windows `go test ./...` 全绿（37.5s）。护栏做过**反向验证**——临时写入一个含 `syscall.NewLazyDLL` 且无 build tag 的探针文件，护栏如期失败并报出「Linux 构建会因此编译失败」，探针已删除。本轮无用户可见功能变化。
+- **产物**：已发 `release/linNasPro-server-1.18.91-windows-amd64.exe`（18,051,072 字节，subsystem=2，sha256 `06d6b65c60c992b1d5bed6ea29b2c305feead9e757499cc07106fb2e3c0c259e`）。
+
+### 2026-12-14 浏览器 HTTPS 证书信任引导：一键下载证书 · 管理员一键装进本机信任库 · 按浏览器所在平台给手动步骤（服务端 1.18.90 / Android 2.4.79 / Web 2.5.57）
+
+- **`GET /api/server/tls/cert`（公开）**：下发自签证书 PEM（`application/x-pem-file` + `Content-Disposition: attachment; filename="linnaspro-server.crt"`）。**免登录**——浏览器已经把 HTTPS 页面拦了，用户得先拿得到证书才谈得上信任；证书是公开信息（就贴在 HTTPS 端点上），不含私钥。证书路径与签发路径统一到 `tlsCertPath(dataDir)`，保证「签发」与「下发/安装」永远指向同一个文件。
+- **`POST /api/server/tls/trust`（仅管理员）**：让服务端把证书装进**跑服务端这台电脑**的信任库——Windows 走 `certutil -user -addstore Root`（当前用户的受信任根证书库，30 秒超时、隐藏控制台窗口）；返回 `{ok, supported, store, output, message, steps}`。`ok=false`+`supported=false` = 这台机器不支持自动安装（按 `steps` 手动来）；`ok=false`+`supported=true` = 支持但执行失败，`message` 带 certutil **原始输出**（certutil 失败时照样 exit 0，失败信息只在 stdout，不带出来用户只看到「安装失败」无从下手）。非 Windows 构建回退人工步骤。装信任库是系统级操作 → `accessAdmin`；证书下载 → `accessPublic`。
+- **平台差异隔离**：`server/tls_trust_windows.go`（`//go:build windows`）/ `server/tls_trust_other.go`（`//go:build !windows`），差异只落在 `tlsTrustSupported()` / `tlsTrustInstall()` / `tlsTrustStoreName` 三个符号上——Linux 的 go-race job 不会因 Windows API 而挂。
+- **Web 设置页「证书信任引导」卡**（设置 → HTTPS/TLS）：「下载证书」+「信任到本机」（仅管理员可见，非管理员提示联系管理员）+ 三态结果呈现（成功绿字带信任库名 / 执行失败红字带原因 / 平台不支持提示走手动）。
+- **手动步骤按「浏览器所在那台机器」给**：新增 `web/src/lib/tlsGuide.ts`——`detectPlatform(ua)` 先排 Android/iOS 再排桌面；`trustSteps(platform)` 给 Windows / macOS / Linux / Android / iOS 各一套中文步骤。**服务端 steps 描述的是「跑服务端那台电脑」，浏览器常在手机或另一台 PC 上**，所以前端优先用浏览器本地平台的步骤。
+- **文档**：`docs/TLS.md` §六 重写为「浏览器访问（信任引导）」。
+- **测试**：`go vet` 干净、`go test ./...` 全绿（新增 `server/tls_trust_test.go` 9 例）；Web Vitest **84 文件 / 655 例**全绿（新增 `web/src/lib/tlsGuide.test.ts` 17 例）+ `npm run lint` 干净；路由棘轮（`route_test.go`）与三端路径契约（`api_contract_test.go`）通过。Android 本轮无功能改动，不递增 `versionCode`。
+- **产物**：已发 `release/linNasPro-server-1.18.90-windows-amd64.exe`（18,051,072 字节，subsystem=2，sha256 `da5565af8818b6904096d46063ad49501be9f8231c14fcab835dbfd1c9c0b8b1`）。
 
 ### 2026-12-14 P1 样式批量：字号/阴影/圆角/命中区归并 token · 断点收敛三档 · 样式棘轮护栏（服务端 1.18.89 / Android 2.4.79 / Web 2.5.56）
 

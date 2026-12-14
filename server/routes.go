@@ -32,11 +32,12 @@ type apiRoute struct {
 // 分享页 / 配对接口注册在更具体的路径上、根本不会进入 withToken,
 // 因此不在此列。
 var publicPaths = map[string]bool{
-	"/api/health":       true,
-	"/api/auth/status":  true,
-	"/api/auth/login":   true,
-	"/api/setup/status": true,
-	"/api/server/tls":   true,
+	"/api/health":          true,
+	"/api/auth/status":     true,
+	"/api/auth/login":      true,
+	"/api/setup/status":    true,
+	"/api/server/tls":      true,
+	"/api/server/tls/cert": true,
 }
 
 // apiRoutes 是所有 /api 路由的声明式清单。新增接口时先在这里登记,
@@ -281,6 +282,11 @@ var apiRoutes = []apiRoute{
 	// Android 客户端在线更新(v1.8.0)
 	// HTTPS 状态与证书指纹:免登录,配对页要在登录前展示指纹供用户核对。
 	{http.MethodGet, "/api/server/tls", accessPublic, (*Server).handleServerTLS},
+	// 浏览器侧的证书信任引导:证书本身是公开信息(它就贴在 HTTPS 端点上),
+	// 所以下载接口免登录——用户正是在浏览器拦截、还没装证书的时候才需要它。
+	{http.MethodGet, "/api/server/tls/cert", accessPublic, (*Server).handleServerTLSCert},
+	// 往系统信任库里写东西属于系统级操作,只有管理员能动。
+	{http.MethodPost, "/api/server/tls/trust", accessAdmin, (*Server).handleServerTLSTrust},
 
 	{http.MethodGet, "/api/app/version", accessUser, (*Server).handleAppVersion},
 	{http.MethodGet, "/api/app/apk", accessUser, (*Server).handleAppApk},

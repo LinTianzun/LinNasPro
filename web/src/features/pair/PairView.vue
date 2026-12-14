@@ -4,6 +4,7 @@
 import { computed, onMounted, ref } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnCard from '@/components/ui/LnCard.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
@@ -18,13 +19,17 @@ import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()
 const info = ref<PairInfo | null>(null)
 const loading = ref(false)
+// N-19:首屏失败必须持久可见(不能只飘一条 toast),有数据后失败走内联错误条。
+// 热点状态是独立请求,它的失败不污染这里的首屏错误态。
+const loadError = ref('')
 
 async function load() {
   loading.value = true
   try {
     info.value = await pairInfo()
+    loadError.value = ''
   } catch (e) {
-    toast(e instanceof Error ? e.message : '读取配对信息失败', 'err')
+    loadError.value = e instanceof Error ? e.message : '读取配对信息失败'
   } finally {
     loading.value = false
   }
@@ -137,7 +142,23 @@ const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : '
       title="手机连接"
     />
     <LnSpinner v-if="loading && !info" class="pair__loading" />
-    <div v-else-if="info" class="pair__grid" :class="{ 'pair__grid--sub': auth.isAdmin }">
+    <template v-else>
+      <!-- 已有数据后失败:内联错误条,保留页面内容 -->
+      <div v-if="loadError && info" class="pair__inline" role="alert" data-testid="pair-inline-error">
+        <LnIcon name="alert" :size="14" />
+        <span>{{ loadError }}</span>
+        <LnBtn size="sm" variant="ghost" data-testid="pair-error-retry" @click="load">重试</LnBtn>
+      </div>
+      <!-- 首屏失败:整块错误态(与「没有地址」区分) -->
+      <LnErrorState
+        v-if="loadError && !info"
+        title="配对信息没加载出来"
+        :hint="loadError"
+        :busy="loading"
+        data-testid="pair-error"
+        @retry="load"
+      />
+      <div v-else-if="info" class="pair__grid" :class="{ 'pair__grid--sub': auth.isAdmin }">
       <div class="pair__col">
         <LnCard class="pair__card pair__card--qr">
           <h3 class="pair__title"><LnIcon name="smartphone" :size="16" />扫码配对</h3>
@@ -230,7 +251,8 @@ const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : '
           </ul>
         </LnCard>
       </div>
-    </div>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -238,6 +260,19 @@ const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : '
 .pair { display: flex; flex-direction: column; gap: var(--sp-4); }
 .pair__sub { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .pair__loading { align-self: center; margin: var(--sp-8) 0; }
+/* 有数据后失败的内联错误条 */
+.pair__inline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-sm);
+}
+.pair__inline > span { flex: 1 1 auto; }
 .pair__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--sp-4); align-items: stretch; }
 .pair__col { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 /* 管理员:两列共用两行,右列卡片高度按行与左列对齐(热点=二维码卡,提示=手动输入卡)。 */

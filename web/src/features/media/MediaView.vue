@@ -8,6 +8,7 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import {
@@ -115,6 +116,8 @@ const albumName = ref('')
 const hits = ref<IndexHit[]>([])
 const loading = ref(false)
 const error = ref('')
+/** 「加载更多」失败:已经有数据了,不整块替换列表,只给一条内联提示。 */
+const loadMoreError = ref('')
 const offset = ref(0)
 // 图片缩略图需要现生成,首批少拉一点,滚动时再补,首屏更快。
 const pageSize = () => (type.value === 'image' ? 60 : 100)
@@ -226,6 +229,7 @@ async function load(reset = true) {
   const seq = ++loadSeq
   loading.value = true
   error.value = ''
+  loadMoreError.value = ''
   try {
     if (reset) {
       offset.value = 0
@@ -272,7 +276,10 @@ async function load(reset = true) {
     }
   } catch (e) {
     if (seq === loadSeq) {
-      error.value = e instanceof Error ? e.message : '查询失败'
+      const msg = e instanceof Error ? e.message : '查询失败'
+      // 首屏(整页)失败走整块错误态;「加载更多」失败保留已渲染的列表,只给内联提示。
+      if (reset) error.value = msg
+      else loadMoreError.value = msg
       autoPlayType.value = null
     }
   } finally {
@@ -1522,12 +1529,21 @@ const sizeOptions = [
       <span class="media__crumbname">{{ albumName }} · {{ albumPrefix }}</span>
     </div>
 
-    <div v-if="error" class="media__error">{{ error }}</div>
+    <!-- 首屏 / 整页列表加载失败:整块错误态 + 重试(和「没有数据」的空态区分开) -->
+    <LnErrorState
+      v-if="error"
+      title="媒体库没加载出来"
+      :hint="error"
+      :busy="loading"
+      data-testid="media-error"
+      @retry="load(true)"
+    />
 
-    <!-- 相册分类 -->
+    <!-- 相册分类:相册数据来自独立的 stats 接口,首屏列表失败也不该把已拿到的相册藏起来;
+         但空态要让位给错误态(没有数据 ≠ 没加载出来)。 -->
     <div v-if="!playingNow && view === 'albums'">
       <LnEmptyState
-        v-if="albums.length === 0"
+        v-if="albums.length === 0 && !error"
         icon="image"
         title="还没有相册"
         hint="索引完成后,媒体库根目录下的文件夹会自动成为相册"
@@ -1546,8 +1562,8 @@ const sizeOptions = [
       </div>
     </div>
 
-    <template v-else-if="!playingNow">
-      <LnEmptyState v-if="!loading && hits.length === 0 && !error" icon="film" title="还没有媒体" hint="索引完成后这里会出现视频 / 图片 / 音频" />
+    <template v-else-if="!playingNow && !error">
+      <LnEmptyState v-if="!loading && hits.length === 0" icon="film" title="还没有媒体" hint="索引完成后这里会出现视频 / 图片 / 音频" />
       <LnSpinner v-else-if="loading && hits.length === 0" class="media__loading" />
 
       <!-- 时间轴 -->
@@ -1676,6 +1692,13 @@ const sizeOptions = [
         </div>
       </div>
 
+      <!-- 「加载更多」失败:已经有数据了,保留列表,只给一条内联提示 + 重试 -->
+      <div v-if="loadMoreError" class="media__more-error" role="alert" data-testid="media-more-error">
+        <LnIcon name="alert" :size="14" />
+        <span>{{ loadMoreError }}</span>
+        <LnBtn size="sm" variant="ghost" data-testid="media-more-error-retry" @click="loadMore">重试</LnBtn>
+      </div>
+
       <div v-if="hits.length > 0" ref="sentinel" class="media__more">
         <LnBtn v-if="!exhausted" variant="tonal" size="sm" :loading="loading" @click="loadMore">加载更多</LnBtn>
         <span v-else class="media__end">已全部加载</span>
@@ -1745,8 +1768,21 @@ const sizeOptions = [
 .media__back { display: inline-flex; align-items: center; gap: 2px; color: var(--l-primary); font-size: var(--fs-sm); }
 .media__crumbname { font-size: var(--fs-sm); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.media__error { font-size: var(--fs-sm); color: var(--l-danger); padding: var(--sp-3); background: rgb(220 38 38 / 0.10); background: color-mix(in srgb, var(--l-danger) 10%, transparent); border-radius: var(--radius-md); }
 .media__loading { align-self: center; margin: var(--sp-8) 0; }
+
+/* 「加载更多」失败的内联提示条:已有数据不整块替换,只给一条提示 + 重试 */
+.media__more-error {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  color: var(--l-text-dim);
+  font-size: var(--fs-sm);
+}
+.media__more-error > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .media__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--sp-3); }
 /* 大列表(>200 项):离屏卡片跳过布局 / 绘制,占位高度避免滚动条跳动 */

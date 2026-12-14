@@ -74,13 +74,46 @@ openssl s_client -connect 192.168.1.10:52782 -servername 192.168.1.10 </dev/null
 
 两处结果（去掉冒号、统一大写）应当完全一致。
 
-## 六、浏览器访问
+## 六、浏览器访问（信任引导）
 
-浏览器会红警告「不安全」。因为证书里已写入本机 IP / 主机名，可以把它装进系统信任库：
+浏览器会红警告「不安全」——因为服务端用的是自签证书，浏览器没有理由信任它。
+证书里已经写入本机 IP / 主机名，所以只要**把这张证书装进「浏览器所在那台机器」的信任库**，
+`https://192.168.1.10:52782/` 就不会再拦。
 
-1. 浏览器打开 `http://192.168.1.10:52780/tls/server.crt`（需要登录）或直接从数据目录复制 `tls/server.crt`；
+### 6.1 推荐路径：Web 设置页一键搞定
+
+打开 Web 管理端 → **设置 → HTTPS/TLS** → 「证书信任引导」：
+
+1. **下载证书** —— 点一下拿到 `linnaspro-server.crt`（PEM，就是 `<数据目录>/tls/server.crt` 同一个文件）；
+2. **信任到本机** —— 仅管理员可见。服务端会在这台电脑上执行
+   `certutil -user -addstore Root linnaspro-server.crt`，把证书装进**当前用户**的受信任根证书库，
+   装完提示「如浏览器仍拦截，请重启浏览器」；
+3. **手动步骤** —— 点上面任意一个按钮后，下面会列出照做即可的步骤；
+   浏览器在**手机 / 另一台 PC** 上时，页面会按**浏览器所在那台机器**的平台给步骤
+   （Windows / macOS / Linux / Android / iOS 各一套），而不是服务端的平台。
+
+> 「信任到本机」只在**跑服务端的这台电脑**上有意义——装的是这台机器的信任库。
+> 浏览器在别的设备上时，照第 3 步的手动步骤走即可。
+
+### 6.2 不用 Web 界面时的等价做法
+
+1. 下载：`GET /api/server/tls/cert`（**免登录**，证书是公开信息，不含私钥）；
 2. Windows：双击 → 安装证书 → 受信任的根证书颁发机构；
 3. 之后 `https://192.168.1.10:52782/` 不再报警。
+
+macOS：双击 → 钥匙串访问 → 拖进「登录」钥匙串 → 展开「完全信任此证书时使用」→ 勾「始终信任」。
+Linux：复制到 `/usr/local/share/ca-certificates/linnaspro.crt` → `sudo update-ca-certificates`。
+
+### 6.3 两个接口
+
+| 接口 | 权限 | 作用 |
+|---|---|---|
+| `GET /api/server/tls/cert` | 公开 | 下发证书 PEM（`Content-Disposition: attachment`，文件名 `linnaspro-server.crt`） |
+| `POST /api/server/tls/trust` | 仅管理员 | 让服务端把证书装进本机信任库；返回 `{ok, supported, store, output, message, steps}` |
+
+`ok=false` 且 `supported=false` = 这台机器不支持自动安装（按 `steps` 手动来）；
+`ok=false` 且 `supported=true` = 支持但执行失败，`message` 里带 certutil 的原始输出。
+非 Windows 构建不支持自动安装，返回手动步骤。
 
 `curl` 用 `-k` 跳过校验仅用于临时排查，不要写进脚本长期使用。
 

@@ -40,6 +40,8 @@ export const useTaskStore = defineStore('tasks', () => {
   const filter = ref<TaskFilter>('all')
   const connected = ref(false)
   const loading = ref(false)
+  /** 最近一次列表加载失败的原因;成功即清空。供页面区分「没有任务」与「没加载出来」。 */
+  const loadError = ref('')
 
   let abortCtl: AbortController | null = null
   let reconnectTimer: number | null = null
@@ -65,8 +67,11 @@ export const useTaskStore = defineStore('tasks', () => {
     try {
       const res = await listTasks()
       tasks.value = res.tasks
-    } catch {
-      // 静默:鉴权失效或网络抖动时由 SSE 重连 / 下次操作恢复
+      loadError.value = ''
+    } catch (e) {
+      // 失败要留痕:页面据此区分「没有任务」与「没加载出来」,否则用户只看到空列表。
+      // 鉴权失效(401)由 client 统一跳登录页,这里不再重复提示。
+      loadError.value = e instanceof Error ? e.message : '任务列表加载失败'
     } finally {
       loading.value = false
     }
@@ -305,6 +310,7 @@ export const useTaskStore = defineStore('tasks', () => {
     filter,
     connected,
     loading,
+    loadError,
     filtered,
     activeCount,
     errorCount,

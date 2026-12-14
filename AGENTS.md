@@ -28,9 +28,9 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 1.18.89 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.18.91 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 2.4.79（versionCode 290） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.56 | `web/package.json` 的 `version` |
+| Web 管理端 | 2.5.57 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -182,6 +182,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
     备份失败不得推进水位线、全选只选筛选后可见行、`loadDir` 必须校验请求代号、出队后暂停/取消必须生效、
     续传定位失败必须退化为读丢弃、换字幕必须保留播放意图、睡眠定时回前台必须重挂、锁定必须取消在飞任务并清临时明文、
     保险箱列表不得吞异常。
+  - `server/platform_guard_test.go`（服务端）：**Windows 专有符号必须待在平台文件里**——扫 `server/*.go`，
+    `syscall.NewLazyDLL` / `syscall.UTF16PtrFromString` / `syscall.UTF16ToString` / `syscall.GetFileAttributes` /
+    `syscall.SysProcAttr{` / `golang.org/x/sys/windows` 任一符号都必须带 `//go:build windows` 约束或 `_windows.go` 后缀
+    （否则 Linux 构建编译失败，CI 的 go-race job 会红）；平台桩文件（`disks_*` / `fsops_*` / `realpath_*` /
+    `tls_trust_*` / `tray_*` / `vault_hide_*`）的符号必须齐全，别删成半个实现。
   新增同类护栏请一并登记于此；棘轮基线只在迁移完成后下调。
 - **虚拟路径与防穿越**：所有文件访问走 `/libN/...` 虚拟路径，经 `Config.Resolve` 校验；不要绕过。
 - **权限模型**：角色 `admin / user / viewer`；新增写接口要在 `security.go` 的 `authorize` 中正确守卫。

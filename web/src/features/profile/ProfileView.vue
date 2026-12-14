@@ -3,7 +3,9 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnField from '@/components/ui/LnField.vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import AvatarPickModal from './AvatarPickModal.vue'
 import PasswordModal from '@/components/settings/PasswordModal.vue'
@@ -22,6 +24,9 @@ import {
 const router = useRouter()
 const auth = useAuthStore()
 const profile = ref<Profile | null>(null)
+// N-19:首屏失败必须持久可见(不能只飘一条 toast),有数据后失败走内联错误条。
+const loadError = ref('')
+const loading = ref(false)
 const pickerOpen = ref(false)
 const editing = ref(false)
 const draftName = ref('')
@@ -34,10 +39,14 @@ const initial = computed(() => shownName.value.slice(0, 1).toUpperCase())
 const roleLabel = computed(() => (profile.value?.role === 'admin' ? '管理员' : profile.value?.role === 'viewer' ? '只读用户' : '普通用户'))
 
 async function load() {
+  loading.value = true
   try {
     profile.value = await profileGet()
+    loadError.value = ''
   } catch (e) {
-    toast(e instanceof Error ? e.message : '读取个人资料失败', 'err')
+    loadError.value = e instanceof Error ? e.message : '读取个人资料失败'
+  } finally {
+    loading.value = false
   }
 }
 onMounted(() => void load())
@@ -105,7 +114,24 @@ async function logout() {
       <p class="profile__sub">头像与显示名会同步到手机端</p>
     </header>
 
-    <section class="profile__card" data-testid="profile-card">
+    <!-- N-19:首屏失败 → 整块错误态(与「没有资料」区分);自助操作不依赖资料,保留 -->
+    <LnErrorState
+      v-if="loadError && !profile"
+      title="个人资料没加载出来"
+      :hint="loadError"
+      :busy="loading"
+      data-testid="profile-error"
+      @retry="load"
+    />
+    <template v-else>
+      <!-- 已有数据后失败:内联错误条,保留页面内容 -->
+      <div v-if="loadError" class="profile__inline" role="alert" data-testid="profile-inline-error">
+        <LnIcon name="alert" :size="14" />
+        <span>{{ loadError }}</span>
+        <LnBtn size="sm" variant="ghost" data-testid="profile-error-retry" @click="load">重试</LnBtn>
+      </div>
+
+      <section class="profile__card" data-testid="profile-card">
       <div class="profile__avatar-wrap">
         <img
           v-if="profile?.hasAvatar && profile.avatarUrl"
@@ -145,7 +171,9 @@ async function logout() {
         <div class="profile__row"><span>头像</span><span>{{ profile?.hasAvatar ? '已设置 · 256 × 256' : '默认（首字母）' }}</span></div>
       </div>
     </section>
+    </template>
 
+    <!-- 自助操作不依赖资料接口,首屏失败也要留着(否则用户连退出登录都点不到) -->
     <section class="profile__section">
       <h2 class="profile__h2">自助操作</h2>
       <div class="profile__ops">
@@ -176,6 +204,19 @@ async function logout() {
 .profile__name { font-size: var(--fs-xl); font-weight: 600; overflow-wrap: anywhere; }
 .profile__login, .profile__role { font-size: var(--fs-sm); color: var(--l-text-dim); }
 .profile__warn { color: var(--l-danger); }
+/* 有数据后失败的内联错误条 */
+.profile__inline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-sm);
+}
+.profile__inline > span { flex: 1 1 auto; }
 .profile__acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .profile__edit { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-3); max-width: 360px; }
 .profile__edit-ops { display: flex; gap: var(--sp-2); }

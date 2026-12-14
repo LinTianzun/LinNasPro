@@ -1104,6 +1104,7 @@ var auditActions = []struct{ prefix, action string }{
 	{"/api/reindex", "重建索引"},
 	{"/api/trash", "回收站"},
 	{"/api/devices/clear", "清空设备"},
+	{"/api/server/tls/trust", "安装证书信任"},
 }
 
 func auditAction(p string) string {

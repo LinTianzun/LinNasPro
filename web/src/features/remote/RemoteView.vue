@@ -3,6 +3,7 @@
 import { onMounted, ref } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnCard from '@/components/ui/LnCard.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
@@ -12,6 +13,8 @@ import LnPageHead from '@/components/ui/LnPageHead.vue'
 
 const info = ref<RemoteInfo | null>(null)
 const loading = ref(false)
+// N-19:首屏失败必须持久可见(不能只飘一条 toast),有数据后失败走内联错误条。
+const loadError = ref('')
 const busy = ref(false)
 const autostartBusy = ref(false)
 const trayBusy = ref(false)
@@ -23,8 +26,9 @@ async function load() {
   try {
     info.value = await remoteInfo()
     portDraft.value = String(info.value.port)
+    loadError.value = ''
   } catch (e) {
-    toast(e instanceof Error ? e.message : '读取远程访问信息失败', 'err')
+    loadError.value = e instanceof Error ? e.message : '读取远程访问信息失败'
   } finally {
     loading.value = false
   }
@@ -128,7 +132,23 @@ const stateText = (s: string) =>
     </LnPageHead>
 
     <LnSpinner v-if="loading && !info" class="rm__loading" />
-    <div v-else-if="info" class="rm__grid">
+    <template v-else>
+      <!-- 已有数据后失败:内联错误条,保留页面内容 -->
+      <div v-if="loadError && info" class="rm__inline" role="alert" data-testid="remote-inline-error">
+        <LnIcon name="alert" :size="14" />
+        <span>{{ loadError }}</span>
+        <LnBtn size="sm" variant="ghost" data-testid="remote-error-retry" @click="load">重试</LnBtn>
+      </div>
+      <!-- 首屏失败:整块错误态(与「没有数据」区分) -->
+      <LnErrorState
+        v-if="loadError && !info"
+        title="远程访问信息没加载出来"
+        :hint="loadError"
+        :busy="loading"
+        data-testid="remote-error"
+        @retry="load"
+      />
+      <div v-else-if="info" class="rm__grid">
       <!-- 左:远程访问 -->
       <div class="rm__col">
         <LnCard class="rm__card">
@@ -235,7 +255,8 @@ const stateText = (s: string) =>
           <p class="rm__note"><LnIcon name="info" :size="13" />托盘与端口修改会在下次启动时生效；手机端与书签请使用新端口访问。</p>
         </LnCard>
       </div>
-    </div>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -243,6 +264,19 @@ const stateText = (s: string) =>
 .rm { display: flex; flex-direction: column; gap: var(--sp-4); }
 .rm__sub { margin-top: 4px; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .rm__loading { align-self: center; margin: var(--sp-8) 0; }
+/* 有数据后失败的内联错误条 */
+.rm__inline {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+}
+.rm__inline > span { flex: 1 1 auto; }
 .rm__grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--sp-4); align-items: stretch; }
 .rm__col { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .rm__col { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }

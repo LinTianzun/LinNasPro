@@ -10,6 +10,7 @@ import LnInput from '@/components/ui/LnInput.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import { mediaList, type IndexHit } from '@/api/modules/media'
 import { thumbUrl } from '@/api/modules/files'
@@ -474,11 +475,27 @@ const currentSize = computed(() => {
           <LnBtn variant="ghost" size="sm" @click="plNewOpen = false">取消</LnBtn>
         </div>
 
-        <div v-if="error" class="music__error">{{ error }}</div>
-        <LnSpinner v-else-if="loading && hits.length === 0" class="music__loading" />
-        <LnEmptyState v-else-if="shown.length === 0" icon="music" :title="music.favOnly ? '还没有收藏的曲目' : '还没有音频文件'" hint="点击曲目行右侧 ♥ 收藏;在文件浏览或媒体库也能播放音频" />
+        <!-- 首屏 / 整页列表加载失败:整块错误态 + 重试(和「没有数据」的空态区分开) -->
+        <LnErrorState
+          v-if="error && hits.length === 0"
+          title="音乐列表没加载出来"
+          :hint="error"
+          :busy="loading"
+          data-testid="music-error"
+          @retry="load()"
+        />
+        <!-- 已经有数据时刷新失败:保留已渲染的列表,只给一条内联提示 + 重试 -->
+        <div v-if="error && hits.length > 0" class="music__inline-error" role="alert" data-testid="music-inline-error">
+          <LnIcon name="alert" :size="14" />
+          <span>{{ error }}</span>
+          <LnBtn size="sm" variant="ghost" data-testid="music-inline-error-retry" @click="load()">重试</LnBtn>
+        </div>
 
-        <div v-else ref="listRef" class="playlist-card__list">
+        <!-- 列表本体:错误态 / 空态都不整块替换已经渲染出来的内容 -->
+        <LnSpinner v-if="!error && loading && hits.length === 0" class="music__loading" />
+        <LnEmptyState v-else-if="!error && shown.length === 0" icon="music" :title="music.favOnly ? '还没有收藏的曲目' : '还没有音频文件'" hint="点击曲目行右侧 ♥ 收藏;在文件浏览或媒体库也能播放音频" />
+
+        <div v-else-if="!error || hits.length > 0" ref="listRef" class="playlist-card__list">
           <div
             v-for="(h, i) in shown"
             :key="h.path"
@@ -717,8 +734,21 @@ const currentSize = computed(() => {
 .trow:hover .trow__add { opacity: 1; }
 .trow__add:hover { color: var(--l-primary); }
 
-.music__error { font-size: var(--fs-sm); color: var(--l-danger); }
 .music__loading { align-self: center; margin: var(--sp-8) 0; }
+
+/* 已有数据时的加载失败:内联提示条 + 重试(不整块替换列表) */
+.music__inline-error {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  color: var(--l-text-dim);
+  font-size: var(--fs-sm);
+}
+.music__inline-error > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 加入歌单选择器 */
 .pl-pick { display: flex; flex-direction: column; gap: var(--sp-2); }

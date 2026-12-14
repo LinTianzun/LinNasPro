@@ -174,6 +174,29 @@ export function serverTls(): Promise<ServerTls> {
   return api('/api/server/tls')
 }
 
+/** 信任自签证书的结果:Windows 本机可直接装库,其它平台回退为人工步骤。 */
+export interface ServerTlsTrustResult {
+  ok: boolean
+  supported: boolean
+  /** 实际写入的证书库(如 CurrentUser\\Root),仅 supported 时可能有。 */
+  store?: string
+  /** 服务端命令输出(certutil 等),仅 supported 时可能有。 */
+  output?: string
+  message: string
+  /** 不支持自动安装时的手动操作步骤;缺失时前端用本地兜底步骤。 */
+  steps?: string[]
+}
+
+/** 自签证书下载地址(公开接口,免登录,可直接 <a download> 下载)。 */
+export function serverTlsCertUrl(): string {
+  return '/api/server/tls/cert'
+}
+
+/** 让服务端把自签证书装进本机信任库(仅管理员)。 */
+export function serverTlsTrust(): Promise<ServerTlsTrustResult> {
+  return api('/api/server/tls/trust', { method: 'POST' })
+}
+
 // ---- 用户 ----
 export function usersList(): Promise<UserItem[]> {
   return api('/api/users')

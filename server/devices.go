@@ -433,6 +433,8 @@ var deviceGateExemptPatterns = []string{
 	"/api/app/version",
 	// HTTPS 状态与证书指纹:配对页要在登录前展示指纹供用户核对。
 	"/api/server/tls",
+	// 证书下载:浏览器被自签证书拦住时,用户还没登录也得能拿到证书。
+	"/api/server/tls/cert",
 	// 配对入口本来就没经过设备门禁;S1 给公开接口统一挂 recordDevice 后,
 	// 这里必须同步豁免,否则被禁设备连二维码都拿不到(和豁免登录同理)。
 	"/api/pair",
