@@ -294,21 +294,38 @@ import java.io.File
                         } else {
                             sheets.dismiss()
                             lifecycleScope.launch {
+                                showProgress(
+                                    getString(
+                                        R.string.vault_task_running,
+                                        getString(if (move) R.string.vault_move_verb else R.string.vault_copy_verb),
+                                    ),
+                                    0, 0,
+                                )
                                 try {
                                     val res = withContext(Dispatchers.IO) {
-                                        if (move) client.vaultMove(token, rels, target)
-                                        else client.vaultCopy(token, rels, target)
+                                        if (move) client.vaultMoveAsync(token, rels, target)
+                                        else client.vaultCopyAsync(token, rels, target)
                                     }
-                                    toastVaultResult(
-                                        res,
-                                        getString(if (move) R.string.vault_move_verb else R.string.vault_copy_verb),
-                                    )
-                                    vaultSelected.clear()
-                                    applyVaultSelectionBar()
-                                    loadList()
+                                    val taskId = res.optString("taskId")
+                                    if (taskId.isBlank()) {
+                                        // 旧服务端不支持 async:退回同步结果提示。
+                                        hideProgress()
+                                        toastVaultResult(
+                                            res,
+                                            getString(if (move) R.string.vault_move_verb else R.string.vault_copy_verb),
+                                        )
+                                        vaultSelected.clear()
+                                        applyVaultSelectionBar()
+                                        loadList()
+                                    } else {
+                                        watchVaultTask(token, taskId)
+                                        vaultSelected.clear()
+                                        applyVaultSelectionBar()
+                                    }
                                 } catch (ex: kotlinx.coroutines.CancellationException) {
                 throw ex
             } catch (ex: Exception) {
+                                    hideProgress()
                                     toast(getString(R.string.vault_op_failed, ex.message ?: ""))
                                 }
                             }
@@ -446,7 +463,7 @@ import java.io.File
             val state = t.optString("state")
             val total = t.optLong("totalBytes", 0)
             val done = t.optLong("doneBytes", 0)
-            val kind = getString(if (t.optString("kind") == "export") R.string.action_export else R.string.action_import)
+            val kind = getString(vaultTaskKindRes(t.optString("kind")))
             val currentName = firstPendingTaskName(t)
             showProgress(
                 if (currentName.isBlank()) getString(R.string.vault_task_running, kind) else getString(R.string.vault_task_running_named, kind, currentName),
@@ -468,6 +485,14 @@ import java.io.File
             kotlinx.coroutines.delay(600)
         }
     }
+
+/** 保险箱后台任务的种类文案:move/copy 用各自动词,export 用导出,其余按导入(兼容旧服务端)。 */
+internal fun vaultTaskKindRes(kind: String): Int = when (kind) {
+    "export" -> R.string.action_export
+    "move" -> R.string.vault_move_verb
+    "copy" -> R.string.vault_copy_verb
+    else -> R.string.action_import
+}
 
     internal fun VaultActivity.firstPendingTaskName(task: org.json.JSONObject): String {
         val items = task.optJSONArray("items") ?: return ""

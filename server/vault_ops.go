@@ -47,6 +47,15 @@ func (s *Server) vaultEntryRel(mk []byte, abs string) string {
 // rewriteSeriesAfterMove 尽力把当前用户的系列路径从 oldRel 前缀改写到 newRel 前缀。
 // 任何失败只记日志,绝不影响移动 / 重命名主操作;系列功能未初始化时直接跳过。
 func (s *Server) rewriteSeriesAfterMove(r *http.Request, oldRel, newRel string) {
+	user := strings.TrimSpace(r.Header.Get("X-Series-User"))
+	if user == "" {
+		user = currentUserName(r)
+	}
+	s.rewriteSeriesAfterMoveFor(user, oldRel, newRel)
+}
+
+// rewriteSeriesAfterMoveFor 按显式用户名改写系列路径(异步 worker 用,无 *http.Request)。
+func (s *Server) rewriteSeriesAfterMoveFor(user, oldRel, newRel string) {
 	if s.vaultSeries == nil {
 		return
 	}
@@ -54,10 +63,6 @@ func (s *Server) rewriteSeriesAfterMove(r *http.Request, oldRel, newRel string) 
 	newRel = seriesPathForm(newRel)
 	if oldRel == "" || newRel == "" || oldRel == newRel {
 		return
-	}
-	user := strings.TrimSpace(r.Header.Get("X-Series-User"))
-	if user == "" {
-		user = currentUserName(r)
 	}
 	if user == "" {
 		return
@@ -388,7 +393,7 @@ func (s *Server) handleVaultRename(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleVaultMove POST /api/vault/move {paths:[],dest:"子目录"}
+// handleVaultMove POST /api/vault/move {paths:[],dest:"子目录",async}
 func (s *Server) handleVaultMove(w http.ResponseWriter, r *http.Request) {
 	vmk, ok := s.vaultRequestKey(w, r)
 	if !ok {
@@ -398,6 +403,7 @@ func (s *Server) handleVaultMove(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Paths []string `json:"paths"`
 		Dest  string   `json:"dest"`
+		Async bool     `json:"async"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -421,6 +427,17 @@ func (s *Server) handleVaultMove(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 404, "目标文件夹不存在")
 			return
 		}
+	}
+	if req.Async && s.vaultTasks != nil {
+		user := strings.TrimSpace(r.Header.Get("X-Series-User"))
+		if user == "" {
+			user = currentUserName(r)
+		}
+		t := s.enqueueVaultMove(req.Paths, req.Dest, vmk, user)
+		s.vaultTasks.add(t)
+		s.vaultTasks.start(s)
+		writeJSON(w, 200, map[string]any{"ok": true, "async": true, "taskId": t.ID, "count": len(t.Items)})
+		return
 	}
 	errs := []string{}
 	moved := 0
@@ -452,7 +469,7 @@ func (s *Server) handleVaultMove(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": len(errs) == 0, "count": moved, "errors": errs})
 }
 
-// handleVaultCopy POST /api/vault/copy {paths:[],dest:"子目录"}
+// handleVaultCopy POST /api/vault/copy {paths:[],dest:"子目录",async}
 func (s *Server) handleVaultCopy(w http.ResponseWriter, r *http.Request) {
 	vmk, ok := s.vaultRequestKey(w, r)
 	if !ok {
@@ -462,6 +479,7 @@ func (s *Server) handleVaultCopy(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Paths []string `json:"paths"`
 		Dest  string   `json:"dest"`
+		Async bool     `json:"async"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -485,6 +503,13 @@ func (s *Server) handleVaultCopy(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 404, "目标文件夹不存在")
 			return
 		}
+	}
+	if req.Async && s.vaultTasks != nil {
+		t := s.enqueueVaultCopy(req.Paths, req.Dest, vmk)
+		s.vaultTasks.add(t)
+		s.vaultTasks.start(s)
+		writeJSON(w, 200, map[string]any{"ok": true, "async": true, "taskId": t.ID, "count": len(t.Items)})
+		return
 	}
 	errs := []string{}
 	copied := 0

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,6 +60,7 @@ import com.linnaspro.app.R
 import com.linnaspro.app.compose.LinNasAccents
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.compose.linCardBackground
 import com.linnaspro.app.compose.linPressScale
 import com.linnaspro.app.compose.rememberPressSource
 import com.linnaspro.app.ui.collections.VisibleBox
@@ -79,31 +81,59 @@ fun VaultSeriesList(
     onOpen: (VaultSeriesItem) -> Unit,
     onMore: (VaultSeriesItem) -> Unit,
     modifier: Modifier = Modifier,
+    query: String = "",
+    onQueryChange: (String) -> Unit = {},
+    grid: Boolean = true,
+    onToggleGrid: () -> Unit = {},
 ) {
     val colors = LocalLinNasColors.current
-    Box(modifier.fillMaxSize()) {
-        if (items.isEmpty()) {
-            SeriesEmpty(
-                icon = R.drawable.ic_star,
-                title = stringResource(R.string.vault_series_empty),
-                hint = stringResource(R.string.vault_series_empty_hint),
-                actionLabel = stringResource(R.string.vault_series_create),
-                onAction = onCreate,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 72.dp),
-            )
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                item(key = "@new") { SeriesNewTile(onCreate) }
-                items(items, key = { it.id }) { s ->
-                    SeriesTile(s, onOpen = { onOpen(s) }, onMore = { onMore(s) })
+    val q = query.trim()
+    val shown = if (q.isEmpty()) items else items.filter { it.name.contains(q, ignoreCase = true) }
+    Column(modifier.fillMaxSize()) {
+        if (items.isNotEmpty()) {
+            VaultSeriesToolbar(query, onQueryChange, grid, onToggleGrid)
+        }
+        Box(Modifier.weight(1f)) {
+            when {
+                items.isEmpty() -> SeriesEmpty(
+                    icon = R.drawable.ic_star,
+                    title = stringResource(R.string.vault_series_empty),
+                    hint = stringResource(R.string.vault_series_empty_hint),
+                    actionLabel = stringResource(R.string.vault_series_create),
+                    onAction = onCreate,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 72.dp),
+                )
+                shown.isEmpty() -> SeriesEmpty(
+                    icon = R.drawable.ic_search,
+                    title = stringResource(R.string.vault_series_no_match),
+                    hint = stringResource(R.string.vault_series_no_match_hint),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 72.dp),
+                )
+                grid -> LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item(key = "@new") { SeriesNewTile(onCreate) }
+                    items(shown, key = { it.id }) { s ->
+                        SeriesTile(s, onOpen = { onOpen(s) }, onMore = { onMore(s) })
+                    }
+                }
+                else -> LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item(key = "@new") { VaultSeriesNewListRow(onCreate) }
+                    items(shown, key = { it.id }) { s ->
+                        VaultSeriesListRow(s, onOpen = { onOpen(s) }, onMore = { onMore(s) })
+                    }
                 }
             }
         }
@@ -118,12 +148,14 @@ private fun SeriesNewTile(onCreate: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
+            .aspectRatio(1f)
             .linPressScale(interaction)
             .clip(RoundedCornerShape(14.dp))
             .border(1.dp, colors.text.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
             .clickableNoHaptics(view, onCreate)
-            .padding(vertical = 28.dp),
+            .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Icon(
             painterResource(R.drawable.ic_folder_add), null,
@@ -149,19 +181,19 @@ private fun SeriesTile(s: VaultSeriesItem, onOpen: () -> Unit, onMore: () -> Uni
         Modifier
             .fillMaxWidth()
             .linPressScale(interaction)
-            .clip(RoundedCornerShape(18.dp))
-            .background(colors.text.copy(alpha = 0.05f))
-            .border(1.dp, colors.text.copy(alpha = 0.10f), RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(linCardBackground(raised = true))
+            .border(1.dp, colors.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
             .clickableNoHaptics(view, onOpen),
     ) {
         Box(Modifier.fillMaxWidth()) {
             SeriesCover(
                 s,
                 size = 112.dp,
-                radius = 18.dp,
+                radius = 10.dp,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(112.dp),
+                    .height(96.dp),
             )
             Row(
                 Modifier
@@ -202,10 +234,13 @@ private fun SeriesTile(s: VaultSeriesItem, onOpen: () -> Unit, onMore: () -> Uni
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp),
         )
     }
 }
+
+private fun OrderedVaultItem.matchesSeriesQuery(q: String): Boolean =
+    item.name.contains(q, ignoreCase = true) || children.any { it.matchesSeriesQuery(q) }
 
 /**
  * 系列详情:条目列表。可长按拖拽重排(与「我的合集」一致的手感),
@@ -227,6 +262,8 @@ fun VaultSeriesDetail(
     selected: Set<String> = emptySet(),
     onReorder: (List<OrderedVaultItem>) -> Unit = {},
     modifier: Modifier = Modifier,
+    query: String = "",
+    grid: Boolean = false,
 ) {
     if (items.isEmpty()) {
         SeriesEmpty(
@@ -237,11 +274,34 @@ fun VaultSeriesDetail(
         )
         return
     }
+    val q = query.trim()
+    val filtered = if (q.isEmpty()) items else items.filter { it.matchesSeriesQuery(q) }
+    if (filtered.isEmpty()) {
+        SeriesEmpty(
+            icon = R.drawable.ic_search,
+            title = stringResource(R.string.vault_series_no_match),
+            hint = stringResource(R.string.vault_series_no_match_hint),
+            modifier = modifier.fillMaxSize(),
+        )
+        return
+    }
+    if (grid) {
+        VaultSeriesDetailGrid(
+            items = filtered,
+            selecting = selecting,
+            selected = selected,
+            onToggleSelect = onToggleSelect,
+            onOpen = onOpen,
+            onMore = onMore,
+            modifier = modifier.fillMaxSize(),
+        )
+        return
+    }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     // working = 当前显示顺序(拖拽过程中会变);items 变化(切系列 / 刷新)时重置。
-    var working by remember(items) { mutableStateOf(items) }
+    var working by remember(items, q) { mutableStateOf(filtered) }
     var draggingKey by remember { mutableStateOf<String?>(null) }
     var draggingIndex by remember { mutableStateOf(-1) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
@@ -256,7 +316,7 @@ fun VaultSeriesDetail(
             val isDragging = key == draggingKey
             // 被拖的条目跟随手指(自己平移),其它条目用 animateItem 平滑让位。
             val placement = if (isDragging) Modifier else Modifier.animateItem()
-            val dragModifier = if (o.draggable && !selecting) {
+            val dragModifier = if (o.draggable && !selecting && q.isEmpty()) {
                 Modifier
                     .zIndex(if (isDragging) 1f else 0f)
                     .graphicsLayer {

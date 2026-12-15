@@ -1,9 +1,9 @@
 {
-    "versionName":  "2.4.83",
-    "versionCode":  294,
-    "file":  "linNasPro-2.4.83-release.apk",
-    "sha256":  "17637420cd7594d8aca332941076bdbefb946892362cf00dfccb1c589cad805a",
-    "notes":  "**A-P1-1（主线程 `client.profile()`）**：`MainActivity.refreshMeDisks()` 的 `lifecycleScope.launch` 里直接调 `client.profile()`（Dispatchers.Main，弱网最多卡 8s）→ 新增 `NasRepository.profile() = io { client.profile() }`，调用点改 `repo.profile()`。\n**A-P1-2（`findSubtitle()` 经 `repo.raw` 逃逸）**：`MainActivity.findSubtitle()` 同步 `repo.raw.subtitles(vpath)` 被两个 Tab 控制器在 Main 里调用 → 新增 `NasRepository.subtitles(vpath)`，`MainActivity.findSubtitle` / `TabHost.findSubtitle` 改 `suspend`。\n**P1-8（WoL 四处主线程网络）**：`WolActivity` 的 wolAdd / wolDelete / wolList / wolSend 直接 `repo.raw.*` → 新增 `NasRepository.wolList() / wolAdd() / wolDelete() / wolSend() = io { ... }`，四处调用点全改 `repo.*`。\n**守卫**：`DataAccessGuardTest` 的正则扩到 `(?:client|repo\\.raw)\\.(...)`，bannedCalls 增加 `profile / authMe / wolList / wolAdd / wolDelete / wolSend`，扫描目标加 `WolActivity.kt`；新增 `MainThreadNetworkGuardTest`（3 例）。\n**测试**：Android 全量单测 997 例 0 失败。\n**发版**：已发 `release/linNasPro-2.4.83-release.apk`（7,729,187 字节，`versionCode` 294，sha256 `17637420cd7594d8aca332941076bdbefb946892362cf00dfccb1c589cad805a`，App 内「检查更新」可发现）。",
+    "versionName":  "2.4.84",
+    "versionCode":  295,
+    "file":  "linNasPro-2.4.84-release.apk",
+    "sha256":  "29e2f7c3ff46620010735ee59a3b094f81c2a8a6898cfe93508d10749e1fb509",
+    "notes":  "LinNasPro Android 2.4.84",
     "history":  [
                     {
                         "version":  "2.4.83",

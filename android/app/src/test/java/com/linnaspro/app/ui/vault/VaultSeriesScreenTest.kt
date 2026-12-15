@@ -1,6 +1,8 @@
 package com.linnaspro.app.ui.vault
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -8,6 +10,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import org.junit.Assert.assertEquals
@@ -37,6 +41,9 @@ class VaultSeriesScreenTest {
     private var added = 0
 
     private fun render(ui: VaultUiState) {
+        // 视图切换偏好是全局 Prefs,先归零,避免测试之间串味。
+        vaultSeriesPrefSet(VAULT_SERIES_GRID_PREF, true)
+        vaultSeriesPrefSet(VAULT_SERIES_DETAIL_GRID_PREF, false)
         compose.setContent {
             VaultScreen(
                 ui = ui,
@@ -135,6 +142,56 @@ class VaultSeriesScreenTest {
         compose.onNode(descriptionIs("我的系列") and hasClickAction()).assertDoesNotExist()
         compose.onNodeWithText("上传").assertDoesNotExist()
         compose.onNodeWithText("新建文件夹").assertDoesNotExist()
+    }
+
+    @Test
+    fun seriesListSearchFiltersByName() {
+        val ui = VaultUiState().apply {
+            unlocked = true
+            seriesMode = 1
+            seriesList = listOf(VaultSeriesItem("id-1", "追番", 3), VaultSeriesItem("id-2", "Movies", 12))
+        }
+        render(ui)
+        compose.onNodeWithText("搜索系列").assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("追")
+        compose.onNodeWithText("追番").assertIsDisplayed()
+        compose.onNodeWithText("Movies").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextReplacement("zzz")
+        compose.onNodeWithText("没有匹配的系列").assertIsDisplayed()
+    }
+
+    @Test
+    fun seriesListViewToggleSwitchesToList() {
+        val ui = VaultUiState().apply {
+            unlocked = true
+            seriesMode = 1
+            seriesList = listOf(VaultSeriesItem("id-1", "追番", 3))
+        }
+        render(ui)
+        compose.onNodeWithContentDescription("切换为列表视图").performClick()
+        compose.onNodeWithContentDescription("切换为网格视图").assertIsDisplayed()
+        compose.onNodeWithText("追番").assertIsDisplayed()
+    }
+
+    @Test
+    fun seriesDetailShowsPillsAndSwitchesToGrid() {
+        val ui = VaultUiState().apply {
+            unlocked = true
+            seriesMode = 2
+            seriesName = "追番"
+            seriesItems = listOf(
+                OrderedVaultItem(
+                    item = VaultItem(rel = "第1集.mp4", name = "第1集.mp4", meta = "1 MB", isDir = false),
+                    order = 1, canUp = false, canDown = false, moveUp = {}, moveDown = {},
+                ),
+            )
+        }
+        render(ui)
+        compose.onNodeWithText("播放全部").assertIsDisplayed()
+        compose.onNodeWithText("添加内容").assertIsDisplayed()
+        compose.onNodeWithContentDescription("切换为网格视图").performClick()
+        compose.onNodeWithText("第1集.mp4").assertIsDisplayed()
+        compose.onAllNodes(descriptionIs("下移")).assertCountEquals(0)
     }
 
     private fun vaultItem(rel: String) = VaultItem(rel = rel, name = rel, meta = "1 MB", isDir = false)

@@ -117,7 +117,7 @@ import java.util.UUID
      * 任一步失败都回落到复制链接并 Snackbar 提示。
      */
     internal fun SpaceActivity.copyImageToClipboard(a: SpaceAttachment) {
-        val link = a.url.ifBlank { client.spaceAttachmentUrl(a.id) }
+        val link = client.spaceAttachmentUrl(a)
         lifecycleScope.launch {
             val uri = withContext(Dispatchers.IO) {
                 try {
@@ -125,7 +125,7 @@ import java.util.UUID
                     val safe = a.name.ifBlank { "image" }.replace('/', '_')
                     val file = java.io.File(dir, if (safe.contains('.')) safe else "$safe.jpg")
                     file.outputStream().use { out ->
-                        client.spaceDownloadAttachmentTo(a.id, a.url, out)
+                        client.spaceDownloadAttachmentTo(a.id, client.spaceAttachmentUrl(a), out)
                     }
                     androidx.core.content.FileProvider.getUriForFile(
                         this@copyImageToClipboard,

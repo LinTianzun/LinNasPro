@@ -282,6 +282,20 @@ export function vaultExport(vt: string, paths: string[], names: string[], dest: 
   return api('/api/vault/export', vtOpts(vt, { method: 'POST', body: { paths, names, dest } }))
 }
 
+/** 异步任务接口的统一返回:{taskId} 存在时用 vaultTasksList 轮询进度。 */
+export interface VaultAsyncResult {
+  ok: boolean
+  count: number
+  async?: boolean
+  taskId?: string
+  errors?: string[]
+}
+
+/** 异步导出:后台解密搬运并持久化进度;返回 {async,taskId,count}。 */
+export function vaultExportAsync(vt: string, paths: string[], names: string[], dest: string): Promise<VaultAsyncResult> {
+  return api('/api/vault/export', vtOpts(vt, { method: 'POST', body: { paths, names, dest, async: true } }))
+}
+
 /** 一次性把保险箱里的旧明文文件 / 旧容器加密成 v2 容器;confirm=false 只统计。 */
 export function vaultMigrate(vt: string, confirm: boolean): Promise<VaultMigratePlan | VaultMigrateResult> {
   return api('/api/vault/migrate', vtOpts(vt, { method: 'POST', body: { confirm } }))
@@ -297,9 +311,19 @@ export function vaultMove(vt: string, paths: string[], dest: string): Promise<Va
   return api('/api/vault/move', vtOpts(vt, { method: 'POST', body: { paths, dest } }))
 }
 
+/** 异步移动(换存储库):后台逐项搬运并持久化进度;返回 {async,taskId,count}。 */
+export function vaultMoveAsync(vt: string, paths: string[], dest: string): Promise<VaultAsyncResult> {
+  return api('/api/vault/move', vtOpts(vt, { method: 'POST', body: { paths, dest, async: true } }))
+}
+
 /** 复制保险箱条目到保险箱内的目标目录。 */
 export function vaultCopy(vt: string, paths: string[], dest: string): Promise<VaultOpResult> {
   return api('/api/vault/copy', vtOpts(vt, { method: 'POST', body: { paths, dest } }))
+}
+
+/** 异步复制:后台逐项复制并持久化进度;返回 {async,taskId,count}。 */
+export function vaultCopyAsync(vt: string, paths: string[], dest: string): Promise<VaultAsyncResult> {
+  return api('/api/vault/copy', vtOpts(vt, { method: 'POST', body: { paths, dest, async: true } }))
 }
 
 /** 保险箱条目详情(目录会额外返回 fileCount / 总大小)。 */

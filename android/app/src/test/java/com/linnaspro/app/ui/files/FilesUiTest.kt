@@ -151,4 +151,28 @@ class FilesUiTest {
         compose.onNodeWithText("电影.mp4").assertDoesNotExist()
         assertTrue(true)
     }
+
+    @Test
+    fun rootExtrasIncludeVaultBetweenCollectionsAndShares() {
+        var chosen: FilesExtra? = null
+        compose.setContent {
+            FilesList(
+                state = FilesListState(),
+                thumbUrlOf = { "" },
+                onOpen = {},
+                onMore = { _, _ -> },
+                onLongPress = {},
+                onExtra = { chosen = it },
+            )
+        }
+        val favTop = compose.onNodeWithText("我的收藏与合集").assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot.top
+        val vaultTop = compose.onNodeWithText("保险箱").assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot.top
+        val sharesTop = compose.onNodeWithText("文件分享").assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(favTop < vaultTop && vaultTop < sharesTop)
+        compose.onNodeWithText("保险箱").performClick()
+        assertEquals(FilesExtra.Vault, chosen)
+    }
 }

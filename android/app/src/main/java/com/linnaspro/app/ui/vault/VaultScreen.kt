@@ -1,5 +1,6 @@
 package com.linnaspro.app.ui.vault
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import com.linnaspro.app.ui.loadThumb
 import com.linnaspro.app.Haptics
 
@@ -72,6 +73,9 @@ import com.linnaspro.app.compose.rememberPressSource
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.FileFormat
 import com.linnaspro.app.VaultRoot
+import com.linnaspro.app.VaultActivity
+import com.linnaspro.app.playAllInSeries
+import com.linnaspro.app.beginSeriesAddContent
 
 /** 保险箱列表的一行;`up` 为「返回上级」伪条目。 */
 data class VaultItem(
@@ -234,6 +238,13 @@ fun VaultScreen(
     val colors = LocalLinNasColors.current
     val inSeries = ui.seriesMode != 0
     val unlocked = ui.unlocked
+    var seriesQuery by rememberSaveable { mutableStateOf("") }
+    var seriesGrid by rememberSaveable {
+        mutableStateOf(vaultSeriesPrefBool(VAULT_SERIES_GRID_PREF, true))
+    }
+    var seriesDetailGrid by rememberSaveable {
+        mutableStateOf(vaultSeriesPrefBool(VAULT_SERIES_DETAIL_GRID_PREF, false))
+    }
     Column(
         modifier
             .fillMaxSize()
@@ -303,11 +314,31 @@ fun VaultScreen(
                     onOpen = onSeriesOpen,
                     onMore = onSeriesMore,
                     modifier = Modifier.weight(1f),
+                    query = seriesQuery,
+                    onQueryChange = { seriesQuery = it },
+                    grid = seriesGrid,
+                    onToggleGrid = {
+                        seriesGrid = !seriesGrid
+                        vaultSeriesPrefSet(VAULT_SERIES_GRID_PREF, seriesGrid)
+                    },
                 )
                 ProgressPanel(label = ui.progressLabel, pct = ui.progressPct)
             }
         } else if (ui.seriesMode == 2) {
             Column(Modifier.weight(1f)) {
+                val host = LocalContext.current as? VaultActivity
+                VaultSeriesDetailToolbar(
+                    query = seriesQuery,
+                    onQueryChange = { seriesQuery = it },
+                    grid = seriesDetailGrid,
+                    onToggleGrid = {
+                        seriesDetailGrid = !seriesDetailGrid
+                        vaultSeriesPrefSet(VAULT_SERIES_DETAIL_GRID_PREF, seriesDetailGrid)
+                    },
+                    showPills = ui.seriesDrill.isBlank() && ui.seriesItems.isNotEmpty(),
+                    onPlayAll = { host?.playAllInSeries() },
+                    onAddContent = { host?.beginSeriesAddContent() },
+                )
                 VaultSeriesDetail(
                     items = ui.seriesItems,
                     moreLabel = stringResource(R.string.vault_series_entry_more),
@@ -321,6 +352,8 @@ fun VaultScreen(
                     selected = ui.selection,
                     onReorder = onSeriesEntryReorder,
                     modifier = Modifier.weight(1f),
+                    query = seriesQuery,
+                    grid = seriesDetailGrid,
                 )
                 ProgressPanel(label = ui.progressLabel, pct = ui.progressPct)
                 if (ui.selection.isNotEmpty()) {

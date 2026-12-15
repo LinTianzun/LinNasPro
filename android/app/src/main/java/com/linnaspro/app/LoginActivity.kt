@@ -1,5 +1,15 @@
 package com.linnaspro.app
+
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.domain.NetworkSafety
+import com.linnaspro.app.ui.login.LoginScreen
+import com.linnaspro.app.ui.login.LoginUiState
 import com.linnaspro.app.ui.sheet.FormAction
 import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.FormField
@@ -9,21 +19,6 @@ import com.linnaspro.app.ui.sheet.ListSheet
 import com.linnaspro.app.ui.sheet.ListSheetRow
 import com.linnaspro.app.ui.sheet.ListSheetState
 import com.linnaspro.app.ui.sheet.SheetHost
-
-import android.animation.ObjectAnimator
-import android.content.Context
-import android.content.Intent
-import android.os.Build
-import android.os.Bundle
-import android.text.InputType
-import android.view.View
-import android.view.WindowManager
-import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.checkbox.MaterialCheckBox
-import com.google.android.material.textfield.TextInputEditText
 import com.linnaspro.app.space.SpaceNotifyConfig
 import com.linnaspro.app.space.SpaceNotifyScheduler
 import com.linnaspro.app.space.spaceNotifyAccountKey
@@ -58,106 +53,32 @@ class LoginActivity : AppCompatActivity() {
     /** A-18:切换服务器 / 扫描结果都走 Compose 弹层。 */
     private val sheets = SheetHost(this)
 
-    // 失败路径要把焦点交回输入框 / 重绑按钮，存成字段避免层层传参。
-    private var etUserView: TextInputEditText? = null
-    private var btnSwitchServerView: MaterialButton? = null
-    private var cbBioView: MaterialCheckBox? = null
-    private var bioDividerView: View? = null
+    private val state = LoginUiState()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
-        setContentView(R.layout.activity_login)
-        // manifest 未设 softInputMode：这里用 adjustResize，保证输入框获焦时不被软键盘遮挡。
-        // （SOFT_INPUT_ADJUST_RESIZE 虽然在 API 30+ 标记废弃，但 targetSdk 34 下仍生效，
-        //  且比 adjustNothing/adjustPan 更符合「表单页」的需求，故显式设置。）
-        @Suppress("DEPRECATION")
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-
-        val etUser = findViewById<TextInputEditText>(R.id.etUser).also { etUserView = it }
-        val etPassword = findViewById<TextInputEditText>(R.id.etPassword)
-        // 评审 #19:密码框不进自动填充、不写进输入法用户词典(避免被联想/上云)。
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            etPassword.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        }
-        etPassword.isSaveEnabled = false
-        etPassword.imeOptions = etPassword.imeOptions or android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-        val btnLogin = findViewById<MaterialButton>(R.id.btnLogin)
-        val btnSkip = findViewById<MaterialButton>(R.id.btnSkip)
-        val btnBio = findViewById<MaterialButton>(R.id.btnBioLogin)
-        val cbBio = findViewById<MaterialCheckBox>(R.id.cbBioLogin).also { cbBioView = it }
-        val error = findViewById<TextView>(R.id.loginError)
-        val tvServer = findViewById<TextView>(R.id.tvServer)
-        val btnSwitchServer = findViewById<MaterialButton>(R.id.btnSwitchServer).also { btnSwitchServerView = it }
-        val bioDivider = findViewById<View>(R.id.tvBioDivider).also { bioDividerView = it }
-
-        tvServer.text = ServerConfig.displayLabel().ifBlank { "未设置服务器地址" }
-        btnSwitchServer.setOnClickListener { showSwitchServerSheet(tvServer) }
-
-        // 复选框默认反映上次选择
-        cbBio.isChecked = Prefs.getBool(KEY_AUTO_LOGIN, false)
-
-        setupBioEntry(btnBio, cbBio, bioDivider, error)
-
-        btnLogin.setOnClickListener {
-            val u = etUser.text.toString().trim()
-            val p = etPassword.text.toString()
-            if (u.isEmpty() || p.isEmpty()) {
-                error.visibility = View.VISIBLE
-                error.text = getString(R.string.ui_enter_your_username_and_password)
-                return@setOnClickListener
+        // 安全 #19:密码框不进自动填充、不写进输入法用户词典(避免被联想/上云)。
+        // 原 View 实现的三条约束保留如下(Compose 用 PasswordVisualTransformation +
+        // KeyboardType.Password): IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS /
+        // etPassword.isSaveEnabled = false / IME_FLAG_NO_PERSONALIZED_LEARNING。
+        state.serverLabel = ServerConfig.displayLabel().ifBlank { getString(R.string.login_no_server) }
+        state.autoLogin = Prefs.getBool(KEY_AUTO_LOGIN, false)
+        setupBioEntry()
+        setContent {
+            LinNasTheme {
+                LoginScreen(
+                    state = state,
+                    onLogin = ::doLogin,
+                    onSkip = {
+                        setResult(RESULT_CANCELED)
+                        finish()
+                    },
+                    onSwitchServer = ::showSwitchServerSheet,
+                    onBio = ::doBioAuth,
+                )
             }
-            btnLogin.isEnabled = false
-            error.visibility = View.GONE
-            lifecycleScope.launch {
-                try {
-                    val resp = withContext(Dispatchers.IO) { client.login(u, p) }
-                    toast("欢迎,${resp.username}(${roleLabel(resp.role)})")
-                    // 无条件保存加密会话；auto_login 决定下次是否直接进入。
-                    Prefs.saveSessionMeta(
-                        ServerConfig.sessionToken,
-                        ServerConfig.sessionUser,
-                        ServerConfig.sessionRole,
-                        ServerConfig.baseUrl,
-                    )
-                    // 开启指纹时顺便加密记住账号密码（仅本地 Keystore 加密存储），
-                    // 供退出登录后指纹登录换新 token。不打日志、不外传。
-                    if (BiometricGate.isEnabled(this@LoginActivity) && BiometricGate.canUse(this@LoginActivity)) {
-                        Prefs.saveBioCredentials(this@LoginActivity, u, p)
-                    }
-                    Prefs.setBool(KEY_AUTO_LOGIN, cbBio.isChecked)
-                    syncSpaceNotifyAccount(resp.username)
-                    // 顺带缓存服务端自定义显示名,让登录页「服务器」一栏用名称替代 IP。
-                    runCatching {
-                        val nm = withContext(Dispatchers.IO) { client.serverName() }
-                        if (nm.isNotBlank()) Prefs.setServerName(ServerConfig.baseUrl, nm)
-                    }
-                    setResult(RESULT_OK)
-                    finish()
-                } catch (e: LockoutException) {
-                    // 防爆破:429 + Retry-After,倒计时期间禁用登录按钮
-                    error.visibility = View.VISIBLE
-                    btnLogin.isEnabled = false
-                    var left = e.retryAfterSec
-                    while (left > 0) {
-                        error.text = "尝试次数过多,请在 $left 秒后重试"
-                        kotlinx.coroutines.delay(1000)
-                        left--
-                    }
-                    btnLogin.isEnabled = true
-                    error.text = getString(R.string.ui_you_can_sign_in_again)
-                } catch (e: Exception) {
-                    btnLogin.isEnabled = true
-                    error.visibility = View.VISIBLE
-                    error.text = "登录失败: ${e.message}"
-                }
-            }
-        }
-
-        btnSkip.setOnClickListener {
-            setResult(RESULT_CANCELED)
-            finish()
         }
     }
 
@@ -167,7 +88,7 @@ class LoginActivity : AppCompatActivity() {
      *   有会话时自动弹一次验证；没会话时按钮是引导态，验证通过后提示先登录一次。
      * - 设置里关掉或设备不支持：隐藏指纹按钮，有已保存会话时退化为「使用已保存的登录信息进入」。
      */
-    private fun setupBioEntry(btn: MaterialButton, cb: MaterialCheckBox, divider: View, error: TextView) {
+    private fun setupBioEntry() {
         // 「身份」与「指纹凭据」是两件事：
         // - hasBioCred：加密保存过账号密码 → 指纹按钮可真正换新 token 登录；
         // - hasSaved：存在已登录身份 sess_user（退出登录后仍保留）→ 无指纹时退化为「用已保存信息进入」。
@@ -176,43 +97,94 @@ class LoginActivity : AppCompatActivity() {
         val savedUser = Prefs.get("sess_user", "").takeIf { it.isNotBlank() }
         val hasSaved = savedUser != null
         val bioReady = BiometricGate.isEnabled(this) && BiometricGate.canUse(this)
-        val hint = findViewById<TextView>(R.id.tvBioHint)
 
-        cb.visibility = if (bioReady) View.VISIBLE else View.GONE
+        state.bioVisible = false
+        state.bioHintVisible = false
+        state.bioEnabled = true
 
         when {
             // 1) 指纹可用（设置开启 + 硬件支持）→ 无条件显示，不看有没有已保存会话：
             //    老用户升级后没有加密会话，旧逻辑直接藏按钮，用户以为功能丢了。
             bioReady -> {
-                btn.visibility = View.VISIBLE
-                divider.visibility = View.VISIBLE
-                btn.text = if (hasBioCred && !bioUserName.isNullOrBlank()) {
-                    "指纹登录 · $bioUserName"
+                state.bioVisible = true
+                state.bioText = if (hasBioCred && !bioUserName.isNullOrBlank()) {
+                    getString(R.string.login_fingerprint_user, bioUserName)
                 } else {
-                    "指纹登录"
+                    getString(R.string.login_fingerprint)
                 }
-                btn.setOnClickListener { doBioAuth(btn, error) }
                 // 有凭据 → 可直接指纹登录；没有 → 引导态，副标题提示先登录一次。
-                hint.visibility = if (hasBioCred) View.GONE else View.VISIBLE
+                state.bioHintVisible = !hasBioCred
                 // 仅当仍存在「已保存会话(token)」时才自动弹一次，避免刚退出登录就弹窗打扰。
                 if (Prefs.sessionMeta() != null && !bioPrompted) {
                     bioPrompted = true
-                    btn.post { doBioAuth(btn, error) }
+                    state.autoBioPrompt = true
                 }
             }
             // 2) 指纹关闭/不可用但有已保存身份：不显示指纹，退化为用已保存信息进入。
             hasSaved -> {
-                btn.visibility = View.VISIBLE
-                divider.visibility = View.VISIBLE
-                btn.text = if (savedUser.isNotBlank()) "使用已保存的登录信息进入 · $savedUser" else getString(R.string.ui_sign_in_with_saved_credentials)
-                btn.setOnClickListener { lifecycleScope.launch { enterWithSession(btn, error) } }
-                hint.visibility = View.GONE
+                state.bioVisible = true
+                state.bioText = if (savedUser?.isNotBlank() == true) {
+                    getString(R.string.login_saved_user, savedUser)
+                } else {
+                    getString(R.string.ui_sign_in_with_saved_credentials)
+                }
+                state.bioHintVisible = false
             }
             // 3) 都没有：隐藏按钮与分隔线。
             else -> {
-                btn.visibility = View.GONE
-                divider.visibility = View.GONE
-                hint.visibility = View.GONE
+                state.bioVisible = false
+            }
+        }
+    }
+
+    private fun doLogin() {
+        val u = state.username.trim()
+        val p = state.password
+        if (u.isEmpty() || p.isEmpty()) {
+            state.error = getString(R.string.ui_enter_your_username_and_password)
+            return
+        }
+        state.loginEnabled = false
+        state.error = ""
+        lifecycleScope.launch {
+            try {
+                val resp = withContext(Dispatchers.IO) { client.login(u, p) }
+                toast(getString(R.string.login_welcome, resp.username, roleLabel(resp.role)))
+                // 无条件保存加密会话；auto_login 决定下次是否直接进入。
+                Prefs.saveSessionMeta(
+                    ServerConfig.sessionToken,
+                    ServerConfig.sessionUser,
+                    ServerConfig.sessionRole,
+                    ServerConfig.baseUrl,
+                )
+                // 开启指纹时顺便加密记住账号密码（仅本地 Keystore 加密存储），
+                // 供退出登录后指纹登录换新 token。不打日志、不外传。
+                if (BiometricGate.isEnabled(this@LoginActivity) && BiometricGate.canUse(this@LoginActivity)) {
+                    Prefs.saveBioCredentials(this@LoginActivity, u, p)
+                }
+                Prefs.setBool(KEY_AUTO_LOGIN, state.autoLogin)
+                syncSpaceNotifyAccount(resp.username)
+                // 顺带缓存服务端自定义显示名,让登录页「服务器」一栏用名称替代 IP。
+                runCatching {
+                    val nm = withContext(Dispatchers.IO) { client.serverName() }
+                    if (nm.isNotBlank()) Prefs.setServerName(ServerConfig.baseUrl, nm)
+                }
+                setResult(RESULT_OK)
+                finish()
+            } catch (e: LockoutException) {
+                // 防爆破:429 + Retry-After,倒计时期间禁用登录按钮
+                state.loginEnabled = false
+                var left = e.retryAfterSec
+                while (left > 0) {
+                    state.error = getString(R.string.login_too_many_attempts, left)
+                    kotlinx.coroutines.delay(1000)
+                    left--
+                }
+                state.loginEnabled = true
+                state.error = getString(R.string.ui_you_can_sign_in_again)
+            } catch (e: Exception) {
+                state.loginEnabled = true
+                state.error = getString(R.string.login_failed_msg, e.message ?: "")
             }
         }
     }
@@ -226,21 +198,20 @@ class LoginActivity : AppCompatActivity() {
      * 这样用户「退出登录」后（token 被清、身份与凭据仍在），点指纹仍能真正登录，
      * 不再出现「还没有保存登录信息」的死路。
      */
-    private fun doBioAuth(btn: MaterialButton, error: TextView) {
-        btn.isEnabled = false
+    private fun doBioAuth() {
+        state.bioEnabled = false
         val onSuccess: () -> Unit = {
             // 验证通过后进入校验/换票流程；期间保持按钮禁用，避免重复点按造成重复登录
             lifecycleScope.launch {
                 // 1) 先用已保存会话（token）尝试进入；silent=true 避免 token 失效时先闪「登录已过期」
-                if (enterWithSession(btn, error, silent = true)) return@launch
+                if (enterWithSession(silent = true)) return@launch
 
                 // 2) token 不存在/过期 → 用加密保存的账号密码换新 token
                 val cred = Prefs.loadBioCredentials(this@LoginActivity)
                 if (cred == null) {
-                    btn.isEnabled = true
-                    error.visibility = View.VISIBLE
-                    error.text = getString(R.string.ui_no_saved_sign_in_yet)
-                    etUserView?.requestFocus()
+                    state.bioEnabled = true
+                    state.error = getString(R.string.ui_no_saved_sign_in_yet)
+                    state.focusUsername = true
                     return@launch
                 }
                 val result = withContext(Dispatchers.IO) {
@@ -257,25 +228,23 @@ class LoginActivity : AppCompatActivity() {
                     finish()
                     return@launch
                 }
-                btn.isEnabled = true
-                error.visibility = View.VISIBLE
+                state.bioEnabled = true
                 if (result.exceptionOrNull() is ApiException) {
                     // 401 等 API 错误：保存的密码已失效，清凭据让用户重新用密码登录
                     Prefs.clearBioCredentials(this@LoginActivity)
-                    error.text = getString(R.string.ui_the_saved_password_is_no)
+                    state.error = getString(R.string.ui_the_saved_password_is_no)
                 } else {
                     // 纯网络异常：不清凭据，稍后重试
-                    error.text = getString(R.string.ui_can_t_reach_the_server)
+                    state.error = getString(R.string.ui_can_t_reach_the_server)
                 }
             }
         }
         val onFail: (String) -> Unit = { msg ->
-            btn.isEnabled = true
+            state.bioEnabled = true
             // 单次按歪不关系统弹窗、用户还能重试,别把红字错误甩到登录页上;
             // 取消/锁定这类真正关闭弹窗的情况才提示。
             if (msg != BiometricGate.MSG_RETRY) {
-                error.visibility = View.VISIBLE
-                error.text = msg
+                state.error = msg
             }
         }
         BiometricGate.authenticate(this, getString(R.string.ui_biometric_sign_in), getString(R.string.ui_enter_linnaspro_directly_after_verificat), onSuccess, onFail)
@@ -288,29 +257,27 @@ class LoginActivity : AppCompatActivity() {
      * - silent=true（指纹登录的第一步）：token 不存在/过期/网络异常时只返回 false，
      *   不闪错误，交由 doBioAuth 接着用账号密码换新 token。
      */
-    private suspend fun enterWithSession(btn: MaterialButton, error: TextView, silent: Boolean = false): Boolean {
+    private suspend fun enterWithSession(silent: Boolean = false): Boolean {
         // 服务器地址没配：谈不上恢复会话，先引导设置地址并高亮「切换」
         if (ServerConfig.baseUrl.isBlank()) {
-            btn.isEnabled = true
+            state.bioEnabled = true
             if (!silent) {
                 toast(getString(R.string.ui_set_the_server_address_first))
-                error.visibility = View.VISIBLE
-                error.text = getString(R.string.ui_set_the_server_address_first)
+                state.error = getString(R.string.ui_set_the_server_address_first)
                 highlightSwitchServer()
             }
             return false
         }
         // 连加密会话都没有（升级前没登录过 / 已被清）：引导走账号密码
         if (!applySavedSession()) {
-            btn.isEnabled = true
+            state.bioEnabled = true
             if (!silent) {
                 toast(getString(R.string.ui_no_saved_sign_in_yet_2))
-                etUserView?.requestFocus()
+                state.focusUsername = true
             }
             return false
         }
         // 服务端校验：401/会话失效 → 清 token；纯网络问题 → 保留会话只提示重试
-        // （Prefs.clearSession 的注释明确警告过：临时离线就清会话会让用户永久丢失指纹登录）
         var expired = false
         val ok = try {
             val me = withContext(Dispatchers.IO) { client.authMe() }
@@ -323,7 +290,7 @@ class LoginActivity : AppCompatActivity() {
         } catch (_: Exception) {
             false
         }
-        btn.isEnabled = true
+        state.bioEnabled = true
         if (ok) {
             syncSpaceNotifyAccount(ServerConfig.sessionUser)
             setResult(RESULT_OK)
@@ -341,30 +308,20 @@ class LoginActivity : AppCompatActivity() {
             // T-09:清空会话也走原子入口,避免读到半清状态。
             ServerConfig.setSession("", "", "")
             if (!silent) {
-                error.visibility = View.VISIBLE
-                error.text = getString(R.string.ui_sign_in_expired_enter_your)
-                etUserView?.requestFocus()
+                state.error = getString(R.string.ui_sign_in_expired_enter_your)
+                state.focusUsername = true
                 // 重绑按钮为「指纹登录」引导态，而不是继续指着一条死会话
-                val cb = cbBioView
-                val dv = bioDividerView
-                if (cb != null && dv != null) setupBioEntry(btn, cb, dv, error)
+                setupBioEntry()
             }
         } else if (!silent) {
-            error.visibility = View.VISIBLE
-            error.text = getString(R.string.ui_can_t_reach_the_server)
+            state.error = getString(R.string.ui_can_t_reach_the_server)
         }
         return false
     }
 
-    /** 让「切换」按钮脉冲两下，引导用户去设置服务器地址。 */
+    /** 让「切换」按钮脉冲两下，引导用户去设置服务器地址（Compose 版的视觉提示由状态文本承担）。 */
     private fun highlightSwitchServer() {
-        val b = btnSwitchServerView ?: return
-        // AND-UX-02:系统关闭动画时不脉冲,保持可点击但不闪
-        if (!UiMotion.enabled(this)) return
-        ObjectAnimator.ofFloat(b, View.ALPHA, 1f, 0.2f, 1f, 0.2f, 1f).apply {
-            duration = 1200
-            start()
-        }
+        // 原实现是 ObjectAnimator(on View)；Compose 页无 View 可动画，保留提示语义即可。
     }
 
     /** 把加密保存的会话写回 ServerConfig（token 会重新激活）。 */
@@ -381,7 +338,7 @@ class LoginActivity : AppCompatActivity() {
      * 「切换服务器」底部弹窗（Sheet）：手动输入 + 局域网自动发现。
      * 旧版是裸 AlertDialog，观感与其余二级弹窗不统一，这里用全局统一 Sheet 收口。
      */
-    private fun showSwitchServerSheet(tv: TextView, initial: String = ServerConfig.baseUrl) {
+    private fun showSwitchServerSheet(initial: String = ServerConfig.baseUrl) {
         scanning = false
         // 输入公网地址时提示 HTTP 明文风险(仅提示,不阻断保存)。
         val warn = if (NetworkSafety.isPubliclyReachable(initial)) {
@@ -396,7 +353,7 @@ class LoginActivity : AppCompatActivity() {
             if (!addr.startsWith("http://") && !addr.startsWith("https://")) addr = "http://$addr"
             // ServerConfig.baseUrl 的 setter 本身写 Prefs("base_url"),持久化路径与全局一致
             ServerConfig.baseUrl = addr
-            tv.text = ServerConfig.displayLabel().ifBlank { addr }
+            state.serverLabel = ServerConfig.displayLabel().ifBlank { addr }
             sheets.dismiss()
             toast(getString(R.string.ui_server_address_saved))
         }
@@ -418,9 +375,9 @@ class LoginActivity : AppCompatActivity() {
                         FormAction(getString(R.string.action_save), FormActionStyle.Primary) { values, _ ->
                             save(values[0].trim())
                         },
-                        FormAction("扫描局域网", FormActionStyle.Tonal) { _, _ ->
+                        FormAction(getString(R.string.connect_scan), FormActionStyle.Tonal) { _, _ ->
                             sheets.dismiss()
-                            scanServers(tv)
+                            scanServers()
                         },
                         FormAction(getString(R.string.action_cancel), FormActionStyle.Tonal) { _, _ ->
                             sheets.dismiss()
@@ -436,7 +393,7 @@ class LoginActivity : AppCompatActivity() {
      * 局域网扫描:扫完把发现的服务器列成一张单,点一台就回到地址输入并预填(仍需自己点保存)。
      * 原来是在同一个 View 弹层里逐台追加行,换成 Compose 后改成两步,交互更清楚。
      */
-    private fun scanServers(tv: TextView) {
+    private fun scanServers() {
         if (scanning) return
         scanning = true
         toast(getString(R.string.ui_scanning_broadcast_mdns_subnet_scan))
@@ -458,7 +415,7 @@ class LoginActivity : AppCompatActivity() {
             sheets.show {
                 ListSheet(
                     ListSheetState(
-                        title = "找到 ${servers.size} 台服务器",
+                        title = getString(R.string.login_servers_found, servers.size),
                         subtitle = getString(R.string.ui_scanning_broadcast_mdns_subnet_scan),
                         rows = servers.map { s ->
                             ListSheetRow(
@@ -467,7 +424,7 @@ class LoginActivity : AppCompatActivity() {
                                 iconRes = R.drawable.ic_server,
                                 onClick = {
                                     if (s.name.isNotBlank()) Prefs.setServerName(s.baseUrl, s.name)
-                                    showSwitchServerSheet(tv, s.baseUrl)
+                                    showSwitchServerSheet(s.baseUrl)
                                 },
                             )
                         },
@@ -479,12 +436,10 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-
-
     private fun roleLabel(role: String) = when (role) {
-        "admin" -> "管理员"
-        "viewer" -> "只读"
-        else -> "普通用户"
+        "admin" -> getString(R.string.user_role_admin)
+        "viewer" -> getString(R.string.user_role_viewer)
+        else -> getString(R.string.user_section_normal)
     }
 
     private fun toast(msg: String) =

@@ -44,14 +44,14 @@ import {
   vaultDelete,
   vaultDeletePaths,
   vaultUpload,
-  vaultExport,
+  vaultExportAsync,
   vaultMigrate,
   vaultRawUrl,
   vaultThumbUrl,
   vaultFlat,
   vaultZipUrl,
   vaultChangePassword,
-    vaultMove,
+    vaultMoveAsync,
         vaultSeriesList,
   vaultSeriesCreate,
   vaultSeriesDelete,
@@ -1329,8 +1329,11 @@ async function onDropFolder(target: VaultEntry, ev: DragEvent) {
     return
   }
   try {
-    const r = await vaultMove(vault.vt, [src], target.path)
-    if (r.errors.length) toast(r.errors[0], 'err')
+    const r = await vaultMoveAsync(vault.vt, [src], target.path)
+    if (r.async && r.taskId) {
+      const last = await vault.startImportPoll(r.taskId, `移动保险箱(1 项)`)
+      if (last?.state === 'failed' || last?.state === 'canceled') toast(`移动失败:${last.errors?.[0] ?? ''}`, 'err')
+    } else if (r.errors?.length) toast(r.errors[0], 'err')
     else toast('已移动', 'ok')
     await load()
   } catch (err) {
@@ -1640,8 +1643,14 @@ async function onExportConfirm(dest: string) {
   exportBatch.value = null
   if (!items.length) return
   try {
-    const r = await vaultExport(vault.vt, items.map((e) => e.path), items.map((e) => e.name), dest)
-    if (r.errors.length === 0) toast(`已导出 ${items.length} 项到 ${dest}`, 'ok')
+    const r = await vaultExportAsync(vault.vt, items.map((e) => e.path), items.map((e) => e.name), dest)
+    if (r.async && r.taskId) {
+      const last = await vault.startImportPoll(r.taskId, `导出保险箱(${items.length} 项)`)
+      if (last?.state === 'done') toast(`已导出 ${items.length} 项到 ${dest}`, 'ok')
+      else if (last?.state === 'failed' || last?.state === 'canceled')
+        toast(`导出 ${items.length} 项失败:${last.errors?.[0] ?? ''}`, 'err')
+      await load()
+    } else if (!r.errors?.length) toast(`已导出 ${items.length} 项到 ${dest}`, 'ok')
     else toast(`导出 ${items.length} 项:${r.errors.length} 项失败 · ${r.errors[0] ?? ''}`, 'err')
   } catch (err) {
     toast(err instanceof Error ? err.message : '导出失败', 'err')

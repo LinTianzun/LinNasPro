@@ -7,6 +7,16 @@ import { PollBackoff } from '@/lib/poll'
 const LS_VT = 'linnas_vault_token'
 const LS_EXPIRES = 'linnas_vault_expires'
 
+/** 保险箱后台任务类型:页内进度条对所有类型共用同一个展示槽位。 */
+export const VAULT_TASK_KINDS = ['import', 'export', 'move', 'copy'] as const
+
+/** 保险箱后台任务的中文标签(如「导出保险箱(3 项)」)。 */
+export function vaultTaskLabel(kind: string, count: number): string {
+  const name =
+    kind === 'export' ? '导出保险箱' : kind === 'move' ? '移动保险箱' : kind === 'copy' ? '复制保险箱' : '移入保险箱'
+  return `${name}(${count} 项)`
+}
+
 /** 本地令牌是否已过期(unix 秒)。服务端会滑动续期,但前端以最近一次
  *  status/unlock 拿到的 expires 为准,避免长期打开的页面一直显示已解锁。 */
 function tokenExpired(): boolean {
@@ -134,7 +144,7 @@ export const useVaultStore = defineStore('vault', {
       this.importTimer = null
       this.importTask = null
     },
-    /** 接续:页面(重新)打开时从服务端拉任务列表,挂上最近一个未结束的导入任务并继续轮询。
+    /** 接续:页面(重新)打开时从服务端拉任务列表,挂上最近一个未结束的保险箱任务并继续轮询。
      *  服务端任务本来就落盘,进程重启后 running 已恢复为 pending 自动续跑。 */
     attachImportTask() {
       if (this.importTask || !this.vt || this.importTimer) return
@@ -143,9 +153,11 @@ export const useVaultStore = defineStore('vault', {
         this.importTimer = null
         try {
           const r = await vaultApi.vaultTasksList(vt)
-          const t = (r.tasks ?? []).find((x) => x.kind === 'import' && ['pending', 'running', 'paused'].includes(x.state))
+          const t = (r.tasks ?? []).find(
+            (x) => (VAULT_TASK_KINDS as readonly string[]).includes(x.kind) && ['pending', 'running', 'paused'].includes(x.state),
+          )
           if (!t) return
-          void this.startImportPoll(t.id, `移入保险箱(${t.items?.length ?? 0} 项)`)
+          void this.startImportPoll(t.id, vaultTaskLabel(t.kind, t.items?.length ?? 0))
         } catch {
           /* 令牌失效等:不挂 */
         }

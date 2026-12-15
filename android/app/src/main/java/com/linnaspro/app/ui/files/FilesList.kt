@@ -170,10 +170,10 @@ internal fun rowThumb(x: ListRow, basePath: String): String? {
     return vp.ifEmpty { null }
 }
 
-/** 文件页根视图的两个入口之外的三个跨库入口(设计稿:库卡下方的「我的收藏 / 文件分享 / 回收站」)。 */
-enum class FilesExtra { FavoriteCollections, Favorites, Collections, Shares, Trash }
+/** 文件页根视图的跨库入口(设计稿:库卡下方的「我的收藏与合集 / 保险箱 / 文件分享 / 回收站」)。 */
+enum class FilesExtra { FavoriteCollections, Favorites, Collections, Vault, Shares, Trash }
 
-/** 库卡下方的三行卡:我的收藏 / 文件分享 / 回收站。 */
+/** 库卡下方的四行卡:我的收藏与合集 / 保险箱 / 文件分享 / 回收站。 */
 @Composable
 private fun RootExtrasCard(onExtra: (FilesExtra) -> Unit) {
     val colors = LocalLinNasColors.current
@@ -186,6 +186,8 @@ private fun RootExtrasCard(onExtra: (FilesExtra) -> Unit) {
     ) {
         ExtraRow(R.drawable.ic_star, colors.primary, stringResource(R.string.files_quick_favcol),
             stringResource(R.string.files_quick_favcol_meta), last = false) { onExtra(FilesExtra.FavoriteCollections) }
+        ExtraRow(R.drawable.ic_lock, colors.primary, stringResource(R.string.files_quick_vault),
+            stringResource(R.string.files_quick_vault_meta), last = false) { onExtra(FilesExtra.Vault) }
         ExtraRow(R.drawable.ic_link, colors.text, stringResource(R.string.files_quick_shares),
             stringResource(R.string.files_quick_shares_meta), last = false) { onExtra(FilesExtra.Shares) }
         ExtraRow(R.drawable.ic_trash_bin, colors.danger, stringResource(R.string.files_quick_trash),
@@ -883,4 +885,3 @@ private fun ThumbImage(
 
 /** 供单测使用的排序后行键列表(与 Compose key 一致)。 */
 internal fun rowKeys(rows: List<ListRow>, basePath: String): List<String> = rows.map { rowKey(it, basePath) }
-

@@ -457,14 +457,14 @@ internal fun LinNasProClient.spaceDeleteConversation(id: String) {
 
 /** 附件直链:优先用服务端随消息返回的签名 url(带 exp/sig),为空时才按 id 回落拼接。 */
 internal fun LinNasProClient.spaceAttachmentUrl(a: SpaceAttachment, download: Boolean = false): String =
-    a.url.ifBlank { spaceAttachmentUrl(a.id, download) }
+    absoluteUrl(a.url.ifBlank { spaceAttachmentUrl(a.id, download) })
 
 /**
  * 附件缩略图直链:优先用服务端返回的签名 [SpaceAttachment.thumbUrl](带 exp/sig),
  * 为空时按 id 回落拼接(仅供缩略图接口,固定宽度 320)。图片不调用本方法。
  */
 internal fun LinNasProClient.spaceAttachmentThumbUrl(a: SpaceAttachment): String =
-    a.thumbUrl.ifBlank { url("/api/space/attachment/thumb", mapOf("id" to a.id, "w" to "320")) }
+    absoluteUrl(a.thumbUrl.ifBlank { url("/api/space/attachment/thumb", mapOf("id" to a.id, "w" to "320")) })
 
 /**
  * 下载附件字节写入 [out](批量下载),signedUrl 非空时直接用(签名已在 URL 里),否则按 id 生成带令牌直链。
@@ -476,7 +476,7 @@ internal fun LinNasProClient.spaceDownloadAttachmentTo(
     out: java.io.OutputStream,
     onProgress: (Long, Long) -> Unit = { _, _ -> },
 ) {
-    val target = signedUrl.ifBlank { spaceAttachmentUrl(id, download = true, withToken = true) }
+    val target = absoluteUrl(signedUrl.ifBlank { spaceAttachmentUrl(id, download = true, withToken = true) })
     val req = Request.Builder().url(target).get().build()
     http.newCall(req).execute().use { resp ->
         if (!resp.isSuccessful) throw ApiException(parseErr(resp.body?.string().orEmpty(), resp.code))

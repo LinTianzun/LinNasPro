@@ -275,6 +275,13 @@
     <string name="vault_series_need_file">请选择文件或文件夹(文件夹只收其中的文件)</string>
     <string name="vault_series_target_none">所选内容无法加入系列</string>
     <string name="vault_series_remove_confirm">确认从系列中移除所选的 %1$d 项?(只移出系列,不会删除文件)</string>
+    <string name="vault_series_search_hint">搜索系列</string>
+    <string name="vault_series_no_match">没有匹配的系列</string>
+    <string name="vault_series_no_match_hint">换个关键词,或清空搜索框再看看。</string>
+    <string name="vault_series_view_grid">切换为网格视图</string>
+    <string name="vault_series_view_list">切换为列表视图</string>
+    <string name="vault_series_no_playable">这个系列里没有可播放的音视频</string>
+    <string name="vault_series_add_content_hint">已回到保险箱:长按文件 → 批量操作 → 加入系列</string>
     <string name="vault_select">选择</string>
     <string name="vault_select_done">完成</string>
     <string name="vault_favorites_recent">收藏与最近</string>
@@ -1706,6 +1713,8 @@
     <string name="shares_stat_total">总计</string>
     <string name="files_quick_favcol">我的收藏与合集</string>
     <string name="files_quick_favcol_meta">收藏的媒体 / 合集列表</string>
+    <string name="files_quick_vault">保险箱</string>
+    <string name="files_quick_vault_meta">加密保存的私密文件与我的系列</string>
     <string name="files_favcol_favorites">我的收藏</string>
     <string name="files_favcol_collections">合集</string>
     <string name="me_item_connection">连接服务器</string>
@@ -2181,4 +2190,10 @@
     <string name="space_bulk_delete_failed">删除失败：%1$s</string>
     <string name="space_bulk_zip_done">已保存到 %1$s</string>
     <string name="space_bulk_zip_failed">下载失败：%1$s</string>
+    <string name="login_welcome">欢迎,%1$s(%2$s)</string>
+    <string name="login_too_many_attempts">尝试次数过多,请在 %1$d 秒后重试</string>
+    <string name="login_failed_msg">登录失败: %1$s</string>
+    <string name="login_fingerprint_user">指纹登录 · %1$s</string>
+    <string name="login_saved_user">使用已保存的登录信息进入 · %1$s</string>
+    <string name="login_servers_found">找到 %1$d 台服务器</string>
 </resources>

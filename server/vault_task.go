@@ -43,8 +43,9 @@ type vaultTaskItem struct {
 
 type vaultTask struct {
 	ID         string          `json:"id"`
-	Kind       string          `json:"kind"` // import | export
+	Kind       string          `json:"kind"` // import | export | move | copy
 	Dest       string          `json:"dest"`
+	SeriesUser string          `json:"seriesUser,omitempty"` // 异步 move 的系列归属(来自 X-Series-User / 登录名)
 	State      string          `json:"state"`
 	Items      []vaultTaskItem `json:"items"`
 	TotalBytes int64           `json:"totalBytes"`
@@ -164,8 +165,13 @@ func vaultTaskAsTask(t *vaultTask) *Task {
 		return nil
 	}
 	title := "移入保险箱"
-	if t.Kind == "export" {
+	switch t.Kind {
+	case "export":
 		title = "导出保险箱"
+	case "move":
+		title = "移动保险箱文件"
+	case "copy":
+		title = "复制保险箱文件"
 	}
 	if n := len(t.Items); n > 0 {
 		title = fmt.Sprintf("%s · %d 项", title, n)
@@ -252,8 +258,13 @@ func vaultTaskAsUnifiedTask(t *vaultTask) *Task {
 		errs = strings.Join(t.Errors, "; ")
 	}
 	title := "保险箱导入"
-	if t.Kind == "export" {
+	switch t.Kind {
+	case "export":
 		title = "保险箱导出"
+	case "move":
+		title = "保险箱移动"
+	case "copy":
+		title = "保险箱复制"
 	}
 	meta, _ := json.Marshal(map[string]any{
 		"vault": true, "dest": t.Dest, "skipped": t.Skipped,
@@ -442,6 +453,10 @@ func (s *Server) runVaultTask(t *vaultTask, mk []byte) {
 		s.runVaultImportTask(t, mk)
 	case "export":
 		s.runVaultExportTask(t, mk)
+	case "move":
+		s.runVaultMoveTask(t, mk)
+	case "copy":
+		s.runVaultCopyTask(t, mk)
 	default:
 		s.vaultTasks.finish(t, true)
 	}
@@ -597,6 +612,105 @@ func (s *Server) runVaultExportTask(t *vaultTask, mk []byte) {
 	s.vaultTasks.finish(t, len(t.Errors) > 0)
 }
 
+// runVaultMoveTask 是异步「移动(换存储库)」任务:逐项走 handleVaultMove 的同一套
+// 逻辑(跨盘 movePathCrossDevice 自动退化为复制+校验+删源),按项累计进度。
+func (s *Server) runVaultMoveTask(t *vaultTask, mk []byte) {
+	destAbs, derr := s.vaultDestAbs(t.Dest)
+	if derr != nil {
+		s.vaultTasks.addError(t, "目标文件夹无效")
+		s.vaultTasks.finish(t, true)
+		return
+	}
+	for i := range t.Items {
+		if t.Items[i].Done {
+			continue
+		}
+		if t.State == vaultTaskPaused {
+			return
+		}
+		it := &t.Items[i]
+		abs, encrypted, disp, err := s.vaultLookup(it.Source, mk)
+		if err != nil || s.isVaultRootAbs(abs) {
+			s.vaultTasks.addError(t, it.Name+": 文件不存在")
+			s.vaultTasks.itemDone(t, i)
+			continue
+		}
+		if filepath.Clean(abs) == filepath.Clean(destAbs) || withinRoot(abs, destAbs) {
+			s.vaultTasks.addError(t, disp+": 不能移动到自身内部")
+			s.vaultTasks.itemDone(t, i)
+			continue
+		}
+		info, serr := os.Stat(abs)
+		if serr != nil {
+			s.vaultTasks.addError(t, disp+": 文件不存在")
+			s.vaultTasks.itemDone(t, i)
+			continue
+		}
+		newAbs, merr := s.movePathCrossDevice(mk, abs, destAbs, encrypted, info.IsDir())
+		if merr != nil {
+			s.vaultTasks.addError(t, disp+": 移动失败: "+merr.Error())
+			s.vaultTasks.itemDone(t, i)
+			continue
+		}
+		s.rewriteSeriesAfterMoveFor(t.SeriesUser, it.Source, s.vaultEntryRel(mk, newAbs))
+		s.vaultTasks.addBytes(t, it.Size)
+		s.vaultTasks.itemDone(t, i)
+	}
+	s.vaultTasks.finish(t, len(t.Errors) > 0)
+}
+
+// runVaultCopyTask 是异步「复制」任务:逐项复制目录树/文件并累计进度。
+func (s *Server) runVaultCopyTask(t *vaultTask, mk []byte) {
+	destAbs, derr := s.vaultDestAbs(t.Dest)
+	if derr != nil {
+		s.vaultTasks.addError(t, "目标文件夹无效")
+		s.vaultTasks.finish(t, true)
+		return
+	}
+	for i := range t.Items {
+		if t.Items[i].Done {
+			continue
+		}
+		if t.State == vaultTaskPaused {
+			return
+		}
+		it := &t.Items[i]
+		abs, encrypted, disp, err := s.vaultLookup(it.Source, mk)
+		if err != nil || s.isVaultRootAbs(abs) {
+			s.vaultTasks.addError(t, it.Name+": 文件不存在")
+			s.vaultTasks.itemDone(t, i)
+			continue
+		}
+		info, serr := os.Stat(abs)
+		if serr != nil {
+			s.vaultTasks.addError(t, disp+": 文件不存在")
+			s.vaultTasks.itemDone(t, i)
+			continue
+		}
+		if info.IsDir() {
+			if withinRoot(abs, destAbs) {
+				s.vaultTasks.addError(t, disp+": 不能复制到自身内部")
+				s.vaultTasks.itemDone(t, i)
+				continue
+			}
+			newDir, rerr := s.copyVaultTree(mk, abs, destAbs)
+			if rerr != nil {
+				s.vaultTasks.addError(t, disp+": 复制失败: "+rerr.Error())
+				s.vaultTasks.itemDone(t, i)
+				continue
+			}
+			_ = s.vaultRekeyTree(mk, newDir)
+		} else if _, rerr := s.copyVaultFileAs(mk, abs, destAbs, disp, encrypted); rerr != nil {
+			s.vaultTasks.addError(t, disp+": 复制失败: "+rerr.Error())
+			s.vaultTasks.itemDone(t, i)
+			continue
+		}
+		s.vaultTasks.addBytes(t, it.Size)
+		s.vaultTasks.itemDone(t, i)
+	}
+	s.vaultTasks.finish(t, len(t.Errors) > 0)
+}
+
 // enqueueVaultImport 把存储库里的文件/文件夹加入导入队列(不带父目录链)。
 // vaultExistingMap 递归扫描整个保险箱(vaultDir 根,含所有子目录),
 // 收集「显示名 -> 明文大小」,供导入去重:同名同大小的条目按「已存在」跳过。
@@ -692,6 +806,57 @@ func (s *Server) enqueueVaultExport(rels []string, dest string, mk []byte) *vaul
 		t.TotalBytes += item.Size
 	}
 	return t
+}
+
+// vaultRelTaskSize 计算一个保险箱相对路径条目的明文字节数(与导出任务同一口径)。
+func (s *Server) vaultRelTaskSize(mk []byte, rel string) int64 {
+	abs, _, _, err := s.vaultLookup(rel, mk)
+	if err != nil {
+		return 0
+	}
+	info, serr := os.Stat(abs)
+	if serr != nil {
+		return 0
+	}
+	if info.IsDir() {
+		return vaultTreePlainBytes(mk, abs)
+	}
+	if isEncryptedContainer(abs) {
+		if h, herr := vaultContainerHeader(abs); herr == nil {
+			return h.PlainSize
+		}
+	}
+	return info.Size()
+}
+
+// enqueueVaultRelTask 为 move / copy 建一条待办任务(与 import/export 同一队列)。
+func (s *Server) enqueueVaultRelTask(kind string, rels []string, dest string, mk []byte) *vaultTask {
+	t := &vaultTask{
+		ID:        "vt" + randHex(8),
+		Kind:      kind,
+		Dest:      dest,
+		State:     vaultTaskPending,
+		CreatedAt: time.Now().Unix(),
+		UpdatedAt: time.Now().Unix(),
+	}
+	for _, rel := range rels {
+		item := vaultTaskItem{Source: rel, Name: vaultRelBase(rel), Size: s.vaultRelTaskSize(mk, rel)}
+		t.Items = append(t.Items, item)
+		t.TotalBytes += item.Size
+	}
+	return t
+}
+
+// enqueueVaultMove 把保险箱里的条目加入移动(换存储库)队列。
+func (s *Server) enqueueVaultMove(rels []string, dest string, mk []byte, seriesUser string) *vaultTask {
+	t := s.enqueueVaultRelTask("move", rels, dest, mk)
+	t.SeriesUser = seriesUser
+	return t
+}
+
+// enqueueVaultCopy 把保险箱里的条目加入复制队列。
+func (s *Server) enqueueVaultCopy(rels []string, dest string, mk []byte) *vaultTask {
+	return s.enqueueVaultRelTask("copy", rels, dest, mk)
 }
 
 func vaultVPathBase(vp string) string {

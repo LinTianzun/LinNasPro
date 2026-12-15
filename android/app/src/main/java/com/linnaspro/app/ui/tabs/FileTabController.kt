@@ -324,6 +324,8 @@ class FileTabController(
             // 合集统一走 FavCol 页的合集 tab(旧的 CollectionsActivity 只按视频类型展开,
             // 合集里放文件夹时会显示「暂无视频」,看起来像没有内容)。
             FilesExtra.Collections -> com.linnaspro.app.FavColActivity.start(host.context, collectionsTab = true)
+            FilesExtra.Vault ->
+                host.context.startActivity(android.content.Intent(host.context, com.linnaspro.app.VaultActivity::class.java))
             FilesExtra.Shares ->
                 host.context.startActivity(android.content.Intent(host.context, SharesActivity::class.java))
             FilesExtra.Trash ->

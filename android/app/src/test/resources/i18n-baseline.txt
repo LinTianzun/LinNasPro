@@ -11,10 +11,8 @@
 2	com/linnaspro/app/ClientVault.kt
 6	com/linnaspro/app/CollectionPicker.kt
 35	com/linnaspro/app/CollectionsActivity.kt
-1	com/linnaspro/app/CrashActivity.kt
 3	com/linnaspro/app/DownloadSaver.kt
 4	com/linnaspro/app/LinNasClient.kt
-15	com/linnaspro/app/LoginActivity.kt
 19	com/linnaspro/app/MainActivity.kt
 4	com/linnaspro/app/Models.kt
 5	com/linnaspro/app/OfflineDownloadProtocol.kt

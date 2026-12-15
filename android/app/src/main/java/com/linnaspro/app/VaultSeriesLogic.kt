@@ -477,6 +477,8 @@ internal fun VaultActivity.confirmDeleteSeries(s: VaultSeriesItem) {
 internal fun VaultActivity.showSeriesMenu(s: VaultSeriesItem) {
     val items = listOf(
         ActionItem(getString(R.string.vault_series_open), iconRes = R.drawable.ic_folder) { openSeries(s) },
+        ActionItem(getString(R.string.ui_play_all), iconRes = R.drawable.ic_play) { playAllInSeries() },
+        ActionItem(getString(R.string.favcol_add_content), iconRes = R.drawable.ic_folder_add) { beginSeriesAddContent() },
         ActionItem(getString(R.string.vault_series_rename), iconRes = R.drawable.ic_edit) { promptRenameSeries(s) },
         ActionItem(getString(R.string.vault_series_cover_color), iconRes = R.drawable.ic_image) { showCoverColors(s) },
         ActionItem(getString(R.string.vault_series_cover_auto), iconRes = R.drawable.ic_refresh) { setSeriesCover(s, null, "") },
@@ -909,6 +911,30 @@ internal fun VaultActivity.seriesDrillUp() {
     } else {
         enterSeriesDir(parent)
     }
+}
+
+/**
+ * 系列详情顶部的「播放全部」:按系列内顺序取第一条可播放音视频,
+ * 交给与单点一样的 [startSeriesPlayer](同一套递归连播队列)。
+ */
+internal fun VaultActivity.playAllInSeries() {
+    val token = vt ?: return
+    lifecycleScope.launch {
+        val queue = seriesQueueDeep(token)
+        val first = queue.firstOrNull()
+        if (first == null) {
+            toast(getString(R.string.vault_series_no_playable))
+            return@launch
+        }
+        startSeriesPlayer(first.first)
+    }
+}
+
+/** 系列详情顶部的「添加内容」:回到保险箱根目录,按既有「批量操作 → 加入系列」流程选文件。 */
+internal fun VaultActivity.beginSeriesAddContent() {
+    if (vt == null) { toast(getString(R.string.vault_please_unlock)); return }
+    goVaultRoot()
+    toast(getString(R.string.vault_series_add_content_hint))
 }
 
 /**

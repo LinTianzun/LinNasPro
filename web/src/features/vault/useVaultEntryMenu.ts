@@ -2,13 +2,13 @@
 // 与菜单动作分发(打开/下载/zip/改名/移动/复制/导出/加入系列/移出/排序/详情/删除)。
 // 删除确认(delConfirm)与系列动作函数由调用方注入。
 import { ref } from 'vue'
-import { vaultCopy, vaultInfo, vaultLs, vaultMove, vaultRename, vaultRoots } from '@/api/modules/vault'
+import { vaultCopyAsync, vaultInfo, vaultLs, vaultMoveAsync, vaultRename, vaultRoots } from '@/api/modules/vault'
 import { vaultZipUrl } from '@/api/modules/vault'
 import { toast } from '@/stores/toast'
 import type { VaultEntry, VaultInfo, VaultRootStat } from '@/api/modules/vault'
 
 export function useVaultEntryMenu(deps: {
-  vault: { vt: string | null }
+  vault: { vt: string | null; startImportPoll?: (taskId: string, label: string) => Promise<unknown> }
   /** 菜单动作:进入目录(父组件导航)。 */
   enter: (e: VaultEntry) => void
   /** 菜单动作:导出条目(父组件)。 */
@@ -124,12 +124,19 @@ export function useVaultEntryMenu(deps: {
   }
   async function confirmPick() {
     if (!pickMode.value || pickPaths.value.length === 0 || !deps.vault.vt) return
+    const mode = pickMode.value
+    const count = pickPaths.value.length
     try {
-      const fn = pickMode.value === 'move' ? vaultMove : vaultCopy
+      const fn = mode === 'move' ? vaultMoveAsync : vaultCopyAsync
       const r = await fn(deps.vault.vt, pickPaths.value, pickDir.value)
-      if (r.errors.length) toast(r.errors[0], 'err')
-      else toast(pickMode.value === 'move' ? '已移动' : '已复制', 'ok')
-      pickOpenVault.value = false
+      if (r.async && r.taskId) {
+        pickOpenVault.value = false
+        await deps.vault.startImportPoll?.(r.taskId, `${mode === 'move' ? '移动保险箱' : '复制保险箱'}(${count} 项)`)
+      } else {
+        if (r.errors?.length) toast(r.errors[0], 'err')
+        else toast(mode === 'move' ? '已移动' : '已复制', 'ok')
+        pickOpenVault.value = false
+      }
       await deps.load()
     } catch (err) {
       toast(err instanceof Error ? err.message : '操作失败', 'err')

@@ -227,12 +227,24 @@ internal fun LinNasProClient.vaultMove(vt: String, paths: List<String>, dest: St
         JSONObject().put("paths", JSONArray(paths)).put("dest", dest).toString(),
         mapOf("vt" to vt)))
 
+/** 异步移动(换存储库):后台逐项搬并回报进度;返回 {taskId,count}。 */
+internal fun LinNasProClient.vaultMoveAsync(vt: String, paths: List<String>, dest: String): JSONObject =
+    JSONObject(post("/api/vault/move",
+        JSONObject().put("paths", JSONArray(paths)).put("dest", dest).put("async", true).toString(),
+        mapOf("vt" to vt)))
+
 /** POST /api/vault/copy {paths,dest} → {ok,count,errors}。 */
 
 /** POST /api/vault/copy {paths,dest} → {ok,count,errors}。 */
 internal fun LinNasProClient.vaultCopy(vt: String, paths: List<String>, dest: String): JSONObject =
     JSONObject(post("/api/vault/copy",
         JSONObject().put("paths", JSONArray(paths)).put("dest", dest).toString(),
+        mapOf("vt" to vt)))
+
+/** 异步复制:后台逐项复制并回报进度;返回 {taskId,count}。 */
+internal fun LinNasProClient.vaultCopyAsync(vt: String, paths: List<String>, dest: String): JSONObject =
+    JSONObject(post("/api/vault/copy",
+        JSONObject().put("paths", JSONArray(paths)).put("dest", dest).put("async", true).toString(),
         mapOf("vt" to vt)))
 
 /** POST /api/vault/info {path} → 单个条目详情(name/path/size/modTime/isDir/encrypted/kind/fileCount)。 */

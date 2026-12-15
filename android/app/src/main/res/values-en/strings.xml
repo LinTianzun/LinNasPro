@@ -275,6 +275,13 @@
     <string name="vault_series_need_file">Pick files or folders (folders contribute their files)</string>
     <string name="vault_series_target_none">Nothing selected can be added to a series</string>
     <string name="vault_series_remove_confirm">Remove the %1$d selected items from this series? (They stay in the vault.)</string>
+    <string name="vault_series_search_hint">Search series</string>
+    <string name="vault_series_no_match">No matching series</string>
+    <string name="vault_series_no_match_hint">Try another keyword or clear the search box.</string>
+    <string name="vault_series_view_grid">Switch to grid view</string>
+    <string name="vault_series_view_list">Switch to list view</string>
+    <string name="vault_series_no_playable">This series has no playable video or audio</string>
+    <string name="vault_series_add_content_hint">Back in the vault: long-press files → Batch actions → Add to series</string>
     <string name="vault_select">Select</string>
     <string name="vault_select_done">Done</string>
     <string name="vault_favorites_recent">Favorites &amp; recent</string>
@@ -1690,6 +1697,8 @@
     <string name="shares_stat_total">Total</string>
     <string name="files_quick_favcol">Favorites &amp; collections</string>
     <string name="files_quick_favcol_meta">Saved media / collections</string>
+    <string name="files_quick_vault">Vault</string>
+    <string name="files_quick_vault_meta">Encrypted private files and my series</string>
     <string name="files_favcol_favorites">Favorites</string>
     <string name="files_favcol_collections">Collections</string>
     <string name="me_item_connection">Connect server</string>
@@ -2181,4 +2190,10 @@
     <string name="space_bulk_delete_failed">Delete failed: %1$s</string>
     <string name="space_bulk_zip_done">Saved to %1$s</string>
     <string name="space_bulk_zip_failed">Download failed: %1$s</string>
+    <string name="login_welcome">Welcome, %1$s (%2$s)</string>
+    <string name="login_too_many_attempts">Too many attempts. Try again in %1$d seconds</string>
+    <string name="login_failed_msg">Login failed: %1$s</string>
+    <string name="login_fingerprint_user">Fingerprint sign-in · %1$s</string>
+    <string name="login_saved_user">Sign in with saved credentials · %1$s</string>
+    <string name="login_servers_found">Found %1$d servers</string>
 </resources>
