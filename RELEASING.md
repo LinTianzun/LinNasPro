@@ -1,4 +1,4 @@
-﻿# 构建与发布
+# 构建与发布
 
 ## 组件版本
 
@@ -6,7 +6,7 @@
 
 | 组件 | 当前版本 | 版本号维护位置 |
 |---|---:|---|
-| Windows 服务端 | 1.18.92 | `server/config.go`（`Version`） |
+| Windows 服务端 | 1.18.93 | `server/config.go`（`Version`） |
 | Android 客户端 | 2.4.79，`versionCode` 为 290 | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.57（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
 

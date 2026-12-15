@@ -149,11 +149,20 @@ object OfflineStore {
     /**
      * 主线程安全:只读内存索引判断「是否有已完成的本地文件」,不碰 Room。
      * 索引未命中或文件已被外部删除时返回 null(调用方应回落到服务端地址)。
+     * 命中后再比一次 f.length() 与登记的 size:不匹配视为损坏/截断缓存,
+     * 当作无缓存返回并异步删掉坏文件,避免播放器拿半截容器报解析错误。
      */
     fun localFileCached(ctx: Context, vpath: String?): File? {
         if (vpath.isNullOrBlank()) return null
-        doneIndex[vpath] ?: return null
-        return runCatching { fileFor(ctx, vpath).takeIf { it.isFile } }.getOrNull()
+        val size = doneIndex[vpath] ?: return null
+        val f = runCatching { fileFor(ctx, vpath).takeIf { it.isFile } }.getOrNull() ?: return null
+        if (f.length() != size) {
+            touchScope.launch {
+                runCatching { f.delete() }
+            }
+            return null
+        }
+        return f
     }
 
     /** 主线程安全的批量映射(离线相册用):只读内存索引,不做全表扫描。 */

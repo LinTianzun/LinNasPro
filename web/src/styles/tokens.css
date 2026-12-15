@@ -98,7 +98,7 @@
   --sh-disc: 0 20px 44px rgb(11 18 32 / 45%), inset 0 0 0 1px rgb(255 255 255 / 8%), inset 0 0 30px rgb(11 18 32 / 70%);
 
   /* ---- 布局 ---- */
-  --page-max-fluid: clamp(1120px, 84vw, 1600px);
+  --page-max-fluid: clamp(1280px, 96vw, 2560px);
 
   /* ---- 品牌点缀色(跨主题不变) ---- */
   --l-mint: #79E2B6;

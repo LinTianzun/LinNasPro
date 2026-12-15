@@ -133,6 +133,47 @@ func TestSpacePeersSelfDevices(t *testing.T) {
 	}
 }
 
+// 2c) 设备管理里改过别名后,「新建会话」里列出的设备要显示别名(而不是消息表里的旧名)。
+func TestSpacePeersUsesDeviceAlias(t *testing.T) {
+	s := newConvTestServer(t)
+	alice := convSession(t, s, "alice")
+	convSend(t, s, alice, "", "seed-a", "dev-a")
+
+	// 在设备管理里给 dev-a 起别名(模拟用户在「设备管理」页改名)。
+	s.devices.record("192.168.1.10", "LinNasPro-Android/2.4.79 (RMX5010)", "RMX5010", "dev-a")
+	s.devices.update(deviceRegistryID("dev-a"), "林知雨的手机", false)
+
+	rec := convDo(t, alice, http.MethodGet, "/api/space/peers", nil, "dev-a", s.handleSpacePeers)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("拉取 peers 失败: %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Accounts []struct {
+			Self    bool `json:"self"`
+			Devices []struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"devices"`
+		} `json:"accounts"`
+	}
+	decodeJSON(t, rec, &out)
+	found := false
+	for _, acc := range out.Accounts {
+		for _, d := range acc.Devices {
+			if d.ID != "dev-a" {
+				continue
+			}
+			found = true
+			if d.Name != "林知雨的手机" {
+				t.Fatalf("dev-a 在 peers 里应显示别名「林知雨的手机」,实际 %q", d.Name)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("peers 里应列出 dev-a,实际 %+v", out.Accounts)
+	}
+}
+
 // attachToMessage 为某条消息造一条真实文件附件。
 func attachToMessage(t *testing.T, s *Server, owner string, seq int64, id, name, content string) {
 	t.Helper()

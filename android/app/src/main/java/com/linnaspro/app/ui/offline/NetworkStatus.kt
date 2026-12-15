@@ -38,6 +38,10 @@ object NetworkStatus {
 
     /** 任意一次请求拿到响应(不论 2xx/4xx/5xx)都说明网络可达。 */
     fun recordSuccess() {
+        // 服务端能应答 = 链路真的通。系统网络回调有时会误报 onLost(Wi-Fi 切网、
+        // VPN 抢占、基线切换等),此前 recordSuccess 只清失败计数、不拉回 online,
+        // 于是「当前离线」横幅会永久挂在界面上 —— 这里以「有响应」为准恢复在线。
+        online = true
         consecutiveFailures = 0
         publish()
     }

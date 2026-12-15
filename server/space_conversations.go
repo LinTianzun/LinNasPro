@@ -1219,6 +1219,32 @@ type spacePeerAccount struct {
 	Devices []spacePeerDevice `json:"devices"`
 }
 
+// applyPeerAliases 用设备管理里的命名覆盖账号设备列表里的设备名。
+// 取值口径与 applySpaceAliases 一致:别名 > 设备管理里记录的最新客户端名 > 原值;
+// 取不到(设备从未访问过)时保留消息表里的原名,不做任何覆盖。
+func (s *Server) applyPeerAliases(accounts []spacePeerAccount) {
+	if s.devices == nil {
+		return
+	}
+	cache := map[string]string{}
+	for i := range accounts {
+		for j := range accounts[i].Devices {
+			did := accounts[i].Devices[j].ID
+			if did == "" {
+				continue
+			}
+			name, ok := cache[did]
+			if !ok {
+				name = s.devices.displayNameFor(did)
+				cache[did] = name
+			}
+			if name != "" {
+				accounts[i].Devices[j].Name = name
+			}
+		}
+	}
+}
+
 // peerDevices 聚合 space_messages 里的设备信息(按 owner + device_id)。
 func (st *spaceStore) peerDevices() (map[string][]spacePeerDevice, error) {
 	rows, err := st.db.Query(`SELECT owner, device_id, device_name, platform, MAX(created) AS last
@@ -1311,6 +1337,10 @@ func (s *Server) handleSpacePeers(w http.ResponseWriter, r *http.Request) {
 			out[i].Devices = []spacePeerDevice{}
 		}
 	}
+	// 设备管理里改过名(别名)后,「新建会话」里列出的设备也要显示别名 ——
+	// 否则前端拿到的还是消息里记录的旧名称(甚至 UA 派生的默认名)。
+	// 与 applySpaceAliases 同源:别名 > 客户端上报名 > 原值。
+	s.applyPeerAliases(out)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Self != out[j].Self {
 			return out[i].Self

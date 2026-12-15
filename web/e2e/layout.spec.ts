@@ -16,14 +16,28 @@ test('1920 下正文宽度随视口放宽且左右居中', async ({ page }) => {
   await expect(page.getByTestId('hero-title')).toBeVisible()
   const box = (await page.locator('.shell__main > *').first().boundingBox())!
   expect(box).not.toBeNull()
-  // 内容宽度 = clamp(1120px, 84vw, 1600px):1920 视口下封顶 1600px,不再两侧大片空白
+  // 内容宽度 = clamp(1280px, 96vw, 2560px):1920 视口下几乎铺满可用区,
+  // 不再因为 1600px 固定上限在两侧留出大片空白。
   expect(box.width).toBeGreaterThan(1280)
-  expect(box.width).toBeLessThanOrEqual(1601)
+  expect(box.width).toBeLessThanOrEqual(1921)
   // 在内容区(侧栏右侧)里居中:左右留白基本相等(允许 3px 误差)
   const host = (await page.locator('.shell__main').boundingBox())!
   const leftGap = box.x - host.x
   const rightGap = host.x + host.width - (box.x + box.width)
   expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(3)
+})
+
+test('2560 超宽屏下正文两侧留白不超过 40px(不再留出大片空白)', async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1200 })
+  await page.goto('/#/overview')
+  await expect(page.getByTestId('hero-title')).toBeVisible()
+  const box = (await page.locator('.shell__main > *').first().boundingBox())!
+  const host = (await page.locator('.shell__main').boundingBox())!
+  const leftGap = box.x - host.x
+  const rightGap = host.x + host.width - (box.x + box.width)
+  // clamp 上限 2560px,主区自身内边距(左右各 clamp(sp-4, 2.2vw, sp-8))是主要留白来源,
+  // 不允许再出现「几百像素」级别的空带。
+  expect(Math.max(leftGap, rightGap), '超宽屏两侧留白').toBeLessThanOrEqual(40)
 })
 
 test('页头主标题统一为 24px / 700', async ({ page }) => {

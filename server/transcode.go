@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -13,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -27,10 +29,81 @@ type videoEncoder struct {
 var (
 	encoderOnce   sync.Once
 	encoderPicked videoEncoder
-	// pixFmtCache 缓存「源文件是否适合硬件编码」,键含路径/大小/修改时间,
-	// 避免同一文件的多次 seek 转码重复跑 ffprobe。
-	pixFmtCache sync.Map
+	// sourceProbeCache 缓存 ffprobe 的汇总结果(像素格式/有无音视频/字幕编码),
+	// 键含路径/大小/修改时间,避免同一文件的多次 seek 转码重复跑 ffprobe。
+	sourceProbeCache sync.Map
 )
+
+// sourceProbe 是对源文件的一次 ffprobe 汇总结果。
+type sourceProbe struct {
+	// Probed 表示 ffprobe 是否成功跑过;false 时下面各项都不可信,调用方需回退。
+	Probed bool
+	// PixFmt 是「真实视频轨」的像素格式(attached_pic 封面不计入)。
+	PixFmt string
+	// HasVideo / HasAudio 表示是否存在真实视频轨 / 音频轨。
+	HasVideo bool
+	HasAudio bool
+	// SubCodecs 按字幕轨出现顺序给出编码名;下标即 -map 0:s:<i> 的 i。
+	SubCodecs []string
+}
+
+// probeSourceStreams 用 ffprobe 一次读出「真实视频轨像素格式 + 有无音视频 + 各字幕轨编码」。
+//
+// 关键点:视频轨要排除 attached_pic 封面(mkv/epub 常见),否则 ffprobe 的
+// -select_streams v:0 会把封面当成真视频(它排在流表前面),像素格式与编码选择全错。
+func probeSourceStreams(abs string) sourceProbe {
+	key := abs
+	if info, err := os.Stat(abs); err == nil {
+		key = fmt.Sprintf("%s|%d|%d", abs, info.ModTime().UnixNano(), info.Size())
+	}
+	if v, ok := sourceProbeCache.Load(key); ok {
+		return v.(sourceProbe)
+	}
+	p := sourceProbe{}
+	if fp := findFFprobe(); fp != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		cmd := exec.CommandContext(ctx, fp,
+			"-v", "error",
+			"-show_entries", "stream=codec_type,codec_name,pix_fmt:stream_disposition=attached_pic",
+			"-of", "json", abs)
+		cmd.SysProcAttr = hiddenProcAttr()
+		out, err := cmd.Output()
+		cancel()
+		if err == nil {
+			var probed struct {
+				Streams []struct {
+					CodecType  string `json:"codec_type"`
+					CodecName  string `json:"codec_name"`
+					PixFmt     string `json:"pix_fmt"`
+					Disposition struct {
+						AttachedPic int `json:"attached_pic"`
+					} `json:"disposition"`
+				} `json:"streams"`
+			}
+			if json.Unmarshal(out, &probed) == nil {
+				p.Probed = true
+				for _, st := range probed.Streams {
+					switch st.CodecType {
+					case "video":
+						if st.Disposition.AttachedPic == 1 {
+							continue // 封面图,不是真视频轨
+						}
+						if !p.HasVideo {
+							p.HasVideo = true
+							p.PixFmt = st.PixFmt
+						}
+					case "audio":
+						p.HasAudio = true
+					case "subtitle":
+						p.SubCodecs = append(p.SubCodecs, st.CodecName)
+					}
+				}
+			}
+		}
+	}
+	sourceProbeCache.Store(key, p)
+	return p
+}
 
 func softwareVideoEncoder() videoEncoder {
 	return videoEncoder{
@@ -52,35 +125,14 @@ func hardwareFriendlyPixelFormat(pixFmt string) bool {
 // sourceAllowsHardwareEncoder 用 ffprobe 读取源视频像素格式;探测失败时放行,
 // 保持与没有该检查时一致的行为。
 func sourceAllowsHardwareEncoder(abs string) bool {
-	info, err := os.Stat(abs)
-	key := abs
-	if err == nil {
-		key = fmt.Sprintf("%s|%d|%d", abs, info.ModTime().UnixNano(), info.Size())
+	p := probeSourceStreams(abs)
+	if !p.Probed || p.PixFmt == "" {
+		return true
 	}
-	if v, ok := pixFmtCache.Load(key); ok {
-		return v.(bool)
+	allowed := hardwareFriendlyPixelFormat(p.PixFmt)
+	if !allowed {
+		log.Printf("源视频像素格式 %s 不适合硬件编码,改用 libx264: %s", p.PixFmt, filepath.Base(abs))
 	}
-	allowed := true
-	if fp := findFFprobe(); fp != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		cmd := exec.CommandContext(ctx, fp,
-			"-v", "error", "-select_streams", "v:0",
-			"-show_entries", "stream=pix_fmt",
-			"-of", "default=nw=1:nk=1", abs,
-		)
-		cmd.SysProcAttr = hiddenProcAttr()
-		out, perr := cmd.Output()
-		cancel()
-		if perr == nil {
-			if pf := strings.TrimSpace(string(out)); pf != "" {
-				allowed = hardwareFriendlyPixelFormat(pf)
-				if !allowed {
-					log.Printf("源视频像素格式 %s 不适合硬件编码,改用 libx264: %s", pf, filepath.Base(abs))
-				}
-			}
-		}
-	}
-	pixFmtCache.Store(key, allowed)
 	return allowed
 }
 
@@ -224,6 +276,161 @@ func (s *Server) acquireTranscodeOrCache(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// textSubtitleCodec 判断字幕轨能否转成 mp4 的 mov_text 文本字幕。
+// 位图字幕(PGS/DVD/DVB 等)是画面而非文本,mov_text 编不了,
+// 老实现用 -map 0:s? 全量映射,遇到位图字幕会直接让整条转码失败。
+func textSubtitleCodec(codec string) bool {
+	switch strings.ToLower(strings.TrimSpace(codec)) {
+	case "subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text",
+		"microdvd", "sami", "realtext", "subviewer", "subviewer1", "stl", "ttml":
+		return true
+	}
+	return false
+}
+
+// transcodeMapArgs 按源探测结果拼出 ffmpeg 的 -map / -c:s 参数。
+//
+// 关键:视频轨必须用大写 V 选择器(排除 attached_pic 封面)。mkv/epub 的封面
+// 通常排在流表最前面,-map 0:v:0 会把封面当主视频,产出「只有字幕没有画面」的
+// mp4 —— 客户端表现为完全黑屏/播不了,而 ffmpeg 退出码仍是 0。
+func transcodeMapArgs(p sourceProbe) []string {
+	args := []string{
+		// 真实视频轨(排除封面);没有视频时用 ? 允许跳过。
+		"-map", "0:V:0?",
+		// 音频轨全带:Android 播放器支持切多音轨(国语/原声),
+		// 丢掉多音轨等于砍功能。? 保证无音轨时不报错。
+		"-map", "0:a?",
+	}
+	for i, codec := range p.SubCodecs {
+		if !textSubtitleCodec(codec) {
+			continue
+		}
+		// 下标是字幕轨在源文件里的序号(与 ffprobe 的 s 顺序一致),
+		// 跳过位图字幕后仍用原始序号,避免错位。
+		args = append(args, "-map", fmt.Sprintf("0:s:%d", i))
+	}
+	// 内嵌软字幕(mkv 等)随转码一起带进 mp4:下载/外部播放器(VLC 等)能直接显示。
+	// `?` 表示无源可跳(无字幕轨的视频不报错);mov_text 是 mp4 的标准字幕编码。
+	// 浏览器页内播放仍走 /api/subtitle 的 WebVTT 轨(Chrome 不渲染 mp4 内嵌字幕)。
+	args = append(args, "-c:s", "mov_text")
+	return args
+}
+
+// transcodeOutputHasVideo 校验转码产物确实含视频轨。
+// 老实现可能产出「只有字幕没有画面」的 mp4,一旦落盘缓存,之后每次秒开都播不了,
+// 所以缓存前必须确认产物里有真视频。
+func transcodeOutputHasVideo(path string) bool {
+	fp := findFFprobe()
+	if fp == "" {
+		return true // 没有 ffprobe 就无法校验,别把缓存挡掉
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, fp,
+		"-v", "error", "-select_streams", "v:0",
+		"-show_entries", "stream=codec_type",
+		"-of", "csv=p=0", path)
+	cmd.SysProcAttr = hiddenProcAttr()
+	out, err := cmd.Output()
+	if err != nil {
+		return false
+	}
+	return strings.TrimSpace(string(out)) == "video"
+}
+
+// probeFFprobe 是 findFFprobe 的可注入替身:完好性判定单测用它模拟
+// 「ffprobe 对损坏产物报错/缺失」。生产始终走 findFFprobe。
+var probeFFprobe = findFFprobe
+
+// transcodeOutputIntact 校验转码产物是否「结构完整且时长完整」。
+//
+// 背景:ffmpeg 6.1 的 libaom-av1 解码器在「输入 seek + 带字幕轨」场景下会大量
+// get_buffer() 分配失败并以非零码退出(实测 exit=-12/127),但只要 demux 能推进
+// 到窗口末尾,产物本身帧数齐全、完整可解码 —— 这种文件不应被丢掉,否则同一
+// seek 点每次播放都要重新转码。而真被中断(客户端断开/磁盘满)的产物 ffprobe
+// 会报 Invalid NAL unit size / partial file 且退出码非零。
+//
+// 判定:结构上要有视频轨(ffprobe -count_packets 能干净退出),且当请求了
+// expectSec 时长时,产物时长不得明显短于它(留 0.6s 容差,吸收容器包装误差)。
+// expectSec <= 0 时只查结构;源无时长信息时同样只查结构。
+func transcodeOutputIntact(path string, expectSec float64) bool {
+	fp := probeFFprobe()
+	if fp == "" {
+		return true // 没有 ffprobe 就无法校验,别把缓存挡掉
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, fp,
+		"-v", "error",
+		"-select_streams", "v:0",
+		"-count_packets",
+		"-show_entries", "stream=codec_type,nb_read_packets:format=duration",
+		"-of", "json", path)
+	cmd.SysProcAttr = hiddenProcAttr()
+	out, err := cmd.Output()
+	if err != nil {
+		// ffprobe 非零退出 = 产物有解码层面的损坏(截断/坏包),不能进缓存。
+		return false
+	}
+	var probed struct {
+		Streams []struct {
+			CodecType     string `json:"codec_type"`
+			NbReadPackets string `json:"nb_read_packets"`
+		} `json:"streams"`
+		Format struct {
+			Duration string `json:"duration"`
+		} `json:"format"`
+	}
+	if json.Unmarshal(out, &probed) != nil {
+		return false
+	}
+	hasVideo := false
+	packets := 0
+	for _, st := range probed.Streams {
+		if st.CodecType == "video" {
+			hasVideo = true
+			if n, err := strconv.Atoi(strings.TrimSpace(st.NbReadPackets)); err == nil {
+				packets = n
+			}
+		}
+	}
+	if !hasVideo || packets <= 0 {
+		return false
+	}
+	if expectSec > 0 {
+		dur, err := strconv.ParseFloat(strings.TrimSpace(probed.Format.Duration), 64)
+		if err != nil || dur < expectSec-0.6 {
+			return false
+		}
+	}
+	return true
+}
+
+// transcodeSourceDuration 用 ffprobe 读取源视频时长(秒);失败返回 0,
+// 调用方按「源无时长信息」降级为只查结构。
+func transcodeSourceDuration(abs string) float64 {
+	fp := probeFFprobe()
+	if fp == "" {
+		return 0
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, fp,
+		"-v", "error",
+		"-show_entries", "format=duration",
+		"-of", "csv=p=0", abs)
+	cmd.SysProcAttr = hiddenProcAttr()
+	out, err := cmd.Output()
+	if err != nil {
+		return 0
+	}
+	dur, err := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
+	if err != nil || dur < 0 {
+		return 0
+	}
+	return dur
+}
+
 // streamVideo transcodes a video with ffmpeg while streaming it to the client.
 // The output is also written to a disk cache so that repeat playback can be
 // served with full Range/seek support (http.ServeContent) instead of
@@ -240,9 +447,10 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 	var pf *os.File
 	var cacheKey string
 	if cacheAllowed {
-		// v2:转码输出自本版起携带内嵌字幕轨(-map 0:s? -c:s mov_text),
-		// 旧 v1 缓存(无字幕)不能沿用,升版让它们自然失效重新生成。
-		keyRaw := fmt.Sprintf("%s|%d|%d|v2", strings.ToLower(abs), info.ModTime().UnixNano(), info.Size())
+		// v3:转码输出自本版起改为显式映射流(视频用 0:V:0 排除封面)、强制
+		// yuv420p 8-bit,并只带可转 mov_text 的文本字幕。旧 v1/v2 缓存
+		// (可能没有画面、或是 10-bit 不可解码)不能沿用,升版让它们自然失效。
+		keyRaw := fmt.Sprintf("%s|%d|%d|v3", strings.ToLower(abs), info.ModTime().UnixNano(), info.Size())
 		if t != "" && t != "0" {
 			keyRaw += "|t=" + t
 		}
@@ -292,6 +500,21 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 		}
 	}
 
+	// 转码没有窗口参数(-t),产物时长 ≈ 源时长 − seek 起点;
+	// expectSec 用于异常退出后判断产物是否「转到了窗口末尾」。
+	seekSec := 0.0
+	if t != "" && t != "0" {
+		if v, ok := parseFrameSeek(t); ok {
+			seekSec = v
+		}
+	}
+	expectSec := 0.0
+	if seekSec > 0 {
+		if srcDur := transcodeSourceDuration(abs); srcDur > seekSec {
+			expectSec = srcDur - seekSec
+		}
+	}
+
 	args := []string{"-v", "error", "-nostdin"}
 	if t != "" && t != "0" {
 		args = append(args, "-ss", t)
@@ -304,12 +527,19 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 		enc = softwareVideoEncoder()
 	}
 	args = append(args, enc.args...)
+	// 统一输出 8-bit 4:2:0(yuv420p):源若是 10-bit(AV1/HEVC 常见 yuv420p10le),
+	// libx264 会照搬 High 10 profile,大量 Android 设备与浏览器解不了;
+	// 显式指定 pix_fmt 才能让输出退回通用的 Baseline/Main 8-bit。
+	args = append(args, "-pix_fmt", "yuv420p")
 	args = append(args,
 		"-c:a", "aac", "-b:a", "160k", "-ac", "2",
-		// 内嵌软字幕(mkv 等)随转码一起带进 mp4:下载/外部播放器(VLC 等)能直接显示。
-		// `?` 表示无源可跳(无字幕轨的视频不报错);mov_text 是 mp4 的字幕编码。
-		// 浏览器页内播放仍走 /api/subtitle 的 WebVTT 轨(Chrome 不渲染 mp4 内嵌字幕)。
-		"-map", "0:s?", "-c:s", "mov_text",
+	)
+	// 显式指定要映射的流:视频用大写 V 排除封面,音频全带(支持切音轨),
+	// 字幕按源编码挑能转 mov_text 的(见 transcodeMapArgs)。
+	args = append(args, transcodeMapArgs(probeSourceStreams(abs))...)
+	args = append(args,
+		// 章节/元数据对播放没用,省掉可避免个别容器因元数据不兼容而失败。
+		"-map_chapters", "-1", "-map_metadata", "-1",
 		"-movflags", "frag_keyframe+empty_moov+default_base_moof",
 		"-f", "mp4",
 		"pipe:1",
@@ -364,11 +594,30 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 	_, copyErr := io.CopyBuffer(fw, stdout, buf)
 	transcodeBufPool.Put(buf)
 	close(stop)
-	_ = cmd.Wait()
+	waitErr := cmd.Wait()
 	if copyErr == nil && pf != nil {
 		_ = pf.Close()
 		pf = nil
-		if err := os.Rename(part, final); err != nil {
+		// 落盘前确认产物「结构 + 时长」完整:老实现会产出「只有字幕没有画面」
+		// 的 mp4,而 libaom-av1 在输入 seek + 字幕场景下会非零码退出但产物完好
+		// (见 transcodeOutputIntact)。前者靠 ffprobe 失败挡掉,后者照常入缓存,
+		// 否则同一 seek 点每次播放都要重转。
+		if waitErr != nil {
+			if transcodeOutputIntact(part, expectSec) {
+				log.Printf("转码进程非零退出但产物完整,仍写入缓存 %s: %v %s", abs, waitErr, strings.TrimSpace(stderr.String()))
+				if err := os.Rename(part, final); err == nil && s.cfg.TranscodeCacheMB > 0 {
+					go s.trimTranscodeCache(s.cfg.TranscodeCacheMB)
+				} else if err != nil {
+					_ = os.Remove(part)
+				}
+			} else {
+				log.Printf("转码进程异常退出且产物不完整,不写入缓存 %s: %v %s", abs, waitErr, strings.TrimSpace(stderr.String()))
+				_ = os.Remove(part)
+			}
+		} else if !transcodeOutputHasVideo(part) {
+			log.Printf("转码产物无视频轨,不写入缓存: %s %s", abs, strings.TrimSpace(stderr.String()))
+			_ = os.Remove(part)
+		} else if err := os.Rename(part, final); err != nil {
 			_ = os.Remove(part)
 		} else if mb := s.cfg.TranscodeCacheMB; mb > 0 {
 			// 转码缓存写入成功后,异步按最久未用淘汰,避免缓存无限增长

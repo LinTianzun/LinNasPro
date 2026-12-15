@@ -1,3 +1,20 @@
+## Android 2.4.81（2026-12-15）离线缓存截断自愈：`localFileCached` 校验文件实际长度，坏缓存自动作废
+
+- **2.4.80 后复验的新根因**：装了 2.4.80 后用户仍报「播放失败」——日志里 `/api/info` 之后没有任何 `/api/raw` 或 `/api/stream` 请求，说明播放器根本没走网络。`OfflineStore.localFileCached`（主线程热路径）只看 `isFile` 不核对长度：被截断/损坏的离线缓存仍被当成有效缓存，`prepareMedia` 直接把它当 `file://` 交给 ExoPlayer，Media3 的 Matroska 提取器在坏容器上直接 `ERROR_CODE_PARSING_CONTAINER_MALFORMED`，服务端一条请求都看不到。
+- **修复**：`OfflineStore.localFileCached` 命中内存索引 `doneIndex` 后再比 `f.length() != size`（登记的 size）→ 不一致就当作无缓存返回 null（调用方回落服务端地址），并异步删掉坏文件；`localFilesCached` 复用同一路径。新增 `OfflineStoreCachedTest`（4 例，Robolectric）：长度一致才有效、截断被拒并清理、未知 vpath 返回 null、批量映射同样剔除截断文件。
+- **测试**：Android 全量单测 **989 例** 0 失败（2.4.80 的 985 例 + 新增 4 例）。
+- **发版**：已发 `release/linNasPro-2.4.81-release.apk`（7,729,187 字节，`versionCode` 292，sha256 `1526c20e39eeea9d2947d20cd8b500a2b68c4783969c76bed8a4e63f7382b18d`，App 内「检查更新」可发现）；2.4.80 的 APK 不含此修复。
+
+## 服务端 1.18.93 / Android 2.4.80 / Web 2.5.58（2026-12-15）五处用户报告问题修复：AV1/mkv 转码黑屏 · Web 宽屏两侧大片空白 · 播放失败弹层正文不可见 · 离线横幅误报常驻 · 新建会话设备不显示别名
+
+- **② Android 视频播放失败（AV1 mkv 转码黑屏）**：`server/transcode.go` 老实现拼 ffmpeg 命令时用 `-map 0:v?`（「不带编号的 v 选择器」）配 `-map 0:s?`，**一旦映射了任何流，ffmpeg 的自动流选择就被关闭**，而 `0:v` 会把 mkv 里排在流表最前面的 attached_pic 封面图当成「主视频」——真实视频轨与音频轨全被丢弃，产出**只有字幕（mov_text + bin_data）没有画面**的 mp4，而 ffmpeg 退出码仍是 0，这个坏产物还被提升进转码缓存，之后每次秒开都播不了。另外源是 10-bit `yuv420p10le` 时走硬件编码也会失败。**修复**：新增 `probeSourceStreams()`（ffprobe 一次读出「真实视频轨像素格式（排除 attached_pic 封面）+ 有无音视频 + 各字幕轨编码」，按路径/大小/mtime 缓存）；`transcodeMapArgs()` 改用**大写 V 选择器** `-map 0:V:0?`（排除封面）+ `-map 0:a?` 带全部音轨（Android 支持切多音轨，不再丢）+ 只映射**文本字幕**轨（`textSubtitleCodec` 挡掉 PGS/DVD/DVB 位图字幕，mov_text 编不了它们），`-c:s mov_text`；新增 `transcodeOutputHasVideo()` **缓存前校验产物确实含视频轨**，ffmpeg 非零退出或产物无视频一律不进缓存并删除 `.part`；转码缓存键版本 v2→v3，旧坏缓存整体失效。新增 `server/transcode_map_test.go`（封面流不进映射/位图字幕被跳过/文本字幕带原始序号）与 `server/transcode_intact_test.go`（ffmpeg 失败不产缓存）。
+- **④ Web 宽屏两侧大片空白**：`--page-max-fluid` 原为 `clamp(1120px, 84vw, 1600px)`，固定 1600px 上限让 2K/4K 屏两侧各空出两三百像素（`web/src/styles/tokens.css`、`design/tokens.json` `pageMaxFluid` 同步改为 `clamp(1280px, 96vw, 2560px)`）；只有超宽屏（>2560px）才留上限，行宽由各页自身的栅格/换行控制。`web/e2e/layout.spec.ts` 断言同步（1920 正文随视口放宽且左右居中、2560 两侧留白 ≤40px）。
+- **① Android 播放失败弹层正文不可见**：`android/.../ui/player/PlayerSheets.kt` 的 `PlayerMessageSections` 正文原写死 `Color(0xB3FFFFFF)`（半透明白），浅色主题下在白玻璃上完全看不见；改走播放页配色 token `TextBody`（跟随深浅主题）。
+- **③ Android「当前离线，正在显示缓存内容」横幅常驻**：`android/.../ui/offline/NetworkStatus.kt` 的 `recordSuccess()` 原先只清失败计数、不把 `online` 拉回 true——系统网络回调误报 `onLost`（Wi-Fi 切网、VPN 抢占等）后，横幅永久挂着。现在「任意请求拿到响应 = 链路真的通」，直接复位 `online = true`。新增 `NetworkStatusRecoveryTest`（响应即恢复在线）。
+- **⑤ Web「新建会话」设备不显示别名**：设备管理里改过名后，`GET /api/space/peers` 列出的设备仍是消息表里的旧名（甚至 UA 派生的默认名）。`server/space_conversations.go` 新增 `applyPeerAliases()`：在 `handleSpacePeers` 输出前对所有账号的所有设备套用与 `applySpaceAliases` 同源的取值口径（**别名 > 设备管理里记录的最新客户端名 > 原值**，取不到保留原名）。新增 `TestSpacePeersUsesDeviceAlias` 回归。
+- **测试**：服务端 `go test ./...` 全绿；Web Vitest **84 文件 / 655 例**全绿 + layout e2e 6 例通过；Android 全量单测 **985 例** 0 失败。
+- **发版**：已发 `release/linNasPro-server-1.18.93-windows-amd64.exe`（18,088,448 字节，subsystem=2，sha256 `32b3058761ff0b70ef6692606ad3d0ec72b7f620ef72a0d5e590195e01dcc457`）与 `release/linNasPro-2.4.80-release.apk`（`versionCode` 291，App 内「检查更新」可通过 `release/android-version.json` 发现新版本）。
+
 ## 服务端 1.18.92 / Android 2.4.79 / Web 2.5.57（2026-12-15）P0 配置并发写收口：SaveConfig 随机临时名 + 启动清理残件 · 五处裸写 handler 补锁 · 并发回归用例
 
 - **根因**：`SaveConfig()` 把 JSON 写到**固定名** `config.json.tmp` 再 rename，自身无锁；同时 `settings.go`（约 30 处裸写 `s.cfg.X`）、`wol.go`、`fsops.go`、`vault.go`、`media_hide.go` 五个写 handler 全程不持 `cfgMu`。管理员在设置页保存的同时另一请求加/删库、改库路径、建保险箱或加 WoL 主机，两个 goroutine 会**同时 O_TRUNC 同一个 tmp 并各自 rename**，可能把半写文件提升为 `config.json`——存储库列表、端口、口令签发时间丢失。这是配置命门（审查报告 P0-2 + 复审新增 N-S-2）。

@@ -447,7 +447,8 @@ internal fun ColumnScope.PlayerMessageSections(
 ) {
     Text(
         text = message,
-        color = Color(0xB3FFFFFF),
+        // 正文必须跟随播放页配色(浅色主题下写死半透明白=在白玻璃上完全看不见)
+        color = TextBody,
         fontSize = LinNasType.BODY_SMALL.sp,
         lineHeight = 19.sp,
         modifier = Modifier

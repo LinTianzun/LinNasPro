@@ -1,19 +1,40 @@
 {
-    "versionName":  "2.4.79",
-    "versionCode":  290,
-    "file":  "linNasPro-2.4.79-release.apk",
-    "sha256":  "031444cf1e7ded13d20b66c9cbd2b33e9323a0306cb0d8710a470b3cfb1c3e52",
-    "notes":  "**服务端通知中心增强**：新增 `DataDir/notifications.json` 持久化已读标记（`{acked:{\"\u003cid\u003e\":unix}}`，≤500 条按时间裁剪、`.tmp`→`os.Rename` 原子替换、0600、启动加载）；新增 `POST /api/notifications/ack {ids?|all?}`（accessUser，返回 `{ok,unread}`），`/api/alerts/ack` 原行为不变；`GET /api/notifications` 支持 `type=disk|index|backup|upload|system`（逗号多选）、`unread=1`、`limit`（默认 100、上限 200），`items` 补 `acked`/`time`；未读口径改为全类型（未 acked 且 `level∈warn,error` 或 `active`），`active` 优先、组内按时间倒序。新增 `server/notifications_test.go` 6 组（单条/全部 ack、类型过滤、`unread=1`、limit 截断、持久化重载、未知 id 忽略、原子写校验）。\n**Android 通知中心**：新增 `NotificationCenterActivity`（+ `ui/notify/NotificationLogic.kt`、`ui/notify/NotificationScreens.kt`、`ClientNotify.kt`），接 `GET /api/notifications`：全部/未读/磁盘/索引/备份/上传 筛选胶囊、类型图标、未读点、`active=false` 置灰标「已恢复」、相对时间、「全部已读」与单条「标记已读」（`POST /api/notifications/ack`，失败降级本地已读 + Snackbar）、`link` 跳转（`/storage`→存储页、`/settings`→我的、`/devices`→设备、`/search`、`/browse` 忽略）；「我的」新增「通知中心」入口（原「告警」保留）。\n**Android 首次启动向导**：新增 `OnboardActivity`（+ `ui/onboard/OnboardLogic.kt`、`OnboardScreens.kt`），4 步——①存储库（空则去添加）②账号（去改密码）③连接手机（配对码/二维码）④完成（访问方式 / 备份）；登录后未 onboarded 自动进一次、可跳过，状态写 `Prefs.onboarded`（`onboarded_done`），「我的 → 新手引导」可重看。\n**Android 性能可观测性**：新增 `StartupTrace`（`Process.getStartUptimeMillis()` → 首帧 `OnPreDraw`，最近 20 条存 Prefs `startup_traces`，阈值 冷启动\u003c1200ms / 热启动\u003c700ms，安全中心底部展示「最近一次冷启动」并可清空）、`PlaybackStats`（`prepare→onRenderedFirstFrame` 毫秒、20 条、`\u003c500 / 500–1500 / \u003e1500` 分档、路径经 `SecurityRedact`）、`ui/ThumbPrefetch.kt`（目录首次加载后为前 12 张图片以 96dp 预热 Coil 内存缓存，换目录清空、幂等）。\n**Android 弹层对比度修复**：新增 `ui/theme/Contrast.kt`（WCAG `relativeLuminance` / `contrastRatio` / `compositeOver` / `contrastVerdict`，正文 4.5、辅助 3.0）+ `ContrastTest` 8 例（十主题关键配对断言）；`LinNasComponents` 的 `LinAlertDialog` 正文与 `ConfirmDialog`/`InfoDialog` 由次要色 `textDim` 改主文字色 `text`，弹层正文对比度 5.06–6.85 → 13.25–15.75（深/浅十主题）。\n**测试**：服务端 `go vet` 干净 + `go test ./...` 全绿；Android 全量单测 **981 例** 0 失败（新增 `NotificationLogicTest` 7、`OnboardLogicTest` 5、`OnboardParseTest` 2、`StartupTraceTest` 4、`PlaybackStatsTest` 3、`ThumbPrefetchTest` 3、`ContrastTest` 8）；Web 本轮无改动（仍 2.5.54 / 612 例基线）。",
+    "versionName":  "2.4.81",
+    "versionCode":  292,
+    "file":  "linNasPro-2.4.81-release.apk",
+    "sha256":  "1526c20e39eeea9d2947d20cd8b500a2b68c4783969c76bed8a4e63f7382b18d",
+    "notes":  "**2.4.80 后复验的新根因**：装了 2.4.80 后用户仍报「播放失败」——日志里 `/api/info` 之后没有任何 `/api/raw` 或 `/api/stream` 请求，说明播放器根本没走网络。`OfflineStore.localFileCached`（主线程热路径）只看 `isFile` 不核对长度：被截断/损坏的离线缓存仍被当成有效缓存，`prepareMedia` 直接把它当 `file://` 交给 ExoPlayer，Media3 的 Matroska 提取器在坏容器上直接 `ERROR_CODE_PARSING_CONTAINER_MALFORMED`，服务端一条请求都看不到。\n**修复**：`OfflineStore.localFileCached` 命中内存索引 `doneIndex` 后再比 `f.length() != size`（登记的 size）→ 不一致就当作无缓存返回 null（调用方回落服务端地址），并异步删掉坏文件；`localFilesCached` 复用同一路径。新增 `OfflineStoreCachedTest`（4 例，Robolectric）：长度一致才有效、截断被拒并清理、未知 vpath 返回 null、批量映射同样剔除截断文件。\n**测试**：Android 全量单测 **989 例** 0 失败（2.4.80 的 985 例 + 新增 4 例）。\n**发版**：已发 `release/linNasPro-2.4.81-release.apk`（`versionCode` 292，App 内「检查更新」可发现）；2.4.80 的 APK 不含此修复。",
     "history":  [
+                    {
+                        "version":  "2.4.81",
+                        "notes":  [
+                                      "**2.4.80 后复验的新根因**：装了 2.4.80 后用户仍报「播放失败」——日志里 `/api/info` 之后没有任何 `/api/raw` 或 `/api/stream` 请求，说明播放器根本没走网络。`OfflineStore.localFileCached`（主线程热路径）只看 `isFile` 不核对长度：被截断/损坏的离线缓存仍被当成有效缓存，`prepareMedia` 直接把它当 `file://` 交给 ExoPlayer，Media3 的 Matroska 提取器在坏容器上直接 `ERROR_CODE_PARSING_CONTAINER_MALFORMED`，服务端一条请求都看不到。",
+                                      "**修复**：`OfflineStore.localFileCached` 命中内存索引 `doneIndex` 后再比 `f.length() != size`（登记的 size）→ 不一致就当作无缓存返回 null（调用方回落服务端地址），并异步删掉坏文件；`localFilesCached` 复用同一路径。新增 `OfflineStoreCachedTest`（4 例，Robolectric）：长度一致才有效、截断被拒并清理、未知 vpath 返回 null、批量映射同样剔除截断文件。",
+                                      "**测试**：Android 全量单测 **989 例** 0 失败（2.4.80 的 985 例 + 新增 4 例）。",
+                                      "**发版**：已发 `release/linNasPro-2.4.81-release.apk`（`versionCode` 292，App 内「检查更新」可发现）；2.4.80 的 APK 不含此修复。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.80",
+                        "notes":  [
+                                      "**② Android 视频播放失败（AV1 mkv 转码黑屏）**：`server/transcode.go` 老实现拼 ffmpeg 命令时用 `-map 0:v?`（「不带编号的 v 选择器」）配 `-map 0:s?`，**一旦映射了任何流，ffmpeg 的自动流选择就被关闭**，而 `0:v` 会把 mkv 里排在流表最前面的 attached_pic 封面图当成「主视频」——真实视频轨与音频轨全被丢弃，产出**只有字幕（mov_text + bin_data）没有画面**的 mp4，而 ffmpeg 退出码仍是 0，这个坏产物还被提升进转码缓存，之后每次秒开都播不了。另外源是 10-bit `yuv420p10le` 时走硬件编码也会失败。**修复**：新增 `probeSourceStreams()`（ffprobe 一次读出「真实视频轨像素格式（排除 attached_pic 封面）+ 有无音视频 + 各字幕轨编码」，按路径/大小/mtime 缓存）；`transcodeMapArgs()` 改用**大写 V 选择器** `-map 0:V:0?`（排除封面）+ `-map 0:a?` 带全部音轨（Android 支持切多音轨，不再丢）+ 只映射**文本字幕**轨（`textSubtitleCodec` 挡掉 PGS/DVD/DVB 位图字幕，mov_text 编不了它们），`-c:s mov_text`；新增 `transcodeOutputHasVideo()` **缓存前校验产物确实含视频轨**，ffmpeg 非零退出或产物无视频一律不进缓存并删除 `.part`；转码缓存键版本 v2→v3，旧坏缓存整体失效。新增 `server/transcode_map_test.go`（封面流不进映射/位图字幕被跳过/文本字幕带原始序号）与 `server/transcode_intact_test.go`（ffmpeg 失败不产缓存）。",
+                                      "**④ Web 宽屏两侧大片空白**：`--page-max-fluid` 原为 `clamp(1120px, 84vw, 1600px)`，固定 1600px 上限让 2K/4K 屏两侧各空出两三百像素（`web/src/styles/tokens.css`、`design/tokens.json` `pageMaxFluid` 同步改为 `clamp(1280px, 96vw, 2560px)`）；只有超宽屏（\u003e2560px）才留上限，行宽由各页自身的栅格/换行控制。`web/e2e/layout.spec.ts` 断言同步（1920 正文随视口放宽且左右居中、2560 两侧留白 ≤40px）。",
+                                      "**① Android 播放失败弹层正文不可见**：`android/.../ui/player/PlayerSheets.kt` 的 `PlayerMessageSections` 正文原写死 `Color(0xB3FFFFFF)`（半透明白），浅色主题下在白玻璃上完全看不见；改走播放页配色 token `TextBody`（跟随深浅主题）。",
+                                      "**③ Android「当前离线，正在显示缓存内容」横幅常驻**：`android/.../ui/offline/NetworkStatus.kt` 的 `recordSuccess()` 原先只清失败计数、不把 `online` 拉回 true——系统网络回调误报 `onLost`（Wi-Fi 切网、VPN 抢占等）后，横幅永久挂着。现在「任意请求拿到响应 = 链路真的通」，直接复位 `online = true`。新增 `NetworkStatusRecoveryTest`（响应即恢复在线）。",
+                                      "**⑤ Web「新建会话」设备不显示别名**：设备管理里改过名后，`GET /api/space/peers` 列出的设备仍是消息表里的旧名（甚至 UA 派生的默认名）。`server/space_conversations.go` 新增 `applyPeerAliases()`：在 `handleSpacePeers` 输出前对所有账号的所有设备套用与 `applySpaceAliases` 同源的取值口径（**别名 \u003e 设备管理里记录的最新客户端名 \u003e 原值**，取不到保留原名）。新增 `TestSpacePeersUsesDeviceAlias` 回归。",
+                                      "**测试**：服务端 `go test ./...` 全绿；Web Vitest **84 文件 / 655 例**全绿 + layout e2e 6 例通过；Android 全量单测 **985 例** 0 失败。",
+                                      "**发版**：已发 `release/linNasPro-server-1.18.93-windows-amd64.exe`（18,088,448 字节，subsystem=2，sha256 `32b3058761ff0b70ef6692606ad3d0ec72b7f620ef72a0d5e590195e01dcc457`）与 `release/linNasPro-2.4.80-release.apk`（`versionCode` 291，App 内「检查更新」可通过 `release/android-version.json` 发现新版本）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.79",
                         "notes":  [
-                                      "**服务端通知中心增强**：新增 `DataDir/notifications.json` 持久化已读标记（`{acked:{\"\u003cid\u003e\":unix}}`，≤500 条按时间裁剪、`.tmp`→`os.Rename` 原子替换、0600、启动加载）；新增 `POST /api/notifications/ack {ids?|all?}`（accessUser，返回 `{ok,unread}`），`/api/alerts/ack` 原行为不变；`GET /api/notifications` 支持 `type=disk|index|backup|upload|system`（逗号多选）、`unread=1`、`limit`（默认 100、上限 200），`items` 补 `acked`/`time`；未读口径改为全类型（未 acked 且 `level∈warn,error` 或 `active`），`active` 优先、组内按时间倒序。新增 `server/notifications_test.go` 6 组（单条/全部 ack、类型过滤、`unread=1`、limit 截断、持久化重载、未知 id 忽略、原子写校验）。",
-                                      "**Android 通知中心**：新增 `NotificationCenterActivity`（+ `ui/notify/NotificationLogic.kt`、`ui/notify/NotificationScreens.kt`、`ClientNotify.kt`），接 `GET /api/notifications`：全部/未读/磁盘/索引/备份/上传 筛选胶囊、类型图标、未读点、`active=false` 置灰标「已恢复」、相对时间、「全部已读」与单条「标记已读」（`POST /api/notifications/ack`，失败降级本地已读 + Snackbar）、`link` 跳转（`/storage`→存储页、`/settings`→我的、`/devices`→设备、`/search`、`/browse` 忽略）；「我的」新增「通知中心」入口（原「告警」保留）。",
-                                      "**Android 首次启动向导**：新增 `OnboardActivity`（+ `ui/onboard/OnboardLogic.kt`、`OnboardScreens.kt`），4 步——①存储库（空则去添加）②账号（去改密码）③连接手机（配对码/二维码）④完成（访问方式 / 备份）；登录后未 onboarded 自动进一次、可跳过，状态写 `Prefs.onboarded`（`onboarded_done`），「我的 → 新手引导」可重看。",
-                                      "**Android 性能可观测性**：新增 `StartupTrace`（`Process.getStartUptimeMillis()` → 首帧 `OnPreDraw`，最近 20 条存 Prefs `startup_traces`，阈值 冷启动\u003c1200ms / 热启动\u003c700ms，安全中心底部展示「最近一次冷启动」并可清空）、`PlaybackStats`（`prepare→onRenderedFirstFrame` 毫秒、20 条、`\u003c500 / 500–1500 / \u003e1500` 分档、路径经 `SecurityRedact`）、`ui/ThumbPrefetch.kt`（目录首次加载后为前 12 张图片以 96dp 预热 Coil 内存缓存，换目录清空、幂等）。",
-                                      "**Android 弹层对比度修复**：新增 `ui/theme/Contrast.kt`（WCAG `relativeLuminance` / `contrastRatio` / `compositeOver` / `contrastVerdict`，正文 4.5、辅助 3.0）+ `ContrastTest` 8 例（十主题关键配对断言）；`LinNasComponents` 的 `LinAlertDialog` 正文与 `ConfirmDialog`/`InfoDialog` 由次要色 `textDim` 改主文字色 `text`，弹层正文对比度 5.06–6.85 → 13.25–15.75（深/浅十主题）。",
-                                      "**测试**：服务端 `go vet` 干净 + `go test ./...` 全绿；Android 全量单测 **981 例** 0 失败（新增 `NotificationLogicTest` 7、`OnboardLogicTest` 5、`OnboardParseTest` 2、`StartupTraceTest` 4、`PlaybackStatsTest` 3、`ThumbPrefetchTest` 3、`ContrastTest` 8）；Web 本轮无改动（仍 2.5.54 / 612 例基线）。"
+                                      "**根因**：`SaveConfig()` 把 JSON 写到**固定名** `config.json.tmp` 再 rename，自身无锁；同时 `settings.go`（约 30 处裸写 `s.cfg.X`）、`wol.go`、`fsops.go`、`vault.go`、`media_hide.go` 五个写 handler 全程不持 `cfgMu`。管理员在设置页保存的同时另一请求加/删库、改库路径、建保险箱或加 WoL 主机，两个 goroutine 会**同时 O_TRUNC 同一个 tmp 并各自 rename**，可能把半写文件提升为 `config.json`——存储库列表、端口、口令签发时间丢失。这是配置命门（审查报告 P0-2 + 复审新增 N-S-2）。",
+                                      "**SaveConfig 随机临时名（N-S-2 主修）**：`server/config_store.go` 的 `SaveConfig()` 改用 `os.CreateTemp(c.DataDir, configFileName+\"-*.tmp\")`（文件名互不覆盖，两个并发保存者再也不会互相踩同一个 tmp），落盘后 `Chmod(0o600)` + Sync + rename；新增 `startupCleanupConfigTmp(dataDir)`——启动时清理 `config.json-*.tmp` 残件（跳过目录与 1 分钟内新建的，防误删别的进程正在写的），`server/main.go` 在 LoadConfig 后调用。",
+                                      "**五处裸写点补锁（写-写序列化）**：`handleSettingsUpdate`（readJSON 后整段持锁，含 Port/Tray/Token/TokenSetAt 等全部字段改写）、`handleWolAdd` / `handleWolDelete`（append/keep + SaveConfig 段）、`handleLibUpdate`（LibraryByID 拿指针后整段持锁，锁住 Path/Name/ReadOnly/Enabled/Exclude/MediaHide 裸写）、`handleMediaHide`（Resolve 拿 lib 指针后持锁）、`handleVaultSetup`（VaultDir 写入 + vaultRoot 同步 + SaveConfig 整段持锁，SaveConfig 失败从吞错 `_ =` 改为 500）。`api.go` 的 cfgMu 注释同步改为「保护 cfg 所有可变字段」。",
+                                      "**新增并发回归用例 `server/config_write_race_test.go`（3 例）**：五类写 handler ×12 轮并发 + 裸 SaveConfig 并发后 config.json 仍是完整 JSON 且字段无撕裂值；两个 Config 同 DataDir 并发 SaveConfig 后产物必须是某一方的完整内容（随机临时名不互踩）；并发 vault setup ×20 + lib update ×20 后库列表不丢。`go vet` + 全部 3 例通过。",
+                                      "**发版**：已发 `release/linNasPro-server-1.18.92-windows-amd64.exe`（18,082,816 字节，subsystem=2，sha256 `77802d551107b9bfa6aef73364213fcb4283bb054b193261e82cca21098d2a50`）。",
+                                      "本轮无用户可见功能变化，Android 与 Web 均无功能改动，不递增 Android `versionCode`、不改 Web 版本号。"
                                   ]
                     },
                     {
@@ -107,30 +128,6 @@
                                       "**合集内排序对齐 Web**：新增 `sortByEntryRank`（rank + 组内自然序），语义与 Web 的 `rankEntries/sortGrouped` 一致——文件夹分组在前、组内按合集条目手动顺序；视频/图片/其他类型切换与拖拽排序后同序。",
                                       "**合集管理功能对齐 Web**：详情右上「管理」可改名、设置封面（从存储库挑图、可清除）、添加内容（文件多选 / 长按整加文件夹、自动去重）、移除条目（二次确认）、拖拽排序；逻辑拆到新增 `CollectionsManage.kt`，`CollectionsActivity.kt` 回到 520 行护栏内（新增守护断言）。",
                                       "测试：Android 全量 **880 例全绿**，新增 `CollectionReorderTest`(15)、`CollectionCoverParseTest`(3)，以及 `VaultOverviewTest`/`VaultMultiRootTest` 的主根与父路径断言。服务端 / Web 本轮无改动。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.69",
-                        "notes":  [
-                                      "**面包屑把存储库纳入（双端）**：保险箱现在是 `保险箱 › 库名 › 子目录…`，每一级都能点（「保险箱」回总览、库名回该库根）；主根显示「默认保险箱」。Android 端此前没有面包屑，这次新增。",
-                                      "**A 库保险箱的文件可以移到 B 库保险箱**：`/api/vault/move|copy` 现在支持跨存储库目标；不同物理盘时自动走「复制 → 校验大小 → 删源」（EXDEV 兜底），目录递归复制后按目标路径重新加密命名；目标是只读库返回 403、库被禁用/移除返回 400「目标存储库不可用」。Web 移动/复制弹窗与 Android 目录选择器顶部都加了「各存储库保险箱」快捷入口。",
-                                      "**系列自动跟随**：保险箱「系列」只存路径，过去文件被移动/重命名后系列会「文件不存在」；现在移动/重命名（含跨库移动、目录前缀移动）会同步改写系列里的路径、排序与 `@` 封面，复制不影响。",
-                                      "**Web 根层存储库支持列表/网格切换**：总览页的视图按钮现在也作用于存储库总览（列表：一行一库 + 用量条 + 可用状态；网格卡重做，图标/标题/用量分层、悬停微抬）。「系列」里所有文件也跟随网格/列表切换，不再固定成行。",
-                                      "**Android 修「一进保险箱就弹 该存储库不可用」误报**：只有真正进入某个具体库、且该库确认不可用时才提示；总览与主根不再误报；401/403 转为「请重新解锁」。",
-                                      "**Android 弹窗对比度全局修复**：深色下弹窗正文此前是纯黑（≈1.3:1，不可读），根因是 Dialog/Sheet 是独立窗口、Material3 默认 `LocalContentColor` 回退黑色。现在主题根统一 `LocalContentColor = LinNasColors.text`，并新增 `Theme.LinNasPro.Dialog.Alert(.Light)` 挂 `android:alertDialogTheme`（正文 ≈13.6:1、次要 ≈6.2:1）。",
-                                      "新增 `server/vault_crossdevice.go`、`vault_move_crossroot_test.go`(5)、`vault_series_move_test.go`(5)、Android `DialogContrastTest`(3)、Web 两个 spec 的列表/跨库断言。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.68",
-                        "notes":  [
-                                      "**保险箱先看「存储库」，再看库内保险箱**：Web / Android 进入保险箱的第一层现在是存储库总览卡片（每张卡显示该库保险箱的「保险箱已占用 X / 共 Y」、文件数、占用条、不可用徽标）；点进去才列该库保险箱里的文件。导入到保险箱默认落在**源文件所在存储库自己的**保险箱根（主根卡片点进去是「默认保险箱」）。新增 `GET /api/vault/roots`（未解锁 401；用量 20 秒缓存）。回归上保留旧路径：接口拿不到数据时前端回落到原来的根列表，不会出现打不开保险箱 / 打不开文件。",
-                                      "**修掉全站容量偏小约 4.9%**：服务端一直用 `÷ 1e6` 却声称单位是 MB，而 Web（`fmtSize`）与 Android（`size`）都按 1024 还原。`disks.go` / `fsops.go` / `overview.go` 统一改为 `÷ (1 \u003c\u003c 20)`，磁盘用量、存储分析、概览统计与客户端显示现在一致。",
-                                      "**勾选改为悬停显现**：「我的合集」条目、「文件分享」卡片、回收站行默认隐藏勾选框，鼠标移上去 / 选中 / 键盘聚焦才显现（触摸设备常显）。",
-                                      "**侧栏收起时的悬浮标题变小**：气泡字号从 `--fs-md` 降到 `--fs-sm`，内边距与圆角收紧，不再压过标题。",
-                                      "**合集拖拽更耐看**：其他卡片让位的 FLIP 动画 180ms→260ms、缓动改为先快后稳，被拖起的卡片轻微放大 + 阴影 + 半透明，拖起来不再「一闪而过」。",
-                                      "**Android 弹窗文字看得清了**：确认 / 提示弹窗、头像裁剪、会话卡片统一走 `LinNasTheme` 的 surfaceHigh / text / textDim 配色，不再出现「字与背景太接近」。",
-                                      "新增 `server/vault_roots_api.go`、`TestVaultRootsOverview`、`TestOverviewCapacityIsBinaryMB`、`web/e2e/vault-roots.spec.ts`、Android `VaultOverviewTest`（5 例）。"
                                   ]
                     }
                 ]
