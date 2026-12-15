@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -74,13 +75,98 @@ func TestCleanOrphanPartsOnlyRemovesOldFiles(t *testing.T) {
 		t.Fatalf("cleanOrphanParts removed %d files, want 1", n)
 	}
 	if fileExists(oldPart) {
-		t.Error("old orphan .part should be removed")
+		t.Error("old orphan .part should be removed from library dir")
 	}
 	if !fileExists(newPart) {
 		t.Error("recent .part should be kept")
 	}
 	if !fileExists(normal) {
 		t.Error("non-.part file should be kept")
+	}
+	// P0-3:旧 .part 不再硬删,而是进回收站(.linNasTrash,名为 <id>__<原名>),可恢复。
+	entries, err := os.ReadDir(filepath.Join(libDir, ".linNasTrash"))
+	if err != nil {
+		t.Fatalf("trash dir should exist after cleanup: %v", err)
+	}
+	trashed := false
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), "__old.bin.part") {
+			trashed = true
+		}
+	}
+	if !trashed {
+		t.Error("old orphan .part should be moved into trash, not hard-deleted")
+	}
+}
+
+// P0-3:活跃上传会话正在写的 .part,即使 mtime 很旧也不能被 cleanOrphanParts 清掉。
+func TestCleanOrphanPartsSkipsActiveUploadParts(t *testing.T) {
+	root := t.TempDir()
+	libDir := filepath.Join(root, "library")
+	if err := os.MkdirAll(libDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	activePart := filepath.Join(libDir, "active.bin.part")
+	orphanPart := filepath.Join(libDir, "orphan.bin.part")
+	for _, p := range []string{activePart, orphanPart} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		old := time.Now().Add(-8 * 24 * time.Hour)
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	us := newUploadSessionStore()
+	us.sessions["u1"] = &uploadSession{ID: "u1", DestAbs: filepath.Join(libDir, "active.bin")}
+
+	s := &Server{
+		cfg:     &Config{DataDir: root, Libraries: []Library{{ID: "lib1", Path: libDir, Enabled: true}}},
+		uploads: us,
+	}
+	if n := s.cleanOrphanParts(7 * 24 * time.Hour); n != 1 {
+		t.Fatalf("cleanOrphanParts removed %d files, want 1 (only the orphan)", n)
+	}
+	if !fileExists(activePart) {
+		t.Error("active upload .part must be kept regardless of age")
+	}
+	if fileExists(orphanPart) {
+		t.Error("true orphan .part should be cleaned")
+	}
+}
+
+// P0-3:回收站与保险箱子树整棵跳过——里面的 .part 不属于「库根孤立残留」,
+// 回收站有自己的保留天数清理,保险箱文件不能被移动(会破坏加密条目)。
+func TestCleanOrphanPartsSkipsTrashAndVault(t *testing.T) {
+	root := t.TempDir()
+	libDir := filepath.Join(root, "library")
+	trashDir := filepath.Join(libDir, ".linNasTrash")
+	vaultDir := filepath.Join(libDir, ".linNasVault")
+	for _, d := range []string{trashDir, vaultDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trashPart := filepath.Join(trashDir, "in-trash.bin.part")
+	vaultPart := filepath.Join(vaultDir, "in-vault.bin.part")
+	for _, p := range []string{trashPart, vaultPart} {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		old := time.Now().Add(-8 * 24 * time.Hour)
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Server{cfg: &Config{DataDir: root, Libraries: []Library{{ID: "lib1", Path: libDir, Enabled: true}}}}
+	if n := s.cleanOrphanParts(7 * 24 * time.Hour); n != 0 {
+		t.Fatalf("cleanOrphanParts removed %d files, want 0 inside trash/vault", n)
+	}
+	if !fileExists(trashPart) {
+		t.Error("trash-internal .part must be skipped")
+	}
+	if !fileExists(vaultPart) {
+		t.Error("vault-internal .part must be skipped")
 	}
 }
 

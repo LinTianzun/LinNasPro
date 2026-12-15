@@ -73,6 +73,11 @@
 - **位置**：`server/housekeeping.go:100-133`（`:112` `filepath.WalkDir` 全库、`:119` 扩展名判断、`:122-127` 无条件 `os.Remove`），已逐行验证。
 - **问题→影响**：`cleanOrphanParts` 每 6 小时遍历所有存储库根目录，只要扩展名为 `.part` 且 mtime 早于 7 天就删除，**不核对是否属于活跃 uploadSession，也不排除 `.linNasTrash` / `.linNasVault`**。用户库里真实存在的 `xxx.part`（其他下载工具半成品、自有文件）7 天后被静默永久删除；耗时超 7 天的慢速大文件上传 `.part` 同样被删，complete 报「临时文件丢失」。与 P2 的 24h 会话清理（S-P2-1）叠加，扩大数据丢失面。
 - **解决方案**：以活跃 `uploadSession.DestAbs` 集合做白名单跳过；或只清理服务端自有临时目录（DataDir/transfers）而非全库遍历；删除至少先入回收站并写审计日志，不硬删。
+- **✅ 已修复（服务端 1.18.94）**：
+  1. 活跃上传白名单——`uploadSessionStore.activePartPaths()`（`server/upload.go`，RLock 快照，`DestAbs+".part"` 小写归一化）；`cleanOrphanParts` 每轮清理前取快照，命中的 `.part` 不论 mtime 一律保留；
+  2. 回收站 / 保险箱子树整棵跳过（目录回调里 `withinRoot` 命中即 `filepath.SkipDir`）——回收站有自己的保留天数清理，保险箱文件不可移动；
+  3. 不再 `os.Remove` 硬删：命中文件走 `moveToTrash` 进回收站（可恢复），并写审计（User=system，Action=清理孤立临时文件）；
+  4. 测试：`housekeeping_test.go` 新增 TestCleanOrphanPartsSkipsActiveUploadParts、TestCleanOrphanPartsSkipsTrashAndVault，旧测试补「进回收站而非硬删」断言；`go vet` / `go test .` 全绿。
 
 ---
 
@@ -264,7 +269,7 @@
 |---|---|---|---|
 | 1 | ~~`SaveConfig` 锁下沉到 Config + `os.CreateTemp` 随机临时名，一次性覆盖 settings/wol/fsops/vault/media_hide 五处~~ **✅ 已完成（服务端 1.18.92，改走 Server 层 cfgMu 序列化 + 随机临时名）** | P0-2 + N-S-2 | 五处并发写 `-race` 用例全绿，不出现半写配置 |
 | 2 | ~~解压任务加账号归属 + 随机 ID + 三处归属校验 + 唯一临时子目录~~ **✅ 已完成（服务端 1.18.92）** | P0-1 + P1-7 | 两账号互查/互 cancel/互 retry 均 404；同目录并发解压 retry 不误删对方 `.part` |
-| 3 | `cleanOrphanParts` 按活跃 session 白名单跳过，不硬删用户 `.part` | P0-3 | 用户自有 `.part` 与活跃上传 `.part` 在 7 天后仍存在 |
+| 3 | ~~`cleanOrphanParts` 按活跃 session 白名单跳过，不硬删用户 `.part`~~ **✅ 已完成（服务端 1.18.94，含回收站/保险箱子树跳过 + 改走回收站）** | P0-3 | 用户自有 `.part` 与活跃上传 `.part` 在 7 天后仍存在 |
 | 4 | 分享页 XSS：`esc()` 补 `'`、全面事件委托、分享页 CSP | P1-1 | 含 `'` 的 `?p=` 与文件名生成 HTML 不含裸单引号字面量 |
 | 5 | `shareAbs` 补 `verifyRealPath` + `inVault` | P1-3 | `?p=.linNasVault/...` 与 junction 越界均被拒 |
 

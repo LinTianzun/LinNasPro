@@ -3,7 +3,6 @@ package main
 import (
 	"io/fs"
 	"log"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -97,34 +96,59 @@ func (s *Server) runHousekeeping() {
 	_ = s.checkpointIndex()
 }
 
-// cleanOrphanParts 遍历所有存储库根目录,删除修改时间早于 maxAge 的孤立 *.part 文件。
-// 遍历中的错误一律忽略,返回实际删除的文件数量。
+// cleanOrphanParts 遍历所有存储库根目录,清理修改时间早于 maxAge 的孤立 *.part 文件。
+// 遍历中的错误一律忽略,返回实际处理(移入回收站)的文件数量。
+//
+// P0-3 白名单:① 活跃上传会话正在写的 .part(会话的 DestAbs+".part")一律跳过,不管多旧;
+// ② 回收站(.linNasTrash)与保险箱(.linNasVault)内部的文件不由这里清理,整棵子树跳过;
+// ③ 命中文件不再 os.Remove 硬删,而是 moveToTrash 进回收站(可恢复)并写审计。
 func (s *Server) cleanOrphanParts(maxAge time.Duration) int {
 	if s.cfg == nil {
 		return 0
 	}
 	cutoff := time.Now().Add(-maxAge)
+	active := map[string]bool{}
+	if s.uploads != nil {
+		active = s.uploads.activePartPaths()
+	}
+	vaultDirs := s.vaultDirsAll()
 	removed := 0
-	for _, lib := range s.cfg.Libraries {
+	for i := range s.cfg.Libraries {
+		lib := s.cfg.Libraries[i]
 		if strings.TrimSpace(lib.Path) == "" {
 			continue
 		}
+		trash := trashDirForLib(lib)
 		_ = filepath.WalkDir(lib.Path, func(path string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
 			}
 			if d.IsDir() {
+				if trash != "" && withinRoot(trash, path) {
+					return filepath.SkipDir
+				}
+				for _, vd := range vaultDirs {
+					if vd != "" && withinRoot(vd, path) {
+						return filepath.SkipDir
+					}
+				}
 				return nil
 			}
 			if !strings.EqualFold(filepath.Ext(path), ".part") {
 				return nil
 			}
+			if active[strings.ToLower(filepath.Clean(path))] {
+				return nil // 活跃上传会话正在写,不管多旧都保留
+			}
 			info, statErr := d.Info()
 			if statErr != nil || info.ModTime().After(cutoff) {
 				return nil
 			}
-			if os.Remove(path) == nil {
+			if _, err := s.moveToTrash(&lib, path); err == nil {
 				removed++
+				if s.audit != nil {
+					s.audit.Add(AuditEntry{Time: time.Now().Unix(), User: "system", Action: "清理孤立临时文件", Target: path, Status: 200})
+				}
 			}
 			return nil
 		})

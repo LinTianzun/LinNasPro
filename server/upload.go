@@ -98,6 +98,21 @@ func (u *uploadSessionStore) Count() int {
 	return len(u.sessions)
 }
 
+// activePartPaths 返回所有活跃上传会话的 .part 绝对路径(小写归一化)。
+// 供 cleanOrphanParts 做白名单:还在上传的 .part 不管 mtime 多旧都不能当「孤立残留」处理。
+func (u *uploadSessionStore) activePartPaths() map[string]bool {
+	u.mu.RLock()
+	defer u.mu.RUnlock()
+	out := make(map[string]bool, len(u.sessions))
+	for _, sess := range u.sessions {
+		if sess == nil || sess.DestAbs == "" {
+			continue
+		}
+		out[strings.ToLower(filepath.Clean(sess.DestAbs+".part"))] = true
+	}
+	return out
+}
+
 func (us *uploadSessionStore) reserve(ownerKey, libID, dir, name string, size int64) (*uploadSession, error) {
 	us.mu.Lock()
 	defer us.mu.Unlock()

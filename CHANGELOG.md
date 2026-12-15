@@ -1,3 +1,12 @@
+## 服务端 1.18.94（2026-12-15）P0-3 孤立 `.part` 清理收口：活跃上传白名单 · 回收站/保险箱子树跳过 · 不再硬删改走回收站
+
+- **根因**：`cleanOrphanParts`（`server/housekeeping.go`）每 6 小时遍历所有存储库根目录，只要扩展名为 `.part` 且 mtime 早于 7 天就 `os.Remove` 硬删——**不核对是否属于活跃 uploadSession，也不排除 `.linNasTrash` / `.linNasVault`**。用户库里真实存在的 `xxx.part`（其他下载工具半成品、自有文件）7 天后被静默永久删除；耗时超 7 天的慢速大文件上传 `.part` 同样被删，complete 报「临时文件丢失」。
+- **活跃上传白名单**：`server/upload.go` 新增 `uploadSessionStore.activePartPaths()`（RLock 快照，`DestAbs+".part"` 小写归一化）；`cleanOrphanParts` 每轮清理前取快照，命中的 `.part` 不论 mtime 多旧一律保留。
+- **回收站 / 保险箱子树整棵跳过**：目录回调里 `withinRoot` 命中 `trashDirForLib(lib)` 的回收站目录或 `vaultDirsAll()` 的任一保险箱目录即 `filepath.SkipDir`——回收站有自己的保留天数清理，保险箱文件不可移动。
+- **不再硬删**：命中文件改 `s.moveToTrash(&lib, path)` 进回收站（可恢复），并写审计（User=system，Action=清理孤立临时文件）；遍历改按下标取 `lib := s.cfg.Libraries[i]`。
+- **测试**：`server/housekeeping_test.go` 新增 `TestCleanOrphanPartsSkipsActiveUploadParts`、`TestCleanOrphanPartsSkipsTrashAndVault`，旧测试补「进回收站而非硬删」断言；`go vet` / `go test ./...` 全绿。
+- **发版**：已发 `release/linNasPro-server-1.18.94-windows-amd64.exe`（18,091,008 字节，subsystem=2，sha256 `5f4b6f3d7de114e5e743b5db9ffc3391083aa016f1270d96537fb7eb1b86f467`）。本轮无用户可见功能变化，Android 与 Web 均无功能改动，不递增 Android `versionCode`、不改 Web 版本号。
+
 ## Android 2.4.81（2026-12-15）离线缓存截断自愈：`localFileCached` 校验文件实际长度，坏缓存自动作废
 
 - **2.4.80 后复验的新根因**：装了 2.4.80 后用户仍报「播放失败」——日志里 `/api/info` 之后没有任何 `/api/raw` 或 `/api/stream` 请求，说明播放器根本没走网络。`OfflineStore.localFileCached`（主线程热路径）只看 `isFile` 不核对长度：被截断/损坏的离线缓存仍被当成有效缓存，`prepareMedia` 直接把它当 `file://` 交给 ExoPlayer，Media3 的 Matroska 提取器在坏容器上直接 `ERROR_CODE_PARSING_CONTAINER_MALFORMED`，服务端一条请求都看不到。
