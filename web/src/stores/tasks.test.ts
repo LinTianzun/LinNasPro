@@ -232,6 +232,24 @@ describe('tasks store 驱动本地上传执行器', () => {
     setLocalTaskDriver(() => {})
     await expect(store.pause('u2')).resolves.toBeUndefined()
   })
+
+  it('resumeTask 返回 ok:false 时不启动假 pump,ok:true 才驱动;两种情况下都刷新列表', async () => {
+    currentTasks = [mkTask('u1', 'upload', 'failed')]
+    const store = useTaskStore()
+    const calls: string[] = []
+    setLocalTaskDriver((id, action) => calls.push(`${id}:${action}`))
+
+    vi.mocked(resumeTask).mockResolvedValueOnce({ ok: false })
+    await store.resume('u1')
+    expect(calls).toEqual([])
+    expect(listTasks).toHaveBeenCalled()
+
+    vi.mocked(resumeTask).mockResolvedValueOnce({ ok: true })
+    await store.resume('u1')
+    expect(calls).toEqual(['u1:resume'])
+
+    setLocalTaskDriver(() => {})
+  })
 })
 
 // ---- SSE 增量合并 ----

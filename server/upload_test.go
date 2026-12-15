@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 func newUploadTestServer(t *testing.T) *Server {
@@ -844,5 +845,225 @@ func TestUploadInitDifferentSizeGetsNewSession(t *testing.T) {
 	}
 	if filepath.Base(second.DestAbs) != "dup (1).bin" {
 		t.Fatalf("dest = %s, want dup (1).bin", second.DestAbs)
+	}
+}
+
+// cleanupIdle 必须按 LastActivity 判空闲:慢速大上传 StartedAt 很旧但持续在收数据,
+// 不能被 24h 清理器误删;真正长时间无活动的会话则要清掉并触发 onRemove 回调。
+func TestUploadCleanupUsesLastActivity(t *testing.T) {
+	dir := t.TempDir()
+	us := newUploadSessionStore()
+	old := time.Now().Add(-25 * time.Hour).Unix()
+	now := time.Now().Unix()
+
+	slow := &uploadSession{
+		ID: "slow", DestAbs: filepath.Join(dir, "slow.bin"),
+		StartedAt: old, LastActivity: now,
+		TaskID: "task-slow", OwnerKey: "id:alice",
+	}
+	idle := &uploadSession{
+		ID: "idle", DestAbs: filepath.Join(dir, "idle.bin"),
+		StartedAt: old, LastActivity: old,
+		TaskID: "task-idle", OwnerKey: "id:bob",
+	}
+	for _, sess := range []*uploadSession{slow, idle} {
+		us.sessions[sess.ID] = sess
+		if err := os.WriteFile(sess.DestAbs+".part", []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var removed []string
+	n := us.cleanupIdle(time.Now().Add(-24*time.Hour), func(ownerKey, taskID string) {
+		removed = append(removed, ownerKey+"/"+taskID)
+	})
+	if n != 1 {
+		t.Fatalf("cleanupIdle removed %d sessions, want 1", n)
+	}
+	if _, ok := us.get(slow.ID); !ok {
+		t.Error("StartedAt 旧但 LastActivity 新的慢速上传被误清")
+	}
+	if _, ok := us.get(idle.ID); ok {
+		t.Error("LastActivity 旧的闲置会话未被清理")
+	}
+	if _, err := os.Stat(slow.DestAbs + ".part"); err != nil {
+		t.Errorf("慢速上传的 .part 应保留: %v", err)
+	}
+	if _, err := os.Stat(idle.DestAbs + ".part"); !os.IsNotExist(err) {
+		t.Errorf("闲置会话的 .part 应删除, stat err = %v", err)
+	}
+	if len(removed) != 1 || removed[0] != "id:bob/task-idle" {
+		t.Fatalf("onRemove calls = %v, want [id:bob/task-idle]", removed)
+	}
+}
+
+// 每收到一个分块都要刷新 LastActivity,否则慢速上传仍会在 24h 后被清掉。
+func TestUploadChunkRefreshesLastActivity(t *testing.T) {
+	s := newUploadTestServer(t)
+	sess, _, err := startTestUpload(s, "slow-chunk.bin", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-25 * time.Hour).Unix()
+	sess.mu.Lock()
+	sess.StartedAt = old
+	sess.LastActivity = old
+	sess.mu.Unlock()
+
+	if rec := doChunk(s, sess, 0, []byte("abc"), nil); rec.Code != http.StatusOK {
+		t.Fatalf("chunk: %d %s", rec.Code, rec.Body.String())
+	}
+	sess.mu.Lock()
+	last := sess.LastActivity
+	sess.mu.Unlock()
+	if last <= old {
+		t.Fatalf("LastActivity = %d, want > %d(收到分块后应刷新)", last, old)
+	}
+}
+
+// complete 若覆盖已存在的同名文件,会静默丢失先到者的数据;空文件分支也走同一守卫。
+func TestUploadCompleteDoesNotOverwriteExistingTarget(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		size int64
+		data []byte
+	}{
+		{"with chunks", 3, []byte("new")},
+		{"empty file", 0, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newUploadTestServer(t)
+			sess, _, err := startTestUpload(s, "taken.bin", tc.size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.data != nil {
+				if rec := doChunk(s, sess, 0, tc.data, nil); rec.Code != http.StatusOK {
+					t.Fatalf("chunk: %d %s", rec.Code, rec.Body.String())
+				}
+			}
+			// 会话创建之后,别的进程 / 设备写入了同名目标文件。
+			if err := os.WriteFile(sess.DestAbs, []byte("original"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			body, _ := json.Marshal(map[string]string{"uploadId": sess.ID})
+			rec := httptest.NewRecorder()
+			s.handleUploadComplete(rec, httptest.NewRequest(http.MethodPost, "/api/upload/complete", bytes.NewReader(body)))
+			if rec.Code != http.StatusConflict {
+				t.Fatalf("complete status = %d, want 409; body: %s", rec.Code, rec.Body.String())
+			}
+			got, err := os.ReadFile(sess.DestAbs)
+			if err != nil || string(got) != "original" {
+				t.Fatalf("原文件被覆盖: got=%q err=%v", got, err)
+			}
+			if tc.data != nil {
+				if _, err := os.Stat(sess.DestAbs + ".part"); err != nil {
+					t.Errorf("冲突后 .part 应保留供重试: %v", err)
+				}
+			}
+		})
+	}
+}
+
+// 会话创建到 complete 之间库被改只读 / 目录被加入排除时,旧会话也不得落盘。
+func TestUploadCompleteRejectsReadOnlyAndExcluded(t *testing.T) {
+	t.Run("read only library", func(t *testing.T) {
+		s := newUploadTestServer(t)
+		sess, _, err := startTestUpload(s, "ro.bin", 3)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec := doChunk(s, sess, 0, []byte("abc"), nil); rec.Code != http.StatusOK {
+			t.Fatalf("chunk: %d %s", rec.Code, rec.Body.String())
+		}
+		s.cfg.Libraries[0].ReadOnly = true
+		body, _ := json.Marshal(map[string]string{"uploadId": sess.ID})
+		rec := httptest.NewRecorder()
+		s.handleUploadComplete(rec, httptest.NewRequest(http.MethodPost, "/api/upload/complete", bytes.NewReader(body)))
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("只读库 complete status = %d, want 403; body: %s", rec.Code, rec.Body.String())
+		}
+		if _, err := os.Stat(sess.DestAbs); !os.IsNotExist(err) {
+			t.Fatalf("只读库不应落盘, stat err = %v", err)
+		}
+	})
+
+	t.Run("excluded directory", func(t *testing.T) {
+		s := newUploadTestServer(t)
+		lib := &s.cfg.Libraries[0]
+		hidden := filepath.Join(lib.Path, "hidden")
+		if err := os.MkdirAll(hidden, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// 先建会话(此时还没被排除),随后把目标目录加入排除清单。
+		body, _ := json.Marshal(map[string]any{"vpath": "/lib1/hidden", "name": "x.bin", "size": 3})
+		initRec := httptest.NewRecorder()
+		s.handleUploadInit(initRec, httptest.NewRequest(http.MethodPost, "/api/upload/init", bytes.NewReader(body)))
+		if initRec.Code != http.StatusOK {
+			t.Fatalf("init: %d %s", initRec.Code, initRec.Body.String())
+		}
+		var resp struct {
+			UploadID string `json:"uploadId"`
+		}
+		if err := json.Unmarshal(initRec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		sess, ok := s.uploads.get(resp.UploadID)
+		if !ok {
+			t.Fatal("会话未建立")
+		}
+		if rec := doChunk(s, sess, 0, []byte("abc"), nil); rec.Code != http.StatusOK {
+			t.Fatalf("chunk: %d %s", rec.Code, rec.Body.String())
+		}
+		lib.Exclude = []string{"hidden"}
+		doneBody, _ := json.Marshal(map[string]string{"uploadId": sess.ID})
+		rec := httptest.NewRecorder()
+		s.handleUploadComplete(rec, httptest.NewRequest(http.MethodPost, "/api/upload/complete", bytes.NewReader(doneBody)))
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("排除目录 complete status = %d, want 403; body: %s", rec.Code, rec.Body.String())
+		}
+		if _, err := os.Stat(sess.DestAbs); !os.IsNotExist(err) {
+			t.Fatalf("排除目录不应落盘, stat err = %v", err)
+		}
+	})
+}
+
+// cleanupIdle 与在飞 chunk 并发时不得有数据竞争。修复前 cleanupIdle 只持 us.mu
+// 读 LastActivity,而 chunk 持 sess.mu 写它,go test -race 会捕获该竞争。
+func TestUploadCleanupConcurrentWithChunkNoRace(t *testing.T) {
+	s := newUploadTestServer(t)
+	const chunks = 2000
+	sess, _, err := startTestUpload(s, "race-idle.bin", chunks)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	// 写入方:逐字节推分片,持续刷新 LastActivity。
+	go func() {
+		defer wg.Done()
+		for off := int64(0); off < chunks; off++ {
+			rec := doChunk(s, sess, off, []byte("x"), nil)
+			if rec.Code != http.StatusOK {
+				return
+			}
+		}
+	}()
+	// 读取方:反复跑空闲清理;cutoff 设在很久以前,活跃会话不会被真删。
+	go func() {
+		defer wg.Done()
+		cutoff := time.Now().Add(-24 * time.Hour)
+		for i := 0; i < chunks; i++ {
+			s.uploads.cleanupIdle(cutoff)
+		}
+	}()
+	wg.Wait()
+
+	if _, ok := s.uploads.get(sess.ID); !ok {
+		t.Fatal("活跃会话不应被 cleanupIdle 清理")
+	}
+	if got := sess.Received; got != chunks {
+		t.Fatalf("received = %d, want %d", got, chunks)
 	}
 }

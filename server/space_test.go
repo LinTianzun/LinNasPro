@@ -573,3 +573,123 @@ func TestSpaceCleanupRetentionAndAccountIsolation(t *testing.T) {
 		t.Fatalf("孤立附件未删除: %v", err)
 	}
 }
+
+// newSpaceShareTestServer 构造一个带存储库的对话空间服务端,用于验证存储库链接的
+// 路径守卫(分享瞬间 + 读附件时都要复核)。
+func newSpaceShareTestServer(t *testing.T) (*Server, string) {
+	t.Helper()
+	dataDir := t.TempDir()
+	root := t.TempDir()
+	s := NewServer(&Config{
+		DataDir:   dataDir,
+		Libraries: []Library{{ID: "lib1", Name: "test", Path: root, Enabled: true}},
+	})
+	t.Cleanup(func() {
+		s.uploads.closeAll()
+		if s.space != nil {
+			_ = s.space.Close()
+		}
+	})
+	return s, root
+}
+
+// 保险箱 / 回收站 / 排除目录里的存储库文件不得分享到对话空间。
+func TestSpaceShareRejectsHiddenPaths(t *testing.T) {
+	s, root := newSpaceShareTestServer(t)
+	lib := &s.cfg.Libraries[0]
+	lib.Exclude = []string{"hidden"}
+	dirs := []string{".linNasVault", ".linNasTrash", "hidden"}
+	for _, d := range dirs {
+		dir := filepath.Join(root, d)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "secret.txt"), []byte("secret"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ name, vpath string }{
+		{"vault", "/lib1/.linNasVault/secret.txt"},
+		{"trash", "/lib1/.linNasTrash/secret.txt"},
+		{"excluded", "/lib1/hidden/secret.txt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body, _ := json.Marshal(map[string]string{"vpath": tc.vpath})
+			rec := httptest.NewRecorder()
+			s.handleSpaceShare(rec, httptest.NewRequest(http.MethodPost, "/api/space/share", bytes.NewReader(body)))
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("share status = %d, want 403; body: %s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
+// 分享本身合法,但源文件随后进入隐藏目录时,打开附件必须按当前路径复核并拒绝。
+func TestSpaceAttachmentRechecksPathOnOpen(t *testing.T) {
+	s, root := newSpaceShareTestServer(t)
+	lib := &s.cfg.Libraries[0]
+	lib.Exclude = []string{"hidden"}
+	docs := filepath.Join(root, "docs")
+	if err := os.MkdirAll(docs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(docs, "share.txt")
+	if err := os.WriteFile(src, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"hidden", ".linNasVault", ".linNasTrash"} {
+		dir := filepath.Join(root, d)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "secret.txt"), []byte("secret"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	body, _ := json.Marshal(map[string]string{"vpath": "/lib1/docs/share.txt"})
+	shareRec := httptest.NewRecorder()
+	s.handleSpaceShare(shareRec, httptest.NewRequest(http.MethodPost, "/api/space/share", bytes.NewReader(body)))
+	if shareRec.Code != http.StatusOK {
+		t.Fatalf("share: %d %s", shareRec.Code, shareRec.Body.String())
+	}
+	var msg spaceMessage
+	if err := json.Unmarshal(shareRec.Body.Bytes(), &msg); err != nil {
+		t.Fatal(err)
+	}
+	if len(msg.Attachments) != 1 {
+		t.Fatalf("attachments = %d, want 1", len(msg.Attachments))
+	}
+	sp := s.spaceStore()
+	// VPath 不参与 JSON 序列化,HTTP 响应里的附件没有它;从库里按 ID 读回真实元数据。
+	att, err := sp.attachmentByID(msg.Attachments[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if att.VPath != "/lib1/docs/share.txt" {
+		t.Fatalf("vpath = %q, want /lib1/docs/share.txt", att.VPath)
+	}
+
+	f, _, err := s.openSpaceAttachment(sp, att)
+	if err != nil {
+		t.Fatalf("正常附件应能打开: %v", err)
+	}
+	_ = f.Close()
+
+	// 模拟源文件被移入隐藏目录后仍持有旧附件元数据:指向隐藏位置的链接必须拒绝。
+	for _, tc := range []struct{ name, vpath string }{
+		{"excluded", "/lib1/hidden/secret.txt"},
+		{"vault", "/lib1/.linNasVault/secret.txt"},
+		{"trash", "/lib1/.linNasTrash/secret.txt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			moved := att
+			moved.VPath = tc.vpath
+			f, _, err := s.openSpaceAttachment(sp, moved)
+			if err == nil {
+				_ = f.Close()
+				t.Fatalf("%s 路径的附件不应能打开", tc.name)
+			}
+		})
+	}
+}

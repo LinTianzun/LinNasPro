@@ -71,35 +71,59 @@ jobs:
             echo "仓库已自带 gradlew，跳过"
           fi
 
-      # 三个任务一次跑完：单测（含 I18nGuardTest / DataAccessGuardTest / RootAccessGuardTest
-      # 等守卫用例）、lint（首次跑会报出历史告警）、打包 debug APK。
-      # Android SDK 在 ubuntu-latest 镜像中已预装（build-tools 34.0.0 / platform 34）。
+      # 单测 / lint / 打包是硬门禁:真失败必须让 job 变红,不能被截图比对的
+      # 非零退出掩盖。Android SDK 在 ubuntu-latest 镜像中已预装（build-tools 34 / platform 34）。
       - name: 单元测试 + Lint + Debug 打包
-        id: verify
+        id: build
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      # 截图基线按 OS 分目录(见 app/build.gradle.kts 的 snapshotsDir),Windows 与 ubuntu
+      # 像素必然不同,所以这里只比对 Linux 基线:
+      #   - 首次(snapshots-linux 不存在):录基线 + 上传 artifact,warning 放行;
+      #   - 已有基线但比对失败:上传 diff + exit 1,恢复真门禁。
+      - name: 截图基线比对
+        id: screenshots
         continue-on-error: true
-        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:verifyRoborazziDebug :app:lintDebug :app:assembleDebug
+        shell: bash
+        run: |
+          if [ ! -d app/src/test/snapshots-linux ]; then
+            echo "baseline_missing=true" >> "$GITHUB_OUTPUT"
+            echo "verify_failed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未发现 Linux 截图基线,本次已录制并上传;请提交到 android/app/src/test/snapshots-linux/ 后门禁自动生效。"
+            ./gradlew --no-daemon :app:recordRoborazziDebug
+          else
+            ./gradlew --no-daemon :app:verifyRoborazziDebug
+            if [ $? -ne 0 ]; then
+              echo "verify_failed=true" >> "$GITHUB_OUTPUT"
+              echo "::error::Linux 截图基线已存在但比对失败,请查看 diff artifact 与上面的报告。"
+              exit 1
+            fi
+            echo "verify_failed=false" >> "$GITHUB_OUTPUT"
+          fi
 
-      # 截图基线是按操作系统分别录制的(见 app/build.gradle.kts 的 snapshotsDir)。
-      # Linux runner 上若 src/test/snapshots-linux 缺失或与代码不一致,verify 必然失败:
-      # 这里改为「录制一份并上传」,让人把产物提交进仓库,而不是在几百张 diff 图里猜。
-      - name: 录制 Linux 截图基线（仅在比对失败时）
-        if: steps.verify.outcome == 'failure'
-        run: ./gradlew --no-daemon :app:recordRoborazziDebug || true
-
-      - name: 上传 Linux 截图基线
-        if: steps.verify.outcome == 'failure'
+      - name: 上传首次录制的 Linux 截图基线
+        if: steps.screenshots.outputs.baseline_missing == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: roborazzi-linux-baselines
           path: android/app/src/test/snapshots-linux/
-          if-no-files-found: ignore
+          if-no-files-found: warn
           retention-days: 14
 
-      - name: 汇总并失败（比对失败时）
-        if: steps.verify.outcome == 'failure'
-        run: |
-          echo "::error::截图比对失败。若是首次在 Linux 上跑,请下载 artifact roborazzi-linux-baselines 并提交到 android/app/src/test/snapshots-linux/;否则请看上面的 diff 报告。"
-          exit 1
+      - name: 上传截图比对差异
+        if: steps.screenshots.outputs.verify_failed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: roborazzi-linux-diff
+          path: |
+            android/app/build/outputs/roborazzi/
+            android/app/build/reports/roborazzi/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: 截图比对失败时报错
+        if: steps.screenshots.outputs.verify_failed == 'true'
+        run: exit 1
 
       - name: 上传单元测试报告
         if: always()

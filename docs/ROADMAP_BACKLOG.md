@@ -1,6 +1,6 @@
 # LinNasPro 路线图与任务清单（ROADMAP BACKLOG）
 
-> 更新：2026-11-30 ｜ 基线：Windows 服务端 **1.15.2** / Android **1.8.36**（versionCode 45） / Web **1.8.1**
+> 更新：2026-12-15 ｜ 基线：Windows 服务端 **1.18.98** / Android **2.4.84**（versionCode 295） / Web **2.5.60**
 > 本文件把「还能做什么」整理成可执行任务：优先级、最小可交付、验收标准、涉及文件、依赖与建议排期。
 > 方向性构想见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)；已完成历史见 [PLAN.md](../PLAN.md) 与 [TASK_HISTORY.md](TASK_HISTORY.md)；当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。
 
@@ -15,10 +15,10 @@
 
 | 项 | 现状 |
 |---|---|
-| 服务端 | 1.15.0（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI（Vue 3 1.8.0）、纯 Go SQLite |
-| Android | 1.8.34 / versionCode 43（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
-| Web | 1.8.0（Vue 3 版，已切换为内嵌 UI） |
-| 测试 | Go 56 个 `*_test.go`；Android JVM 单测 105+（含状态机与 Compose 主题映射）、3 个仪器测试；Web Vitest 95 例 / 15 个测试文件 |
+| 服务端 | 1.18.98（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI（Vue 3 2.5.60）、纯 Go SQLite |
+| Android | 2.4.84 / versionCode 295（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
+| Web | 2.5.60（Vue 3 版，已切换为内嵌 UI） |
+| 测试 | Go 827 个 Test 函数 / 183 个 `*_test.go`；Android 1009 个 @Test / 179 个测试文件、androidTest 3 文件 / 6 个 @Test；Web Vitest 657~658 例 / 87 个测试文件 |
 | CI | `.github/workflows/ci.yml`：`go-windows` / `go-race` / `android-emulator` / `web-build`；`release.yml` 标签触发双端发布（含 `android-version.json`） |
 | 已知缺口 | 完整多机型 / 系统版本矩阵未覆盖；`linnas-data` 备份不含媒体 / 保险箱实际文件（对话空间数据库与附件已覆盖） |
 
@@ -99,7 +99,7 @@
 
 ### BL-011 ZIP 预览与安全解压
 
-- **现状**：✅ 已完成（2026-11-29）。实际落地为 `server/zip_extract.go`：`GET /api/zip/list`（只读逐级预览）、`POST /api/zip/extract`（后台任务 + `GET /api/zip/extract/status` / `POST /api/zip/extract/cancel`）；拒绝绝对路径 / 盘符 / `..` / Windows 设备名，跳过符号链接、加密与非 Store/Deflate 条目；单次 ≤20000 项、≤20 GiB，超 64 MiB 且压缩比 >200 跳过；Web 文件行菜单提供「预览 / 解压」（目录勾选、目标目录、子文件夹与同名策略、进度 / 取消）。TAR / GZIP 尚未支持。
+- **现状**：✅ 已完成（2026-11-29）。实际落地为 `server/zip_extract.go`：`GET /api/zip/list`（只读逐级预览）、`POST /api/zip/extract`（后台任务 + `GET /api/zip/extract/status` / `POST /api/zip/extract/cancel`）；拒绝绝对路径 / 盘符 / `..` / Windows 设备名，跳过符号链接、加密与非 Store/Deflate 条目；单次 ≤20000 项、≤20 GiB，超 64 MiB 且压缩比 >200 跳过；Web 文件行菜单提供「预览 / 解压」（目录勾选、目标目录、子文件夹与同名策略、进度 / 取消）。TAR / GZIP 解压已随 M58 交付。
 - **最小可交付**：`GET /api/archive/list?vpath=` 只读列目录；`POST /api/archive/extract` 选择性解压到指定目录；拒绝 `../`、绝对路径、越界符号链接；限制条目数 / 解压总大小 / 压缩比；同名策略；大任务后台 + 进度 / 取消。
 - **验收标准**：恶意 zip（穿越 / 炸弹 / 符号链接）被拒；正常 zip 可选文件解压正确；超大任务不阻塞服务。（已满足，`zip_extract_test.go`）
 - **涉及**：`server/zip_extract.go`、Web UI（Android 暂未提供解压入口）。
@@ -164,7 +164,7 @@
 
 ### BL-020 测试补齐
 
-- **现状**：Go 56 个测试文件；Android JVM 单测 105+、3 个仪器测试；Web Vitest 95 例 / 15 个测试文件。已完成 `authorize_test.go` 授权矩阵、`zip_extract_test.go`、`content_fts_test.go`、`route_test.go`、`vault_*_test.go`、`space_test.go` 等。仍缺：24.5 万文件规模下的索引 / 对账性能基线、Android 传输中心异常路径的仪器测试。
+- **现状**：Go 827 个 Test 函数 / 183 个 `*_test.go`；Android 1009 个 @Test / 179 个测试文件、androidTest 3 文件 / 6 个 @Test；Web Vitest 657~658 例 / 87 个测试文件。已完成 `authorize_test.go` 授权矩阵、`zip_extract_test.go`、`content_fts_test.go`、`route_test.go`、`vault_*_test.go`、`space_test.go` 等。仍缺：24.5 万文件规模下的索引 / 对账性能基线、Android 传输中心异常路径的仪器测试。
 - **最小可交付**（按风险排序）：
   - Go：~~`authorize` 角色矩阵（admin/user/viewer × 读写接口）~~（已完成）、上传异常 / 回滚 / 同名冲突、WebDAV 边界（Range、只读、越权）、Zip 路径穿越（已完成）、索引对账并发。
   - Android：传输中心暂停 / 续传 / 取消、生物识别降级路径、版本检查 404 / 降级、筛选组合。

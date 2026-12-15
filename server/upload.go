@@ -38,6 +38,9 @@ type uploadSession struct {
 	Size      int64
 	Received  int64
 	StartedAt int64
+	// LastActivity 是最近一次收到分块 / 续传握手的时间(Unix 秒),受 mu 保护。
+	// 空闲清理按它判超时,持续有数据的慢速大上传不会因创建时间太旧被误清。
+	LastActivity int64
 	// part 是常驻的 .part 句柄。分片之间不再反复 open/close/seek,
 	// 5 GB 文件可少 300+ 次文件句柄操作;受 mu 保护,会话结束/清理时关闭。
 	part *os.File
@@ -174,14 +177,16 @@ func (us *uploadSessionStore) reserve(ownerKey, libID, dir, name string, size in
 		if err != nil {
 			return nil, err
 		}
+		now := time.Now().Unix()
 		sess := &uploadSession{
-			ID:        id,
-			LibID:     libID,
-			DestAbs:   dest,
-			Size:      size,
-			Received:  received,
-			StartedAt: time.Now().Unix(),
-			OwnerKey:  ownerKey,
+			ID:           id,
+			LibID:        libID,
+			DestAbs:      dest,
+			Size:         size,
+			Received:     received,
+			StartedAt:    now,
+			LastActivity: now,
+			OwnerKey:     ownerKey,
 		}
 		us.sessions[sess.ID] = sess
 		return sess, nil
@@ -212,12 +217,14 @@ func (us *uploadSessionStore) reserveSpace(owner, filesDir, name string, size in
 	if err != nil {
 		return nil, err
 	}
+	now := time.Now().Unix()
 	sess := &uploadSession{
 		ID:           id,
 		DestAbs:      dest,
 		Size:         size,
 		Received:     received,
-		StartedAt:    time.Now().Unix(),
+		StartedAt:    now,
+		LastActivity: now,
 		Space:        true,
 		Owner:        owner,
 		AttachmentID: attID,
@@ -267,20 +274,41 @@ func (us *uploadSessionStore) closeAll() {
 	}
 }
 
-// cleanupIdle 移除 StartedAt 早于 cutoff 的上传会话,并尽力删除对应的 .part 临时文件。
-// 返回被清理的会话数量。StartedAt 创建后不再修改,可直接在锁内读取。
+// cleanupIdle 移除 LastActivity 早于 cutoff 的上传会话,并尽力删除对应的 .part 临时文件。
+// 返回被清理的会话数量。LastActivity 在收到分块 / 续传握手时刷新(受 sess.mu 保护),
+// 慢速大上传只要还在推进就不会因 StartedAt 太旧被误清。
+// 锁顺序:先在 us.mu 下取会话快照后释放,再逐会话按 sess.mu → us.mu 读取并摘除,
+// 与 status/chunk/complete/abort 的既有序一致;不能在 us.mu 下取 sess.mu,
+// 否则会与 complete/abort 的 sess.mu → us.mu 构成死锁环。
 // onRemove 为可选回调,对每个被清理且关联了统一任务的会话回调 (ownerKey, taskID),
 // 供调用方(持有 s.tasks)把任务标记为 failed;.part 已删、无法续传。
 func (us *uploadSessionStore) cleanupIdle(cutoff time.Time, onRemove ...func(ownerKey, taskID string)) int {
-	us.mu.Lock()
-	var stale []*uploadSession
-	for id, sess := range us.sessions {
-		if sess.StartedAt < cutoff.Unix() {
-			stale = append(stale, sess)
-			delete(us.sessions, id)
-		}
+	// LastActivity 的写入方(chunk / init)持 sess.mu,这里也必须持 sess.mu 读,
+	// 否则后台 housekeeping 与在飞分块构成数据竞争。但取 sess.mu 时不能持有 us.mu,
+	// 故先快照会话列表(与 closeAll 同样的模式),再逐个判定。
+	us.mu.RLock()
+	all := make([]*uploadSession, 0, len(us.sessions))
+	for _, sess := range us.sessions {
+		all = append(all, sess)
 	}
-	us.mu.Unlock()
+	us.mu.RUnlock()
+
+	cutoffUnix := cutoff.Unix()
+	var stale []*uploadSession
+	for _, sess := range all {
+		sess.mu.Lock()
+		if sess.LastActivity < cutoffUnix {
+			// 与 complete/abort 同序:sess.mu → us.mu。复查实例是否仍在表内,
+			// 避免并发 complete/abort 已摘除后重复回调 / 误删新会话。
+			us.mu.Lock()
+			if us.sessions[sess.ID] == sess {
+				delete(us.sessions, sess.ID)
+				stale = append(stale, sess)
+			}
+			us.mu.Unlock()
+		}
+		sess.mu.Unlock()
+	}
 
 	removed := 0
 	for _, sess := range stale {
@@ -409,6 +437,9 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 	// 否则和 handleUploadChunk 的 `sess.Received += n` 构成数据竞争。
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
+	// 续传握手(含新建会话)也算一次活动:客户端可能长时间停在 init 与首块之间,
+	// 若不刷新会被 cleanupIdle 当成闲置会话清掉。
+	sess.LastActivity = time.Now().Unix()
 	// 纳入统一任务中心:库上传建任务并回填 TaskID,使进度 / 状态跨端可见。
 	// Space 附件上传不建任务(属对话空间,生命周期短且不经任务中心管理)。
 	// 续传复用旧会话时沿用原 TaskID,不重复建任务。
@@ -612,6 +643,7 @@ func (s *Server) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess.Received += n
+	sess.LastActivity = time.Now().Unix()
 	// 进度上报到统一任务中心(节流写盘由 TaskManager 负责)。TaskID 在锁内读取安全。
 	if sess.TaskID != "" {
 		s.tasks.updateProgress(playbackUserKey(r), sess.TaskID, sess.Received)
@@ -691,6 +723,30 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 		if info, err := os.Stat(filepath.Dir(sess.DestAbs)); err != nil || !info.IsDir() {
 			sess.closePart()
 			writeErr(w, 409, "目标目录已不存在,请重新上传")
+			return
+		}
+		// 会话创建后配置可能被改过(库转只读、目录被加入排除),complete 必须
+		// 复用 init 的守卫,不能让旧会话把文件落进「完全隐藏」的路径。
+		if s.excluded(lib, sess.DestAbs) {
+			sess.closePart()
+			writeErr(w, http.StatusForbidden, "该目录已被排除")
+			return
+		}
+		if lib.ReadOnly {
+			sess.closePart()
+			writeErr(w, http.StatusForbidden, errReadOnly.Error())
+			return
+		}
+		// 同名防覆盖:init 时目标不存在,但会话期间别人可能已写入同名文件。
+		// 直接 Rename 会静默覆盖它(Windows 上目标被占用还会报晦涩错误);
+		// 只有确认「不存在」才继续,探测失败一律拒绝,避免绕过检查。
+		if _, err := os.Lstat(sess.DestAbs); err == nil {
+			sess.closePart()
+			writeErr(w, http.StatusConflict, "目标文件已存在,未覆盖")
+			return
+		} else if !errors.Is(err, os.ErrNotExist) {
+			sess.closePart()
+			writeErr(w, 500, "检查目标文件失败: "+err.Error())
 			return
 		}
 	}

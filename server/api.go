@@ -592,8 +592,9 @@ func (s *Server) authorize(sess *Session, r *http.Request) bool {
 	if strings.HasPrefix(p, "/api/organize") {
 		return false
 	}
-	// 只读角色禁止一切写操作(读、登录、退出、解锁除外)
-	if role == "viewer" && (m == "POST" || m == "DELETE") {
+	// 只读角色禁止一切写操作(读、登录、退出、解锁除外)。
+	// PUT / PATCH 与 POST / DELETE 一样会改动服务端状态,不能漏掉。
+	if role == "viewer" && (m == "POST" || m == "PUT" || m == "PATCH" || m == "DELETE") {
 		switch {
 		case strings.HasPrefix(p, "/api/auth"):
 			return true

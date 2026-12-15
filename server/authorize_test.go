@@ -67,6 +67,11 @@ func TestAuthorizeRoleMatrix(t *testing.T) {
 		{"viewer read media", "viewer", http.MethodGet, "/api/media", true},
 		{"viewer delete file", "viewer", http.MethodPost, "/api/delete", false},
 		{"viewer delete share", "viewer", http.MethodDelete, "/api/shares", false},
+		// PUT / PATCH 同样是写操作,viewer 一律拒绝;user 的写权限不受影响。
+		{"user put upload", "user", http.MethodPut, "/api/upload/init", true},
+		{"user patch upload", "user", http.MethodPatch, "/api/upload/init", true},
+		{"viewer put upload", "viewer", http.MethodPut, "/api/upload/init", false},
+		{"viewer patch upload", "viewer", http.MethodPatch, "/api/upload/init", false},
 		{"viewer login", "viewer", http.MethodPost, "/api/auth/login", true},
 		{"viewer logout", "viewer", http.MethodPost, "/api/auth/logout", true},
 		{"viewer vault unlock", "viewer", http.MethodPost, "/api/vault/unlock", true},

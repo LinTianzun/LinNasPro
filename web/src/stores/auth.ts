@@ -1,10 +1,11 @@
 // 会话:令牌存储、登录校验、401 兜底。多用户(账号密码)与单用户(全局访问口令)两种模式。
 import { defineStore } from 'pinia'
-import { setAuthBridge } from '@/api/client'
+import { ApiError, setAuthBridge } from '@/api/client'
 import * as systemApi from '@/api/modules/system'
 import * as authApi from '@/api/modules/auth'
 import * as adminApi from '@/api/modules/admin'
 import * as profileApi from '@/api/modules/profile'
+import { useAppStore } from './app'
 
 const LS_TOKEN = 'linnas_token'
 const LS_USER = 'linnas_user'
@@ -89,8 +90,15 @@ export const useAuthStore = defineStore('auth', {
               this.avatarVersion = me.avatarVersion ?? 0
               localStorage.setItem(LS_USER, this.username)
               localStorage.setItem(LS_ROLE, this.role)
-            } catch {
-              this.clearSession()
+            } catch (err) {
+              // 只有确认凭据失效(401)才清会话。网络抖动 / 超时 / 服务 5xx 时
+              // token 依然有效,清掉会把在线用户误踢到登录页;这里只把连接标记为 down,
+              // health 轮询恢复后会自动回填 ok。
+              if (err instanceof ApiError && err.status === 401) {
+                this.clearSession()
+              } else if (!(err instanceof ApiError) || err.status === 0 || err.status >= 500) {
+                useAppStore().conn = 'down'
+              }
             }
           } else {
             try {

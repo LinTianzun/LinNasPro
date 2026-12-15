@@ -129,7 +129,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   - `LazyComposeTest`（Android）：首页 / 媒体 / 传输 / 我的四页只在首次进入时组合、文件页详情栏只在双栏装配、传输轮询只在前台跑；
   - `UpdateIntegrityTest`（Android）：更新包 sha256 校验链路与「拒绝降级」不得被绕过；
   - `BiometricKeyHardeningTest`（Android）：敏感串密钥必须要求「设备已解锁」、旧密钥密文必须迁移且旧密钥删除、密钥不得改成 per-use 认证；
-  - `web/src/styleGuard.test.ts`：Web 裸 `<button>` 只减不增（新代码用 `LnBtn`；基线 309）。
+  - `web/src/styleGuard.test.ts`：Web 裸 `<button>` 只减不增（新代码用 `LnBtn`；基线 316）。
   - `web/e2e/performance.spec.ts`：三条渲染硬门禁——长列表真实帧率（400 项滚动 800ms，rAF 采样均帧 <40ms、p95 <80ms、帧数 >20）、
     断点横向溢出（375 / 768 / 1440 下 `scrollWidth - clientWidth` ≤1）、主题对比度（深色 + `cloud` 浅色，正文 ≥4.5、辅助 ≥3）。
   - `web/e2e/browse-dir-deeplink.spec.ts`：文件浏览目录深链——`?lib=&path=` 直达子目录、进目录写回 URL、面包屑清 path、浏览器后退回上一级；

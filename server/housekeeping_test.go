@@ -15,15 +15,19 @@ func TestCleanupIdleDropsStaleSessionsAndParts(t *testing.T) {
 	dir := t.TempDir()
 	us := newUploadSessionStore()
 
+	oldTime := time.Now().Add(-25 * time.Hour).Unix()
 	old := &uploadSession{
-		ID:        "old",
-		DestAbs:   filepath.Join(dir, "old.bin"),
-		StartedAt: time.Now().Add(-25 * time.Hour).Unix(),
+		ID:           "old",
+		DestAbs:      filepath.Join(dir, "old.bin"),
+		StartedAt:    oldTime,
+		LastActivity: oldTime,
 	}
+	freshTime := time.Now().Unix()
 	fresh := &uploadSession{
-		ID:        "fresh",
-		DestAbs:   filepath.Join(dir, "fresh.bin"),
-		StartedAt: time.Now().Unix(),
+		ID:           "fresh",
+		DestAbs:      filepath.Join(dir, "fresh.bin"),
+		StartedAt:    freshTime,
+		LastActivity: freshTime,
 	}
 	us.sessions[old.ID] = old
 	us.sessions[fresh.ID] = fresh

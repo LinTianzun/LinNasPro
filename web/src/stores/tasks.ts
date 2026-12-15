@@ -77,9 +77,10 @@ export const useTaskStore = defineStore('tasks', () => {
     }
   }
 
-  async function withReload(fn: () => Promise<unknown>) {
+  async function withReload<T>(fn: () => Promise<T>): Promise<T> {
     try {
-      await fn()
+      // 透传服务端返回值:resume 需要据此判断本端 pump 是否真的可以启动。
+      return await fn()
     } finally {
       // 控制操作后立即刷新;SSE 也会再推一次,但保证断流时状态也能更新。
       await load()
@@ -97,8 +98,10 @@ export const useTaskStore = defineStore('tasks', () => {
     driveLocalUploader(id, 'pause')
   }
   async function resume(id: string) {
-    await withReload(() => resumeTask(id))
-    driveLocalUploader(id, 'resume')
+    const res = await withReload(() => resumeTask(id))
+    // 服务端拒绝时(任务不存在 / 状态不允许)不能启动本端 pump:
+    // 否则进度条假装在传,实际一个分块都没发出去。
+    if (res?.ok === true) driveLocalUploader(id, 'resume')
   }
   async function cancel(id: string) {
     await withReload(() => cancelTask(id))

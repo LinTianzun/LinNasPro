@@ -660,9 +660,20 @@ func (st *spaceStore) shareFileConv(convID, owner, vpath, name string, size int6
 // openSpaceAttachment 打开附件:存储库链接读源文件,普通附件读 space/files。
 func (s *Server) openSpaceAttachment(st *spaceStore, att spaceAttachment) (*os.File, time.Time, error) {
 	if att.VPath != "" {
-		_, abs, err := s.cfg.Resolve(att.VPath)
+		lib, abs, err := s.cfg.Resolve(att.VPath)
 		if err != nil {
 			return nil, time.Time{}, err
+		}
+		// 分享瞬间的守卫挡不住「事后移动」:源文件可能已被移入排除目录、
+		// 保险箱或回收站。每次读盘都按当前真实路径复核,避免绕过隐藏规则。
+		if s.inVault(abs) {
+			return nil, time.Time{}, errors.New("附件源文件位于隐私保险箱,无法打开")
+		}
+		if s.excluded(lib, abs) {
+			return nil, time.Time{}, errors.New("附件源文件位于排除目录,无法打开")
+		}
+		if s.inTrash(abs) {
+			return nil, time.Time{}, errors.New("附件源文件位于回收站,无法打开")
 		}
 		f, err := os.Open(abs)
 		if err != nil {
@@ -1963,12 +1974,13 @@ func (s *Server) handleSpaceShare(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "请求格式错误")
 		return
 	}
-	_, abs, err := s.cfg.Resolve(strings.TrimSpace(req.VPath))
+	lib, abs, err := s.cfg.Resolve(strings.TrimSpace(req.VPath))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if s.inVault(abs) || s.inTrash(abs) {
+	// 与读取接口一致:保险箱 / 回收站 / 排除目录里的文件都不能作为链接分享。
+	if s.inVault(abs) || s.inTrash(abs) || s.excluded(lib, abs) {
 		writeErr(w, http.StatusForbidden, "该位置的文件不能分享到对话空间")
 		return
 	}

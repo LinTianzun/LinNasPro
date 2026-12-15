@@ -1,7 +1,7 @@
 # 开发状态（DEVELOPMENT STATUS）
 
 > 快照时间：2026-12-15（Asia/Shanghai）。
-> 最新一轮（2026-12-15，1.18.98 / 2.5.60 / 2.4.84）：用户报告 5 项——对话空间图片绝对化（ClientSpace 三 helper absoluteUrl + SpaceAttachmentUrlTest 6 例）、文件页保险箱入口、保险箱系列对齐我的合集（VaultSeriesLayout.kt）、登录/崩溃旧页 Compose 化、保险箱迁移进度条（vault move|copy async）；go test 全绿、Web Vitest 665 例、Android 1009 例。
+> 最新一轮（2026-12-15，1.18.98 / 2.5.60 / 2.4.84）：用户报告 5 项——对话空间图片绝对化（ClientSpace 三 helper absoluteUrl + SpaceAttachmentUrlTest 6 例）、文件页保险箱入口、保险箱系列对齐我的合集（VaultSeriesLayout.kt）、登录/崩溃旧页 Compose 化、保险箱迁移进度条（vault move|copy async）；go test 全绿、Web Vitest 657~658 例、Android 1009 例。
 > 最新一轮（2026-12-15，1.18.97 / 2.5.59）：W-01 回收站时间窗 `from` 冻结——`trashFilter.ts` 新增 `filterTrashRowsSince()`，`useAggScope.ts` 新增 `trashSince` ref（`watch(trashTime, ..., { immediate: true })`）供 `currentAggQuery().from` 与 `aggViewRows` 共用，跨秒不再丢响应、缓存跨秒可命中；新增 `useAggScope.trashSince.test.ts` 3 例 + e2e「回收站时间窗 from 冻结」。
 > 最新一轮（2026-12-15，Android 2.4.83 / vc294）：主线程网络调用迁仓库层 suspend——`NasRepository.profile()/subtitles()/wolList()/wolAdd()/wolDelete()/wolSend()` 六个 suspend 封装改走 `io { ... }`（A-P1-1 / A-P1-2 / P1-8），`MainActivity.findSubtitle` 与 `TabHost.findSubtitle` 改 suspend；`DataAccessGuardTest` 正则扩到 `(?:client|repo\.raw)\.` 并加 profile/authMe/wol*、扫描目标加 WolActivity.kt；新增 `MainThreadNetworkGuardTest` 3 例（Android 997 例全绿）。
 > 最新一轮（2026-12-15，1.18.96）：P1-2 读取类接口统一守卫——新增 `Server.resolveReadable`（Resolve → inVault → excluded → inTrash），4 处缺双守卫的接口（handleThumb / handleVideoFrame / handleStream 转码分支 / handleSubtitleList、handleSubtitleContent）全替换，info/size 补 inTrash；新增 `readable_guard_test.go` 4 例。
