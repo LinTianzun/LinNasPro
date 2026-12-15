@@ -187,6 +187,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
     `syscall.SysProcAttr{` / `golang.org/x/sys/windows` 任一符号都必须带 `//go:build windows` 约束或 `_windows.go` 后缀
     （否则 Linux 构建编译失败，CI 的 go-race job 会红）；平台桩文件（`disks_*` / `fsops_*` / `realpath_*` /
     `tls_trust_*` / `tray_*` / `vault_hide_*`）的符号必须齐全，别删成半个实现。
+  - `server/security_split_test.go`（服务端）：`security.go` 只留 HTTP 处理器，鉴权存储（`auth_store.go`）、
+    会话（`session.go`）、审计（`audit.go`）、分享（`shares.go`）四个领域文件的关键符号必须在位，
+    security.go 不得再堆回领域类型声明、不得超过 1200 行（防回抄棘轮，与 android 端各 SplitGuard 同款）。
   新增同类护栏请一并登记于此；棘轮基线只在迁移完成后下调。
 - **虚拟路径与防穿越**：所有文件访问走 `/libN/...` 虚拟路径，经 `Config.Resolve` 校验；不要绕过。
 - **权限模型**：角色 `admin / user / viewer`；新增写接口要在 `security.go` 的 `authorize` 中正确守卫。

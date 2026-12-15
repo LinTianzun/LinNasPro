@@ -1,3 +1,15 @@
+## 服务端安全模块拆分（2026-12-16，纯重构无行为变化）
+
+`security.go` 2382 行按领域拆为四个文件（纯移动，同包调用点不变，`go build` + 全量单测验证）：
+
+- `auth_store.go`（649）：authStore 核心 + users/lockouts/sessions 持久化 + 用户 CRUD + 密码哈希 + 暴力破解锁定
+- `session.go`（281）：Session 类型 + 会话管理（Get/NewSession/AdoptSession/Logout/RevokeByIP/Sessions）+ ctx 助手
+- `audit.go`（222）：审计日志全链（auditLog/Add/Recent/shouldAudit/statusRecorder/auditTarget）
+- `shares.go`（312）：Share/sharesDoc/shareStore 数据层
+- `security.go`（809）：只留 auth/用户/日志/分享的 HTTP 处理器
+
+新增 `server/security_split_test.go` 防回抄棘轮（四个领域文件关键符号必须在位、security.go 不得堆回领域类型、≤1200 行），已登记 AGENTS.md。
+
 ## 服务端 1.18.98 / Web 2.5.60 / Android 2.4.84（2026-12-15）用户报告 5 项：对话空间图片绝对化 · 文件页保险箱入口 · 保险箱系列对齐我的合集 · 登录/崩溃旧页 Compose 化 · 保险箱迁移进度条
 
 - **Android 对话空间图片不显示**：`server/space.go` 的 `attachURL` 给的是相对签名 URL（`/api/space/attachment?...`），`ClientSpace.spaceAttachmentUrl(a)` 却直接返回 `a.url`（没走 `absoluteUrl`）→ Coil 把 `/api/...` 当本地文件，图片空白（817293ae 起由 id 改为传对象）。修：`ClientSpace.kt` 的 `spaceAttachmentUrl` / `spaceAttachmentThumbUrl` / `spaceDownloadAttachmentTo` 统一包 `absoluteUrl(...)`；`SpaceSelectSearch.kt` 的链接 / 复制图片同样绝对化；新增 `SpaceAttachmentUrlTest` 6 例。
