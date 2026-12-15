@@ -364,6 +364,34 @@ test.describe('聚合范围一致性', () => {
     await expect(page.locator('[data-agg-key]')).toHaveCount(1)
   })
 
+  test('回收站时间窗 from 冻结:跨秒的迟到响应仍能落地', async ({ page }) => {
+    const now = Date.now()
+    const froms: number[] = []
+    await page.route('**/api/trash*', async (route) => {
+      const u = new URL(route.request().url())
+      const from = Number(u.searchParams.get('from') || 0)
+      if (from) froms.push(from)
+      const items = [
+        { id: 'fresh', name: '今天.txt', origPath: '/lib1/今天.txt', libId: 'lib1', size: 1, isDir: false, trashedAt: Math.floor(now / 1000) },
+        { id: 'old', name: '很久以前.txt', origPath: '/lib1/old.txt', libId: 'lib1', size: 1, isDir: false, trashedAt: Math.floor(now / 1000) - 40 * 86400 },
+      ].filter((t) => !from || t.trashedAt >= from)
+      // 让带 from 的响应跨过秒边界后才回来:from 没有冻结时 key 会漂移、结果被 current() 守卫丢弃
+      if (from) await new Promise((r) => setTimeout(r, 1200))
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items, total: items.length }) })
+    })
+    await page.goto('/#/browse?scope=trash')
+    await expect(page.locator('[data-agg-key]')).toHaveCount(2)
+
+    await pickSelect(page, 'trash-time-filter', '近 7 天')
+    await expect(page.locator('[data-agg-key]')).toHaveCount(1)
+
+    // 同一筛选期内再走一次服务端请求(改库筛选):from 必须与第一次相同,不得重新按 Date.now() 计算
+    await page.waitForTimeout(1100)
+    await pickSelect(page, 'trash-lib-filter', '家庭影音')
+    await expect.poll(() => froms.length).toBeGreaterThan(1)
+    expect(new Set(froms).size).toBe(1)
+  })
+
   test('聚合分页:首屏 50 条 + 继续加载,切范围回来保留已加载内容', async ({ page }) => {
     const all = Array.from({ length: 60 }, (_, i) => ({
       vpath: `/lib1/paged-${String(i).padStart(2, '0')}.txt`,

@@ -1,6 +1,7 @@
 # 开发状态（DEVELOPMENT STATUS）
 
 > 快照时间：2026-12-15（Asia/Shanghai）。
+> 最新一轮（2026-12-15，1.18.97 / 2.5.59）：W-01 回收站时间窗 `from` 冻结——`trashFilter.ts` 新增 `filterTrashRowsSince()`，`useAggScope.ts` 新增 `trashSince` ref（`watch(trashTime, ..., { immediate: true })`）供 `currentAggQuery().from` 与 `aggViewRows` 共用，跨秒不再丢响应、缓存跨秒可命中；新增 `useAggScope.trashSince.test.ts` 3 例 + e2e「回收站时间窗 from 冻结」。
 > 最新一轮（2026-12-15，Android 2.4.83 / vc294）：主线程网络调用迁仓库层 suspend——`NasRepository.profile()/subtitles()/wolList()/wolAdd()/wolDelete()/wolSend()` 六个 suspend 封装改走 `io { ... }`（A-P1-1 / A-P1-2 / P1-8），`MainActivity.findSubtitle` 与 `TabHost.findSubtitle` 改 suspend；`DataAccessGuardTest` 正则扩到 `(?:client|repo\.raw)\.` 并加 profile/authMe/wol*、扫描目标加 WolActivity.kt；新增 `MainThreadNetworkGuardTest` 3 例（Android 997 例全绿）。
 > 最新一轮（2026-12-15，1.18.96）：P1-2 读取类接口统一守卫——新增 `Server.resolveReadable`（Resolve → inVault → excluded → inTrash），4 处缺双守卫的接口（handleThumb / handleVideoFrame / handleStream 转码分支 / handleSubtitleList、handleSubtitleContent）全替换，info/size 补 inTrash；新增 `readable_guard_test.go` 4 例。
 > 最新一轮（2026-12-15，1.18.95）：P1-1 分享页 XSS 收口（esc() 补单引号 + 目录链接改 data-open 事件委托 + 分享页一次性 nonce CSP）+ P1-3 shareAbs 真实路径复核 + inVault——?p=.linNasVault/... 与 junction 越界均被拒；新增 share_page_xss_test.go、share_abs_guard_test.go。
@@ -15,9 +16,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.96 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.18.97 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 2.4.83（versionCode 294，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.58（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Web 管理端 | 2.5.59（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 

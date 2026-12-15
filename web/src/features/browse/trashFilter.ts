@@ -28,6 +28,22 @@ export interface TrashFilterRow {
   time?: number
 }
 
+/**
+ * 按库 + 已冻结的时间窗起点筛选(不自己取 Date.now())。
+ * 调用方必须拿同一个 from 去请求服务端:本地过滤与请求参数同源,跨秒才不会互相打架。
+ */
+export function filterTrashRowsSince<T extends TrashFilterRow>(
+  rows: readonly T[],
+  lib: string,
+  since: number,
+): T[] {
+  return rows.filter((r) => {
+    if (lib && r.lib !== lib) return false
+    if (since && (r.time ?? 0) < since) return false
+    return true
+  })
+}
+
 /** 按库 + 时间筛选,不改入参。lib='' 与时间 all 都表示不过滤。 */
 export function filterTrashRows<T extends TrashFilterRow>(
   rows: readonly T[],
@@ -35,12 +51,7 @@ export function filterTrashRows<T extends TrashFilterRow>(
   range: TrashTimeRange,
   now = Date.now(),
 ): T[] {
-  const since = trashTimeSince(range, now)
-  return rows.filter((r) => {
-    if (lib && r.lib !== lib) return false
-    if (since && (r.time ?? 0) < since) return false
-    return true
-  })
+  return filterTrashRowsSince(rows, lib, trashTimeSince(range, now))
 }
 
 /** 从行数据里收集实际出现的库 id,用于筛选下拉只显示有回收站内容的库。 */

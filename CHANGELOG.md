@@ -1,3 +1,10 @@
+## 服务端 1.18.97 / Web 2.5.59（2026-12-15）W-01 回收站时间窗 `from` 冻结：跨秒不再丢响应、缓存跨秒可命中
+
+- **根因（W-01）**：`web/src/features/browse/useAggScope.ts` 的 `currentAggQuery()` 每次调用都用 `trashTimeSince(trashTime.value)` 现算 `from`（`Math.floor(Date.now()/1000) - N*86400`，每秒变），而 `aggQueryKey()` 把 `from` 纳入 key。选中「近 7 天 / 30 天」后请求一旦跨秒，`current()` 守卫用新一秒的 `from` 重算 key 不相等 → 在途响应被静默丢弃（旧 rows 留着，新筛选作用在旧 rows 上）、`aggCache` 跨秒必不命中。
+- **修**：`trashFilter.ts` 新增 `filterTrashRowsSince(rows, lib, since)`（不再自己取 `Date.now()`），`filterTrashRows` 改为薄封装调用它；`useAggScope.ts` 新增 `trashSince = ref(0)` + `watch(trashTime, v => { trashSince.value = trashTimeSince(v) }, { immediate: true })`，`currentAggQuery()` 的 `from` 与 `aggViewRows` 都读这份**筛选变更时才更新的冻结值**。
+- **测试**：`trashFilter.test.ts` 加 `filterTrashRowsSince` 用例、新增 `useAggScope.trashSince.test.ts` 3 例（跨秒 from 不变 / 改时间窗才重算 / aggViewRows 用冻结 from）；e2e `browse-aggregate-consistency.spec.ts` 新增「回收站时间窗 from 冻结：跨秒的迟到响应仍能落地」（mock 按 from 过滤 + from>0 延迟 1.2s，断言跨秒结果仍落地且 from 跨请求相同）。Web Vitest 86 文件 / 665 例全绿，eslint、vue-tsc 干净，e2e 该 spec 21 例全过。
+- **发版**：已发 `release/linNasPro-server-1.18.97-windows-amd64.exe`（18,102,272 字节，subsystem=2，sha256 `130a02c33c663753765cf2839f59bc8a77c1b1f5b7191f901af169fecc36670a`）。
+
 ## Android 2.4.83（2026-12-15）主线程网络调用迁仓库层 suspend（A-P1-1 / A-P1-2 / P1-8）+ DataAccessGuard 覆盖 repo.raw
 
 - **A-P1-1（主线程 `client.profile()`）**：`MainActivity.refreshMeDisks()` 的 `lifecycleScope.launch` 里直接调 `client.profile()`（Dispatchers.Main，弱网最多卡 8s）→ 新增 `NasRepository.profile() = io { client.profile() }`，调用点改 `repo.profile()`。

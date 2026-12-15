@@ -163,6 +163,8 @@
 - **影响**：选中「近 7 天/30 天」后只要请求跨秒边界，`seq` 一致但 `current()` 用**新一秒的 from** 重算 key 而失败，响应被丢弃；`loadAgg` 开头不清空 `aggRows`，旧筛选 rows 留着、新关键词作用在旧 rows 上 → 「本有数据却空态」且无错误提示。key 含秒级 from 导致缓存跨秒必不命中（**同秒内仍可命中，复审已收窄「永不命中」的表述**）。
 - **解决方案**：把 `from` 做成筛选变更时计算一次并冻结的 ref（如 `trashSince`），`currentAggQuery()` / `aggQueryKey()` / `current()` 三处都读同一值；或把时间窗量化到「天」粒度。补 e2e：mock 按 `from` 过滤并断言 query 中 from 跨请求稳定。
 
+> **✅ 已修复（服务端 1.18.97 / Web 2.5.59）**：`trashFilter.ts` 新增 `filterTrashRowsSince(rows, lib, since)`（不取 `Date.now()`）；`useAggScope.ts` 新增 `trashSince` ref + `watch(trashTime, v => { trashSince.value = trashTimeSince(v) }, { immediate: true })`，`currentAggQuery().from` 与 `aggViewRows` 都读该冻结值。新增 `useAggScope.trashSince.test.ts`（3 例）+ e2e「回收站时间窗 from 冻结」。
+
 > 初版 Web 的第 2 个 P1（W-06 巨型组件）经复审判定为 P2 性质（可维护性问题，非功能 bug），已归入 §四。
 
 ### 3.3 Android（5 项 P1）
@@ -294,7 +296,7 @@
 | 6 | ~~抽统一 `resolveReadable`，4 处缺双守卫全替换、2 处补 inTrash~~ **✅ 已完成（服务端 1.18.96）** | P1-2 | 每个 handler 的 excluded/trash 守卫测试（按 4+2 分层） |
 | 7 | ~~`TransferService` 进程重启后队列重建 + 放宽 `resume()` 状态~~ **✅ 已完成（Android 2.4.82）** | P1-9 | 进程重启后 ST_RUNNING/ST_QUEUED 下载自动续传的回归测试 |
 | 8 | ~~Android 主线程网络调用迁仓库层 suspend（profile / subtitles / WoL 四处）~~ **✅ 已完成（Android 2.4.83）** | A-P1-1 / A-P1-2 / P1-8 | StrictMode 无违规，`DataAccessGuardTest` 覆盖 `repo.raw.*` |
-| 9 | Web 回收站时间窗 `from` 冻结 + e2e 按 from 过滤 | W-01 | 跨秒请求结果稳定、缓存跨秒命中 |
+| 9 | ~~Web 回收站时间窗 `from` 冻结 + e2e 按 from 过滤~~ **✅ 已完成（服务端 1.18.97 / Web 2.5.59）** | W-01 | 跨秒请求结果稳定、缓存跨秒命中 |
 | 10 | 会话列表按角色过滤 + 上传 init 加锁 + vault 配置类接口收 admin + ExoPlayer/通知守卫 | P1-4 / P1-5 / P1-6 / A-P1-3 / A-P1-4 | 低权限枚举会话仅返回自身；init+chunk `-race` 用例；播放器跨主机不携 token |
 | 11 | CI 截图基线入库 `snapshots-linux/` + 双目录守卫 + fallback 改 hard fail | P1-10 | ubuntu runner `verifyRoborazziDebug` 真正比对通过 |
 

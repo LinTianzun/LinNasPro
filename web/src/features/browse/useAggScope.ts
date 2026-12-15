@@ -17,7 +17,7 @@ import { filterAggRows, sortAggRows, type AggFilterKind } from './aggRows'
 import { OfflineCache } from '@/lib/offlineCache'
 import { shouldUseCache } from '@/lib/offlineState'
 import { markCacheServed } from '@/api/offline'
-import { filterTrashRows, trashLibs, trashTimeSince, type TrashTimeRange } from './trashFilter'
+import { filterTrashRowsSince, trashLibs, trashTimeSince, type TrashTimeRange } from './trashFilter'
 import type { AggRow, AggScope } from './agg'
 import type { OverviewResp } from '@/api/modules/storage'
 
@@ -89,6 +89,13 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
   /** 回收站专属筛选:按库 + 删除时间,与类型/关键词串联(其它 scope 恒为不过滤)。 */
   const trashLib = ref('')
   const trashTime = ref<TrashTimeRange>('all')
+  /**
+   * 时间窗的 from 只在筛选变更那一刻算一次并冻结。
+   * 若每次 currentAggQuery() 都调 trashTimeSince(Date.now()),跨秒时 aggQueryKey 会跟着变 →
+   * current() 守卫把在途响应丢弃(列表看着没筛)、aggCache 也跨秒失效。
+   */
+  const trashSince = ref(0)
+  watch(trashTime, (v) => { trashSince.value = trashTimeSince(v) }, { immediate: true })
   const hasTrashFilter = computed(() => scope.value === 'trash' && (!!trashLib.value || trashTime.value !== 'all'))
 
   /** 一次列表请求的筛选快照:缓存、在途合并、深链判定都按它分区,避免旧筛选结果回灌。 */
@@ -98,7 +105,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
       q: aggKeyword.value.trim(),
       kind: aggKind.value,
       lib: trash ? trashLib.value : '',
-      from: trash ? trashTimeSince(trashTime.value) : 0,
+      from: trash ? trashSince.value : 0,
     }
   }
   function aggQueryKey(sc: AggScope, f: AggQuery): string {
@@ -114,7 +121,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
     if (aggError.value && aggBaseRows.value.length) return aggBaseRows.value
     const rows = filterAggRows(aggBaseRows.value, aggKind.value, aggKeyword.value)
     return scope.value === 'trash'
-      ? filterTrashRows(rows, trashLib.value, trashTime.value)
+      ? filterTrashRowsSince(rows, trashLib.value, trashSince.value)
       : rows
   })
   /** 下拉只列实际有回收站内容的库,避免空选项。 */

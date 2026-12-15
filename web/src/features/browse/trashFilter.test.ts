@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterTrashRows, TRASH_TIME_OPTIONS, trashLibs, trashTimeSince } from './trashFilter'
+import { filterTrashRows, filterTrashRowsSince, TRASH_TIME_OPTIONS, trashLibs, trashTimeSince } from './trashFilter'
 
 const NOW = 1_800_000_000_000
 const rows = [
@@ -35,5 +35,14 @@ describe('回收站筛选', () => {
 
   it('只列出有内容的库,去重排序', () => {
     expect(trashLibs(rows)).toEqual(['lib1', 'lib2'])
+  })
+
+  it('filterTrashRowsSince 用调用方冻结的 from,不自己取 now', () => {
+    const since = trashTimeSince('7d', NOW)
+    expect(filterTrashRowsSince(rows, '', since).map((r) => r.name)).toEqual(['a', 'b'])
+    expect(filterTrashRowsSince(rows, 'lib1', since).map((r) => r.name)).toEqual(['a'])
+    // since=0 表示不过滤;与 filterTrashRows('all') 等价
+    expect(filterTrashRowsSince(rows, '', 0)).toHaveLength(4)
+    expect(filterTrashRows(rows, '', '7d', NOW)).toEqual(filterTrashRowsSince(rows, '', since))
   })
 })
