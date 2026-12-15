@@ -69,6 +69,7 @@ import * as filesApi from '@/api/modules/files'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { useHotkeys } from '@/lib/hotkeys'
 import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
+import { VAULT_ADMIN_NOTICE, vaultAdminSurfaceAllowed } from '@/lib/vaultAdminGates'
 import { shouldOpenOnClick } from './vaultClick'
 import {
   dirMapOf,
@@ -84,6 +85,13 @@ const vault = useVaultStore()
 const auth = useAuthStore()
 const player = usePlayerStore()
 const viewer = useImageViewerStore()
+
+// 保险箱的三个「全局配置类」入口(创建 / 改密 / 迁移旧容器)服务端已收紧为仅管理员:
+// 普通 user / viewer 调用会拿到 403,这里在可见与可执行两层同时收口。
+const isAdmin = computed(() => auth.isAdmin)
+const canSetup = computed(() => vaultAdminSurfaceAllowed(auth.isAdmin, 'setup'))
+const canChpw = computed(() => vaultAdminSurfaceAllowed(auth.isAdmin, 'chpw'))
+const canMigrate = computed(() => vaultAdminSurfaceAllowed(auth.isAdmin, 'migrate'))
 
 type ViewMode = 'list' | 'grid'
 const LS_VIEW = 'linnas_vault_view'
@@ -496,6 +504,11 @@ onBeforeUnmount(() => {
 
 /** 解锁后后台检查一次旧文件,只有确有旧数据才在页头显示「加密旧文件」。 */
 async function checkLegacy() {
+  // 迁移旧容器是管理员专属接口,普通账号不扫描(服务端会直接 403)。
+  if (!vaultAdminSurfaceAllowed(auth.isAdmin, 'migrate')) {
+    vault.legacyFiles = 0
+    return
+  }
   if (!vault.vt) {
     vault.legacyFiles = 0
     return
@@ -1365,6 +1378,11 @@ function goSeg(seg: string) {
 
 // ---------- 初始化 / 解锁 ----------
 async function doSetup() {
+  // 创建保险箱仅管理员可执行;非管理员看不到表单,这里再兜一层早退。
+  if (!vaultAdminSurfaceAllowed(auth.isAdmin, 'setup')) {
+    pwErr.value = `创建保险箱是管理员专属操作,${VAULT_ADMIN_NOTICE}`
+    return
+  }
   if (pw.value.length < 4) {
     pwErr.value = '密码至少 4 位'
     return
@@ -1402,6 +1420,11 @@ async function doUnlock() {
 }
 
 async function doChpw() {
+  // 修改保险箱密码仅管理员可执行;非管理员既看不到入口,也点不动。
+  if (!vaultAdminSurfaceAllowed(auth.isAdmin, 'chpw')) {
+    pwErr.value = `修改保险箱密码是管理员专属操作,${VAULT_ADMIN_NOTICE}`
+    return
+  }
   if (newPw.value.length < 4) {
     pwErr.value = '新密码至少 4 位'
     return
@@ -1424,6 +1447,11 @@ async function doChpw() {
 
 // ---------- 操作 ----------
 async function startMigrate() {
+  // 迁移旧容器仅管理员可执行;非管理员看不到入口,这里再兜一层早退。
+  if (!vaultAdminSurfaceAllowed(auth.isAdmin, 'migrate')) {
+    toast(`加密旧文件是管理员专属操作,${VAULT_ADMIN_NOTICE}`, 'err')
+    return
+  }
   try {
     const r = (await vaultMigrate(vault.vt, false)) as VaultMigratePlan
     if (!r.files) {
@@ -1438,6 +1466,10 @@ async function startMigrate() {
 }
 
 async function doMigrate() {
+  if (!vaultAdminSurfaceAllowed(auth.isAdmin, 'migrate')) {
+    toast(`加密旧文件是管理员专属操作,${VAULT_ADMIN_NOTICE}`, 'err')
+    return
+  }
   migrating.value = true
   try {
     const r = (await vaultMigrate(vault.vt, true)) as { migrated: number; failed: number; errors: string[] }
@@ -1863,37 +1895,40 @@ useHotkeys(
       <div class="vl__glow" />
       <div class="vl__card">
         <span class="vl__badge"><LnIcon name="lock" :size="26" /></span>
-        <h2 class="vl__title">创建隐私保险箱</h2>
-        <div class="vl__lbl">设置口令</div>
-        <div class="vl__field">
-          <input
-            v-model="pw"
-            class="vl__input"
-            :type="showPw ? 'text' : 'password'"
-            placeholder="至少 4 位"
-            aria-label="设置口令"
-            autocomplete="new-password"
-            @keyup.enter="doSetup"
-          >
-          <LnBtn variant="ghost" size="sm" @click="showPw = !showPw">{{ showPw ? '隐藏' : '显示' }}</LnBtn>
-        </div>
-        <div class="vl__lbl vl__lbl--gap">确认口令</div>
-        <div class="vl__field">
-          <input
-            v-model="pw2"
-            class="vl__input"
-            :type="showPw ? 'text' : 'password'"
-            placeholder="再输一次"
-            aria-label="确认口令"
-            autocomplete="new-password"
-            @keyup.enter="doSetup"
-          >
-        </div>
-        <p class="vl__hint">建议至少 8 位，混合字母与数字；口令无法找回，请先备份重要文件。</p>
-        <p v-if="pwErr" class="vl__err">{{ pwErr }}</p>
-        <button class="vl__submit" type="button" :disabled="busy" @click="doSetup">
-          <LnIcon name="lock" :size="16" />{{ busy ? '创建中…' : '创建保险箱' }}
-        </button>
+        <h2 class="vl__title">{{ canSetup ? '创建隐私保险箱' : '隐私保险箱' }}</h2>
+        <template v-if="canSetup">
+          <div class="vl__lbl">设置口令</div>
+          <div class="vl__field">
+            <input
+              v-model="pw"
+              class="vl__input"
+              :type="showPw ? 'text' : 'password'"
+              placeholder="至少 4 位"
+              aria-label="设置口令"
+              autocomplete="new-password"
+              @keyup.enter="doSetup"
+            >
+            <LnBtn variant="ghost" size="sm" @click="showPw = !showPw">{{ showPw ? '隐藏' : '显示' }}</LnBtn>
+          </div>
+          <div class="vl__lbl vl__lbl--gap">确认口令</div>
+          <div class="vl__field">
+            <input
+              v-model="pw2"
+              class="vl__input"
+              :type="showPw ? 'text' : 'password'"
+              placeholder="再输一次"
+              aria-label="确认口令"
+              autocomplete="new-password"
+              @keyup.enter="doSetup"
+            >
+          </div>
+          <p class="vl__hint">建议至少 8 位，混合字母与数字；口令无法找回，请先备份重要文件。</p>
+          <p v-if="pwErr" class="vl__err">{{ pwErr }}</p>
+          <button class="vl__submit" type="button" :disabled="busy" @click="doSetup">
+            <LnIcon name="lock" :size="16" />{{ busy ? '创建中…' : '创建保险箱' }}
+          </button>
+        </template>
+        <p v-else class="vl__desc">创建保险箱是管理员专属操作，请联系管理员在服务器上操作。</p>
         <div class="vl__tips">
           <span><LnIcon name="shield" :size="13" />密钥只存本机，忘记口令无法找回</span>
           <span><LnIcon name="users" :size="13" />仅当前账号可见</span>
@@ -1942,17 +1977,18 @@ useHotkeys(
               已解锁 · {{ sessionLeftText }} · AES-256
             </span>
           </div>
+          <p v-if="!isAdmin" class="vhead__sub">修改密码与加密旧文件是管理员专属操作，请联系管理员在服务器上操作。</p>
         </div>
         <div class="vhead__acts">
           <LnBtn
-            v-if="vault.legacyFiles > 0"
+            v-if="canMigrate && vault.legacyFiles > 0"
             variant="tonal"
             size="sm"
             icon="lock"
             title="把保险箱里的旧明文文件加密"
             @click="startMigrate"
           >加密旧文件</LnBtn>
-          <LnBtn variant="tonal" size="sm" icon="key" @click="chpwOpen = true">改密</LnBtn>
+          <LnBtn v-if="canChpw" variant="tonal" size="sm" icon="key" @click="chpwOpen = true">改密</LnBtn>
           <LnBtn variant="primary" size="sm" icon="lock" @click="vault.lock()">锁定</LnBtn>
         </div>
       </div>
@@ -2739,8 +2775,8 @@ useHotkeys(
       </template>
     </LnModal>
 
-    <!-- 改密 -->
-    <LnModal v-if="chpwOpen" v-model="chpwOpen" title="修改保险箱密码" width="380px">
+    <!-- 改密(仅管理员) -->
+    <LnModal v-if="canChpw && chpwOpen" v-model="chpwOpen" title="修改保险箱密码" width="380px">
       <div class="vault__form">
         <LnField label="当前密码">
           <LnInput v-model="oldPw" type="password" />
@@ -2756,8 +2792,8 @@ useHotkeys(
       </template>
     </LnModal>
 
-    <!-- 加密旧文件 -->
-    <LnModal v-if="migrateOpen" v-model="migrateOpen" title="加密现有文件" width="420px">
+    <!-- 加密旧文件(仅管理员) -->
+    <LnModal v-if="canMigrate && migrateOpen" v-model="migrateOpen" title="加密现有文件" width="420px">
       <p class="vault__confirm">
         将把保险箱中的 <b>{{ migratePlan?.files ?? 0 }}</b> 个文件(共 {{ fmtSize(migratePlan?.bytes ?? 0) }})加密为 .lvault 容器。
         其中旧明文 {{ migratePlan?.plaintext ?? 0 }} 个、旧容器 {{ migratePlan?.legacyContainers ?? 0 }} 个。

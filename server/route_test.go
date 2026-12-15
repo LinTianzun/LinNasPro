@@ -99,6 +99,9 @@ func TestPublicPathsAreDeviceGateExempt(t *testing.T) {
 
 // nonAdminListed 复刻 authorize 中 nonAdminAllowed 的名单匹配方式。
 func nonAdminListed(method, p string) bool {
+	if vaultAdminOnlyPaths[p] {
+		return false
+	}
 	switch method {
 	case http.MethodGet, http.MethodHead:
 		if nonAdminReadPaths[p] {

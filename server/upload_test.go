@@ -155,6 +155,80 @@ func TestConcurrentChunksForSessionSerializeOffsets(t *testing.T) {
 	}
 }
 
+// TestUploadInitConcurrentWithChunkRace 回归 P1-5:续传 init 与在飞 chunk 并发时
+// 访问的是同一个 uploadSession(Received / TaskID),必须持 sess.mu,不能裸读。
+// 配合 `go test -race ./...` 使用。
+func TestUploadInitConcurrentWithChunkRace(t *testing.T) {
+	s := newUploadTestServer(t)
+	const size = 256
+	const chunk = 32
+	sess, _, err := startTestUpload(s, "race.bin", size)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 先推一块,让 .part 存在(之后 reserve 的「同账号同目录同名同大小」复用路径才成立)。
+	first := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/upload/chunk?id=%s&offset=0", sess.ID), bytes.NewReader(bytes.Repeat([]byte("x"), chunk)))
+	firstRec := httptest.NewRecorder()
+	s.handleUploadChunk(firstRec, first)
+	if firstRec.Code != http.StatusOK {
+		t.Fatalf("first chunk status = %d; %s", firstRec.Code, firstRec.Body.String())
+	}
+
+	stop := make(chan struct{})
+	var initWg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		initWg.Add(1)
+		go func() {
+			defer initWg.Done()
+			body, _ := json.Marshal(map[string]any{"vpath": "/lib1", "name": "race.bin", "size": size})
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				req := httptest.NewRequest(http.MethodPost, "/api/upload/init", bytes.NewReader(body))
+				rec := httptest.NewRecorder()
+				s.handleUploadInit(rec, req)
+				if rec.Code != http.StatusOK {
+					t.Errorf("re-init status = %d: %s", rec.Code, rec.Body.String())
+					return
+				}
+			}
+		}()
+	}
+
+	for {
+		sess.mu.Lock()
+		off := sess.Received
+		sess.mu.Unlock()
+		if off >= size {
+			break
+		}
+		n := int64(chunk)
+		if size-off < n {
+			n = size - off
+		}
+		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/upload/chunk?id=%s&offset=%d", sess.ID, off), bytes.NewReader(bytes.Repeat([]byte("y"), int(n))))
+		rec := httptest.NewRecorder()
+		s.handleUploadChunk(rec, req)
+		if rec.Code != http.StatusOK && rec.Code != http.StatusConflict {
+			close(stop)
+			initWg.Wait()
+			t.Fatalf("chunk at %d status = %d: %s", off, rec.Code, rec.Body.String())
+		}
+	}
+	close(stop)
+	initWg.Wait()
+
+	sess.mu.Lock()
+	got := sess.Received
+	sess.mu.Unlock()
+	if got != size {
+		t.Fatalf("received = %d, want %d", got, size)
+	}
+}
+
 func TestUploadChunkOverLimitRollsBackPartialData(t *testing.T) {
 	s := newUploadTestServer(t)
 	sess, _, err := startTestUpload(s, "small.bin", 4)

@@ -181,8 +181,8 @@ var apiRoutes = []apiRoute{
 
 	// 隐私保险箱(隐藏目录 + 密码门禁)
 	{http.MethodGet, "/api/vault/status", accessUser, (*Server).handleVaultStatus},
-	{http.MethodPost, "/api/vault/setup", accessUser, (*Server).handleVaultSetup},
-	{http.MethodPost, "/api/vault/password", accessUser, (*Server).handleVaultChangePassword},
+	{http.MethodPost, "/api/vault/setup", accessAdmin, (*Server).handleVaultSetup},
+	{http.MethodPost, "/api/vault/password", accessAdmin, (*Server).handleVaultChangePassword},
 	{http.MethodPost, "/api/vault/unlock", accessUser, (*Server).handleVaultUnlock},
 	{http.MethodPost, "/api/vault/lock", accessUser, (*Server).handleVaultLock},
 	{http.MethodGet, "/api/vault/ls", accessUser, (*Server).handleVaultList},
@@ -209,7 +209,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/vault/tasks/pause", accessUser, (*Server).handleVaultTaskPause},
 	{http.MethodPost, "/api/vault/tasks/resume", accessUser, (*Server).handleVaultTaskResume},
 	{http.MethodGet, "/api/vault/task", accessUser, (*Server).handleVaultTaskGet},
-	{http.MethodPost, "/api/vault/migrate", accessUser, (*Server).handleVaultMigrate},
+	{http.MethodPost, "/api/vault/migrate", accessAdmin, (*Server).handleVaultMigrate},
 	{http.MethodPost, "/api/vault/rename", accessUser, (*Server).handleVaultRename},
 	{http.MethodPost, "/api/vault/move", accessUser, (*Server).handleVaultMove},
 	{http.MethodPost, "/api/vault/copy", accessUser, (*Server).handleVaultCopy},

@@ -479,7 +479,19 @@ var nonAdminWritePrefixes = []string{
 	"/api/space/", "/api/backup/", "/api/tasks/", "/api/downloads/", "/api/favfolders/",
 }
 
+// vaultAdminOnlyPaths 是保险箱的全局配置类接口:保险箱是全局单实例(单一 vault.json +
+// 单一密码),这些接口只有管理员能调——普通 user 若可改密码会把管理员锁在外面(P1-6)。
+// 注意要同时从 nonAdminAllowed 的 /api/vault/ 前缀白名单里豁免(见 nonAdminAllowed)。
+var vaultAdminOnlyPaths = map[string]bool{
+	"/api/vault/setup": true, "/api/vault/password": true,
+	"/api/vault/migrate": true,
+}
+
 func nonAdminAllowed(p, m string) bool {
+	// 保险箱全局配置类接口仅管理员(在 /api/vault/ 前缀白名单之前先挡掉)
+	if vaultAdminOnlyPaths[p] {
+		return false
+	}
 	switch m {
 	case http.MethodGet, http.MethodHead:
 		if nonAdminReadPaths[p] {

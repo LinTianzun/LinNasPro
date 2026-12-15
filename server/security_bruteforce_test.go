@@ -125,7 +125,7 @@ func TestSessionsListAndRevoke(t *testing.T) {
 	}
 
 	// admin 看到全部 3 个会话,当前会话恰好标记一个
-	list := a.Sessions(s1.Token)
+	list := a.Sessions(s1)
 	if len(list) != 3 {
 		t.Fatalf("Sessions() = %d rows, want 3", len(list))
 	}
@@ -140,6 +140,12 @@ func TestSessionsListAndRevoke(t *testing.T) {
 	}
 	if current != 1 {
 		t.Errorf("current session count = %d, want 1", current)
+	}
+
+	// 非管理员只能看到自己的会话(P1-4)
+	own := a.Sessions(s3)
+	if len(own) != 1 || own[0].UserID != s3.UserID {
+		t.Fatalf("non-admin Sessions() = %+v, want only own session", own)
 	}
 
 	// 非管理员只能吊销自己的会话

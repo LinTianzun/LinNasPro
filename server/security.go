@@ -904,19 +904,29 @@ type SessionInfo struct {
 	Current  bool   `json:"current"`
 }
 
-// Sessions 列出当前活跃会话(闲置超时的会顺带清掉)。callerToken 用于标记「当前会话」。
-func (a *authStore) Sessions(callerToken string) []SessionInfo {
+// Sessions 列出当前活跃会话(闲置超时的会顺带清掉)。caller 用于标记「当前会话」并做角色过滤:
+// 只有管理员能看全部;其它登录角色只能看到自己名下的会话(与 Revoke 的「非管理员只能吊销本人」同口径)。
+func (a *authStore) Sessions(caller *Session) []SessionInfo {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now()
 	callerKey := ""
-	if callerToken != "" {
-		callerKey = sessionKey(callerToken)
+	isAdmin := false
+	if caller != nil {
+		callerKey = caller.TokenHash
+		if callerKey == "" && caller.Token != "" {
+			callerKey = sessionKey(caller.Token)
+		}
+		isAdmin = caller.Role == "admin"
 	}
 	out := make([]SessionInfo, 0, len(a.sessions))
 	for key, s := range a.sessions {
 		if a.expiredLocked(s, now) {
 			delete(a.sessions, key)
+			continue
+		}
+		// 非管理员只能看到自己的会话(会话列表里有 IP、活跃时间等情报,不该跨账号可见)。
+		if !isAdmin && (caller == nil || s.UserID != caller.UserID) {
 			continue
 		}
 		id := s.ID
@@ -1629,11 +1639,7 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 
 // handleAuthSessions GET /api/auth/sessions  当前活跃会话列表
 func (s *Server) handleAuthSessions(w http.ResponseWriter, r *http.Request) {
-	tok := r.Header.Get("X-Token")
-	if tok == "" {
-		tok = r.URL.Query().Get("token")
-	}
-	writeJSON(w, 200, map[string]any{"sessions": s.auth.Sessions(tok)})
+	writeJSON(w, 200, map[string]any{"sessions": s.auth.Sessions(userFrom(r))})
 }
 
 // handleAuthRevoke POST /api/auth/revoke {id}  吊销某个会话(非管理员仅限本人)

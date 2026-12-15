@@ -404,6 +404,11 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// 续传的 init 可能与在飞 chunk 并发(弱网重试 init 是产品鼓励的行为):
+	// Received / TaskID 都是 sess.mu 保护的字段(P1-5),这里必须持锁读改写,
+	// 否则和 handleUploadChunk 的 `sess.Received += n` 构成数据竞争。
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
 	// 纳入统一任务中心:库上传建任务并回填 TaskID,使进度 / 状态跨端可见。
 	// Space 附件上传不建任务(属对话空间,生命周期短且不经任务中心管理)。
 	// 续传复用旧会话时沿用原 TaskID,不重复建任务。
