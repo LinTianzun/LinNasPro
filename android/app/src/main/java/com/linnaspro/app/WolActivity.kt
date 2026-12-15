@@ -92,7 +92,7 @@ class WolActivity : ComponentActivity() {
                 onSave = { name, mac ->
                     lifecycleScope.launch {
                         try {
-                            repo.raw.wolAdd(name, mac)
+                            repo.wolAdd(name, mac)
                             showAdd = false
                             toast("已保存")
                             load()
@@ -112,7 +112,7 @@ class WolActivity : ComponentActivity() {
                     onConfirm = {
                         lifecycleScope.launch {
                             try {
-                                repo.raw.wolDelete(h.id)
+                                repo.wolDelete(h.id)
                                 deleteTarget = null
                                 toast("已删除")
                                 load()
@@ -134,7 +134,7 @@ class WolActivity : ComponentActivity() {
         error = null
         lifecycleScope.launch {
             try {
-                hosts = repo.raw.wolList()
+                hosts = repo.wolList()
             } catch (e: Exception) {
                 hosts = emptyList()
                 error = e.message ?: "无法获取唤醒主机列表"
@@ -147,7 +147,7 @@ class WolActivity : ComponentActivity() {
     private fun send(h: WolHost) {
         lifecycleScope.launch {
             try {
-                repo.raw.wolSend(h.mac)
+                repo.wolSend(h.mac)
                 toast("已向 ${h.mac} 发送唤醒包")
             } catch (e: Exception) {
                 toast("发送失败: ${e.message}")

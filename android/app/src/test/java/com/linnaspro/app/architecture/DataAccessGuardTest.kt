@@ -1,5 +1,6 @@
 package com.linnaspro.app.architecture
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -24,9 +25,12 @@ class DataAccessGuardTest {
         "backupPrefs", "backupSave", "backupReport", "backupDevices",
         "vaultUnlock", "vaultList", "vaultImportAsync", "vaultTask",
         "archiveExtract", "archiveExtractStatus", "subtitles",
+        "profile", "authMe",
+        "wolList", "wolAdd", "wolDelete", "wolSend",
     )
 
-    private val callPattern = Regex("\\bclient\\.(" + bannedCalls.joinToString("|") + ")\\b")
+    /** `client.x(...)` 与 `repo.raw.x(...)` 同罪:两者都是绕过仓库层、直接在主线程发 HTTP。 */
+    private val callPattern = Regex("\\b(?:client|repo\\.raw)\\.(" + bannedCalls.joinToString("|") + ")\\b")
     private val hostClientPattern = Regex("\\bhost\\.client\\.")
 
     @Test
@@ -39,6 +43,8 @@ class DataAccessGuardTest {
 
         val targets = buildList {
             add(File(root, "MainActivity.kt"))
+            // P1-8:WoL 设置页也曾直接 repo.raw.wol*(主线程网络),一并纳入扫描范围。
+            add(File(root, "WolActivity.kt"))
             addAll(File(root, "ui").walkTopDown().filter { it.isFile && it.extension == "kt" })
         }.filter { it.isFile }
 
@@ -48,7 +54,7 @@ class DataAccessGuardTest {
         targets.forEach { file ->
             val text = stripComments(file.readText())
             callPattern.findAll(text).forEach { m ->
-                violations += "${file.relativeTo(root).path}: client.${m.groupValues[1]}(...)"
+                violations += "${file.relativeTo(root).path}: ${m.value}(...)"
             }
             hostClientPattern.findAll(text).forEach { m ->
                 violations += "${file.relativeTo(root).path}: host.client.*"
@@ -59,6 +65,18 @@ class DataAccessGuardTest {
             "界面层不得直接调 HTTP 客户端,请改走 NasRepository:\n" + violations.joinToString("\n"),
             violations.isEmpty(),
         )
+    }
+
+    /** 守卫自身要真的能挡住 repo.raw 逃逸(以及 profile/authMe、wol*)。 */
+    @Test
+    fun `guard regex covers repo raw escapes and profile authMe wol`() {
+        assertTrue(callPattern.containsMatchIn("repo.raw.subtitles(vpath)"))
+        assertTrue(callPattern.containsMatchIn("repo.raw.wolList()"))
+        assertTrue(callPattern.containsMatchIn("client.profile()"))
+        assertTrue(callPattern.containsMatchIn("client.authMe()"))
+        assertTrue(callPattern.containsMatchIn("client.wolSend(mac)"))
+        assertFalse(callPattern.containsMatchIn("repo.subtitles(vpath)"))
+        assertFalse(callPattern.containsMatchIn("repo.wolList()"))
     }
 
     private fun stripComments(text: String): String = text

@@ -139,6 +139,8 @@
 - **影响**：四个回调 `lifecycleScope.launch` 直接调 `repo.raw.*`，无 `withContext(IO)`，OkHttp connectTimeout 8s（`HttpCore.kt:66`），服务端无响应时主线程阻塞最长 8 秒 → 掉帧/ANR。与 A-P1-1 同类但在 MainActivity 之外；`DataAccessGuardTest.kt:29-30` 正则只匹配 `client.`/`host.client.`，`repo.raw.*` 完全逃逸。
 - **解决方案**：`NasRepository` 增 `suspend fun wolList/wolAdd/wolDelete/wolSend = io { ... }` 并改调用点；守卫正则扩为 `(?:client|repo\.raw)\.(banned)`。
 
+> **✅ 已修复（Android 2.4.83）**：`NasRepository` 新增 `wolList()/wolAdd(name, mac)/wolDelete(id)/wolSend(mac, addr)` 四个 `suspend` 封装（`io { client.wol* }`），`WolActivity` 四处调用点全改 `repo.wol*`；`DataAccessGuardTest` 的 `callPattern` 扩为 `(?:client|repo\.raw)\.(...)`、bannedCalls 加 `wolList/wolAdd/wolDelete/wolSend/profile/authMe`、扫描目标加 `WolActivity.kt`；新增 `MainThreadNetworkGuardTest` 3 例。
+
 #### P1-9（新增）进程被杀后 TransferService 的下载任务永久卡住且无法恢复（已验证）
 
 - **位置**：`LinNasApp.kt:101-102`（只调 `UploadService.restore()`，无 TransferService 对应恢复）；`TransferService.kt:92`（queue 为 companion 内存 `ConcurrentLinkedQueue`）、`:185-194`（onStartCommand 只启动 runQueue）、`:222-232`（队列空即 stopSelf）、`:115-123`（`resume()` 只接受 ST_PAUSED/ST_FAILED）；`TransferStore.kt:16`（ST_QUEUED）。
@@ -171,11 +173,15 @@
 - **影响**：进入「我的」Tab（`MainActivity.kt:593`）及首次 `setupV4Pages`（`:750`）时，弱网/服务端无响应卡主线程最长 8 秒 → 掉帧甚至 ANR，debug 包 StrictMode 稳定报违规。**已逐行验证**。
 - **解决方案**：新增 `suspend fun NasRepository.profile() = io { client.profile() }`，改为 `lifecycleScope.launch { runCatching { repo.profile() }... }`。
 
+> **✅ 已修复（Android 2.4.83）**：`NasRepository` 新增 `suspend fun profile(): ServerProfile = io { client.profile() }`，`MainActivity.refreshMeDisks()` 的调用点改 `repo.profile()`。
+
 #### A-P1-2 `findSubtitle()` 经 `repo.raw` 逃逸仓库层，且绕过 `DataAccessGuard`
 
 - **位置**：`MainActivity.kt:1039-1048`（同步调用 `repo.raw.subtitles(vpath)`）、`ClientMedia.kt:254-255`（同步 `get()`）；调用点 `FileTabController.kt:738-745`、`MediaTabController.kt:488-495` 在 `host.launch {}`（Main）内，`withContext(IO)` 只包了本地文件；`DataAccessGuardTest.kt:18-29` 的正则 `\bclient\.(...)`（`:29`）匹配不到 `repo.raw.`；对照正确写法 `CollectionsActivity.kt:398`。复审确认：文档提到的 `TransferTabController.kt:151/273/376-379`、`BackupActivity.kt:156` 的 repo.raw 用法虽逃逸分层但**均已包 withContext(IO)**，不是主线程问题。
 - **影响**：打开任意视频/音频时主线程发 HTTP（播放入口高频），弱网点开视频明显卡顿；层约束名存实亡。
 - **解决方案**：`findSubtitle` 改 `suspend` 并在两处调用点整体 `withContext(Dispatchers.IO)`；`NasRepository` 增加 `suspend fun subtitles()`；守卫正则扩为 `(?:client|repo\.raw)\.<banned>(` 并覆盖 `client.profile`、`authMe`。
+
+> **✅ 已修复（Android 2.4.83）**：`NasRepository` 新增 `suspend fun subtitles(vpath: String): List<SubtitleTrack> = io { client.subtitles(vpath) }`；`MainActivity.findSubtitle` 与 `TabHost.findSubtitle` 改 `suspend`，体内改 `repo.subtitles(vpath)`。
 
 #### A-P1-3 ~ A-P1-5
 
@@ -287,7 +293,7 @@
 |---|---|---|---|
 | 6 | ~~抽统一 `resolveReadable`，4 处缺双守卫全替换、2 处补 inTrash~~ **✅ 已完成（服务端 1.18.96）** | P1-2 | 每个 handler 的 excluded/trash 守卫测试（按 4+2 分层） |
 | 7 | ~~`TransferService` 进程重启后队列重建 + 放宽 `resume()` 状态~~ **✅ 已完成（Android 2.4.82）** | P1-9 | 进程重启后 ST_RUNNING/ST_QUEUED 下载自动续传的回归测试 |
-| 8 | Android 主线程网络调用迁仓库层 suspend（profile / subtitles / WoL 四处） | A-P1-1 / A-P1-2 / P1-8 | StrictMode 无违规，`DataAccessGuardTest` 覆盖 `repo.raw.*` |
+| 8 | ~~Android 主线程网络调用迁仓库层 suspend（profile / subtitles / WoL 四处）~~ **✅ 已完成（Android 2.4.83）** | A-P1-1 / A-P1-2 / P1-8 | StrictMode 无违规，`DataAccessGuardTest` 覆盖 `repo.raw.*` |
 | 9 | Web 回收站时间窗 `from` 冻结 + e2e 按 from 过滤 | W-01 | 跨秒请求结果稳定、缓存跨秒命中 |
 | 10 | 会话列表按角色过滤 + 上传 init 加锁 + vault 配置类接口收 admin + ExoPlayer/通知守卫 | P1-4 / P1-5 / P1-6 / A-P1-3 / A-P1-4 | 低权限枚举会话仅返回自身；init+chunk `-race` 用例；播放器跨主机不携 token |
 | 11 | CI 截图基线入库 `snapshots-linux/` + 双目录守卫 + fallback 改 hard fail | P1-10 | ubuntu runner `verifyRoborazziDebug` 真正比对通过 |

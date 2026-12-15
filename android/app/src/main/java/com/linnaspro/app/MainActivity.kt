@@ -737,7 +737,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
         // 头像/显示名:单用户模式没有 authMe 校验,这里统一补一次(全局口令模式会返回空值,自动回退首字母)。
         lifecycleScope.launch {
-            val me = runCatching { client.profile() }.getOrNull()
+            val me = runCatching { repo.profile() }.getOrNull()
             if (me != null) {
                 meDisplayName.value = me.displayName.ifBlank { me.username }
                 meAvatarUrl.value = if (me.hasAvatar) client.avatarUrl(me.id, me.avatarVersion) else ""
@@ -1036,9 +1036,9 @@ class MainActivity : AppCompatActivity(), TabHost {
     private fun jsonEscape(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"")
 
     /** P1:用服务端 /api/subtitle 找同目录字幕(优先中文),返回可播放的 VTT 地址。 */
-    override fun findSubtitle(vpath: String): String? {
+    override suspend fun findSubtitle(vpath: String): String? {
         val tracks = try {
-            repo.raw.subtitles(vpath)
+            repo.subtitles(vpath)
         } catch (_: Exception) {
             return null
         }

@@ -70,8 +70,8 @@ interface TabHost {
     /** 按当前浏览上下文(文件目录 / 全局搜索 / 媒体页)推导播放列表,返回 (JSON 数组, 当前下标)。 */
     fun playlistFor(currentVpath: String): Pair<String, Int>
 
-    /** 找同目录字幕(优先中文),返回可播放的 VTT 地址。 */
-    fun findSubtitle(vpath: String): String?
+    /** 找同目录字幕(优先中文),返回可播放的 VTT 地址。挂起:内部走 NAS 仓库层(IO 线程)。 */
+    suspend fun findSubtitle(vpath: String): String?
 
     fun startPlayer(
         url: String,

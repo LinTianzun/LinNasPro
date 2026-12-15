@@ -157,6 +157,19 @@ class NasRepository @Inject constructor(
 
     suspend fun spaceStatus() = io { client.spaceStatus() }
 
+    // ---------- 个人资料 / 字幕 / 网络唤醒(主线程网络修复 A-P1-1 / A-P1-2 / P1-8) ----------
+
+    /** GET /api/auth/profile(个人中心展示名与头像)。 */
+    suspend fun profile(): ServerProfile = io { client.profile() }
+
+    /** GET /api/subtitle?vpath= → 同目录可用字幕轨(srt/ass/ssa/vtt)。 */
+    suspend fun subtitles(vpath: String): List<SubtitleTrack> = io { client.subtitles(vpath) }
+
+    suspend fun wolList(): List<WolHost> = io { client.wolList() }
+    suspend fun wolAdd(name: String, mac: String): WolHost = io { client.wolAdd(name, mac) }
+    suspend fun wolDelete(id: String) = io { client.wolDelete(id) }
+    suspend fun wolSend(mac: String, addr: String = "") = io { client.wolSend(mac, addr) }
+
     suspend fun disks() = io { client.disks() }
 
     /** 服务端任务中心(传输页「服务端任务」段,只读)。 */

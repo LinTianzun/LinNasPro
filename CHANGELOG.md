@@ -1,3 +1,12 @@
+## Android 2.4.83（2026-12-15）主线程网络调用迁仓库层 suspend（A-P1-1 / A-P1-2 / P1-8）+ DataAccessGuard 覆盖 repo.raw
+
+- **A-P1-1（主线程 `client.profile()`）**：`MainActivity.refreshMeDisks()` 的 `lifecycleScope.launch` 里直接调 `client.profile()`（Dispatchers.Main，弱网最多卡 8s）→ 新增 `NasRepository.profile() = io { client.profile() }`，调用点改 `repo.profile()`。
+- **A-P1-2（`findSubtitle()` 经 `repo.raw` 逃逸）**：`MainActivity.findSubtitle()` 同步 `repo.raw.subtitles(vpath)` 被两个 Tab 控制器在 Main 里调用 → 新增 `NasRepository.subtitles(vpath)`，`MainActivity.findSubtitle` / `TabHost.findSubtitle` 改 `suspend`。
+- **P1-8（WoL 四处主线程网络）**：`WolActivity` 的 wolAdd / wolDelete / wolList / wolSend 直接 `repo.raw.*` → 新增 `NasRepository.wolList() / wolAdd() / wolDelete() / wolSend() = io { ... }`，四处调用点全改 `repo.*`。
+- **守卫**：`DataAccessGuardTest` 的正则扩到 `(?:client|repo\.raw)\.(...)`，bannedCalls 增加 `profile / authMe / wolList / wolAdd / wolDelete / wolSend`，扫描目标加 `WolActivity.kt`；新增 `MainThreadNetworkGuardTest`（3 例）。
+- **测试**：Android 全量单测 997 例 0 失败。
+- **发版**：已发 `release/linNasPro-2.4.83-release.apk`（7,729,187 字节，`versionCode` 294，sha256 `17637420cd7594d8aca332941076bdbefb946892362cf00dfccb1c589cad805a`，App 内「检查更新」可发现）。
+
 ## Android 2.4.82（2026-12-15）P1-9 进程被杀后下载队列重建：启动恢复 ST_RUNNING / ST_QUEUED 下载，`resume()` 接受残留状态
 
 - **根因（审查报告 P1-9）**：下载状态持久化在 Room（`TransferStore`），但待办队列只在 `TransferService` companion 的内存 `ConcurrentLinkedQueue` 里。Android 回收后台进程后重启，`runQueue()` 面对空队列立刻 `stopSelf()`，DB 里 `ST_RUNNING` / `ST_QUEUED` 的下载永不重新入队（传输页显示「排队中」但永不下载）；点「继续」也因 `resume()` 只接受 ST_PAUSED / ST_FAILED 被直接 return，只能取消后重加。对照 `OfflineDownloader.recoverInterrupted()` 有恢复而 TransferService 没有。
