@@ -1,4 +1,4 @@
-package main
+﻿package main
 
 import (
 	"fmt"
@@ -7,7 +7,7 @@ import (
 )
 
 // Version of LinNasPro server.
-const Version = "1.18.91"
+const Version = "1.18.92"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //

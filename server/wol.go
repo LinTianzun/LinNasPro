@@ -112,11 +112,15 @@ func (s *Server) handleWolAdd(w http.ResponseWriter, r *http.Request) {
 		name = mac
 	}
 	host := WolHost{ID: randHex(4), Name: name, MAC: mac}
+	// P0-2:写 cfg.WolHosts + SaveConfig 需持 cfgMu 写锁。
+	s.cfgMu.Lock()
 	s.cfg.WolHosts = append(s.cfg.WolHosts, host)
 	if err := s.cfg.SaveConfig(); err != nil {
+		s.cfgMu.Unlock()
 		writeErr(w, 500, "保存配置失败: "+err.Error())
 		return
 	}
+	s.cfgMu.Unlock()
 	writeJSON(w, 200, map[string]any{"ok": true, "host": host})
 }
 
@@ -136,11 +140,15 @@ func (s *Server) handleWolDelete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "主机不存在")
 		return
 	}
+	// P0-2:写 cfg.WolHosts + SaveConfig 需持 cfgMu 写锁。
+	s.cfgMu.Lock()
 	s.cfg.WolHosts = keep
 	if err := s.cfg.SaveConfig(); err != nil {
+		s.cfgMu.Unlock()
 		writeErr(w, 500, "保存配置失败: "+err.Error())
 		return
 	}
+	s.cfgMu.Unlock()
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 

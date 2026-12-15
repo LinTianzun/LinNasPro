@@ -1,3 +1,12 @@
+## 服务端 1.18.92 / Android 2.4.79 / Web 2.5.57（2026-12-15）P0 配置并发写收口：SaveConfig 随机临时名 + 启动清理残件 · 五处裸写 handler 补锁 · 并发回归用例
+
+- **根因**：`SaveConfig()` 把 JSON 写到**固定名** `config.json.tmp` 再 rename，自身无锁；同时 `settings.go`（约 30 处裸写 `s.cfg.X`）、`wol.go`、`fsops.go`、`vault.go`、`media_hide.go` 五个写 handler 全程不持 `cfgMu`。管理员在设置页保存的同时另一请求加/删库、改库路径、建保险箱或加 WoL 主机，两个 goroutine 会**同时 O_TRUNC 同一个 tmp 并各自 rename**，可能把半写文件提升为 `config.json`——存储库列表、端口、口令签发时间丢失。这是配置命门（审查报告 P0-2 + 复审新增 N-S-2）。
+- **SaveConfig 随机临时名（N-S-2 主修）**：`server/config_store.go` 的 `SaveConfig()` 改用 `os.CreateTemp(c.DataDir, configFileName+"-*.tmp")`（文件名互不覆盖，两个并发保存者再也不会互相踩同一个 tmp），落盘后 `Chmod(0o600)` + Sync + rename；新增 `startupCleanupConfigTmp(dataDir)`——启动时清理 `config.json-*.tmp` 残件（跳过目录与 1 分钟内新建的，防误删别的进程正在写的），`server/main.go` 在 LoadConfig 后调用。
+- **五处裸写点补锁（写-写序列化）**：`handleSettingsUpdate`（readJSON 后整段持锁，含 Port/Tray/Token/TokenSetAt 等全部字段改写）、`handleWolAdd` / `handleWolDelete`（append/keep + SaveConfig 段）、`handleLibUpdate`（LibraryByID 拿指针后整段持锁，锁住 Path/Name/ReadOnly/Enabled/Exclude/MediaHide 裸写）、`handleMediaHide`（Resolve 拿 lib 指针后持锁）、`handleVaultSetup`（VaultDir 写入 + vaultRoot 同步 + SaveConfig 整段持锁，SaveConfig 失败从吞错 `_ =` 改为 500）。`api.go` 的 cfgMu 注释同步改为「保护 cfg 所有可变字段」。
+- **新增并发回归用例 `server/config_write_race_test.go`（3 例）**：五类写 handler ×12 轮并发 + 裸 SaveConfig 并发后 config.json 仍是完整 JSON 且字段无撕裂值；两个 Config 同 DataDir 并发 SaveConfig 后产物必须是某一方的完整内容（随机临时名不互踩）；并发 vault setup ×20 + lib update ×20 后库列表不丢。`go vet` + 全部 3 例通过。
+- **发版**：已发 `release/linNasPro-server-1.18.92-windows-amd64.exe`（18,082,816 字节，subsystem=2，sha256 `77802d551107b9bfa6aef73364213fcb4283bb054b193261e82cca21098d2a50`）。
+- 本轮无用户可见功能变化，Android 与 Web 均无功能改动，不递增 Android `versionCode`、不改 Web 版本号。
+
 ## 服务端 1.18.91 / Android 2.4.79 / Web 2.5.57（2026-12-14）跨平台构建修复：Windows 专有符号隔离到平台文件 · 新增源文本护栏挡住回退 · CI 先产出 Linux 二进制
 
 - **根因：CI 的 Linux 构建一直是坏的**。`go-race` job 跑在 ubuntu，但服务端代码里有三处 Windows 专有符号**没有 build tag**——`syscall.NewLazyDLL`（Win32 DLL 调用）、`syscall.UTF16PtrFromString`（UTF-16 路径转换）、`syscall.SysProcAttr{HideWindow:...}`（隐藏控制台窗口）。`GOOS=linux go build` 直接编译失败，只是因为该 job 先跑 `go test -race` 而这步更早暴露问题，所以一直没被单独发现。Windows 用户不受影响（目标平台就是 Windows），但这条路径让**服务端无法交叉编译、无法在 Linux 上跑单测**，也让「服务端单测必须在 Windows 与 Linux 都能过」这条约定事实上落不了地。

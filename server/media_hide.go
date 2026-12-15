@@ -102,11 +102,15 @@ func (s *Server) handleMediaHide(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "不能隐藏存储库根目录")
 		return
 	}
+	// P0-2:Resolve 返回的是切片内指针,lib.setMediaHide + SaveConfig 整段持 cfgMu 写锁。
+	s.cfgMu.Lock()
 	lib.setMediaHide(rel, req.Hidden)
 	if err := s.cfg.SaveConfig(); err != nil {
+		s.cfgMu.Unlock()
 		writeErr(w, 500, "保存配置失败: "+err.Error())
 		return
 	}
+	s.cfgMu.Unlock()
 	writeJSON(w, 200, map[string]any{
 		"ok":        true,
 		"hidden":    req.Hidden,

@@ -212,6 +212,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("读取配置失败: %v", err)
 	}
+	// 崩溃残留的 config.json-*.tmp 随机临时文件:启动时清一次（见 SaveConfig）。
+	startupCleanupConfigTmp(dataDir)
 	// 用户可在网页里关闭「托盘运行」:静默/开机启动时只跑后台服务,不常驻托盘。
 	// 显式 -tray 或终端启动不受影响。
 	if trayMode && !trayExplicit && !cfg.Tray {

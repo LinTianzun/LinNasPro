@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -139,15 +140,25 @@ func LoadConfig(dataDir string) (*Config, error) {
 
 // SaveConfig persists config to dataDir/config.json atomically.
 // 配置里包含访问口令，因此使用 0600；临时文件与 rename 避免断电留下半份 JSON。
+//
+// 并发语义（P0-2）：SaveConfig 本身不带锁——调用方必须持有 Server.cfgMu
+// （写锁）再调用，保证「改 cfg 字段 → 落盘」整段序列化。临时文件用
+// os.CreateTemp 随机名，两个进程/线程即使同时写也不会互相截断对方的
+// tmp 文件；崩溃残留的 config.json-*.tmp 由 startupCleanupConfigTmp 清掉。
 func (c *Config) SaveConfig() error {
 	raw, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
 	path := filepath.Join(c.DataDir, configFileName)
-	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := os.CreateTemp(c.DataDir, configFileName+"-*.tmp")
 	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
 		return err
 	}
 	if _, err := f.Write(raw); err != nil {
@@ -169,4 +180,25 @@ func (c *Config) SaveConfig() error {
 		return err
 	}
 	return nil
+}
+
+// startupCleanupConfigTmp 删除崩溃残留的 config.json-*.tmp 随机临时文件。
+// SaveConfig 用 os.CreateTemp 起名，被 kill -9 / 断电打断时会留下带随机后缀
+// 的残件（固定名 .tmp 的旧方案会被下一次写入覆盖，随机名不会），启动时
+// 清一次即可；运行中的 SaveConfig 持有 cfgMu，不会与这里竞争。
+func startupCleanupConfigTmp(dataDir string) {
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasPrefix(name, configFileName+"-") || !strings.HasSuffix(name, ".tmp") {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) < time.Minute {
+			continue // 太新，可能是别的进程正在写；下次启动再收。
+		}
+		_ = os.Remove(filepath.Join(dataDir, name))
+	}
 }

@@ -1,6 +1,6 @@
-# 开发状态（DEVELOPMENT STATUS）
+﻿# 开发状态（DEVELOPMENT STATUS）
 
-> 快照时间：2026-12-14（Asia/Shanghai）。
+> 快照时间：2026-12-15（Asia/Shanghai）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
 > 本文件是**当前状态**快照；任务流水见 [TASK_HISTORY.md](TASK_HISTORY.md)，正在做的事见 [CURRENT_TASK.md](CURRENT_TASK.md)。
 
@@ -8,7 +8,7 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.91 | `server/config.go` 的 `const Version` |
+| Windows 服务端 | 1.18.92 | `server/config.go` 的 `const Version` |
 | Android 客户端 | 2.4.79（versionCode 290，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.57（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
@@ -32,7 +32,7 @@
 
 ## 最近改动
 
-### 2026-12-14 跨平台构建修复：Windows 专有符号隔离到平台文件 · 新增源文本护栏挡住回退 · CI 先产出 Linux 二进制（服务端 1.18.91 / Android 2.4.79 / Web 2.5.57）
+### 2026-12-14 跨平台构建修复：Windows 专有符号隔离到平台文件 · 新增源文本护栏挡住回退 · CI 先产出 Linux 二进制（服务端 1.18.92 / Android 2.4.79 / Web 2.5.57）
 
 - **根因**：`GOOS=linux go build` 一直编译失败——服务端代码里有三处 Windows 专有符号**没有 build tag**（`syscall.NewLazyDLL` / `syscall.UTF16PtrFromString` / `syscall.SysProcAttr{HideWindow:...}`）。Windows 用户不受影响（目标平台就是 Windows），但服务端因此**无法交叉编译、无法在 Linux 上跑单测**，「服务端单测必须在 Windows 与 Linux 都能过」这条约定事实上落不了地。
 - **平台差异落到平台文件**（新增 8 个文件）：`server/win32_windows.go`（`//go:build windows`，`modkernel32`）；`server/disks_windows.go`（`GetDiskFreeSpaceExW` 探测磁盘余量）/ `server/disks_unix.go`（`//go:build linux || darwin`，`unix.Statfs`）/ `server/disks_other.go`（其他平台回退「不支持探测」）；`server/fsops_windows.go`（`GetLogicalDrives` + `GetDriveTypeW` 枚举盘符，跳过光驱与未知类型，带 freeMB/totalMB）/ `server/fsops_other.go`（非 Windows 返回空列表）；`server/realpath_other.go`（`//go:build !windows`，`finalPath` 用 `filepath.EvalSymlinks`，保留 `errors.Is(err, os.ErrNotExist)` 语义——`resolveRealPath` 依赖它）；既有 `server/realpath_windows.go` 补上显式 `//go:build windows` tag。
@@ -40,7 +40,7 @@
 - **新增源文本护栏 `server/platform_guard_test.go`（2 例）**：`TestWindowsOnlySymbolsArePlatformScoped` 扫 `server/*.go`，Windows 专有符号必须带 `//go:build windows` 约束或 `_windows.go` 后缀，否则失败并指明文件与符号；`TestPlatformStubFilesAreComplete` 逐平台核对桩文件符号齐全，防止平台文件被删成半个实现。
 - **CI `go-race` job 前置 Linux 构建**：race 之前先 `go build -trimpath -ldflags "-s -w" -o linNasPro-server-linux-amd64 .`，Linux 构建坏掉时不必等 race 跑完才发现。
 - **验证**：Linux / Darwin / Windows 三平台交叉编译 + `go vet` + `go test -c` 全部 exit 0；Windows `go test ./...` 全绿（37.5s）。护栏做过**反向验证**——临时写入一个含 `syscall.NewLazyDLL` 且无 build tag 的探针文件，护栏如期失败并报出「Linux 构建会因此编译失败」，探针已删除。本轮无用户可见功能变化。
-- **产物**：已发 `release/linNasPro-server-1.18.91-windows-amd64.exe`（18,051,072 字节，subsystem=2，sha256 `06d6b65c60c992b1d5bed6ea29b2c305feead9e757499cc07106fb2e3c0c259e`）。
+- **产物**：已发 `release/linNasPro-server-1.18.92-windows-amd64.exe`（18,051,072 字节，subsystem=2，sha256 `06d6b65c60c992b1d5bed6ea29b2c305feead9e757499cc07106fb2e3c0c259e`）。
 
 ### 2026-12-14 浏览器 HTTPS 证书信任引导：一键下载证书 · 管理员一键装进本机信任库 · 按浏览器所在平台给手动步骤（服务端 1.18.90 / Android 2.4.79 / Web 2.5.57）
 

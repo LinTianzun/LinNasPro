@@ -259,14 +259,19 @@ func (s *Server) handleVaultSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// 首次创建:把保险箱目录固定到存储库里(默认第一个可写库的 .linNasVault)
+	// P0-2:写 cfg.VaultDir + vaultRoot + SaveConfig 整段持 cfgMu 写锁。
+	s.cfgMu.Lock()
 	if strings.TrimSpace(s.cfg.VaultDir) == "" {
 		s.cfg.VaultDir = s.defaultVaultDir()
 	}
 	// 无论是否首次创建,都让运行期缓存跟上配置:否则改了 VaultDir 后写入仍落旧目录。
-	s.cfgMu.Lock()
 	s.vaultRoot = s.cfg.VaultDir
+	if err := s.cfg.SaveConfig(); err != nil {
+		s.cfgMu.Unlock()
+		writeErr(w, 500, "保存配置失败: "+err.Error())
+		return
+	}
 	s.cfgMu.Unlock()
-	_ = s.cfg.SaveConfig()
 	_ = os.MkdirAll(s.vaultDir(), 0o755)
 	// 目录里已经有旧版加密数据时,优先接管旧密钥,而不是新建一把解不开它们的密钥。
 	if _, ok := s.adoptLegacyVaultKey(req.Password); ok {

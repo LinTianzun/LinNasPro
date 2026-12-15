@@ -22,9 +22,12 @@ import (
 // Server ties config and handlers together.
 type Server struct {
 	cfg *Config
-	// cfgMu 保护 cfg.Libraries / cfg.VaultDir 这类运行期会被增删库改写的字段。
-	// 保险箱根解析(vaultRoots)与库增删(handleAddLib/handleRemoveLib)会并发读写,
-	// 没有它 Go 会在 -race 下报数据竞争,slice 撕裂时甚至会越界 panic。
+	// cfgMu 保护 cfg 的所有可变字段(P0-2):不仅是 Libraries/VaultDir,还包括
+	// settings.go / wol.go / fsops.go / media_hide.go / vault.go 里 handler 裸写的
+	// Port/TrashMaxMB/WolHosts/lib.MediaHide 等。写 handler 必须 Lock 后改字段再
+	// SaveConfig,读快照(libraries)用 RLock;标量字段的读维持不持锁(与现状一致,
+	// P0-2 的范围是写-写序列化,消除半写配置与库列表丢失)。没有它 Go 会在
+	// -race 下报数据竞争,slice 撕裂时甚至会越界 panic。
 	cfgMu sync.RWMutex
 	// tls 是启用 HTTPS 时持有的自签证书材料(nil = 未启用)。
 	tls      *tlsMaterial

@@ -54,6 +54,8 @@
 
 ### P0-2 `config.json` 固定临时文件并发保存 → 配置损坏 / 库列表丢失
 
+> **✅ 已修复（服务端 1.18.92）**：`SaveConfig()` 改 `os.CreateTemp(DataDir, "config.json-*.tmp")` 随机临时名（并发保存者不再互踩同一个 tmp）+ Chmod(0600) + Sync + rename；新增 `startupCleanupConfigTmp`（`main.go` LoadConfig 后清理残件，跳过 1 分钟内新建）；方案 3 的短期最小改法落地——`handleSettingsUpdate` / `handleWolAdd` / `handleWolDelete` / `handleLibUpdate` / `handleMediaHide` / `handleVaultSetup` 六个写 handler 全部补 `cfgMu` 持锁（vault setup 的 SaveConfig 失败从吞错 `_ =` 改 500），`api.go` 的 cfgMu 注释同步改为「保护所有 cfg 可变字段」；新增 `server/config_write_race_test.go` 3 例（五类写 handler ×12 轮并发 + 裸 SaveConfig 后 config.json 完整且无撕裂值、双 Server 同 DataDir 并发保存产物必是某一方完整内容、并发 vault setup + lib update 库列表不丢）。方案 1 的 `Config.Update` 闭包 API 未采用——Config 内嵌 mutex 会被 vet copylocks 拦（`vault_discover.go:39` 有整值拷贝 `*cfg`），写-写序列化由 Server 层 cfgMu 达成同等效果。
+
 - **位置**：
   - `server/config_store.go:142-172`（`:148` 固定写 `config.json.tmp` → Sync → Rename，`SaveConfig()` 自身无锁）；
   - 初版点出的裸写点：`settings.go:93-395`（约 30 处裸写 `s.cfg.X`，`:395` SaveConfig，不持 `cfgMu`）、`wol.go:115-116/139-140`（`WolHosts` append/keep 后保存，无锁）；
@@ -260,7 +262,7 @@
 
 | 序 | 任务 | 关联问题 | 验收 |
 |---|---|---|---|
-| 1 | `SaveConfig` 锁下沉到 Config + `os.CreateTemp` 随机临时名，一次性覆盖 settings/wol/fsops/vault/media_hide 五处 | P0-2 + N-S-2 | 五处并发写 `-race` 用例全绿，不出现半写配置 |
+| 1 | ~~`SaveConfig` 锁下沉到 Config + `os.CreateTemp` 随机临时名，一次性覆盖 settings/wol/fsops/vault/media_hide 五处~~ **✅ 已完成（服务端 1.18.92，改走 Server 层 cfgMu 序列化 + 随机临时名）** | P0-2 + N-S-2 | 五处并发写 `-race` 用例全绿，不出现半写配置 |
 | 2 | ~~解压任务加账号归属 + 随机 ID + 三处归属校验 + 唯一临时子目录~~ **✅ 已完成（服务端 1.18.92）** | P0-1 + P1-7 | 两账号互查/互 cancel/互 retry 均 404；同目录并发解压 retry 不误删对方 `.part` |
 | 3 | `cleanOrphanParts` 按活跃 session 白名单跳过，不硬删用户 `.part` | P0-3 | 用户自有 `.part` 与活跃上传 `.part` 在 7 天后仍存在 |
 | 4 | 分享页 XSS：`esc()` 补 `'`、全面事件委托、分享页 CSP | P1-1 | 含 `'` 的 `?p=` 与文件名生成 HTML 不含裸单引号字面量 |

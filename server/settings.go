@@ -125,6 +125,10 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "请求格式错误")
 		return
 	}
+	// P0-2:写 cfg 可变字段的整段(改字段 + SaveConfig)必须持 cfgMu 写锁,
+	// 与库增删/保险箱/WoL 等其它写 handler 串行,避免并发保存撕裂 config.json。
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
 	restartRequired := false
 	if req.Port != nil {
 		p := *req.Port

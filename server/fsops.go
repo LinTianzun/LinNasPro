@@ -82,8 +82,12 @@ func (s *Server) handleLibUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "请求格式错误")
 		return
 	}
+	// P0-2:LibraryByID 返回切片内指针,下面的裸写(lib.Path/MediaHide…)与
+	// SaveConfig 整段必须持 cfgMu 写锁,否则与库增删/设置保存并发会撕裂配置。
+	s.cfgMu.Lock()
 	lib := s.cfg.LibraryByID(req.ID)
 	if lib == nil {
+		s.cfgMu.Unlock()
 		writeErr(w, 404, "存储库不存在")
 		return
 	}
@@ -137,9 +141,11 @@ func (s *Server) handleLibUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := s.cfg.SaveConfig(); err != nil {
+		s.cfgMu.Unlock()
 		writeErr(w, 500, "保存配置失败: "+err.Error())
 		return
 	}
+	s.cfgMu.Unlock()
 	if s.index != nil {
 		if lib.Enabled {
 			s.index.RescanLib(s.cfg, lib.ID)
