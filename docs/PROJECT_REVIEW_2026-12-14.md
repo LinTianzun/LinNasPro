@@ -87,6 +87,8 @@
 
 #### P1-1 分享页存储型 XSS：`esc()` 不转义单引号
 
+> **✅ 已修复（服务端 1.18.95）**：`esc()` 增补 `'`→`&#39;`；`renderDir` 的「上一级」与目录项改 `data-open` 事件委托（不再拼 inline onclick 的 JS 字面量），`up` 也过 `esc()`；`handleSharePage` 下发一次性 nonce 的 CSP（`sharePageCSP`：`default-src 'none'; script-src 'nonce-…'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`）。回归见 `server/share_page_xss_test.go`。
+
 - **位置**：`server/security.go:2308`（`esc()` 只替换 `[&<>"']` 中的 `[&<"]`，**无 `'`**）、`:2347`（`up` 完全未转义）、`:2350`（`esc(np)` 保留 `'`）、`:2351+2354`（文件项 data-p 事件委托，安全）；`server/store.go:179-191`（`:183` `SafeName` 允许 `'`）；`server/api.go:238-248`（CSP 只给 `/ui/`）。
 - **影响**：`:2347` 的 `up = p.split("/").slice(0,-1).join("/")` 直接来自用户可控的 `?p=`，**构造含单引号的分享 URL 即可注入，无需先上传特殊名文件**（复审已将初版「需上传特殊名文件」的门槛加重）。受害者点击「上一级」/目录项即执行任意 JS；该页与 NAS 同源，脚本可读 localStorage 的 token 并以管理员身份发 API 请求，可升级为账号接管。注意：**文件项分支走 data-p 事件委托，不受影响**。
 - **解决方案**：`esc()` 增补 `'` → `&#39;`；`up` 同样过 `esc()`；更彻底是照 `:2351` 的 `data-p` 做法全面改为事件委托，不在 HTML 属性拼 JS 字符串字面量；给分享页补 CSP。
@@ -98,6 +100,8 @@
 - **解决方案**：抽公共 `resolveReadable(vpath) (*Library, string, error)`（Resolve + inVault + excluded + inTrash），4 处全替换、2 处补 inTrash；补 handler 级守卫测试（现有 `thumb_cache_test.go:148`、`video_frame_test.go:105` 只测缓存/参数）。
 
 #### P1-3 分享 `?p=` 未做真实路径复核，也未拦保险箱（复审收窄）
+
+> **✅ 已修复（服务端 1.18.95）**：`shareAbs` 目录分支用 `realPathInRoot(abs, full)`（`verifyRealPath` 重构出的返回真实路径版）复核真实路径仍在分享根内，并按真实路径再判一遍 `excluded` / `inTrash` / `inVault`；非目录分支补 `s.inVault(abs)`。回归见 `server/share_abs_guard_test.go`（`?p=.linNasVault/...`、junction 越界、经链接指向 Exclude/保险箱均被拒）。
 
 - **位置**：`server/security.go:2037-2060`（`shareAbs`：`:2046`/`:2057` 已有**词法** excluded+inTrash，但**无 verifyRealPath、无 inVault**）、`:1867-1874`（分享根挡了 vault/trash）、`:2190-2194`（分享列表**除 `.` 前缀外还有 excluded/inTrash 过滤**，初版「只跳过 `.` 开头条目」的说法已更正）；下游 `share_ticket.go:114/163`、`security.go:2238` 复用该缺口函数。
 - **影响**：对库根或其父目录的分享可被 `?p=.linNasVault/xxx.lvault` 直接读取保险箱加密容器（无需密码）；库内 junction / 符号链接可让 `?p=` 跳出分享根甚至跳出库，词法 `withinRoot` 无效。
@@ -270,8 +274,8 @@
 | 1 | ~~`SaveConfig` 锁下沉到 Config + `os.CreateTemp` 随机临时名，一次性覆盖 settings/wol/fsops/vault/media_hide 五处~~ **✅ 已完成（服务端 1.18.92，改走 Server 层 cfgMu 序列化 + 随机临时名）** | P0-2 + N-S-2 | 五处并发写 `-race` 用例全绿，不出现半写配置 |
 | 2 | ~~解压任务加账号归属 + 随机 ID + 三处归属校验 + 唯一临时子目录~~ **✅ 已完成（服务端 1.18.92）** | P0-1 + P1-7 | 两账号互查/互 cancel/互 retry 均 404；同目录并发解压 retry 不误删对方 `.part` |
 | 3 | ~~`cleanOrphanParts` 按活跃 session 白名单跳过，不硬删用户 `.part`~~ **✅ 已完成（服务端 1.18.94，含回收站/保险箱子树跳过 + 改走回收站）** | P0-3 | 用户自有 `.part` 与活跃上传 `.part` 在 7 天后仍存在 |
-| 4 | 分享页 XSS：`esc()` 补 `'`、全面事件委托、分享页 CSP | P1-1 | 含 `'` 的 `?p=` 与文件名生成 HTML 不含裸单引号字面量 |
-| 5 | `shareAbs` 补 `verifyRealPath` + `inVault` | P1-3 | `?p=.linNasVault/...` 与 junction 越界均被拒 |
+| 4 | ~~分享页 XSS：`esc()` 补 `'`、全面事件委托、分享页 CSP~~ **✅ 已完成（服务端 1.18.95）** | P1-1 | 含 `'` 的 `?p=` 与文件名生成 HTML 不含裸单引号字面量 |
+| 5 | ~~`shareAbs` 补 `verifyRealPath` + `inVault`~~ **✅ 已完成（服务端 1.18.95）** | P1-3 | `?p=.linNasVault/...` 与 junction 越界均被拒 |
 
 ### 阶段二 · 下一迭代（数据丢失/功能中断与高价值正确性）
 

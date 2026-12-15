@@ -96,25 +96,32 @@ func (c *Config) Resolve(vpath string) (*Library, string, error) {
 // verifyRealPath 解析符号链接 / Windows junction 后,确认 abs 的真实位置仍在 root 内。
 // 库根不存在时放行(后续 Stat 会返回不存在),避免把「存储库暂时离线」误判为非法路径。
 func verifyRealPath(root, abs string) error {
+	_, err := realPathInRoot(root, abs)
+	return err
+}
+
+// realPathInRoot 返回 abs 经符号链接 / junction 解析后的真实路径,并确认它仍在 root 内。
+// 库根不存在时按原样放行(返回 filepath.Clean(abs), nil)。
+func realPathInRoot(root, abs string) (string, error) {
 	rootReal, err := cachedFinalRoot(root)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil
+			return filepath.Clean(abs), nil
 		}
-		return errBadPath
+		return "", errBadPath
 	}
 	rel, err := filepath.Rel(filepath.Clean(root), abs)
 	if err != nil || strings.HasPrefix(rel, "..") {
-		return errBadPath
+		return "", errBadPath
 	}
 	real, err := resolveRealPath(rootReal, filepath.Join(rootReal, rel))
 	if err != nil {
-		return errBadPath
+		return "", errBadPath
 	}
 	if !withinRoot(rootReal, real) {
-		return errBadPath
+		return "", errBadPath
 	}
-	return nil
+	return real, nil
 }
 
 // resolveRealPath 解析 abs 的真实路径;路径尾部尚不存在时,解析最近的已存在父目录后拼回缺失部分。

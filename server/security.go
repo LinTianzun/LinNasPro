@@ -2040,10 +2040,10 @@ func (s *Server) shareAbs(sh *Share, rel string) (string, error) {
 		return "", err
 	}
 	// 分享根目录本身在创建时已校验,但 ?p= 可指向库内任意子路径。
-	// 必须按同一套语义过滤 Exclude / 回收站,否则「完全隐藏」的目录
+	// 必须按同一套语义过滤 Exclude / 回收站 / 保险箱,否则「完全隐藏」的目录
 	// 可以靠一个合法目录分享被读出来。
 	if !sh.IsDir {
-		if s.excluded(lib, abs) || s.inTrash(abs) {
+		if s.excluded(lib, abs) || s.inTrash(abs) || s.inVault(abs) {
 			return "", fmt.Errorf("越权路径")
 		}
 		return abs, nil
@@ -2054,7 +2054,14 @@ func (s *Server) shareAbs(sh *Share, rel string) (string, error) {
 	if !withinRoot(abs, full) {
 		return "", fmt.Errorf("越权路径")
 	}
-	if s.excluded(lib, full) || s.inTrash(full) {
+	// 词法边界只挡 ../:分享根内的 junction / 符号链接仍可指向根外,甚至库外。
+	// 再解析一次真实路径确认仍在分享根内,并按真实路径判一遍 Exclude / 回收站 / 保险箱。
+	real, err := realPathInRoot(abs, full)
+	if err != nil {
+		return "", fmt.Errorf("越权路径")
+	}
+	if s.excluded(lib, full) || s.inTrash(full) || s.inVault(full) ||
+		s.excluded(lib, real) || s.inTrash(real) || s.inVault(real) {
 		return "", fmt.Errorf("越权路径")
 	}
 	return full, nil
@@ -2262,11 +2269,22 @@ func (s *Server) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
+// sharePageCSP 给分享页 HTML 的 CSP：只放行带一次性 nonce 的内联脚本，
+// 其余脚本 / 外连一律拒绝（P1-1 的纵深防御）。
+func sharePageCSP(nonce string) string {
+	return "default-src 'none'; script-src 'nonce-" + nonce + "'; " +
+		"style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; " +
+		"connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+}
+
 func (s *Server) handleSharePage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	nonce := randHex(16)
+	w.Header().Set("Content-Security-Policy", sharePageCSP(nonce))
 	// 页面本身只作为静态壳,数据由同源 /api/share/{id} 拉取(便于密码/目录处理)。
 	page := strings.ReplaceAll(sharePageHTML, "__ID__", html.EscapeString(id))
+	page = strings.ReplaceAll(page, "__NONCE__", nonce)
 	_, _ = w.Write([]byte(page))
 }
 
@@ -2300,12 +2318,12 @@ input{background:#0f1311;border:1px solid #2c332d;color:#e9ece8;border-radius:9p
 <div class="head"><div class="logo">L</div><div style="font-weight:700">LinNasPro 分享</div></div>
 <div id="app" class="card"><div class="muted">加载中…</div></div>
 </div>
-<script>
+<script nonce="__NONCE__">
 const ID="__ID__";
 const app=document.getElementById("app");
 let pw=new URLSearchParams(location.search).get("pw")||"";
 function fmt(n){if(n==null)return"";const u=["B","KB","MB","GB","TB"];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return (n>=100||i===0?Math.round(n):n.toFixed(1))+" "+u[i]}
-function esc(s){return s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function ext(n){const i=n.lastIndexOf(".");return i<0?"":n.slice(i+1).toLowerCase()}
 const VIDEO=["mp4","webm","mkv","mov","m4v","avi","flv","wmv","ts"];
 const AUDIO=["mp3","aac","m4a","flac","wav","ogg","opus"];
@@ -2344,13 +2362,14 @@ function renderFile(d,p){
 }
 function renderDir(d,p){
   let h='<div class="name">'+esc(d.name||"分享目录")+'</div><div class="muted">'+ (d.entries?d.entries.length:0)+' 项</div><div class="list">';
-  if(p){ const up=p.split("/").slice(0,-1).join("/"); h+='<a class="item" href="#" onclick="load(\''+up+'\');return false"><span class="ic">↩</span><span class="grow">上一级</span></a>'; }
+  if(p){ const up=p.split("/").slice(0,-1).join("/"); h+='<a class="item" href="#" data-open="'+esc(up)+'"><span class="ic">↩</span><span class="grow">上一级</span></a>'; }
   for(const it of (d.entries||[])){
     const np=p?p+"/"+it.name:it.name;
-    if(it.isDir){ h+='<a class="item" href="#" onclick="load(\''+esc(np)+'\');return false"><span class="ic">📁</span><span class="grow">'+esc(it.name)+'</span></a>'; }
+    if(it.isDir){ h+='<a class="item" href="#" data-open="'+esc(np)+'"><span class="ic">📁</span><span class="grow">'+esc(it.name)+'</span></a>'; }
     else { h+='<a class="item" href="#" data-p="'+esc(np)+'"><span class="ic">📄</span><span class="grow">'+esc(it.name)+'</span><span class="sz">'+fmt(it.size)+'</span></a>'; }
   }
   h+='</div>'; app.innerHTML=h;
+  app.querySelectorAll("[data-open]").forEach(a=>{a.onclick=(ev)=>{ev.preventDefault();load(a.getAttribute("data-open")||"");};});
   app.querySelectorAll("[data-p]").forEach(a=>{a.onclick=(ev)=>{ev.preventDefault();dl(a.getAttribute("data-p"));};});
 }
 load("");

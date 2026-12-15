@@ -1,3 +1,10 @@
+## 服务端 1.18.95（2026-12-15）P1-1 分享页 XSS 收口 + P1-3 shareAbs 真实路径复核
+
+- **P1-1 分享页存储型 XSS**：`server/security.go` 的 `esc()` 只替换 `[&<>"]`，**不转义单引号**——目录分享的 `?p=` 被 `renderDir` 直接拼进 `onclick="load('…')"` 的 JS 字符串字面量（`up` 完全未转义），构造含 `'` 的链接即可注入任意 JS（该页与 NAS 同源，可读 localStorage token）。修复：`esc()` 增补 `'`→`&#39;`；「上一级」与目录项全面改 `data-open` 事件委托（不再在 HTML 属性里拼 JS 字面量），`up` 也过 `esc()`；`handleSharePage` 下发一次性 nonce 的 CSP（`sharePageCSP`：`default-src 'none'; script-src 'nonce-…'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`），`<script nonce="__NONCE__">`。
+- **P1-3 分享 `?p=` 补真实路径复核 + 保险箱**：`shareAbs` 目录分支用 `realPathInRoot(abs, full)`（`verifyRealPath` 重构出的返回真实路径版）复核真实路径仍在分享根内，并按真实路径再判一遍 `excluded` / `inTrash` / `inVault`；非目录分支补 `s.inVault(abs)`。`?p=.linNasVault/...` 与 junction / 符号链接越界均被拒。
+- **测试**：新增 `server/share_page_xss_test.go`（CSP nonce + esc 单引号/事件委托断言）、`server/share_abs_guard_test.go`（保险箱直读、junction 越界、经链接指向 Exclude/保险箱、非目录文件分享在保险箱里均被拒、正常路径放行）；`go vet` / `go test ./...` 全绿。
+- **发版**：已发 `release/linNasPro-server-1.18.95-windows-amd64.exe`（18,093,056 字节，subsystem=2，sha256 `1e3aaf19064e59d148fb2f3f1e8c9b5f0c8ccf4c5d6a8a19850c3b9e4b5bf636`）。本轮无用户可见功能变化，Android 与 Web 均无功能改动，不递增 Android `versionCode`、不改 Web 版本号。
+
 ## 服务端 1.18.94（2026-12-15）P0-3 孤立 `.part` 清理收口：活跃上传白名单 · 回收站/保险箱子树跳过 · 不再硬删改走回收站
 
 - **根因**：`cleanOrphanParts`（`server/housekeeping.go`）每 6 小时遍历所有存储库根目录，只要扩展名为 `.part` 且 mtime 早于 7 天就 `os.Remove` 硬删——**不核对是否属于活跃 uploadSession，也不排除 `.linNasTrash` / `.linNasVault`**。用户库里真实存在的 `xxx.part`（其他下载工具半成品、自有文件）7 天后被静默永久删除；耗时超 7 天的慢速大文件上传 `.part` 同样被删，complete 报「临时文件丢失」。
