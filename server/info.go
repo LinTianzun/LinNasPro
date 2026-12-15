@@ -151,17 +151,9 @@ func probeMedia(abs string) probeResult {
 // GET /api/info?vpath=/lib1/a.mp4
 func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	vp := r.URL.Query().Get("vpath")
-	lib, abs, err := s.cfg.Resolve(vp)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if s.inVault(abs) {
-		writeErr(w, 403, "请通过「隐私保险箱」访问")
-		return
-	}
-	if s.excluded(lib, abs) {
-		writeErr(w, 403, "该目录已被排除")
+	lib, abs, status, msg := s.resolveReadable(vp)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	info, err := os.Stat(abs)

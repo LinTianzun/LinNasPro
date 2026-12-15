@@ -89,13 +89,9 @@ func fileExt(name string) string {
 // GET /api/thumb?vpath=/lib1/a.mp4&w=320
 func (s *Server) handleThumb(w http.ResponseWriter, r *http.Request) {
 	vp := r.URL.Query().Get("vpath")
-	_, abs, err := s.cfg.Resolve(vp)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if s.inVault(abs) {
-		writeErr(w, 403, "请通过「隐私保险箱」访问")
+	_, abs, status, msg := s.resolveReadable(vp)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	info, err := os.Stat(abs)
@@ -374,13 +370,9 @@ func (s *Server) handleVideoFrame(w http.ResponseWriter, r *http.Request) {
 	}
 	width := parseFrameWidth(q.Get("w"))
 	vp := q.Get("vpath")
-	_, abs, err := s.cfg.Resolve(vp)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if s.inVault(abs) {
-		writeErr(w, 403, "请通过「隐私保险箱」访问")
+	_, abs, status, msg := s.resolveReadable(vp)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	info, err := os.Stat(abs)
@@ -490,13 +482,9 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	defer s.playGauge.dec()
 
 	vp := r.URL.Query().Get("vpath")
-	_, abs, err := s.cfg.Resolve(vp)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if s.inVault(abs) {
-		writeErr(w, 403, "请通过「隐私保险箱」访问")
+	_, abs, status, msg := s.resolveReadable(vp)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	info, err := os.Stat(abs)

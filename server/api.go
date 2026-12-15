@@ -691,6 +691,26 @@ func (s *Server) excluded(lib *Library, abs string) bool {
 	return s.cfg.ExcludedAbs(lib, abs)
 }
 
+// resolveReadable 是读取类接口的统一路径入口：Resolve 虚拟路径后依次过
+// 「保险箱 → 排除目录 → 回收站」三道守卫（与 handleRaw 的准入一致）。
+// 返回 status==0 表示通过；非 0 时调用方直接 writeErr(w, status, msg) 返回。
+func (s *Server) resolveReadable(vp string) (lib *Library, abs string, status int, msg string) {
+	lib, abs, err := s.cfg.Resolve(vp)
+	if err != nil {
+		return nil, "", 400, err.Error()
+	}
+	if s.inVault(abs) {
+		return nil, "", 403, "请通过「隐私保险箱」访问"
+	}
+	if s.excluded(lib, abs) {
+		return nil, "", 403, "该路径已被排除"
+	}
+	if s.inTrash(abs) {
+		return nil, "", 403, "回收站中的文件请通过「回收站」访问"
+	}
+	return lib, abs, 0, ""
+}
+
 // handleHealth returns basic service info.
 // checks 里的各项失败不会让顶层 ok 变 false,便于调用方区分「服务活着」与「依赖降级」。
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {

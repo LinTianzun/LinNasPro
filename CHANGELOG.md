@@ -1,3 +1,10 @@
+## 服务端 1.18.96（2026-12-15）P1-2 读取类接口统一守卫：`resolveReadable` 收口 excluded / inTrash
+
+- **P1-2 后补媒体/辅助读接口守卫缺失**：`server/media.go` 的 `handleThumb` / `handleVideoFrame` / `handleStream`（转码分支）、`server/subtitle.go` 的 `handleSubtitleList` / `handleSubtitleContent` 只查 `inVault`，缺 `excluded` + `inTrash`——被 Exclude 的目录与回收站内容可被任意登录用户读到；`server/info.go` 的 `handleInfo` 与 `server/size.go` 的 `handleSize` 有 `inVault` + `excluded` 但缺 `inTrash`。
+- **统一入口**：`server/api.go` 新增 `(s *Server) resolveReadable(vp string) (*Library, string, int, string)`：`cfg.Resolve` → `inVault` → `excluded` → `inTrash` 三守卫（与 handleRaw 的准入一致），`status == 0` 才通过。上述 7 个 handler 全部改走它。
+- **测试**：新增 `server/readable_guard_test.go`（4 处缺双守卫 handler 的 excluded / inTrash 403 断言；info / size 的 excluded / inTrash 403；`resolveReadable` 直接分层；正常路径仍 200）；`go vet` / `go test ./...` 全绿。
+- **发版**：已发 `release/linNasPro-server-1.18.96-windows-amd64.exe`（18,091,520 字节，subsystem=2，sha256 `1ebd33c52e910496e3cdd534d335b6766d1781748e15aa647151cf1eee06486d`）。本轮无用户可见功能变化，Android 与 Web 均无功能改动，不递增 Android `versionCode`、不改 Web 版本号。
+
 ## 服务端 1.18.95（2026-12-15）P1-1 分享页 XSS 收口 + P1-3 shareAbs 真实路径复核
 
 - **P1-1 分享页存储型 XSS**：`server/security.go` 的 `esc()` 只替换 `[&<>"]`，**不转义单引号**——目录分享的 `?p=` 被 `renderDir` 直接拼进 `onclick="load('…')"` 的 JS 字符串字面量（`up` 完全未转义），构造含 `'` 的链接即可注入任意 JS（该页与 NAS 同源，可读 localStorage token）。修复：`esc()` 增补 `'`→`&#39;`；「上一级」与目录项全面改 `data-open` 事件委托（不再在 HTML 属性里拼 JS 字面量），`up` 也过 `esc()`；`handleSharePage` 下发一次性 nonce 的 CSP（`sharePageCSP`：`default-src 'none'; script-src 'nonce-…'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`），`<script nonce="__NONCE__">`。

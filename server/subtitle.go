@@ -91,13 +91,9 @@ func probeEmbeddedSubs(vp, abs string) []subTrack {
 // GET /api/subtitle?vpath=/lib1/movie.mkv
 func (s *Server) handleSubtitleList(w http.ResponseWriter, r *http.Request) {
 	vp := r.URL.Query().Get("vpath")
-	_, abs, err := s.cfg.Resolve(vp)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if s.inVault(abs) {
-		writeErr(w, 403, "请通过「隐私保险箱」访问")
+	_, abs, status, msg := s.resolveReadable(vp)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	stem := strings.TrimSuffix(filepath.Base(abs), filepath.Ext(abs))
@@ -199,13 +195,9 @@ func isAllDigits(s string) bool {
 // GET /api/subtitle/content?vpath=/lib1/movie.mkv&track=0
 func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
 	vp := r.URL.Query().Get("vpath")
-	_, abs, err := s.cfg.Resolve(vp)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if s.inVault(abs) {
-		writeErr(w, 403, "请通过「隐私保险箱」访问")
+	_, abs, status, msg := s.resolveReadable(vp)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	if track := r.URL.Query().Get("track"); track != "" {

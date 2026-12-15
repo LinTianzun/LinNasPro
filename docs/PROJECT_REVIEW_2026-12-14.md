@@ -95,6 +95,8 @@
 
 #### P1-2 后补媒体/辅助读接口未接 `excluded` / `inTrash` 守卫（复审收窄）
 
+> **✅ 已修复（服务端 1.18.96）**：新增统一入口 `Server.resolveReadable(vp string) (*Library, string, int, string)`（`server/api.go`：`cfg.Resolve` → `inVault` → `excluded` → `inTrash` 三守卫），4 处缺双守卫的接口（`handleThumb` / `handleVideoFrame` / `handleStream` 转码分支 / `handleSubtitleList` + `handleSubtitleContent`）全部改走它，`handleInfo` / `handleSize` 补 `inTrash`。回归见 `server/readable_guard_test.go`。
+
 - **位置**：**缺双守卫 4 处** — `server/media.go:90-107`（handleThumb）、`:377-385`（handleVideoFrame）、`:492-502`（handleStream 转码分支）、`subtitle.go:92-102`；**仅缺 inTrash 2 处** — `info.go:152-166`、`size.go:18-32`（二者已有 `inVault` + `excluded`）。对照 `api.go:940-951`（handleRaw 三守卫齐全）、`dlticket.go:84-109`。
 - **影响**：`AGENTS.md:188` 明确「Exclude 完全隐藏并跳过索引」。4 处双守卫缺失的接口可被任意登录用户读到被 Exclude 的目录和回收站内容；info/size 仅能读到回收站内容（**不能**读 Exclude 目录，初版此处表述过宽已收窄）。handleStream 的原生播放走 handleRaw 有守卫，仅转码分支裸露。
 - **解决方案**：抽公共 `resolveReadable(vpath) (*Library, string, error)`（Resolve + inVault + excluded + inTrash），4 处全替换、2 处补 inTrash；补 handler 级守卫测试（现有 `thumb_cache_test.go:148`、`video_frame_test.go:105` 只测缓存/参数）。
@@ -281,7 +283,7 @@
 
 | 序 | 任务 | 关联问题 | 验收 |
 |---|---|---|---|
-| 6 | 抽统一 `resolveReadable`，4 处缺双守卫全替换、2 处补 inTrash | P1-2 | 每个 handler 的 excluded/trash 守卫测试（按 4+2 分层） |
+| 6 | ~~抽统一 `resolveReadable`，4 处缺双守卫全替换、2 处补 inTrash~~ **✅ 已完成（服务端 1.18.96）** | P1-2 | 每个 handler 的 excluded/trash 守卫测试（按 4+2 分层） |
 | 7 | `TransferService` 进程重启后队列重建 + 放宽 `resume()` 状态 | P1-9 | 进程重启后 ST_RUNNING/ST_QUEUED 下载自动续传的回归测试 |
 | 8 | Android 主线程网络调用迁仓库层 suspend（profile / subtitles / WoL 四处） | A-P1-1 / A-P1-2 / P1-8 | StrictMode 无违规，`DataAccessGuardTest` 覆盖 `repo.raw.*` |
 | 9 | Web 回收站时间窗 `from` 冻结 + e2e 按 from 过滤 | W-01 | 跨秒请求结果稳定、缓存跨秒命中 |
