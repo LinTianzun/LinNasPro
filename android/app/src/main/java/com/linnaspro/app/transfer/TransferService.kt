@@ -70,6 +70,10 @@ object TransferHttp {
         // 下载/打包也带上与主客户端一致的设备身份,避免设备管理里多出一条「未知设备」。
         .addInterceptor(com.linnaspro.app.deviceIdentityInterceptor())
         .addInterceptor(com.linnaspro.app.serverTokenInterceptor())
+        // 跨主机重定向时把凭据头剥掉:放在补头之后,才能连刚加上的设备标识一起摘掉。
+        .addInterceptor(com.linnaspro.app.crossHostCredentialStripInterceptor())
+        // 重定向的每一跳都要再剥一次(应用级拦截器只跑一遍)。
+        .addNetworkInterceptor(com.linnaspro.app.crossHostCredentialStripNetworkInterceptor())
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)

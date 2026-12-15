@@ -144,7 +144,7 @@ object TlsTrust {
     /**
      * 把 TOFU 装进进程级的 `HttpsURLConnection` 默认值。
      *
-     * ExoPlayer 的 `DefaultHttpDataSource` 与少数零散调用走的是 `HttpsURLConnection`,
+     * 少数零散的 `HttpsURLConnection` 调用(播放器已改走 OkHttp,见 [PlayerHttp])
      * 不方便逐个注入 OkHttp,所以统一在 Application 启动时改默认 SSLSocketFactory。
      * 系统 DownloadManager 是独立进程,注入不到——保险箱 / 普通下载都走 TransferService,
      * 不受影响。

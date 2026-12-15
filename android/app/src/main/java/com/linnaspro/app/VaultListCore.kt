@@ -24,6 +24,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.backup.BackupConfig
+import com.linnaspro.app.domain.SettingsState
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState
@@ -355,6 +356,11 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
     }
 
     internal fun VaultActivity.showChangePassword() {
+        // 改密码是服务端的管理员接口(普通账号会 403):非管理员直接早退,不发请求。
+        if (!SettingsState.canAdmin(ServerConfig.multiUser, ServerConfig.sessionRole)) {
+            toast(getString(R.string.vault_change_password_admin_only))
+            return
+        }
         sheets.show {
             FormSheet(
                 state = FormSheetState(

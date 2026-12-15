@@ -1,6 +1,7 @@
 # 开发状态（DEVELOPMENT STATUS）
 
-> 快照时间：2026-12-15（Asia/Shanghai）。
+> 快照时间：2026-12-16（Asia/Shanghai）。
+> 最新一轮（2026-12-16，Android 2.4.85 / vc296）：A-P1-3 播放器跨主机重定向剥 X-Token（`PlayerHttp.kt` + 网络级 `crossHostCredentialStripNetworkInterceptor` + `OkHttpDataSource`）、A-P1-4 离线下载通知权限守卫（`NotifyPermission.canNotify` + `OfflineDownloader` 早退 / catch SecurityException）；Android 1011 例全绿。
 > 最新一轮（2026-12-15，1.18.98 / 2.5.60 / 2.4.84）：用户报告 5 项——对话空间图片绝对化（ClientSpace 三 helper absoluteUrl + SpaceAttachmentUrlTest 6 例）、文件页保险箱入口、保险箱系列对齐我的合集（VaultSeriesLayout.kt）、登录/崩溃旧页 Compose 化、保险箱迁移进度条（vault move|copy async）；go test 全绿、Web Vitest 657~658 例、Android 1009 例。
 > 最新一轮（2026-12-15，1.18.97 / 2.5.59）：W-01 回收站时间窗 `from` 冻结——`trashFilter.ts` 新增 `filterTrashRowsSince()`，`useAggScope.ts` 新增 `trashSince` ref（`watch(trashTime, ..., { immediate: true })`）供 `currentAggQuery().from` 与 `aggViewRows` 共用，跨秒不再丢响应、缓存跨秒可命中；新增 `useAggScope.trashSince.test.ts` 3 例 + e2e「回收站时间窗 from 冻结」。
 > 最新一轮（2026-12-15，Android 2.4.83 / vc294）：主线程网络调用迁仓库层 suspend——`NasRepository.profile()/subtitles()/wolList()/wolAdd()/wolDelete()/wolSend()` 六个 suspend 封装改走 `io { ... }`（A-P1-1 / A-P1-2 / P1-8），`MainActivity.findSubtitle` 与 `TabHost.findSubtitle` 改 suspend；`DataAccessGuardTest` 正则扩到 `(?:client|repo\.raw)\.` 并加 profile/authMe/wol*、扫描目标加 WolActivity.kt；新增 `MainThreadNetworkGuardTest` 3 例（Android 997 例全绿）。
@@ -18,7 +19,7 @@
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | Windows 服务端 | 1.18.98 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.84（versionCode 295，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.85（versionCode 296，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.60（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度

@@ -1005,9 +1005,16 @@ class OfflineDownloadWorker(
     }
 
     private fun updateNotification(name: String, percent: Int, ongoing: Boolean) {
+        // Android 13+ 没给 POST_NOTIFICATIONS 时直接跳过通知:
+        // 通知只是进度展示,不能因为它不可用就把下载判成失败(见 canNotify)。
+        if (!canNotify(applicationContext)) return
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
         ensureNotificationChannel()
-        manager.notify(notificationId(), buildNotification(name, percent, ongoing))
+        try {
+            manager.notify(notificationId(), buildNotification(name, percent, ongoing))
+        } catch (_: SecurityException) {
+            // 权限在通知发出前被撤销:静默跳过,不影响下载本身。
+        }
     }
 
     private fun ensureNotificationChannel() {

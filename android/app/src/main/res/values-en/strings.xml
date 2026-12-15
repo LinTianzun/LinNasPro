@@ -287,6 +287,7 @@
     <string name="vault_favorites_recent">Favorites &amp; recent</string>
     <string name="vault_new_folder">New folder</string>
     <string name="vault_change_password">Change password</string>
+    <string name="vault_change_password_admin_only">Changing the password requires admin</string>
     <string name="vault_locked_title">Vault locked</string>
     <string name="vault_locked_hint">Enter the password to browse, upload and play private files. Files are encrypted on your computer; with biometrics enabled, the vault verifies your fingerprint automatically.</string>
     <string name="vault_unlock">Unlock vault</string>

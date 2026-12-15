@@ -1,6 +1,6 @@
 # LinNasPro 路线图与任务清单（ROADMAP BACKLOG）
 
-> 更新：2026-12-15 ｜ 基线：Windows 服务端 **1.18.98** / Android **2.4.84**（versionCode 295） / Web **2.5.60**
+> 更新：2026-12-16 ｜ 基线：Windows 服务端 **1.18.98** / Android **2.4.85**（versionCode 296） / Web **2.5.60**
 > 本文件把「还能做什么」整理成可执行任务：优先级、最小可交付、验收标准、涉及文件、依赖与建议排期。
 > 方向性构想见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)；已完成历史见 [PLAN.md](../PLAN.md) 与 [TASK_HISTORY.md](TASK_HISTORY.md)；当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。
 
@@ -16,7 +16,7 @@
 | 项 | 现状 |
 |---|---|
 | 服务端 | 1.18.98（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI（Vue 3 2.5.60）、纯 Go SQLite |
-| Android | 2.4.84 / versionCode 295（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
+| Android | 2.4.85 / versionCode 296（`android/app/build.gradle.kts`），debug 签名（已配置 release 签名，见 `android/keystore.properties`） |
 | Web | 2.5.60（Vue 3 版，已切换为内嵌 UI） |
 | 测试 | Go 827 个 Test 函数 / 183 个 `*_test.go`；Android 1009 个 @Test / 179 个测试文件、androidTest 3 文件 / 6 个 @Test；Web Vitest 657~658 例 / 87 个测试文件 |
 | CI | `.github/workflows/ci.yml`：`go-windows` / `go-race` / `android-emulator` / `web-build`；`release.yml` 标签触发双端发布（含 `android-version.json`） |

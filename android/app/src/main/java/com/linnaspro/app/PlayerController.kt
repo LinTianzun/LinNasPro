@@ -48,8 +48,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -458,12 +458,10 @@ class PlayerController(internal val host: PlayerHost) {
 
         // 构建播放器:开启解码器回退,并通过 512MB 磁盘缓存复用已缓冲片段。
         val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
-        // 局域网读盘/转码偶有抖动,放宽连接与读取超时,避免误判为网络错误。
         val devHeaders = deviceHeaders()
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(30_000)
-            .setAllowCrossProtocolRedirects(true)
+        // 数据源改走 OkHttp:302 跨主机重定向时每一跳都会经过拦截器,令牌不会外泄。
+        // 超时统一由 PlayerHttp 配置。
+        val httpFactory = OkHttpDataSource.Factory(PlayerHttp.client)
             .setUserAgent(devHeaders["User-Agent"] ?: "LinNasPro-Android")
             // 播放/转码请求也带设备身份,避免设备管理里多出一条无主设备。
             .setDefaultRequestProperties(

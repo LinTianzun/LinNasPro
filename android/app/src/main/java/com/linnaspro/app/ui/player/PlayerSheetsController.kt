@@ -85,8 +85,6 @@ import androidx.media3.common.util.UnstableApi
 
 import androidx.media3.datasource.DefaultDataSource
 
-import androidx.media3.datasource.DefaultHttpDataSource
-
 import androidx.media3.datasource.cache.CacheDataSource
 
 import androidx.media3.exoplayer.DefaultLoadControl

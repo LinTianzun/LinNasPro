@@ -1,10 +1,32 @@
 {
-    "versionName":  "2.4.84",
-    "versionCode":  295,
-    "file":  "linNasPro-2.4.84-release.apk",
-    "sha256":  "29e2f7c3ff46620010735ee59a3b094f81c2a8a6898cfe93508d10749e1fb509",
-    "notes":  "LinNasPro Android 2.4.84",
+    "versionName":  "2.4.85",
+    "versionCode":  296,
+    "file":  "linNasPro-2.4.85-release.apk",
+    "sha256":  "b73178edb7b4808a00c0158d64e093c6a0e3e6862464561c5b4f82ec198ecb91",
+    "notes":  "**A-P1-3 播放器跨主机重定向剥凭据**：`PlayerController` 的播放数据源从 `DefaultHttpDataSource.Factory`（内部走 `HttpURLConnection`，302 跨主机跳转时 `X-Token` 会原样跟过去）换成 `OkHttpDataSource.Factory(PlayerHttp.client)`；新增 `PlayerHttp.kt`（播放器专用 `OkHttpClient`：应用级 `crossHostCredentialStripInterceptor()` + **网络级** `crossHostCredentialStripNetworkInterceptor()` + `serverTokenInterceptor()` + `TlsTrust.configure`）。`HttpCore.kt` 新增 `crossHostCredentialStripNetworkInterceptor()`：OkHttp 的应用级拦截器只跑一遍，重定向的每一跳由 `RetryAndFollowUpInterceptor` 内部重建请求、不会重过应用级拦截器，只有网络级拦截器每跳都跑，跨主机那一跳才能把 `X-Token` / `Authorization` / `X-Device-Id` / `X-Device-Name` 剥掉；`TransferHttp` 同挂两道拦截器；`build.gradle.kts` 增 `androidx.media3:media3-datasource-okhttp:1.4.1`。\n**A-P1-4 离线下载通知权限守卫**：新增 `NotifyPermission.kt` 的 `canNotify(ctx)`（与 `UploadService` / `SpaceNotify` 的 `canNotify` 同口径：API 33+ 查 `POST_NOTIFICATIONS`，异常按不能通知）；`OfflineDownloader.updateNotification` 无权限直接 `return`、`manager.notify` 的 `SecurityException` 静默 catch → Android 13+ 拒绝通知权限时不再被 `doWork` 捕获成 `markFailed`。\n**顺带**：`VaultListCore.showChangePassword()` 非管理员早退（改密码是管理员接口，普通账号会 403）；`vault_change_password_admin_only` 中英各 +1 条。\n**测试**：Android 全量单测 1011 例 0 失败（新增 `SecurityHardeningTest.playerRedirectStripsCredentialsViaOkHttpNetworkInterceptor` / `offlineDownloadNotificationChecksPermissionBeforePosting` 2 例）。\n**发版**：已发 `release/linNasPro-2.4.85-release.apk`（7,764,995 字节，`versionCode` 296，sha256 `b73178edb7b4808a00c0158d64e093c6a0e3e6862464561c5b4f82ec198ecb91`）。",
     "history":  [
+                    {
+                        "version":  "2.4.85",
+                        "notes":  [
+                                      "**A-P1-3 播放器跨主机重定向剥凭据**：`PlayerController` 的播放数据源从 `DefaultHttpDataSource.Factory`（内部走 `HttpURLConnection`，302 跨主机跳转时 `X-Token` 会原样跟过去）换成 `OkHttpDataSource.Factory(PlayerHttp.client)`；新增 `PlayerHttp.kt`（播放器专用 `OkHttpClient`：应用级 `crossHostCredentialStripInterceptor()` + **网络级** `crossHostCredentialStripNetworkInterceptor()` + `serverTokenInterceptor()` + `TlsTrust.configure`）。`HttpCore.kt` 新增 `crossHostCredentialStripNetworkInterceptor()`：OkHttp 的应用级拦截器只跑一遍，重定向的每一跳由 `RetryAndFollowUpInterceptor` 内部重建请求、不会重过应用级拦截器，只有网络级拦截器每跳都跑，跨主机那一跳才能把 `X-Token` / `Authorization` / `X-Device-Id` / `X-Device-Name` 剥掉；`TransferHttp` 同挂两道拦截器；`build.gradle.kts` 增 `androidx.media3:media3-datasource-okhttp:1.4.1`。",
+                                      "**A-P1-4 离线下载通知权限守卫**：新增 `NotifyPermission.kt` 的 `canNotify(ctx)`（与 `UploadService` / `SpaceNotify` 的 `canNotify` 同口径：API 33+ 查 `POST_NOTIFICATIONS`，异常按不能通知）；`OfflineDownloader.updateNotification` 无权限直接 `return`、`manager.notify` 的 `SecurityException` 静默 catch → Android 13+ 拒绝通知权限时不再被 `doWork` 捕获成 `markFailed`。",
+                                      "**顺带**：`VaultListCore.showChangePassword()` 非管理员早退（改密码是管理员接口，普通账号会 403）；`vault_change_password_admin_only` 中英各 +1 条。",
+                                      "**测试**：Android 全量单测 1011 例 0 失败（新增 `SecurityHardeningTest.playerRedirectStripsCredentialsViaOkHttpNetworkInterceptor` / `offlineDownloadNotificationChecksPermissionBeforePosting` 2 例）。",
+                                      "**发版**：已发 `release/linNasPro-2.4.85-release.apk`（7,764,995 字节，`versionCode` 296，sha256 `b73178edb7b4808a00c0158d64e093c6a0e3e6862464561c5b4f82ec198ecb91`）。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.84",
+                        "notes":  [
+                                      "**Android 对话空间图片不显示**：`server/space.go` 的 `attachURL` 给的是相对签名 URL（`/api/space/attachment?...`），`ClientSpace.spaceAttachmentUrl(a)` 却直接返回 `a.url`（没走 `absoluteUrl`）→ Coil 把 `/api/...` 当本地文件，图片空白（817293ae 起由 id 改为传对象）。修：`ClientSpace.kt` 的 `spaceAttachmentUrl` / `spaceAttachmentThumbUrl` / `spaceDownloadAttachmentTo` 统一包 `absoluteUrl(...)`；`SpaceSelectSearch.kt` 的链接 / 复制图片同样绝对化；新增 `SpaceAttachmentUrlTest` 6 例。",
+                                      "**Android 文件页新增「保险箱」入口**：`FilesList.RootExtrasCard` 在「我的收藏与合集」下插入「保险箱」行（`FilesExtra.Vault` → `FileTabController.openExtra` → `VaultActivity`，文案 `files_quick_vault` / `files_quick_vault_meta`）。",
+                                      "**Android 保险箱「我的系列」对齐「我的合集」**：新 `ui/vault/VaultSeriesLayout.kt`（443 行）；`VaultSeriesList` 加搜索 + 3 列网格 / 列表双视图（`vault_series_grid` 持久化）+ 空态；`VaultSeriesDetail` 加「播放全部」「添加内容」与网格；`VaultSeriesLogic` 增 `playAllInSeries()` / `beginSeriesAddContent()`。新增 `VaultSeriesScreenTest` 3 例、`FilesUiTest` 入口断言。",
+                                      "**Android 旧 UI 登录 / 崩溃页 Compose 化**：`LoginActivity` → `ui/login/LoginScreen.kt`（`LoginScreen` / `LoginUiState`）、`CrashActivity` → `ui/crash/CrashScreen.kt`（可选中复制堆栈）；删 `activity_login.xml` / `activity_crash.xml` / `bg_login_brand.xml`，i18n 基线对应行同步删，strings 中英各 +6 条。`SpaceActivity`（512 行 View）仍为旧 UI，下一轮。",
+                                      "**双端保险箱迁移 / 导出进度条**：服务端 `POST /api/vault/move|copy` 支持 `async:true`（`vault_task` Kind 扩 `move|copy`，`runVaultMoveTask` / `runVaultCopyTask` 逐项 addBytes + itemDone、可暂停 / 继续，`/api/tasks` 标题「移动保险箱文件 / 复制保险箱文件」）；Android `ClientVault.vaultMoveAsync/vaultCopyAsync` + `VaultTransferOps.showVaultDirPicker` 走 `watchVaultTask/showProgress`；Web `vaultExportAsync/vaultMoveAsync/vaultCopyAsync`（`api/modules/vault.ts`）+ `stores/vault.ts` 的 `VAULT_TASK_KINDS` 扩 import|export|move|copy + `VaultView.onExportConfirm` / `onDropFolder`、`useVaultEntryMenu.confirmPick` 走异步进度。新增 `server/vault_move_async_test.go` 3 例、`VaultTaskProgressTest` 2 例、`web/src/stores/vault.test.ts` 6 例。",
+                                      "**测试**：`go vet` / `go test ./...` 全绿；Web Vitest 86 文件 / 665 例全绿；Android 全量单测 1009 例 0 失败（含 `lintDebug` 0 error）。",
+                                      "**发版**：已发 `release/linNasPro-server-1.18.98-windows-amd64.exe`（18,103,296 字节，subsystem=2，sha256 `13853c3eefb98adaf65d34a8c0c252cc1e3c244adeb83aeff17d007d26863ee2`）与 `release/linNasPro-2.4.84-release.apk`（7,764,471 字节，`versionCode` 295，sha256 `29e2f7c3ff46620010735ee59a3b094f81c2a8a6898cfe93508d10749e1fb509`）；Web 2.5.60 已 `build:embed` 进 exe。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.83",
                         "notes":  [
@@ -112,23 +134,6 @@
                                       "**服务端 `/api/vault/roots` 补两个字段**：每根新增 `dir`（该保险箱根的绝对路径）与 `writable`（主根恒 true；库根 = 该库已启用且非只读），前端不再靠 `/api/settings` 二次合并才能拿到路径。",
                                       "**Android 保险箱「我的系列」**：系列详情根层新增「选择 / 完成」，勾选后批量「移除」（二次确认，走已有 `POST /api/vault/series/entries/remove`）；「播放全部」改为递归展开文件夹（最多 5 层，只收音视频，文件夹本身不入队，按系列条目顺序原位展开）；详情行也递归展开子目录（缩进、子行不可拖、不带序号与更多按钮）。",
                                       "测试：服务端 `go vet` + `go test ./...` 全绿；Android 全量单测 **899 例**绿（含新增 `entryOrderFromBlocks_*`、`planSeriesRows_*`、`seriesQueueFlat_*`）；Web Vitest **516 例** + `vue-tsc` + Playwright 13 例绿。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.73",
-                        "notes":  [
-                                      "**修「进入合集直接崩」**：`java.lang.IllegalArgumentException: Key \"blk:/lib1/...\" was already used`。两段式排列后，同一个文件夹既有「文件夹块」又有「该文件夹的文件分组块」，两者 `ownerVpath` 相同，`LazyColumn` 的 key 直接用了它，撞 key 崩溃。",
-                                      "现在每个拖拽块用稳定且互不相同的 `blockKey()`：文件夹块 `dir:\u003c路径\u003e`、根文件块 `file:\u003c路径\u003e`、文件分组块 `grp:\u003c路径\u003e`、兜底块 `leftover`；拖拽命中查找也用同一 key。网格模式 key 改为「序号 + 路径」，顺带消除多层目录下同名文件重复 key 的隐患。",
-                                      "新增 `CollectionOrderTest.blockKeys_areUniquePerBlock` 回归；Android 全量单测绿。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.72",
-                        "notes":  [
-                                      "**Web 保险箱最外层（存储库总览）补上单击/双击语义**：单击只选中该存储库并在右侧显示它的详情（名称、可用状态、保险箱已占用 / 共多少、文件数、占用百分比、该保险箱根目录的绝对路径），**双击才进入**该库的保险箱；触摸设备没有双击，单击即进入；键盘 ↑↓ 在根卡间移动并同步选中、Home/End 跳首尾、Enter 进入、空格选中、Esc 取消，且总览下内部文件列表的快捷键自动让位，不会互相串。",
-                                      "**Android 合集详情改为两段式排列**：上段平铺列出合集里的**全部文件夹条目**；下段列出**全部文件**，顺序为「文件夹 1 的所有文件 → 文件夹 2 的所有文件 → …… → 未归入文件夹的根文件」，每段带文件夹名小标题（列表模式）。拖拽排序仍以「每个文件夹条目一块 + 每个根文件一块」为单位落 `POST /api/collections/entries/reorder`，内部文件跟随其文件夹顺序。",
-                                      "**系统信息里的「保险箱目录」列出全部根**：保险箱是多根的（默认主根 + 每个存储库自己的 `.linNasVault`），设置页不再只显示主根一个路径，而是一个根一行（名称 + 绝对路径，不可用标灰）；「复制诊断信息」里也逐个列出，方便反馈问题时对上实际目录。",
-                                      "测试：Web Vitest **509 例全绿**（新增 `vaultRootSelect.test.ts` 5 例）、`vue-tsc` 无错、Playwright `vault-roots.spec.ts` 2 例 + `vault.spec.ts` 10 例通过；Android 全量单测全绿（`CollectionOrderTest` 更新为两段式断言）；服务端无代码改动，仅为内嵌 UI 重新打包。"
                                   ]
                     }
                 ]

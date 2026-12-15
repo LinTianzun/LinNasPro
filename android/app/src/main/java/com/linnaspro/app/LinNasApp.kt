@@ -53,9 +53,9 @@ class LinNasProApp : Application(), ImageLoaderFactory {
         StartupTrace.onCreate(this)
 
         // TLS(B6):服务端开启 HTTPS 后,证书是自签的,靠固定指纹(TOFU)验身。
-        // ExoPlayer 的 DefaultHttpDataSource 走 HttpsURLConnection,注入不到 OkHttp,
-        // 所以在进程启动时改默认 SSLSocketFactory;系统 DownloadManager 是独立进程,
-        // 下载统一走 TransferService,不受影响。
+        // 播放器已改走 OkHttp(见 PlayerHttp),由 TlsTrust.configure 给它装信任,
+        // 这里再在进程启动时改默认 SSLSocketFactory,兜住其余零散的 HttpsURLConnection 调用;
+        // 系统 DownloadManager 是独立进程,下载统一走 TransferService,不受影响。
         runCatching { TlsTrust.applyProcessDefaults() }
 
         // T1:轻提示统一走 Snackbar(主题取色、不盖底栏);这里注册 Activity 生命周期跟踪,

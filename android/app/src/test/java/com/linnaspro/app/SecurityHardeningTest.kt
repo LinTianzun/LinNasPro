@@ -92,4 +92,38 @@ class SecurityHardeningTest {
             assertTrue("英文缺少字符串 $n", en.contains("name=\"$n\""))
         }
     }
+
+    @Test
+    fun playerRedirectStripsCredentialsViaOkHttpNetworkInterceptor() {
+        // A-P1-3: 播放器数据源改走 OkHttp,并挂「网络级」剥凭据拦截器(重定向每一跳都跑)。
+        val playerController = readMain("java/com/linnaspro/app/PlayerController.kt")
+        assertTrue("播放器数据源必须走 OkHttpDataSource", playerController.contains("OkHttpDataSource.Factory(PlayerHttp.client)"))
+        assertFalse("播放器不得再使用 DefaultHttpDataSource", playerController.contains("DefaultHttpDataSource"))
+
+        val playerHttp = readMain("java/com/linnaspro/app/PlayerHttp.kt")
+        assertTrue("PlayerHttp 必须挂网络级剥凭据拦截器", playerHttp.contains(".addNetworkInterceptor(crossHostCredentialStripNetworkInterceptor())"))
+        assertTrue("PlayerHttp 必须挂补令牌拦截器", playerHttp.contains(".addInterceptor(serverTokenInterceptor())"))
+        assertTrue(
+            "PlayerHttp 必须先剥再补",
+            playerHttp.indexOf("crossHostCredentialStripInterceptor()") < playerHttp.indexOf("serverTokenInterceptor()"),
+        )
+
+        val core = readMain("java/com/linnaspro/app/HttpCore.kt")
+        assertTrue("应有网络级剥凭据拦截器", core.contains("fun crossHostCredentialStripNetworkInterceptor"))
+        val netStrip = core.substringAfter("fun crossHostCredentialStripNetworkInterceptor").substringBefore("chain.proceed(request)")
+        assertTrue("网络级也要剥 X-Token", netStrip.contains(".removeHeader(\"X-Token\")"))
+
+        val transfer = readMain("java/com/linnaspro/app/transfer/TransferService.kt")
+        assertTrue("下载链路同样要挂网络级剥凭据拦截器", transfer.contains("crossHostCredentialStripNetworkInterceptor()"))
+    }
+
+    @Test
+    fun offlineDownloadNotificationChecksPermissionBeforePosting() {
+        // A-P1-4: Android 13+ 未授 POST_NOTIFICATIONS 时不得因 notify() 抛异常把下载判失败。
+        val dl = readMain("java/com/linnaspro/app/OfflineDownloader.kt")
+        assertTrue("无通知权限时必须跳过通知", dl.contains("if (!canNotify(applicationContext)) return"))
+        assertTrue("notify() 的 SecurityException 必须被吞掉", dl.contains("catch (_: SecurityException)"))
+        val np = readMain("java/com/linnaspro/app/NotifyPermission.kt")
+        assertTrue("canNotify 必须检查 POST_NOTIFICATIONS", np.contains("Manifest.permission.POST_NOTIFICATIONS"))
+    }
 }

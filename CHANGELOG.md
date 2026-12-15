@@ -1,3 +1,11 @@
+## Android 2.4.85（2026-12-16）A-P1-3 播放器跨主机重定向剥 X-Token · A-P1-4 离线下载通知权限守卫
+
+- **A-P1-3 播放器跨主机重定向剥凭据**：`PlayerController` 的播放数据源从 `DefaultHttpDataSource.Factory`（内部走 `HttpURLConnection`，302 跨主机跳转时 `X-Token` 会原样跟过去）换成 `OkHttpDataSource.Factory(PlayerHttp.client)`；新增 `PlayerHttp.kt`（播放器专用 `OkHttpClient`：应用级 `crossHostCredentialStripInterceptor()` + **网络级** `crossHostCredentialStripNetworkInterceptor()` + `serverTokenInterceptor()` + `TlsTrust.configure`）。`HttpCore.kt` 新增 `crossHostCredentialStripNetworkInterceptor()`：OkHttp 的应用级拦截器只跑一遍，重定向的每一跳由 `RetryAndFollowUpInterceptor` 内部重建请求、不会重过应用级拦截器，只有网络级拦截器每跳都跑，跨主机那一跳才能把 `X-Token` / `Authorization` / `X-Device-Id` / `X-Device-Name` 剥掉；`TransferHttp` 同挂两道拦截器；`build.gradle.kts` 增 `androidx.media3:media3-datasource-okhttp:1.4.1`。
+- **A-P1-4 离线下载通知权限守卫**：新增 `NotifyPermission.kt` 的 `canNotify(ctx)`（与 `UploadService` / `SpaceNotify` 的 `canNotify` 同口径：API 33+ 查 `POST_NOTIFICATIONS`，异常按不能通知）；`OfflineDownloader.updateNotification` 无权限直接 `return`、`manager.notify` 的 `SecurityException` 静默 catch → Android 13+ 拒绝通知权限时不再被 `doWork` 捕获成 `markFailed`。
+- **顺带**：`VaultListCore.showChangePassword()` 非管理员早退（改密码是管理员接口，普通账号会 403）；`vault_change_password_admin_only` 中英各 +1 条。
+- **测试**：Android 全量单测 1011 例 0 失败（新增 `SecurityHardeningTest.playerRedirectStripsCredentialsViaOkHttpNetworkInterceptor` / `offlineDownloadNotificationChecksPermissionBeforePosting` 2 例）。
+- **发版**：已发 `release/linNasPro-2.4.85-release.apk`（7,764,995 字节，`versionCode` 296，sha256 `b73178edb7b4808a00c0158d64e093c6a0e3e6862464561c5b4f82ec198ecb91`）。
+
 ## 服务端安全模块拆分（2026-12-16，纯重构无行为变化）
 
 `security.go` 2382 行按领域拆为四个文件（纯移动，同包调用点不变，`go build` + 全量单测验证）：

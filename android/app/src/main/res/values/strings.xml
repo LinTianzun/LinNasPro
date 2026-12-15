@@ -287,6 +287,7 @@
     <string name="vault_favorites_recent">收藏与最近</string>
     <string name="vault_new_folder">新建文件夹</string>
     <string name="vault_change_password">修改密码</string>
+    <string name="vault_change_password_admin_only">修改密码需要管理员权限</string>
     <string name="vault_locked_title">保险箱已锁定</string>
     <string name="vault_locked_hint">输入密码后可以浏览、上传、播放私密文件。文件在电脑上加密保存;已开启生物识别时,进入保险箱会自动验证指纹。</string>
     <string name="vault_unlock">解锁保险箱</string>

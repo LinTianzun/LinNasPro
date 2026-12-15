@@ -96,6 +96,32 @@ fun crossHostCredentialStripInterceptor(): Interceptor = Interceptor { chain ->
     chain.proceed(request)
 }
 
+/**
+ * 跨主机凭据剥落的**网络级**版本。
+ *
+ * 应用级拦截器一次调用只跑一遍:302 重定向的每一跳由 `RetryAndFollowUpInterceptor`
+ * 在内部重建请求,**不会**再次经过应用级拦截器(OkHttp 自带的只会删 `Authorization`)。
+ * 所以只挂应用级拦截器时,跳去第三方主机的那一跳仍会带着 `X-Token`。
+ *
+ * 网络级拦截器位于重定向之下,每一跳都会经过,在这里再剥一次。
+ */
+fun crossHostCredentialStripNetworkInterceptor(): Interceptor = Interceptor { chain ->
+    val request = chain.request()
+    val server = serverHostPort()
+    val target = request.url.host + ":" + request.url.port
+    if (server != null && server != target) {
+        return@Interceptor chain.proceed(
+            request.newBuilder()
+                .removeHeader("X-Token")
+                .removeHeader("Authorization")
+                .removeHeader("X-Device-Id")
+                .removeHeader("X-Device-Name")
+                .build(),
+        )
+    }
+    chain.proceed(request)
+}
+
 
 /**
  * B7:把访问令牌放进 `X-Token` 请求头,而不是拼进 URL 的 `?token=`。
