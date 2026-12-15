@@ -40,7 +40,7 @@
 | BL-018 | P2 | 通知与首次启动向导 | M | 待办 |
 | BL-020 | P2 | 测试补齐 | M | 待办（部分完成） |
 | BL-021 | P2 | 可观测性与日志 | M | 已完成（阶段 C3） |
-| BL-022 | P2 | 性能与容量 | M | 部分完成（M31 传输 / 播放项已交付） |
+| BL-022 | P2 | 性能与容量 | M | 部分完成（M31 传输 / 播放项、24.5 万档基准入口与中小档基线已交付，24.5 万档实测待目标机，见 `PERF_BASELINE_2026-12.md`） |
 | BL-023 | P2 | 安全加固 | M | 部分完成（会话哈希 / 锁定持久化 / 安全头） |
 | BL-024 | P2 | 国际化与无障碍 | M | 待办 |
 | BL-025 | P2 | 发布工程（版本 / CHANGELOG 自动化） | S | 待办（部分） |
@@ -164,7 +164,7 @@
 
 ### BL-020 测试补齐
 
-- **现状**：Go 827 个 Test 函数 / 183 个 `*_test.go`；Android 1009 个 @Test / 179 个测试文件、androidTest 3 文件 / 6 个 @Test；Web Vitest 657~658 例 / 87 个测试文件。已完成 `authorize_test.go` 授权矩阵、`zip_extract_test.go`、`content_fts_test.go`、`route_test.go`、`vault_*_test.go`、`space_test.go` 等。仍缺：24.5 万文件规模下的索引 / 对账性能基线、Android 传输中心异常路径的仪器测试。
+- **现状**：Go 827 个 Test 函数 / 183 个 `*_test.go`；Android 1009 个 @Test / 179 个测试文件、androidTest 3 文件 / 6 个 @Test；Web Vitest 657~658 例 / 87 个测试文件。已完成 `authorize_test.go` 授权矩阵、`zip_extract_test.go`、`content_fts_test.go`、`route_test.go`、`vault_*_test.go`、`space_test.go` 等。24.5 万文件规模索引 / 对账的**基准入口与可复现命令已交付**（2 千 / 2 万 / 10 万档实测已落盘；**24.5 万档实测数字待目标机产出**，见 [PERF_BASELINE_2026-12.md](PERF_BASELINE_2026-12.md)，基准入口 `server/api_e2e_bench_test.go` 的 `LINNAS_BENCH_HUGE=1` / `BenchmarkReconcile`）；仍缺：Android 传输中心异常路径的仪器测试。
 - **最小可交付**（按风险排序）：
   - Go：~~`authorize` 角色矩阵（admin/user/viewer × 读写接口）~~（已完成）、上传异常 / 回滚 / 同名冲突、WebDAV 边界（Range、只读、越权）、Zip 路径穿越（已完成）、索引对账并发。
   - Android：传输中心暂停 / 续传 / 取消、生物识别降级路径、版本检查 404 / 降级、筛选组合。
@@ -180,10 +180,10 @@
 
 ### BL-022 性能与容量
 
-- **现状**：部分完成。M31（服务端 1.12.2）已交付 16 MiB 分片、`.part` 句柄常驻、文件间并行上传、多段下载重试、转码 seek 缓存、播放三级兜底、SQLite `size` / 复合索引、Web 长列表分批渲染；M29 已加 WAL checkpoint 与 backend IO 限流。仍缺：24.5 万文件量级的索引 / 对账耗时基线记录与回放脚本。
-- **最小可交付**：大库索引 / 对账耗时基线、搜索分页与查询计划、缩略图 / 转码缓存淘汰验证、DB 体积与 WAL 检查点。
-- **验收标准**：24.5 万文件场景有基线数据；无长尾卡顿；缓存上限生效。（基线数据未落盘）
-- **涉及**：`server/index.go`、`media.go`、`transcode.go`。
+- **现状**：部分完成。M31（服务端 1.12.2）已交付 16 MiB 分片、`.part` 句柄常驻、文件间并行上传、多段下载重试、转码 seek 缓存、播放三级兜底、SQLite `size` / 复合索引、Web 长列表分批渲染；M29 已加 WAL checkpoint 与 backend IO 限流。**24.5 万文件量级的基准入口、可复现命令与中小档（2 千 / 2 万 / 10 万）基线已交付**（2026-12-15，见 [PERF_BASELINE_2026-12.md](PERF_BASELINE_2026-12.md)；基准 `server/api_e2e_bench_test.go` 用硬链接造数据，`LINNAS_BENCH_HUGE=1` 显式开启）；**24.5 万档实测数字待目标机产出**。
+- **最小可交付**：大库索引 / 对账耗时基线（中小档已落盘；24.5 万档待目标机验证）、搜索分页与查询计划、缩略图 / 转码缓存淘汰验证、DB 体积与 WAL 检查点。
+- **验收标准**：24.5 万文件场景有基线数据——基准框架与中小档基线已落盘；24.5 万档仍为部分完成，待目标机验证；无长尾卡顿；缓存上限生效。
+- **涉及**：`server/index.go`、`media.go`、`transcode.go`、`server/api_e2e_bench_test.go`、`docs/PERF_BASELINE_2026-12.md`。
 
 ### BL-023 安全加固
 
@@ -233,6 +233,7 @@
 
 ## 9. 变更记录
 
+- 2026-12-15：BL-020 / BL-022 的「24.5 万文件量级索引 / 对账基线」缺口**部分收口**（中小档基线 + 24.5 万档入口已交付，实测待目标机）——新增 `server/api_e2e_bench_test.go` 的 `LINNAS_BENCH_HUGE=1` 门控与 `BenchmarkReconcile`（硬链接造 24.5 万项），2 千 / 2 万 / 10 万档实测数字与可复现命令落盘至 [PERF_BASELINE_2026-12.md](PERF_BASELINE_2026-12.md)；24.5 万档实测仍待目标机运行，不在本机编造数字。
 - 2026-11-30：Android 系统分享面板接入（M42）——其他 App 可分享文件 / 多文件 / 文字，选择对话空间或最近目录；基线 Android 1.8.34（vc43）。
 - 2026-11-30：文件分享、Android 后台通知与存储页补全完成（M41）——`/api/space/share` 链接分享、15 分钟 WorkManager 通知、类型下钻 / 预计写满 / 建议操作 / 库健康 / 骨架空态；基线服务端 1.15.0 / Web 1.8.0 / Android 1.8.33（vc42）。
 - 2026-11-30：对话空间 P1 + 搜索增强完成（M40）——消息搜索 / 引用 / 重试 / 音视频播放、SSE 推送、PDF 正文索引与搜索排序 / 最近搜索 / 仅 PDF；基线同步服务端 1.14.0 / Web 1.7.0 / Android 1.8.32（vc41）。

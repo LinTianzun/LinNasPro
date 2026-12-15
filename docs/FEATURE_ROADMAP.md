@@ -178,12 +178,14 @@ LinNasPro 的核心优势是用户自己管理文件、数据保存在自己的�
 
 ### 性能
 
-| 方向 | 现状与证据 | 建议做法 |
+> 2026-12-15 状态同步：以下四项的实现 / 埋点均已在 HEAD `c3f619e6` 交付，不再重复排期；**门禁与真机计数待补**，不代表全部验收完成。实测见 [PERF_BASELINE_2026-12.md](PERF_BASELINE_2026-12.md) 与 [PROJECT_PERFORMANCE_2026-12-04.md](PROJECT_PERFORMANCE_2026-12-04.md) §6.1 实达状态。
+
+| 方向 | 状态 | 交付证据与实测 |
 |---|---|---|
-| 总览接口增量化 | `/api/overview` 仍是 O(n) 全表扫描（2 万文件 P50 4.92ms） | 索引表增量维护聚合计数，删除/移动时同步更新，接口只读计数 |
-| 宽查询检索提速 | `/api/search` 宽查询（无过滤、命中 500 条）耗时 34.9ms，根因是命中条目逐条 `Lstat` | 命中列表批量 stat 或复用索引里的 size/mtime，必要时加结果缓存 |
-| Android 冷启动基线 | 首帧到可交互无基线数据；文件页首屏缩略图逐张请求 | 建立启动耗时埋点与基线门禁；文件页首屏批量 prefetch 缩略图 |
-| 播放器首帧 | 起播到首帧无统计；4K 直连/转码切换判定靠码率估算 | 记录起播耗时与转码命中率，按设备能力表决定直连或转码 |
+| 总览接口增量化 | ✅ 已交付 | `server/index_agg.go`：按库脏标记 + `fileCount` / 隐藏前缀签名兜底的聚合缓存，锁定 `agg.mu → ix.mu`；2000→20000 文件（10×）P95 0.568→0.944ms、平均 0.361→0.283ms，不随文件数线性 |
+| 宽查询检索提速 | ✅ 已交付（P95 略高于阈值，建议另案） | `server/api_index.go`：`batchLstat` 32 并发 / ≤4 串行、`hitVerifier` 复用库根与父目录真实路径；2 万文件宽查询 P50 21.95ms / P95 25.47ms（目标 <25ms，差 0.47ms），较 34.9–37.1ms 基线显著下降；不为达标再重构 |
+| Android 冷启动基线 | ✅ 已交付 | `android/app/src/main/java/com/linnaspro/app/StartupTrace.kt` 与 `StartupTraceTest.kt`：启动分阶段耗时埋点已交付；多机型门禁待补 |
+| 播放器首帧 | ✅ 已交付 | `android/app/src/main/java/com/linnaspro/app/PlaybackStats.kt` 与 `PlaybackStatsTest.kt`：起播耗时与转码命中统计 |
 
 ### 功能
 

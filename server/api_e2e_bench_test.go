@@ -9,7 +9,13 @@ package main
 // 因为它的成本与数据规模无关。
 //
 // 只在显式 `go test -bench` 时运行,不参与 `go test ./...`。
-// 用法:go test -run '^$' -bench 'BenchmarkAPI' -benchtime=50x .
+// 用法:
+//
+//	go test -run '^$' -bench 'Benchmark(API|Reconcile)' -benchtime=50x .
+//	LINNAS_BENCH_BIG=1  ...  追加 10 万文件档
+//	LINNAS_BENCH_HUGE=1 ...  追加 24.5 万文件档(硬链接造数据,需在目标机跑)
+//
+// 口径:每档 50 次样本,取 P50/P95;见 docs/PERF_BASELINE_2026-12.md。
 
 import (
 	"fmt"
@@ -24,13 +30,36 @@ import (
 )
 
 // e2eScales 是本轮实测的库规模(文件数)。
-// LINNAS_BENCH_BIG=1 时追加十万级规模(建文件较慢,默认不跑)。
+// LINNAS_BENCH_BIG=1 追加十万级规模,LINNAS_BENCH_HUGE=1 追加 24.5 万文件档;
+// 两档都默认不跑(造数据慢,24.5 万档需目标机)。
 func e2eScales() []int {
 	scales := []int{2000, 20000}
 	if os.Getenv("LINNAS_BENCH_BIG") == "1" {
 		scales = append(scales, 100000)
 	}
+	if os.Getenv("LINNAS_BENCH_HUGE") == "1" {
+		scales = append(scales, 245000)
+	}
 	return scales
+}
+
+// benchSeedBody 是种子文件内容:1 字节即可,基准关心的是条目数而非体积。
+const benchSeedBody = "x"
+
+// benchWriteSeedFile 写一个基准用文件。
+// 大库(>=10 万)用硬链接指向同一个 1 字节种子文件,避免 24.5 万份独立文件分配;
+// Windows NTFS 与 POSIX 均支持硬链接,不支持的文件系统(如 FAT32)退回普通写入,
+// 保证基准在不同环境下都能跑通。种子文件放在库目录之外(同一卷),不被 scanLib 扫到。
+func benchWriteSeedFile(b *testing.B, seedPath, dst string, hardlink bool) {
+	b.Helper()
+	if hardlink {
+		if err := os.Link(seedPath, dst); err == nil {
+			return
+		}
+	}
+	if err := os.WriteFile(dst, []byte(benchSeedBody), 0o644); err != nil {
+		b.Fatal(err)
+	}
 }
 
 // benchSeedLibrary 造一个真实存储库(每目录 200 个文件,接近相册结构),
@@ -43,9 +72,15 @@ func benchSeedLibrary(b *testing.B, n int) *Server {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		b.Fatal(err)
 	}
+	useHardlink := n >= 100000
+	seedPath := filepath.Join(root, ".bench-seed")
+	if useHardlink {
+		if err := os.WriteFile(seedPath, []byte(benchSeedBody), 0o644); err != nil {
+			b.Fatal(err)
+		}
+	}
 	const perDir = 200
 	dirCount := (n + perDir - 1) / perDir
-	body := []byte("x")
 	for d := 0; d < dirCount; d++ {
 		dir := filepath.Join(libDir, fmt.Sprintf("dir%03d", d))
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -65,9 +100,7 @@ func benchSeedLibrary(b *testing.B, n int) *Server {
 			case i%31 == 0:
 				name = fmt.Sprintf("holiday_%06d_note.txt", i)
 			}
-			if err := os.WriteFile(filepath.Join(dir, name), body, 0o644); err != nil {
-				b.Fatal(err)
-			}
+			benchWriteSeedFile(b, seedPath, filepath.Join(dir, name), useHardlink)
 		}
 	}
 
@@ -134,6 +167,18 @@ func percentile(sorted []time.Duration, p float64) time.Duration {
 	return sorted[idx]
 }
 
+// benchReportDurations 上报一组耗时的 P50/P95(µs)。
+// 样本少于 10 个时不上报分位数,避免把单次抖动当成稳态读数。
+func benchReportDurations(b *testing.B, samples []time.Duration) {
+	b.Helper()
+	if len(samples) < 10 {
+		return
+	}
+	sort.Slice(samples, func(i, j int) bool { return samples[i] < samples[j] })
+	b.ReportMetric(float64(percentile(samples, 0.50).Microseconds()), "p50µs")
+	b.ReportMetric(float64(percentile(samples, 0.95).Microseconds()), "p95µs")
+}
+
 // benchPercentiles 对同一 URL 重复请求并上报 p50/p95 与响应体积。
 func benchPercentiles(b *testing.B, url string) {
 	b.Helper()
@@ -164,14 +209,8 @@ func benchPercentiles(b *testing.B, url string) {
 	}
 	b.StopTimer()
 
-	sort.Slice(samples, func(i, j int) bool { return samples[i] < samples[j] })
 	b.ReportMetric(float64(respBytes), "resp-B")
-	if len(samples) < 10 {
-		// 样本太少时不给分位数,避免误导读数。
-		return
-	}
-	b.ReportMetric(float64(percentile(samples, 0.50).Microseconds()), "p50µs")
-	b.ReportMetric(float64(percentile(samples, 0.95).Microseconds()), "p95µs")
+	benchReportDurations(b, samples)
 }
 
 // BenchmarkAPIListDir 目录列表(200 个条目/目录)。
@@ -235,6 +274,33 @@ func BenchmarkAPIOverview(b *testing.B) {
 			s := benchSeedLibrary(b, n)
 			srv := benchRoutes(b, s)
 			benchPercentiles(b, srv.URL+"/api/overview")
+		})
+	}
+}
+
+// BenchmarkReconcile 全量对账耗时(索引已与磁盘一致时的稳态成本)。
+// 不复用 reconcile_test.go 的 writeTestFile/seedIndexFile 夹具:那些是最小单文件 fixture,
+// 而这里要的是「真实库 + 已建好索引 + Config/Server」才能跑 ReconcileAll,复用改造成本高于
+// 另起一份;TestReconcile* 的行为保持不变。
+// 复用 benchSeedLibrary 造库并建好索引;预热一次让 SQLite page cache 与目录项缓存就位,
+// 之后每次迭代跑 ReconcileAll(WalkDir + 逐文件元数据 + 与 DB 差异比对,单事务提交)。
+// 口径与 API 基准一致:50 次样本取 P50/P95,见 docs/PERF_BASELINE_2026-12.md。
+func BenchmarkReconcile(b *testing.B) {
+	for _, n := range e2eScales() {
+		b.Run(fmt.Sprintf("files=%d", n), func(b *testing.B) {
+			s := benchSeedLibrary(b, n)
+			cfg := s.cfg
+			s.index.ReconcileAll(cfg) // 预热,不计入统计
+
+			samples := make([]time.Duration, 0, b.N)
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				start := time.Now()
+				s.index.ReconcileAll(cfg)
+				samples = append(samples, time.Since(start))
+			}
+			b.StopTimer()
+			benchReportDurations(b, samples)
 		})
 	}
 }

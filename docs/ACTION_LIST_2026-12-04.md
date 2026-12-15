@@ -236,6 +236,33 @@ D1–D8 全部处理完毕（逐项独立提交，便于回溯）：
 
 **下一步**：批次 F（需先确认范围）。
 
+### 性能批次复核记录（2026-12-15，HEAD `c3f619e6`）
+
+**结论**：体检给出的 #14–#19 性能清单是 2026-12-04 的旧快照。逐项代码核实后，**所有项已在 HEAD 交付**；本批只补 T01（24.5 万档基准入口 + 中小档数字落盘，24.5 万档实测待目标机）、T03（overview/search 实达复核）、T04（三端回归 + 文档状态同步），**勿重复排期、勿改运行时实现**。
+
+| 项 | 交付证据（提交 / 文件） | 复核结论 |
+|---|---|---|
+| D1 / S1–S2 审计与访问日志异步批写 | `1cc54b7c` → `server/asynclog.go` | ✅ 已交付 |
+| D2 / S3 目录统计去重 + 可取消 | `e1e22a84` → `server/dirstats.go` | ✅ 已交付（复核后未改查索引快照，理由见 §5） |
+| D3 / S4 媒体统计单趟 + v5 覆盖索引 | `06cc2b4d` → `server/media_stats.go` | ✅ 已交付 |
+| D4 / S5 文件类型合并查询 + v6 排序索引 | `f96c1493` → `server/files_kind.go` | ✅ 已交付 |
+| D5 / S6 重复候选 SQL 下推 LIMIT | `c78c09b8` → `server/analysis.go` | ✅ 已交付 |
+| D6 / S7 回收站并发读 meta | `server/trash.go`、`trash_list_test.go` | ✅ 已交付（复核后未改单索引文件） |
+| D7 / S8 保险箱并发探测 | `897701c9` → `server/vault_discover.go` | ✅ 已交付 |
+| D8 / S9 热点缓存 | `a8236f56` → `server/hotspot.go` | ✅ 已交付 |
+| 总览聚合缓存 / 宽查询批量 stat | `e1e22a84` → `server/index_agg.go`、`server/api_index.go`、`api_index_wide_test.go` | ✅ 已交付；实达见性能文档 §6.1 |
+| E1–E3 传输页行复用 / 角标 10s / 播放进度异步 | `server/asynclog.go` 同批的 Android 改动、本清单 §6 批次 E 记录 | ✅ 已交付；E5/E6 复核后无需改动 |
+| Android 启动与首帧统计 | `604c37ab` → `PlaybackStats.kt`、`StartupTrace.kt` 及各自单测 | ✅ 已交付 |
+| B1–B9 前端请求放大 | 本清单 §3 / §10 批次 B 记录 | ✅ 已交付 |
+| **T01 24.5 万文件基线（原缺口）** | 本批工作区：`server/api_e2e_bench_test.go`（`LINNAS_BENCH_HUGE=1`、`BenchmarkReconcile`、硬链接造数据）、`docs/PERF_BASELINE_2026-12.md`、`docs/ROADMAP_BACKLOG.md` | ✅ 基线入口 + 2 千 / 2 万 / 10 万实测已落盘；24.5 万档需目标机运行，不编造数字 |
+
+**三端回归（本批实测）**：
+
+- 服务端：`go vet ./...` **PASS**；`go test ./...` **未全绿**——完整套件 3 次运行均在 `TestConcurrentConfigWritersRace` / `TestVaultSetupDoesNotBreakLibraries` 的 `TempDir RemoveAll cleanup: …audit.log: The process cannot access the file because it is being used by another process` 上报失败。两例**隔离复跑均 PASS**（0.454s），失败与高并发 IO 下 `asynclog.go` 异步审计句柄未及时释放的 Windows 清理竞态一致；这两例与本批改动（仅基准测试文件 + 文档）无调用关系。按本批「不改实现代码」约束保留现状，建议另案在 `asyncWriter.Close()` 完成后再清理临时目录。
+- Web：`npm run test` **673/673 通过（87 文件）**；`npm run build` 默认命令被工作区沙箱的 `SAFE_DELETE_BULK_CONFIRM_REQUIRED` 拦截（Vite 清空 `dist/assets` 107 个文件），改用 `npm run build -- --emptyOutDir=false` **构建成功**（`vue-tsc -b` + `vite build`，466 模块）。
+- Android：`gradlew.bat --no-daemon :app:testDebugUnitTest` **BUILD SUCCESSFUL**（37 tasks up-to-date，SDK `D:/android-sdk`，未改 CI / `build.gradle.kts`）。
+- 基准：`Benchmark(API|Reconcile)` 2 千 / 2 万档全套 9 分 36 秒；10 万档 2 项 ×10 样本 18 分 27 秒；24.5 万档需目标机，见基线文档 §4。
+
 ## 11. 每批回归命令
 
 ```powershell
