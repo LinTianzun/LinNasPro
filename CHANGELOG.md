@@ -1,3 +1,10 @@
+## Android 2.4.82（2026-12-15）P1-9 进程被杀后下载队列重建：启动恢复 ST_RUNNING / ST_QUEUED 下载，`resume()` 接受残留状态
+
+- **根因（审查报告 P1-9）**：下载状态持久化在 Room（`TransferStore`），但待办队列只在 `TransferService` companion 的内存 `ConcurrentLinkedQueue` 里。Android 回收后台进程后重启，`runQueue()` 面对空队列立刻 `stopSelf()`，DB 里 `ST_RUNNING` / `ST_QUEUED` 的下载永不重新入队（传输页显示「排队中」但永不下载）；点「继续」也因 `resume()` 只接受 ST_PAUSED / ST_FAILED 被直接 return，只能取消后重加。对照 `OfflineDownloader.recoverInterrupted()` 有恢复而 TransferService 没有。
+- **修复**：`TransferService` 新增 `suspend fun restore(ctx): Int`——启动时扫 `TransferStore.all(ctx)`，把 `ST_RUNNING` / `ST_QUEUED` 改回 `ST_QUEUED`、清 cancelled/paused 标记、去重入队并 kick；`LinNasApp.onCreate` 起 `transfer-restore` 线程调用它（与 `UploadService.restore()` 并列）。`resume()` 放宽到也接受 `ST_QUEUED` / `ST_RUNNING`（进程被杀后 DB 残留状态可直接「继续」）。判定抽成纯函数 `restorePlan` / `canResume`。
+- **测试**：新增 `TransferRestoreTest` 3 例（只重建 running/queued 两类、空列表全终态返回空、canResume 状态集），`P2RegressionTest` 加「进程被杀后下载队列在应用启动时重建」源码守卫；Android 全量单测 993 例 0 失败。
+- **发版**：已发 `release/linNasPro-2.4.82-release.apk`（7,729,187 字节，`versionCode` 293，sha256 `adb1dcb9fea09c251884cf1cf58290a5ee634ed0e53fde75b7c2e27feaf68fe1`，App 内「检查更新」可发现）。
+
 ## 服务端 1.18.96（2026-12-15）P1-2 读取类接口统一守卫：`resolveReadable` 收口 excluded / inTrash
 
 - **P1-2 后补媒体/辅助读接口守卫缺失**：`server/media.go` 的 `handleThumb` / `handleVideoFrame` / `handleStream`（转码分支）、`server/subtitle.go` 的 `handleSubtitleList` / `handleSubtitleContent` 只查 `inVault`，缺 `excluded` + `inTrash`——被 Exclude 的目录与回收站内容可被任意登录用户读到；`server/info.go` 的 `handleInfo` 与 `server/size.go` 的 `handleSize` 有 `inVault` + `excluded` 但缺 `inTrash`。

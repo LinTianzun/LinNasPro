@@ -114,13 +114,40 @@ class TransferService : Service() {
 
         suspend fun resume(ctx: Context, id: String) = withContext(Dispatchers.IO) {
             val item = TransferStore.get(ctx, id) ?: return@withContext
-            if (item.state != TransferStore.ST_PAUSED && item.state != TransferStore.ST_FAILED) return@withContext
+            // 放宽到 ST_QUEUED / ST_RUNNING:进程被杀后 DB 里残留的这两个状态也允许「继续」。
+            if (!canResume(item.state)) return@withContext
             cancelled.remove(id)
             paused.remove(id)
             TransferStore.put(ctx, item.copy(state = TransferStore.ST_QUEUED, error = ""))
-            queue.add(id)
+            if (!queue.contains(id)) queue.add(id)
             kick(ctx)
         }
+
+        /**
+         * P1-9:进程被杀 / 重启后重建下载队列。队列只在内存(ConcurrentLinkedQueue)里,进程死亡即丢,
+         * 但 TransferStore 里 ST_RUNNING / ST_QUEUED 的记录还在 —— 不重建就永远卡在「排队中」。
+         * 启动时扫一遍,把这两类改回 ST_QUEUED 重新入队并 kick 服务。返回重建的任务数。
+         */
+        suspend fun restore(ctx: Context): Int = withContext(Dispatchers.IO) {
+            val pending = restorePlan(TransferStore.all(ctx))
+            for (item in pending) {
+                TransferStore.put(ctx, item.copy(state = TransferStore.ST_QUEUED, error = ""))
+                cancelled.remove(item.id)
+                paused.remove(item.id)
+                if (!queue.contains(item.id)) queue.add(item.id)
+            }
+            if (pending.isNotEmpty()) kick(ctx)
+            pending.size
+        }
+
+        /** P1-9 纯判定:启动重建时哪些记录要重新入队 —— 进程被杀时残留的 ST_RUNNING / ST_QUEUED。 */
+        internal fun restorePlan(items: List<TransferStore.Item>): List<TransferStore.Item> =
+            items.filter { it.state == TransferStore.ST_RUNNING || it.state == TransferStore.ST_QUEUED }
+
+        /** P1-9 纯判定:「继续」接受哪些状态(含进程被杀后残留的 ST_QUEUED / ST_RUNNING)。 */
+        internal fun canResume(state: String): Boolean =
+            state == TransferStore.ST_PAUSED || state == TransferStore.ST_FAILED ||
+                state == TransferStore.ST_QUEUED || state == TransferStore.ST_RUNNING
 
         suspend fun pause(ctx: Context, id: String) = withContext(Dispatchers.IO) {
             paused.add(id)

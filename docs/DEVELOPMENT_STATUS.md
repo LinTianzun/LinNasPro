@@ -4,6 +4,7 @@
 > 最新一轮（2026-12-15，1.18.96）：P1-2 读取类接口统一守卫——新增 `Server.resolveReadable`（Resolve → inVault → excluded → inTrash），4 处缺双守卫的接口（handleThumb / handleVideoFrame / handleStream 转码分支 / handleSubtitleList、handleSubtitleContent）全替换，info/size 补 inTrash；新增 `readable_guard_test.go` 4 例。
 > 最新一轮（2026-12-15，1.18.95）：P1-1 分享页 XSS 收口（esc() 补单引号 + 目录链接改 data-open 事件委托 + 分享页一次性 nonce CSP）+ P1-3 shareAbs 真实路径复核 + inVault——?p=.linNasVault/... 与 junction 越界均被拒；新增 share_page_xss_test.go、share_abs_guard_test.go。
 > 最新一轮（2026-12-15，1.18.94）：P0-3 孤立 `.part` 清理收口——`cleanOrphanParts` 加活跃上传白名单（`uploadSessionStore.activePartPaths()`）、整棵跳过回收站 / 保险箱子树、命中文件改 `moveToTrash` 进回收站并写审计（不再 `os.Remove` 硬删）；新增 `housekeeping_test.go` 2 例。
+> 最新一轮（2026-12-15，Android 2.4.82 / vc293）：P1-9 进程被杀后下载队列重建——`TransferService.restore(ctx)` 启动时把 `ST_RUNNING`/`ST_QUEUED` 改回 `ST_QUEUED` 去重入队并 kick（`LinNasApp.onCreate` 起 `transfer-restore` 线程调用），`resume()` 放宽接受 ST_QUEUED/ST_RUNNING；新增 `TransferRestoreTest` 3 例 + P2RegressionTest 源码守卫（Android 993 例全绿）。
 > 最新一轮（2026-12-15，Android 2.4.81 / vc292）：离线缓存长度校验——`OfflineStore.localFileCached` 比对 `f.length()` 与登记 size，截断/损坏的本地缓存不再当有效缓存（回落服务端地址 + 异步删坏文件）；新增 `OfflineStoreCachedTest` 4 例（Android 989 例全绿）。
 > 最新一轮（2026-12-15，1.18.93 / 2.4.80 / 2.5.58）：修复五处用户报告问题——AV1/mkv 转码黑屏（`transcode.go` 映射修复 + 产物完整性校验 + 缓存键 v3）、Web 宽屏两侧大片空白（`--page-max-fluid` 上限 2560）、播放失败弹层正文不可见（`PlayerSheets.kt` 走 `TextBody`）、离线横幅误报常驻（`NetworkStatus.recordSuccess` 复位 online）、新建会话设备不显示别名（`applyPeerAliases`）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。
@@ -14,7 +15,7 @@
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | Windows 服务端 | 1.18.96 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.81（versionCode 292，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Android 客户端 | 2.4.82（versionCode 293，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.58（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度

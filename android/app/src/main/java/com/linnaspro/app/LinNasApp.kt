@@ -101,6 +101,16 @@ class LinNasProApp : Application(), ImageLoaderFactory {
         // 恢复上次未完成的上传任务(显示为「已暂停」,可在传输页继续续传)。
         com.linnaspro.app.upload.UploadService.restore()
 
+        // P1-9:进程被杀 / 重启后重建下载队列 —— 内存队列随进程丢失,DB 里 ST_RUNNING / ST_QUEUED
+        // 的下载还留在原状态。放后台线程扫一遍重新入队(不能占主线程,TransferStore 走 Room)。
+        thread(name = "transfer-restore", isDaemon = true) {
+            runCatching {
+                kotlinx.coroutines.runBlocking {
+                    com.linnaspro.app.transfer.TransferService.restore(applicationContext)
+                }
+            }
+        }
+
         // B5:离线缓存索引在后台线程预热;主线程(播放 / 打开缓存 / 离线相册)只读索引。
         Thread({
             runCatching { OfflineStore.primeIndex(applicationContext) }

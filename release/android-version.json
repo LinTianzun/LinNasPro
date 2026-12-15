@@ -1,17 +1,26 @@
 {
-    "versionName":  "2.4.81",
-    "versionCode":  292,
-    "file":  "linNasPro-2.4.81-release.apk",
-    "sha256":  "1526c20e39eeea9d2947d20cd8b500a2b68c4783969c76bed8a4e63f7382b18d",
-    "notes":  "**2.4.80 后复验的新根因**：装了 2.4.80 后用户仍报「播放失败」——日志里 `/api/info` 之后没有任何 `/api/raw` 或 `/api/stream` 请求，说明播放器根本没走网络。`OfflineStore.localFileCached`（主线程热路径）只看 `isFile` 不核对长度：被截断/损坏的离线缓存仍被当成有效缓存，`prepareMedia` 直接把它当 `file://` 交给 ExoPlayer，Media3 的 Matroska 提取器在坏容器上直接 `ERROR_CODE_PARSING_CONTAINER_MALFORMED`，服务端一条请求都看不到。\n**修复**：`OfflineStore.localFileCached` 命中内存索引 `doneIndex` 后再比 `f.length() != size`（登记的 size）→ 不一致就当作无缓存返回 null（调用方回落服务端地址），并异步删掉坏文件；`localFilesCached` 复用同一路径。新增 `OfflineStoreCachedTest`（4 例，Robolectric）：长度一致才有效、截断被拒并清理、未知 vpath 返回 null、批量映射同样剔除截断文件。\n**测试**：Android 全量单测 **989 例** 0 失败（2.4.80 的 985 例 + 新增 4 例）。\n**发版**：已发 `release/linNasPro-2.4.81-release.apk`（`versionCode` 292，App 内「检查更新」可发现）；2.4.80 的 APK 不含此修复。",
+    "versionName":  "2.4.82",
+    "versionCode":  293,
+    "file":  "linNasPro-2.4.82-release.apk",
+    "sha256":  "adb1dcb9fea09c251884cf1cf58290a5ee634ed0e53fde75b7c2e27feaf68fe1",
+    "notes":  "**根因（审查报告 P1-9）**：下载状态持久化在 Room（`TransferStore`），但待办队列只在 `TransferService` companion 的内存 `ConcurrentLinkedQueue` 里。Android 回收后台进程后重启，`runQueue()` 面对空队列立刻 `stopSelf()`，DB 里 `ST_RUNNING` / `ST_QUEUED` 的下载永不重新入队（传输页显示「排队中」但永不下载）；点「继续」也因 `resume()` 只接受 ST_PAUSED / ST_FAILED 被直接 return，只能取消后重加。对照 `OfflineDownloader.recoverInterrupted()` 有恢复而 TransferService 没有。\n**修复**：`TransferService` 新增 `suspend fun restore(ctx): Int`——启动时扫 `TransferStore.all(ctx)`，把 `ST_RUNNING` / `ST_QUEUED` 改回 `ST_QUEUED`、清 cancelled/paused 标记、去重入队并 kick；`LinNasApp.onCreate` 起 `transfer-restore` 线程调用它（与 `UploadService.restore()` 并列）。`resume()` 放宽到也接受 `ST_QUEUED` / `ST_RUNNING`（进程被杀后 DB 残留状态可直接「继续」）。判定抽成纯函数 `restorePlan` / `canResume`。\n**测试**：新增 `TransferRestoreTest` 3 例（只重建 running/queued 两类、空列表全终态返回空、canResume 状态集），`P2RegressionTest` 加「进程被杀后下载队列在应用启动时重建」源码守卫；Android 全量单测 993 例 0 失败。\n**发版**：已发 `release/linNasPro-2.4.82-release.apk`（7,729,187 字节，`versionCode` 293，sha256 `adb1dcb9fea09c251884cf1cf58290a5ee634ed0e53fde75b7c2e27feaf68fe1`，App 内「检查更新」可发现）。",
     "history":  [
+                    {
+                        "version":  "2.4.82",
+                        "notes":  [
+                                      "**根因（审查报告 P1-9）**：下载状态持久化在 Room（`TransferStore`），但待办队列只在 `TransferService` companion 的内存 `ConcurrentLinkedQueue` 里。Android 回收后台进程后重启，`runQueue()` 面对空队列立刻 `stopSelf()`，DB 里 `ST_RUNNING` / `ST_QUEUED` 的下载永不重新入队（传输页显示「排队中」但永不下载）；点「继续」也因 `resume()` 只接受 ST_PAUSED / ST_FAILED 被直接 return，只能取消后重加。对照 `OfflineDownloader.recoverInterrupted()` 有恢复而 TransferService 没有。",
+                                      "**修复**：`TransferService` 新增 `suspend fun restore(ctx): Int`——启动时扫 `TransferStore.all(ctx)`，把 `ST_RUNNING` / `ST_QUEUED` 改回 `ST_QUEUED`、清 cancelled/paused 标记、去重入队并 kick；`LinNasApp.onCreate` 起 `transfer-restore` 线程调用它（与 `UploadService.restore()` 并列）。`resume()` 放宽到也接受 `ST_QUEUED` / `ST_RUNNING`（进程被杀后 DB 残留状态可直接「继续」）。判定抽成纯函数 `restorePlan` / `canResume`。",
+                                      "**测试**：新增 `TransferRestoreTest` 3 例（只重建 running/queued 两类、空列表全终态返回空、canResume 状态集），`P2RegressionTest` 加「进程被杀后下载队列在应用启动时重建」源码守卫；Android 全量单测 993 例 0 失败。",
+                                      "**发版**：已发 `release/linNasPro-2.4.82-release.apk`（7,729,187 字节，`versionCode` 293，sha256 `adb1dcb9fea09c251884cf1cf58290a5ee634ed0e53fde75b7c2e27feaf68fe1`，App 内「检查更新」可发现）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.81",
                         "notes":  [
                                       "**2.4.80 后复验的新根因**：装了 2.4.80 后用户仍报「播放失败」——日志里 `/api/info` 之后没有任何 `/api/raw` 或 `/api/stream` 请求，说明播放器根本没走网络。`OfflineStore.localFileCached`（主线程热路径）只看 `isFile` 不核对长度：被截断/损坏的离线缓存仍被当成有效缓存，`prepareMedia` 直接把它当 `file://` 交给 ExoPlayer，Media3 的 Matroska 提取器在坏容器上直接 `ERROR_CODE_PARSING_CONTAINER_MALFORMED`，服务端一条请求都看不到。",
                                       "**修复**：`OfflineStore.localFileCached` 命中内存索引 `doneIndex` 后再比 `f.length() != size`（登记的 size）→ 不一致就当作无缓存返回 null（调用方回落服务端地址），并异步删掉坏文件；`localFilesCached` 复用同一路径。新增 `OfflineStoreCachedTest`（4 例，Robolectric）：长度一致才有效、截断被拒并清理、未知 vpath 返回 null、批量映射同样剔除截断文件。",
                                       "**测试**：Android 全量单测 **989 例** 0 失败（2.4.80 的 985 例 + 新增 4 例）。",
-                                      "**发版**：已发 `release/linNasPro-2.4.81-release.apk`（`versionCode` 292，App 内「检查更新」可发现）；2.4.80 的 APK 不含此修复。"
+                                      "**发版**：已发 `release/linNasPro-2.4.81-release.apk`（7,729,187 字节，`versionCode` 292，sha256 `1526c20e39eeea9d2947d20cd8b500a2b68c4783969c76bed8a4e63f7382b18d`，App 内「检查更新」可发现）；2.4.80 的 APK 不含此修复。"
                                   ]
                     },
                     {
@@ -118,16 +127,6 @@
                                       "**Web 保险箱单击详情、双击打开**：单击选中条目并在右侧详情栏显示（类型 / 是否文件夹 / 存储库 / 大小 / 修改时间 / 相对路径），双击才打开（文件夹进入、视频播放器、图片查看器、其它下载）；触摸设备没有双击，单击即打开；键盘方向键移动选中、Enter 打开、空格选中；勾选框与 Ctrl/Shift 多选不受影响。",
                                       "**Android 保险箱「我的系列」拖拽排序**：长按系列条目拖动调整顺序，落 `POST /api/vault/series/reorder`（文件夹保留结尾 `/`），失败回滚；展示顺序改为按系列顺序逐条展开——先文件夹 A 的文件，再文件夹 B 的文件，依次；无自定义顺序时按服务端自然序。",
                                       "测试：Android 全量单测全绿（新增 `CollectionOrderTest` 7 例、`VaultSeriesOrderTest` 5 例）；Web Vitest 498 例全绿（新增 `vaultClick.test.ts` 4 例）、`vue-tsc` 无错；Playwright `vault.spec.ts` 10 例通过（含新增单击/双击、触摸两条）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.70",
-                        "notes":  [
-                                      "**修复「进入默认保险箱 → 读取失败 / 路径无效」**：根因在客户端 `VaultRoot.entryPath` 把「有 libId」当成「是库根」。服务端对主根（`id==\"\"`）只要它物理上落在某个存储库内，就会下发 `libId` 用于展示容量归属，客户端据此拼出 `lib:\u003c库ID\u003e` 去打开库根，而该库的保险箱目录往往不存在（或与服务端根去重后解析不到），于是 400「路径无效」。现在主根一律用空串（服务端在空串时汇总列出所有库的保险箱）；另修 `vaultBack()` 主根返回改为回「存储库总览」，并把 `vaultRawUrl` 查询参数统一为 `path`。",
-                                      "**合集封面显示**：`Collection` 模型新增 `cover`（旧服务端缺字段默认为空），列表卡片与详情页头部都会显示封面，无封面时保留原占位图标。",
-                                      "**合集内排序对齐 Web**：新增 `sortByEntryRank`（rank + 组内自然序），语义与 Web 的 `rankEntries/sortGrouped` 一致——文件夹分组在前、组内按合集条目手动顺序；视频/图片/其他类型切换与拖拽排序后同序。",
-                                      "**合集管理功能对齐 Web**：详情右上「管理」可改名、设置封面（从存储库挑图、可清除）、添加内容（文件多选 / 长按整加文件夹、自动去重）、移除条目（二次确认）、拖拽排序；逻辑拆到新增 `CollectionsManage.kt`，`CollectionsActivity.kt` 回到 520 行护栏内（新增守护断言）。",
-                                      "测试：Android 全量 **880 例全绿**，新增 `CollectionReorderTest`(15)、`CollectionCoverParseTest`(3)，以及 `VaultOverviewTest`/`VaultMultiRootTest` 的主根与父路径断言。服务端 / Web 本轮无改动。"
                                   ]
                     }
                 ]

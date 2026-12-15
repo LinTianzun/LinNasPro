@@ -145,6 +145,8 @@
 - **影响**：下载进度/状态持久化在 Room，但待办队列只在内存。Android 回收后台进程后重启，`runQueue()` 面对空队列立刻 `stopSelf()`；DB 里 `ST_RUNNING`/`ST_QUEUED` 的下载永不重新入队，传输页显示「排队中」但永不下载；点「继续」被 `:117` 直接 return，只能取消后重加。对照 `OfflineDownloader` 有 `recoverInterrupted()`，而 `P2RegressionTest.kt:59-66` 只守 OfflineDownloader。
 - **解决方案**：仿 `UploadService.restore()`，在 `TransferService.onCreate()` 或 `LinNasApp.onCreate()` 扫描 `TransferStore.all()`，把 `ST_RUNNING/ST_QUEUED` 重新 enqueue（或统一置 ST_PAUSED 交用户续传）；放宽 `resume()` 接受 ST_QUEUED/ST_RUNNING；补「进程重启后队列自动重建」回归测试。
 
+> **✅ 已修复（Android 2.4.82）**：`TransferService.restore(ctx)` 启动时扫 `TransferStore.all(ctx)`，`ST_RUNNING`/`ST_QUEUED` 改回 `ST_QUEUED`、清 cancelled/paused、去重入队并 kick；`LinNasApp.onCreate` 起 `transfer-restore` 线程调用（与 `UploadService.restore()` 并列）；`resume()` 放宽接受 ST_QUEUED/ST_RUNNING；判定抽纯函数 `restorePlan`/`canResume`。回归见 `TransferRestoreTest`（3 例）与 `P2RegressionTest.进程被杀后下载队列在应用启动时重建`。
+
 #### P1-10（新增）CI 截图基线缺失导致跨 OS 像素回归无门禁（初版 A-P1-3，表述已修正）
 
 - **位置**：`app/src/test/snapshots/` 47 张 PNG，`app/src/test/snapshots-linux/` **目录不存在**；`build.gradle.kts:199-210`（`snapshotsDir` 按 `os.name` 选 Linux 目录）；`.github/workflows/android-ci.yml:80/85-102`；`ScreenshotBaselineGuardTest.kt:16-47` 只断言 Windows 目录及 gradle 字符串。
@@ -284,7 +286,7 @@
 | 序 | 任务 | 关联问题 | 验收 |
 |---|---|---|---|
 | 6 | ~~抽统一 `resolveReadable`，4 处缺双守卫全替换、2 处补 inTrash~~ **✅ 已完成（服务端 1.18.96）** | P1-2 | 每个 handler 的 excluded/trash 守卫测试（按 4+2 分层） |
-| 7 | `TransferService` 进程重启后队列重建 + 放宽 `resume()` 状态 | P1-9 | 进程重启后 ST_RUNNING/ST_QUEUED 下载自动续传的回归测试 |
+| 7 | ~~`TransferService` 进程重启后队列重建 + 放宽 `resume()` 状态~~ **✅ 已完成（Android 2.4.82）** | P1-9 | 进程重启后 ST_RUNNING/ST_QUEUED 下载自动续传的回归测试 |
 | 8 | Android 主线程网络调用迁仓库层 suspend（profile / subtitles / WoL 四处） | A-P1-1 / A-P1-2 / P1-8 | StrictMode 无违规，`DataAccessGuardTest` 覆盖 `repo.raw.*` |
 | 9 | Web 回收站时间窗 `from` 冻结 + e2e 按 from 过滤 | W-01 | 跨秒请求结果稳定、缓存跨秒命中 |
 | 10 | 会话列表按角色过滤 + 上传 init 加锁 + vault 配置类接口收 admin + ExoPlayer/通知守卫 | P1-4 / P1-5 / P1-6 / A-P1-3 / A-P1-4 | 低权限枚举会话仅返回自身；init+chunk `-race` 用例；播放器跨主机不携 token |

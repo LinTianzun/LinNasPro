@@ -152,4 +152,23 @@ class P2RegressionTest {
         val appSrc = readMain("LinNasApp.kt")
         assertTrue("App 升级必须锁保险箱", appSrc.contains("vault_last_version_code") && appSrc.contains("VaultSession.lock()"))
     }
+
+    @Test
+    fun 进程被杀后下载队列在应用启动时重建() {
+        val app = readMain("LinNasApp.kt")
+        assertTrue(
+            "LinNasApp.onCreate 必须调 TransferService.restore() 重建进程死亡后丢失的下载队列",
+            app.contains("TransferService.restore("),
+        )
+        val src = readMain("transfer/TransferService.kt")
+        assertTrue("TransferService 必须有 suspend restore", src.contains("suspend fun restore(ctx: Context)"))
+        assertTrue(
+            "restore 必须把 ST_RUNNING / ST_QUEUED 重新入队",
+            src.contains("TransferStore.ST_RUNNING") && src.contains("TransferStore.ST_QUEUED"),
+        )
+        assertTrue(
+            "resume 必须接受 ST_RUNNING 的残留状态",
+            src.contains("canResume(state: String)") && src.contains("state == TransferStore.ST_RUNNING"),
+        )
+    }
 }
