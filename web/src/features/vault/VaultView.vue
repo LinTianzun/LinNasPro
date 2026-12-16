@@ -15,9 +15,6 @@ import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import SelectionBar from '@/features/browse/SelectionBar.vue'
 import type { SelBarAction } from '@/features/browse/selBar'
 import SeriesCover from '@/components/vault/SeriesCover.vue'
-import { useVaultFlat } from './useVaultFlat'
-import { useVaultBatch } from './useVaultBatch'
-import type { Ref } from 'vue'
 import VaultDetail from './VaultDetail.vue'
 import VaultRootDetail from './VaultRootDetail.vue'
 import VaultDupScan from './VaultDupScan.vue'
@@ -156,10 +153,134 @@ const entriesSizeText = computed(() => fmtSize(entries.value.reduce((sum, e) => 
 type VScope = 'dir' | 'all' | 'series' | `s:${string}` | `k:${string}`
 const scope = ref<VScope>('dir') // 默认目录浏览:进来就是当前目录,与「我的文件」一致
 /** 兼容旧服务端 / E2E mock:flat 接口报告空库时回落到本地 ls 递归。 */
-const {
-  flat, flatLoading, flatLoadingMore, flatTotal, flatOffset,
-  kindCounts, onFlatScroll, loadFlat, walkVault,
-} = useVaultFlat({ vault, scope, flatError, serverFlat })
+const flat = ref<VaultEntry[]>([])
+const serverFlat = ref<VaultEntry[]>([])
+const flatLoading = ref(false)
+const flatLoadingMore = ref(false)
+const flatTotal = ref(0)
+const flatOffset = ref(0)
+const flatPageSize = 120
+const flatCounts = ref<{ dirs: number; files: number; bytes: number; kinds: Record<string, number> } | null>(null)
+const sel = ref('')
+
+const KIND_TABS: { k: string; label: string; icon: string }[] = [
+  { k: 'video', label: '视频', icon: 'video' },
+  { k: 'image', label: '图片', icon: 'image' },
+  { k: 'doc', label: '文档', icon: 'file' },
+  { k: 'archive', label: '压缩包', icon: 'archive' },
+  { k: 'other', label: '其他', icon: 'file' },
+]
+
+/** 深度 ≤5、最多 2000 项;仅作旧服务端兜底,新服务端走 /api/vault/flat。
+ *  返回 failed(有目录读失败)以便区分「保险箱本来就是空的」与「根本没读到」。 */
+async function walkVault(from = ''): Promise<{ list: VaultEntry[]; failed: number }> {
+  const out: VaultEntry[] = []
+  let failed = 0
+  const queue: { path: string; depth: number }[] = [{ path: from, depth: 0 }]
+  while (queue.length && out.length < 2000) {
+    const batch = queue.splice(0, 4)
+    const got = await Promise.all(
+      batch.map(async (job) => {
+        try {
+          return { job, list: await vaultLs(vault.vt, job.path) }
+        } catch {
+          failed += 1
+          return { job, list: [] as VaultEntry[] }
+        }
+      }),
+    )
+    for (const { job, list } of got) {
+      for (const e of list) {
+        out.push(e)
+        if (e.isDir && job.depth + 1 <= 5) queue.push({ path: e.path, depth: job.depth + 1 })
+        if (out.length >= 2000) break
+      }
+    }
+  }
+  return { list: out, failed }
+}
+
+/** reset=true 重拉首页与统计;false 为滚动到底追加下一页。 */
+async function loadFlat(reset = true) {
+  if (!vault.unlocked || !vault.vt) return
+  if (flatLoading.value || (flatLoadingMore.value && !reset)) return
+  if (reset) {
+    flatLoading.value = true
+    flatOffset.value = 0
+  } else {
+    flatLoadingMore.value = true
+  }
+  try {
+    const kind = String(scope.value).startsWith('k:') ? String(scope.value).slice(2) : ''
+    const r = await vaultFlat(vault.vt, {
+      q: vaultQuery.value.trim(),
+      kind,
+      offset: flatOffset.value,
+      limit: flatPageSize,
+      sort: 'name',
+      order: 'asc',
+    })
+    flatCounts.value = r.counts
+    flatTotal.value = r.total
+    serverFlat.value = reset ? [...r.items] : [...serverFlat.value, ...r.items]
+    flatOffset.value = serverFlat.value.length
+    if (r.counts.dirs + r.counts.files === 0) {
+      const fb = await walkVault('')
+      flat.value = fb.list
+      flatCounts.value = null
+      flatTotal.value = flat.value.length
+      flatOffset.value = flat.value.length
+      // 一条都读不到才算失败(整块错误态);读了一部分只做提示(清单可能不完整)。
+      flatError.value = flatFallbackMessage(fb.failed, fb.list.length)
+    } else {
+      flat.value = serverFlat.value
+      flatError.value = ''
+    }
+  } catch (e) {
+    if (reset) {
+      const fb = await walkVault('')
+      flat.value = fb.list
+      flatCounts.value = null
+      flatTotal.value = flat.value.length
+      flatOffset.value = flat.value.length
+      // 兜底读到了部分文件:走内联提示而不是整块错误态,列表照样能看。
+      flatError.value = flatFallbackMessage(fb.failed, fb.list.length, errText(e, '未知错误'))
+    } else {
+      flatError.value = `加载更多失败：${errText(e, '未知错误')}`
+    }
+  } finally {
+    flatLoading.value = false
+    flatLoadingMore.value = false
+  }
+}
+
+/** 内容区触底加载:只有服务端 flat 模式且有下一页才拉。 */
+function onFlatScroll(ev: Event) {
+  if (scope.value === 'dir' || inSeries.value || !flatCounts.value) return
+  const el = ev.currentTarget as HTMLElement
+  if (el.scrollTop + el.clientHeight < el.scrollHeight - 160) return
+  if (serverFlat.value.length < flatTotal.value) void loadFlat(false)
+}
+
+const kindCounts = computed<Record<string, number>>(() => {
+  if (flatCounts.value) return flatCounts.value.kinds
+  const m: Record<string, number> = {}
+  for (const e of flat.value) {
+    if (e.isDir) continue
+    const k = fileKind(e.name)
+    const key = ['video', 'image', 'doc', 'archive'].includes(k) ? k : 'other'
+    m[key] = (m[key] || 0) + 1
+  }
+  return m
+})
+
+const dirCount = computed(() => flatCounts.value?.dirs ?? flat.value.filter((e) => e.isDir).length)
+
+function relDir(pth: string): string {
+  const i = pth.lastIndexOf('/')
+  return i <= 0 ? '根目录' : pth.slice(0, i)
+}
+
 /** 保险箱内搜索(在当前范围里按文件名过滤) */
 const vaultQuery = ref('')
 
@@ -233,14 +354,118 @@ function retryScope() {
 const selection = useVaultSelection(() => displayEntries.value)
 const selectionCount = computed(() => selection.selected.value.length)
 
-const {
-  vaultSelActions, onVaultSelAction,
-  batchMove, batchCopy, batchZip, batchExport, batchSeries, batchDelete,
-  clearVaultSelection, togglePick,
-} = useVaultBatch({
-  selection, displayEntries, vault, sel,
-  openPickerPaths, exportBatch, pickOpen, openAddSeries, load, loadFlat,
+let flatSearchTimer: number | undefined
+watch(vaultQuery, () => {
+  if (!vault.unlocked || scope.value === 'dir' || inSeries.value) return
+  if (flatSearchTimer !== undefined) window.clearTimeout(flatSearchTimer)
+  flatSearchTimer = window.setTimeout(() => void loadFlat(true), 220)
 })
+
+function setScope(v: VScope) {
+  scope.value = v
+  sel.value = ''
+  selection.clear()
+  clearSeriesSel()
+  if (v === 'all' || String(v).startsWith('k:')) void loadFlat(true)
+  else if (v !== 'dir' && !flat.value.length) void loadFlat(true)
+}
+
+/** 触摸屏判定:PointerEvent.pointerType 取不到时退回 (pointer: coarse) 媒体查询。 */
+function isCoarsePointer(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(pointer: coarse)').matches
+    : false
+}
+
+/**
+ * 行点击:Ctrl/⌘/Shift 走多选,普通单击只定位(右侧详情 + 行高亮)。
+ * 单击不再自动把该行塞进多选集 —— 否则「点一下」就会弹出批量条,用户明确反馈这是缺陷。
+ * 触摸屏无双击手势,单击直接打开(鼠标/触控板仍是单击选中、双击打开)。
+ */
+function pickRow(e: VaultEntry, ev?: MouseEvent) {
+  if (ev?.ctrlKey || ev?.metaKey || ev?.shiftKey) selection.pick(e, ev)
+  sel.value = e.path
+  if (!ev) return
+  const pointerType = (ev as PointerEvent).pointerType
+  if (shouldOpenOnClick(pointerType, isCoarsePointer())) enter(e)
+}
+/** 勾选框点击与「我的文件」一致:直接切换该项,不需要按住 Ctrl。 */
+function togglePick(e: VaultEntry) {
+  selection.toggle(e)
+  sel.value = e.path
+}
+function clearVaultSelection() {
+  selection.clear()
+  sel.value = ''
+}
+
+const vaultSelActions = computed<SelBarAction[]>(() => [
+  { key: 'move', label: '移动', icon: 'folder' },
+  { key: 'copy', label: '复制', icon: 'copy', testid: 'vault-selbar-copy' },
+  { key: 'export', label: '导出', icon: 'download', testid: 'vault-selbar-export' },
+  { key: 'zip', label: '打包', icon: 'archive' },
+  { key: 'series', label: '加入系列', icon: 'film' },
+  { key: 'delete', label: '删除', icon: 'trash', variant: 'danger' },
+])
+function onVaultSelAction(key: string) {
+  if (key === 'move') batchMove()
+  else if (key === 'copy') batchCopy()
+  else if (key === 'export') batchExport()
+  else if (key === 'zip') batchZip()
+  else if (key === 'series') batchSeries()
+  else if (key === 'delete') void batchDelete()
+}
+
+const batchItems = () => selection.entries()
+const batchPaths = () => batchItems().map((e) => e.path)
+
+function batchMove() {
+  const paths = batchPaths()
+  if (paths.length) void openPickerPaths('move', paths)
+}
+function batchCopy() {
+  const paths = batchPaths()
+  if (paths.length) void openPickerPaths('copy', paths)
+}
+function batchZip() {
+  const paths = batchPaths()
+  if (paths.length) location.href = vaultZipUrl(vault.vt, paths, `保险箱-${paths.length}项.zip`)
+}
+function batchExport() {
+  const items = batchItems()
+  if (!items.length) return
+  exportBatch.value = items
+  pickOpen.value = true
+}
+function batchSeries() {
+  const items = batchItems()
+  if (items.length) openAddSeries(items)
+}
+async function batchDelete() {
+  const items = batchItems()
+  if (!items.length) return
+  const ok = await askConfirm({
+    title: `删除选中的 ${items.length} 项`,
+    text: '保险箱删除不进回收站,无法恢复。请确认这些副本不再需要。',
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    const r = await vaultDeletePaths(vault.vt, batchPaths())
+    toast(r.count < items.length ? `已删除 ${r.count} 项,${items.length - r.count} 项失败` : `已删除 ${items.length} 项`, r.count < items.length ? 'err' : 'ok')
+    selection.clear()
+    sel.value = ''
+    await load()
+    await loadFlat(true)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '删除失败', 'err')
+  }
+}
+
+/** 导入进度百分比:总量未知时走不确定量动画,完成后满格。 */
+const importPct = computed(() => {
+  const t = vault.importTask
   if (!t) return 0
   if (t.total > 0) return Math.min(100, Math.round((t.done / t.total) * 100))
   return t.state === 'done' ? 100 : 8
