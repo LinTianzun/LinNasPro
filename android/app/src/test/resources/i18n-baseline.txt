@@ -16,7 +16,7 @@
 19	com/linnaspro/app/MainActivity.kt
 4	com/linnaspro/app/Models.kt
 5	com/linnaspro/app/OfflineDownloadProtocol.kt
-29	com/linnaspro/app/OfflineDownloader.kt
+24	com/linnaspro/app/OfflineDownloadWorker.kt
 5	com/linnaspro/app/PlayerController.kt
 8	com/linnaspro/app/PlayerMediaInfo.kt
 3	com/linnaspro/app/PlayerProgressTranscode.kt

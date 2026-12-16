@@ -120,7 +120,7 @@ class SecurityHardeningTest {
     @Test
     fun offlineDownloadNotificationChecksPermissionBeforePosting() {
         // A-P1-4: Android 13+ 未授 POST_NOTIFICATIONS 时不得因 notify() 抛异常把下载判失败。
-        val dl = readMain("java/com/linnaspro/app/OfflineDownloader.kt")
+        val dl = readMain("java/com/linnaspro/app/OfflineDownloadWorker.kt")
         assertTrue("无通知权限时必须跳过通知", dl.contains("if (!canNotify(applicationContext)) return"))
         assertTrue("notify() 的 SecurityException 必须被吞掉", dl.contains("catch (_: SecurityException)"))
         val np = readMain("java/com/linnaspro/app/NotifyPermission.kt")
