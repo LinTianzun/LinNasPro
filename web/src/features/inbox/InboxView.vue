@@ -6,6 +6,7 @@ import LnChip from '@/components/ui/LnChip.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
@@ -28,6 +29,8 @@ import { askConfirm } from '@/lib/confirm'
 const app = useAppStore()
 const items = ref<InboxItem[]>([])
 const loading = ref(false)
+/** 首屏读取失败:整块错误态(items 为空)或内联提示(已有数据),不再只 toast。 */
+const loadError = ref('')
 const selected = ref<Record<string, string[]>>({})
 /** 两栏布局下右侧详情对应的收集箱。 */
 const activeId = ref('')
@@ -39,6 +42,7 @@ function codeOf(it: InboxItem): string {
 
 async function load() {
   loading.value = true
+  loadError.value = ''
   try {
     const r = await listInboxes()
     items.value = r.items ?? []
@@ -50,7 +54,7 @@ async function load() {
     selected.value = next
     if (!items.value.some((it) => it.id === activeId.value)) activeId.value = items.value[0]?.id ?? ''
   } catch (e) {
-    toast(e instanceof Error ? e.message : '读取收集箱失败', 'err')
+    loadError.value = e instanceof Error ? e.message : '读取收集箱失败'
   } finally {
     loading.value = false
   }
@@ -232,6 +236,22 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 
     <div v-if="loading" class="inbox__loading"><LnSpinner /></div>
 
+    <!-- 首屏整块失败:错误态 + 重试,与「还没有上传收集箱」空态互斥 -->
+    <LnErrorState
+      v-else-if="loadError && items.length === 0"
+      title="收集箱没加载出来"
+      :hint="loadError"
+      :busy="loading"
+      data-testid="inbox-error"
+      @retry="load"
+    />
+
+    <div v-else-if="loadError && items.length > 0" class="inbox__inline-err" role="alert" data-testid="inbox-inline-error">
+      <LnIcon name="alert" :size="14" />
+      <span>{{ loadError }}</span>
+      <LnBtn size="sm" variant="ghost" @click="load">重试</LnBtn>
+    </div>
+
     <div v-else-if="items.length === 0" class="pgcard">
       <LnEmptyState
         icon="upload"
@@ -389,6 +409,23 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
 
 <style scoped>
 .inbox__loading { display: grid; place-items: center; min-height: 240px; }
+.inbox__inline-err {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-danger);
+  border-radius: var(--radius-md);
+  color: var(--l-danger);
+  font-size: var(--fs-caption);
+}
+.inbox__inline-err span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .inbox__cols {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);

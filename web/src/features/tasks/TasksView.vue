@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import TaskCenter from '@/components/taskcenter/TaskCenter.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import { useTaskStore } from '@/stores/tasks'
 import { indexRefresh } from '@/api/modules/storage'
 import { toast } from '@/stores/toast'
@@ -146,7 +147,16 @@ async function run(key: string) {
     </div>
 
     <div class="tk__body">
-      <TaskCenter inline />
+      <!-- 首屏加载失败(且没有任何已缓存任务):整块错误态 + 重试,不能把「没加载出来」伪装成「暂无任务」 -->
+      <LnErrorState
+        v-if="tasks.loadError && tasks.tasks.length === 0"
+        title="任务列表没加载出来"
+        :hint="tasks.loadError"
+        :busy="tasks.loading"
+        data-testid="tasks-error"
+        @retry="tasks.load()"
+      />
+      <TaskCenter v-else inline />
     </div>
 
     <section v-if="packRows.length" class="tk__pack" aria-label="打包完整性详情">

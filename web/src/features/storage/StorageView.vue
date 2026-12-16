@@ -48,6 +48,8 @@ const showLibFilter = computed(() =>
 )
 const canExport = computed(() => ['磁盘健康', '大文件', '重复文件', '巡检'].includes(tab.value))
 const refreshing = ref(false)
+/** 页签加载失败时的持久内联错误(原先只 toast,一闪就没了,用户不知道刷新有没有生效)。 */
+const tabError = ref('')
 
 /** 概览页算出的合计指标(趋势页的容量预测也会用到)。 */
 const overviewTotals = ref<StorageTotals>({ total: 0, used: 0, free: 0, files: 0 })
@@ -61,13 +63,14 @@ function onApiReady(t: TabName, api: StorageTabApi) {
 
 async function loadTab(t: TabName, preset?: LargePreset) {
   refreshing.value = true
+  tabError.value = ''
   try {
     // 首次切到某页签时组件刚挂载,等一轮渲染拿到它注册的 API
     await nextTick()
     if (!apis.has(t)) await nextTick()
     await apis.get(t)?.load(preset)
   } catch (e) {
-    toast(e instanceof Error ? e.message : '加载失败', 'err')
+    tabError.value = e instanceof Error ? e.message : '加载失败'
   } finally {
     refreshing.value = false
   }
@@ -267,6 +270,13 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+    <!-- 页签加载失败:持久内联错误条 + 重试(与页签自身的数据/空态并存,不整块替换) -->
+    <div v-if="tabError" class="stv__tab-err" role="alert" data-testid="storage-tab-error">
+      <LnIcon name="alert" :size="14" />
+      <span>{{ tabError }}</span>
+      <LnBtn size="sm" variant="ghost" data-testid="storage-tab-error-retry" @click="refreshCurrent">重试</LnBtn>
+    </div>
+
     <KeepAlive>
       <StorageOverviewTab
         v-if="tab === '概览'"
@@ -372,6 +382,26 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: var(--sp-1);
+}
+.stv__tab-err {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-danger);
+  border-radius: var(--radius-md);
+  /* 静态回退先行,旧 WebView 不支持 color-mix 时退回纯 surface */
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-danger) 8%, var(--l-surface));
+  color: var(--l-danger);
+  font-size: var(--fs-caption);
+}
+.stv__tab-err span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .stv__select {
   min-width: 148px;

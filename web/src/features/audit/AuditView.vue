@@ -8,8 +8,8 @@ import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnPagination from '@/components/ui/LnPagination.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import { auditList, type AuditEntry } from '@/api/modules/admin'
-import { toast } from '@/stores/toast'
 import LnPageHead from '@/components/ui/LnPageHead.vue'
 import { fmtTime, fmtInt } from '@/lib/format'
 
@@ -19,15 +19,18 @@ const filter = ref('')
 const actionFilter = ref('')
 const page = ref(1)
 const pageSize = ref(50)
+/** 首屏读取失败(整块错误态);审计是一次拉满,失败时 raw 必为空,所以只需要整块态、没有内联分支。 */
+const loadError = ref('')
 
 async function load() {
   loading.value = true
+  loadError.value = ''
   try {
     const r = await auditList(5000)
     raw.value = Array.isArray(r) ? r : r.entries ?? []
     if (page.value > Math.max(1, Math.ceil(shown.value.length / pageSize.value))) page.value = 1
   } catch (e) {
-    toast(e instanceof Error ? e.message : '读取日志失败', 'err')
+    loadError.value = e instanceof Error ? e.message : '读取日志失败'
   } finally {
     loading.value = false
   }
@@ -98,6 +101,15 @@ const statusClass = (s: number) => (s >= 400 ? 'bad' : 'ok')
     </div>
 
     <LnSpinner v-if="loading && raw.length === 0" class="au__loading" />
+    <!-- 首屏整块失败:错误态 + 重试,与「没有日志」空态互斥 -->
+    <LnErrorState
+      v-else-if="loadError && raw.length === 0"
+      title="操作日志没加载出来"
+      :hint="loadError"
+      :busy="loading"
+      data-testid="audit-error"
+      @retry="load"
+    />
     <LnEmptyState v-else-if="shown.length === 0" icon="list" title="没有日志" hint="删除 / 上传 / 登录等写操作都会记录在这里" />
 
     <template v-else>

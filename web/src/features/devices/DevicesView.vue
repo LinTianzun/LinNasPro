@@ -6,6 +6,7 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import LnCard from '@/components/ui/LnCard.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnField from '@/components/ui/LnField.vue'
@@ -32,6 +33,8 @@ const items = ref<DeviceItem[]>([])
 /** 当前账号下各手机上报的照片备份状态。 */
 const backupDevices = ref<PhotoBackupDevice[]>([])
 const loading = ref(false)
+/** 首屏 / 轮询读取失败:整块错误态(无数据时)或内联提示(已有数据时),不再只 toast。 */
+const loadError = ref('')
 const kw = ref('')
 const filter = ref<Filter>('all')
 /** 列表 / 网格两种呈现(网格用于快速扫一眼设备卡片)。 */
@@ -72,6 +75,7 @@ const filtered = computed(() => {
 
 async function load(silent = false) {
   if (!silent) loading.value = true
+  loadError.value = ''
   try {
     // 照片备份状态读取失败(旧版服务端)不应影响设备列表。
     const [list, backup] = await Promise.all([
@@ -81,7 +85,8 @@ async function load(silent = false) {
     items.value = list
     backupDevices.value = backup.devices ?? []
   } catch (e) {
-    if (!silent) toast(e instanceof Error ? e.message : '读取设备失败', 'err')
+    // 轮询失败也要留痕(下一次成功会自动清掉),但静默轮询不打断现有内容。
+    loadError.value = e instanceof Error ? e.message : '读取设备失败'
   } finally {
     loading.value = false
   }
@@ -300,6 +305,20 @@ async function clearAll() {
     </div>
 
     <LnSpinner v-if="loading && items.length === 0" class="dv__loading" />
+    <!-- 首屏整块失败:错误态 + 重试;已有数据时保留列表只给内联提示 -->
+    <LnErrorState
+      v-else-if="loadError && items.length === 0"
+      title="设备列表没加载出来"
+      :hint="loadError"
+      :busy="loading"
+      data-testid="devices-error"
+      @retry="load()"
+    />
+    <div v-else-if="loadError && items.length > 0" class="dv__inline-err" role="alert" data-testid="devices-inline-error">
+      <LnIcon name="alert" :size="14" />
+      <span>{{ loadError }}</span>
+      <LnBtn size="sm" variant="ghost" @click="load()">重试</LnBtn>
+    </div>
     <LnEmptyState v-else-if="filtered.length === 0" icon="monitor" title="没有匹配的设备" hint="换个筛选条件,或让客户端连接后刷新" />
 
     <div v-else-if="view === 'grid'" class="dv__grid">
@@ -434,6 +453,23 @@ async function clearAll() {
 .dv__acts { margin-left: auto; display: flex; gap: var(--sp-2); }
 .dv__loading { align-self: center; margin: var(--sp-8) 0; }
 .dv__list { display: flex; flex-direction: column; gap: 2px; }
+.dv__inline-err {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-danger);
+  border-radius: var(--radius-md);
+  color: var(--l-danger);
+  font-size: var(--fs-caption);
+}
+.dv__inline-err span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .drow { display: flex; align-items: center; gap: var(--sp-3); min-height: 54px; padding: var(--sp-1) var(--sp-3); border-radius: var(--radius-md); }
 .drow:hover { background: var(--l-surface-high); }
 .drow--off { opacity: 0.6; }

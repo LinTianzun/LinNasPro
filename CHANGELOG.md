@@ -1,10 +1,12 @@
 ## Web 错误态推广收口（2026-12-16，N-19 / A10，Web 2.5.60 内改进）
 
-- **`LnErrorState` 从 4 个文件推广到 12 个视图文件**：`VaultView` / `MediaView` / `StorageOverviewTab` / `SearchView` / `MusicView` / `RemoteView` / `ProfileView` / `PairView` 全部接入，用户不再分不清「没有数据」和「加载失败」；聚合范围继续走 `AggStatePane`（同组件）。
+- **`LnErrorState` 从 4 个文件推广到 18 个文件（13 个目标页面全接入）**：`VaultView` / `MediaView` / `SearchView` / `MusicView` / `RemoteView` / `ProfileView` / `PairView` / `ComboView` / `TasksView` / `AuditView` / `SpaceView` / `DevicesView` / `InboxView` 全部接入，用户不再分不清「没有数据」和「加载失败」；聚合范围继续走 `AggStatePane`（同组件）。
+- **第二轮补齐页面的错误态口径**：`TasksView` 走 `useTaskStore` 已有的 `loadError`（列表空时整块错误态 + 重试）；`AuditView` / `DevicesView` / `InboxView` 首载失败整块 `LnErrorState`、已有数据时刷新失败落内联错误条（不再只 `toast` 一条就沉）；`SpaceView` 首载失败整块错误态、同步失败落消息区内联条，并顺手把定义了却从未渲染的 `syncState` 离线态接到消息区。
+- **`StorageView` 页签层持久错误条**：页签骨架层新增 `tabError`——页签数据加载失败给常驻内联错误条 + 重试（页签数据在各 Tab 子组件里，细粒度三态按需再做）。
 - **`VaultView` 错误态收口为三态**：当前范围一条数据都没读到 → 整块错误态（`LnErrorState` + 按范围重试）；已有内容时刷新失败 → 内联错误条（保留已渲染列表，不整块替换）；平铺清单部分目录读取失败 → 只提示「清单可能不完整」。换目录失败清掉旧目录内容，原地刷新失败保留内容；根层总览（存储库卡片）失败时按「有内容」处理给内联条。
 - **文案归一进纯函数**：`web/src/features/vault/vaultErrorState.ts` 的 `flatFallbackMessage()` 统一「全部读到=空串 / 部分读到=内联提示 / 一条没读到=整块文案」三态，杜绝模板里手拼文案漂移。
 - **`StorageOverviewTab`**：新增 `loadError` ref——首次加载失败给整块 `LnErrorState` + 重试，刷新失败给内联错误条（不再只 `toast` 一条就沉了）。
-- **测试**：新增 `vaultErrorState.test.ts` 9 例（三态文案矩阵 + VaultView 模板结构护栏：内联条 / 整块态必须存在、旧 `.vault__error` 裸条不得复活）；Web Vitest 88 文件 / 682 例全绿，`vue-tsc` 干净。
+- **测试**：新增 `vaultErrorState.test.ts` 9 例（三态文案矩阵 + VaultView 模板结构护栏：内联条 / 整块态必须存在、旧 `.vault__error` 裸条不得复活）与棘轮护栏 `errorStateGuard.test.ts` 16 例（13 页必须接 `LnErrorState` + `@retry` + error-testid、禁裸 `__error` 页面级错误块回归、`StorageView` 页签错误条在位）；Web Vitest 全绿，`vue-tsc` 干净。
 
 ## Android 2.4.85（2026-12-16）A-P1-3 播放器跨主机重定向剥 X-Token · A-P1-4 离线下载通知权限守卫
 

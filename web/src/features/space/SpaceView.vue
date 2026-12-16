@@ -6,6 +6,7 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import SpaceConversations from './SpaceConversations.vue'
@@ -160,6 +161,8 @@ const loadingOlder = ref(false)
 const sending = ref(false)
 const draft = ref('')
 const syncState = ref<'idle' | 'syncing' | 'offline'>('idle')
+/** 首次加载 / 增量拉取失败:整块错误态(无消息时)或内联提示(已有消息),不再只 toast。 */
+const loadError = ref('')
 const listEl = ref<HTMLElement | null>(null)
 const draftEl = ref<HTMLTextAreaElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -256,6 +259,7 @@ function setMsgRef(seq: number, el: unknown) {
 
 /** 首次加载与手动刷新:取最近一页,直接覆盖本地列表。 */
 async function loadLatest() {
+  loadError.value = ''
   syncState.value = 'syncing'
   try {
     const r = await listSpaceMessages({ limit: PAGE, conv: convParam() })
@@ -267,7 +271,7 @@ async function loadLatest() {
     void reportRead(cursor.value)
   } catch (e) {
     syncState.value = 'offline'
-    toast(errText(e, '读取消息失败'), 'err')
+    loadError.value = errText(e, '读取消息失败')
   } finally {
     loading.value = false
   }
@@ -290,6 +294,7 @@ async function pull() {
     void reportRead(cursor.value)
   } catch {
     syncState.value = 'offline'
+    loadError.value = '消息同步失败,稍后自动重试'
   }
 }
 
@@ -976,11 +981,27 @@ onBeforeUnmount(() => {
         </div>
 
         <template v-else>
+          <!-- 已有消息但同步失败:保留列表,给一条内联提示 + 重试 -->
+          <div v-if="loadError && msgs.length > 0" class="space__inline-err" role="alert" data-testid="space-inline-error">
+            <LnIcon name="alert" :size="14" />
+            <span>{{ loadError }}</span>
+            <LnBtn size="sm" variant="ghost" data-testid="space-inline-error-retry" @click="loadLatest">重试</LnBtn>
+          </div>
+
           <div v-if="hasOlder" class="space__older">
             <LnBtn variant="ghost" size="sm" :loading="loadingOlder" @click="loadOlder">加载更早的消息</LnBtn>
           </div>
 
           <div v-if="loading" class="space__center"><LnSpinner /></div>
+          <!-- 首屏整块失败:错误态 + 重试,与「还没有消息」空态互斥 -->
+          <LnErrorState
+            v-else-if="loadError && msgs.length === 0"
+            title="消息没加载出来"
+            :hint="loadError"
+            :busy="loading"
+            data-testid="space-error"
+            @retry="loadLatest"
+          />
           <LnEmptyState
             v-else-if="msgs.length === 0 && failed.length === 0"
             icon="chat"
@@ -1323,6 +1344,23 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--l-ink) 35%, var(--l-surface));
 }
 .space__older { display: flex; justify-content: center; }
+.space__inline-err {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-danger);
+  border-radius: var(--radius-md);
+  color: var(--l-danger);
+  font-size: var(--fs-caption);
+}
+.space__inline-err span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .space__center {
   flex: 1;
   display: flex;
