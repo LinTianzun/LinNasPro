@@ -13,6 +13,9 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import SettingsSection from './SettingsSection.vue'
+import { useSettingsTls } from './useSettingsTls'
+import { useSettingsBackup } from './useSettingsBackup'
+import type { Ref } from 'vue'
 import LibRules from './LibRules.vue'
 import UsersPanel from './UsersPanel.vue'
 import { DEFAULT_MAX_FILE_MB, maxFileMBFromServer, normalizeMaxFileMB } from './fileCapRules'
@@ -86,7 +89,7 @@ const backupRunning = ref(false)
 const localTasks = useLocalTaskStore()
 const backupVerifying = ref(false)
 const verifyReport = ref<BackupVerifyResult | null>(null)
-let backupPoll: number | null = null
+const backupPoll = ref<number | null>(null)
 const backupHealthLabel = computed(() => {
   switch (backupState.value?.health) {
     case 'ok':
@@ -159,90 +162,11 @@ async function loadSettings() {
 
 onMounted(() => { void loadSettings(); void loadTls() })
 
-const tls = ref<ServerTls | null>(null)
-const tlsLoading = ref(false)
-
-async function loadTls() {
-  tlsLoading.value = true
-  try {
-    tls.value = await serverTls()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '读取 HTTPS/TLS 状态失败', 'err')
-  } finally {
-    tlsLoading.value = false
-  }
-}
-
-function fmtNotAfter(rfc3339: string): string {
-  if (!rfc3339) return '—'
-  const d = new Date(rfc3339)
-  if (Number.isNaN(d.getTime())) return rfc3339
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
-async function copyTlsFingerprint() {
-  if (!tls.value?.fingerprintColon) return
-  try {
-    await navigator.clipboard.writeText(tls.value.fingerprintColon)
-    toast('证书指纹已复制', 'ok')
-  } catch {
-    toast('复制失败,请手动选择文本', 'err')
-  }
-}
-
-// ---- 证书信任引导:浏览器不认自签证书时,下载证书并导入系统信任库 ----
-
-/** 服务端返回的信任结果(成功 / 需手动操作 / 执行失败)。 */
-const tlsTrust = ref<ServerTlsTrustResult | null>(null)
-const tlsTrustBusy = ref(false)
-const tlsTrustError = ref('')
-
-/**
- * 手动操作步骤。
- * 优先用「当前这台浏览器」的本地步骤 —— 服务端返回的 steps 描述的是「跑服务端的
- * 那台电脑」,而浏览器很可能在手机或另一台 PC 上;本地步骤为空时才回退服务端 steps。
- */
-const tlsTrustSteps = computed<string[]>(() => {
-  const res = tlsTrust.value
-  if (!res || res.ok) return []
-  const local = trustSteps(detectPlatform(navigator.userAgent))
-  return local.length ? local : (res.steps ?? [])
-})
-
-/** 下载自签证书(PEM):公开接口,不需要带 X-Token,直接 <a download>。 */
-function downloadTlsCert() {
-  const a = document.createElement('a')
-  a.href = serverTlsCertUrl()
-  a.download = certFileName()
-  a.rel = 'noopener'
-  a.style.display = 'none'
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  toast(`证书已开始下载(${certFileName()})`, 'ok')
-}
-
-/** 让服务端把证书装进本机信任库(仅管理员;Windows 本机可用)。 */
-async function trustTlsCert() {
-  tlsTrustBusy.value = true
-  tlsTrustError.value = ''
-  tlsTrust.value = null
-  try {
-    const res = await serverTlsTrust()
-    tlsTrust.value = res
-    // supported=false 是「这台机器不支持自动安装」,不算错误,走手动步骤;
-    // supported=true 但 ok=false 是「本机执行失败」,要把失败原因摆出来。
-    if (!res.ok && res.supported) {
-      tlsTrustError.value = res.message || '自动信任失败,请按下面的步骤手动操作'
-    }
-  } catch (e) {
-    tlsTrustError.value = e instanceof Error ? e.message : '信任证书失败,请稍后重试'
-  } finally {
-    tlsTrustBusy.value = false
-  }
-}
-
+const {
+  tls, tlsLoading,
+  tlsTrust, tlsTrustBusy, tlsTrustError, tlsTrustSteps,
+  fmtNotAfter, copyTlsFingerprint, downloadTlsCert, trustTlsCert, loadTls,
+} = useSettingsTls({ info })
 const dirty = computed(() =>
   info.value !== null &&
   (serverName.value !== info.value.serverName ||
@@ -521,87 +445,12 @@ async function refreshBackupStatus() {
   try {
     backupState.value = await getBackupStatus()
     backupRunning.value = backupState.value.running
-    // 存储备份是长任务:登记到任务中心汇总展示(启停仍在本页)。
-    if (backupRunning.value) {
-      localTasks.upsert({ id: 'backup', kind: 'backup', title: '存储备份', detail: backupState.value.target || '' })
-    } else {
-      localTasks.remove('backup')
-    }
-  } catch {
-    // 轮询失败时保留上次状态，下一次继续尝试。
-  }
-}
-
-function stopBackupPoll() {
-  if (backupPoll !== null) {
-    window.clearInterval(backupPoll)
-    backupPoll = null
-  }
-}
-
-function startBackupPoll() {
-  stopBackupPoll()
-  let ticks = 0
-  backupPoll = window.setInterval(async () => {
-    if (document.hidden) return // 页面切走时暂停备份进度轮询,回来由 visibilitychange 补一次
-    ticks++
-    await refreshBackupStatus()
-    if (!backupRunning.value || ticks > 300) stopBackupPoll()
-  }, 2000)
-}
-
-async function backupNow() {
-  if (backupRunning.value) return
-  try {
-    await runBackup()
-    backupRunning.value = true
-    toast('已开始备份，完成后可在本页查看结果', 'ok')
-    startBackupPoll()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '启动备份失败', 'err')
-  }
-}
-
-async function verifyLatest() {
-  if (backupVerifying.value) return
-  backupVerifying.value = true
-  verifyReport.value = null
-  try {
-    const report = await verifyBackup()
-    verifyReport.value = report
-    toast(report.ok ? `校验通过:${report.files} 个文件` : '校验发现问题，请查看明细', report.ok ? 'ok' : 'err')
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '校验失败', 'err')
-  } finally {
-    backupVerifying.value = false
-  }
-}
-
-function clearPassword() {
-  clearBackupPassword.value = true
-  backupPassword.value = ''
-}
-
-onUnmounted(() => {
-  stopBackupPoll()
-  // 关窗后没人再轮询,残留登记会变成永远「进行中」的假任务。
-  localTasks.remove('backup')
+const {
+  refreshBackupStatus, stopBackupPoll, startBackupPoll, backupNow, verifyLatest, clearPassword,
+} = useSettingsBackup({
+  backupEnabled, backupTarget, backupIntervalHours, backupKeep,
+  backupPassword, clearBackupPassword, backupState, backupRunning, backupVerifying, verifyReport, backupPoll,
 })
-</script>
-
-<template>
-  <div class="set__panel" :key="view">
-    <!-- 基础信息 -->
-    <div v-if="view === 'general'" class="set__form">
-      <SettingsSection id="set-general" title="服务器名称" desc="显示在标题栏、品牌区与扫码说明里;改名后各端刷新即可看到。">
-        <LnField label="服务器名称" hint="例如「客厅的 NAS」">
-          <LnInput v-model="serverName" placeholder="例如:林知雨的NAS" />
-        </LnField>
-        <div class="set__preview">
-          <span class="set__preview-dot" />
-          <span class="set__preview-nm">{{ serverName.trim() || 'LinNasPro' }}</span>
-          <span class="set__preview-tag">标题栏预览</span>
-        </div>
       </SettingsSection>
     </div>
 
