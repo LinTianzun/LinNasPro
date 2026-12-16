@@ -10,6 +10,10 @@ import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import SpaceConversations from './SpaceConversations.vue'
+import { useSpaceConversations } from './useSpaceConversations.ts'
+import { useSpaceChat } from './useSpaceChat.ts'
+import { useSpaceBatch } from './useSpaceBatch.ts'
+import type { SpaceConversation, SpaceMessage } from '@/api/modules/space'
 import {
   conversations,
   deleteSpaceMessage,
@@ -65,80 +69,12 @@ const app = useAppStore()
 const myDeviceId = localDeviceId()
 
 // ---------- 会话（我的设备 / 单聊 / 群聊） ----------
-const convs = ref<SpaceConversation[]>([])
-const activeConvId = ref('')
-const convLoading = ref(true)
-
-const activeConv = computed(() => convs.value.find((c) => c.id === activeConvId.value) ?? null)
-
-const chatTitle = computed(() => (activeConv.value ? conversationTitle(activeConv.value) : '对话空间'))
-const chatMeta = computed(() => (activeConv.value ? conversationSubtitle(activeConv.value) : ''))
-const chatInitial = computed(() => (chatTitle.value || '对话空间').slice(0, 1))
-
-/** conv 省略 = 我的设备（self），保持旧接口兼容。 */
-function convParam(id = activeConvId.value): string | undefined {
-  return id && !id.startsWith('self') ? id : undefined
-}
-
-async function loadConversations(): Promise<void> {
-  convLoading.value = true
-  try {
-    const r = await conversations()
-    convs.value = r.items ?? []
-  } catch {
-    // 服务端尚未提供多会话接口时回落到「我的设备」单会话，保持旧行为仍可用。
-    convs.value = [{ id: 'self', kind: 'self', title: '', members: [], last: null, unread: 0, updated: 0 }]
-  } finally {
-    convLoading.value = false
-  }
-  if (!activeConvId.value || !convs.value.some((c) => c.id === activeConvId.value)) {
-    const self = convs.value.find((c) => c.kind === 'self')
-    activeConvId.value = self?.id ?? convs.value[0]?.id ?? 'self'
-  }
-}
-
-function senderLabel(m: SpaceMessage): string {
-  const c = activeConv.value
-  if (c && c.kind !== 'self') return memberName(c.members, m.sender)
-  return m.sender || '我'
-}
-
-/** 消息落款：群聊/单聊显示「发送者名 · 设备名」，我的设备保持设备维度。 */
-function metaWho(m: SpaceMessage): string {
-  const who = senderLabel(m)
-  const dev = (m.deviceName || '').trim()
-  if (!activeConv.value || activeConv.value.kind === 'self') return who
-  return dev ? `${who} · ${dev}` : who
-}
-
-function showMembers(): void {
-  const c = activeConv.value
-  if (!c || c.kind === 'self') {
-    toast('我的设备：同一账号的 Web 与手机共用这条会话', 'ok')
-    return
-  }
-  const names = c.members.map((mm) => mm.name || mm.key).join('、')
-  toast(`${c.kind === 'group' ? '群聊成员' : '单聊'}：${names}`, 'ok')
-}
-
-function clearThread(): void {
-  msgs.value = []
-  cursor.value = 0
-  reportedSeq = 0
-  searchQ.value = ''
-  searchHits.value = []
-  failed.value = []
-  exitSelect()
-}
-
-function selectConv(id: string): void {
-  if (!id || id === activeConvId.value) return
-  activeConvId.value = id
-  clearThread()
-  loading.value = true
-  void loadLatest()
-}
-
+const {
+  convs, activeConvId, convLoading, activeConv,
+  chatTitle, chatMeta, chatInitial,
+  convParam, loadConversations, selectConv,
+  senderLabel, metaWho, showMembers, clearThread,
+} = useSpaceConversations()
 const AV_TONES = [
   'linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #7c3aed))',
   'linear-gradient(135deg, var(--l-success), color-mix(in srgb, var(--l-success) 55%, #0ea5e9))',
@@ -158,242 +94,17 @@ const cursor = ref(0)
 const hasOlder = ref(false)
 const loading = ref(true)
 const loadingOlder = ref(false)
-const sending = ref(false)
-const draft = ref('')
-const syncState = ref<'idle' | 'syncing' | 'offline'>('idle')
-/** 首次加载 / 增量拉取失败:整块错误态(无消息时)或内联提示(已有消息),不再只 toast。 */
-const loadError = ref('')
-const listEl = ref<HTMLElement | null>(null)
-const draftEl = ref<HTMLTextAreaElement | null>(null)
-const fileInput = ref<HTMLInputElement | null>(null)
-const uploading = ref<{ name: string; pct: number } | null>(null)
-
-const deleteTarget = ref<SpaceMessage | null>(null)
-const deleting = ref(false)
-const saveTarget = ref<SpaceAttachment | null>(null)
-const saveOpen = ref(false)
-const saving = ref(false)
-
-// ---------- 会话内「文件」聚合视图 ----------
-const filesOpen = ref(false)
-const filesLoading = ref(false)
-const filesGroups = ref<SpaceFileGroup[]>([])
-/** 缩略图加载失败(如 PDF / 无 ffmpeg)的附件 id,落回类型图标。 */
-const thumbFailed = ref<Record<string, boolean>>({})
-const filesTotal = computed(() => filesGroups.value.reduce((n, g) => n + g.items.length, 0))
-
-/** 消息搜索 */
-const searchQ = ref('')
-const searchHits = ref<SpaceMessage[]>([])
-const searching = ref(false)
-const searchMode = computed(() => searchQ.value.trim().length > 0)
-
-/** 引用回复 */
-const replyTarget = ref<SpaceMessage | null>(null)
-
-/** 多选复制 */
-const selectMode = ref(false)
-const selectedSeqs = ref<number[]>([])
-
-/** 发送失败待重试条目(沿用同一 clientId,服务端幂等) */
-interface FailedSend {
-  clientId: string
-  text: string
-  replyTo?: number
-  attachmentIds?: string[]
-  file?: File
-  error: string
-  busy?: boolean
-}
-const failed = ref<FailedSend[]>([])
-
-/** 定位高亮 */
-const flashSeq = ref(0)
-
-const msgEls = new Map<number, HTMLElement>()
-
-let nearBottom = true
-let reportedSeq = 0
-let searchTimer: number | undefined
-let searchToken = 0
-let flashTimer: number | undefined
-let sseCtrl: AbortController | null = null
-let sseRetryTimer: number | undefined
-let pollTimer: number | undefined
-
-function errText(e: unknown, fallback = '操作失败'): string {
-  return e instanceof Error && e.message ? e.message : fallback
-}
-
-async function reportRead(seq: number) {
-  if (seq <= 0 || seq <= reportedSeq) return
-  try {
-    await readCursor(convParam() ?? '', seq)
-    reportedSeq = Math.max(reportedSeq, seq)
-    if (activeConv.value) activeConv.value.unread = 0
-    void app.refreshSpaceUnread()
-  } catch {
-    /* 已读上报失败不影响消息收发,下一次同步会重试 */
-  }
-}
-
-
-function onScroll() {
-  const el = listEl.value
-  if (!el) return
-  nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
-}
-
-function scrollToBottom(force = false) {
-  void nextTick(() => {
-    const el = listEl.value
-    if (!el) return
-    if (force || nearBottom) el.scrollTop = el.scrollHeight
-  })
-}
-
-function setMsgRef(seq: number, el: unknown) {
-  if (el instanceof HTMLElement) msgEls.set(seq, el)
-  else msgEls.delete(seq)
-}
-
-/** 首次加载与手动刷新:取最近一页,直接覆盖本地列表。 */
-async function loadLatest() {
-  loadError.value = ''
-  syncState.value = 'syncing'
-  try {
-    const r = await listSpaceMessages({ limit: PAGE, conv: convParam() })
-    msgs.value = r.messages
-    cursor.value = Math.max(r.latest, maxSeq(r.messages))
-    hasOlder.value = r.messages.length >= PAGE && (r.messages[0]?.seq ?? 0) > 1
-    syncState.value = 'idle'
-    scrollToBottom(true)
-    void reportRead(cursor.value)
-  } catch (e) {
-    syncState.value = 'offline'
-    loadError.value = errText(e, '读取消息失败')
-  } finally {
-    loading.value = false
-  }
-}
-
-/** 增量补齐:按 after 游标拉新消息,断线重连后也能补回。 */
-async function pull() {
-  if (loading.value || syncState.value === 'syncing') return
-  syncState.value = 'syncing'
-  try {
-    const r = await listSpaceMessages({ after: cursor.value, limit: PAGE, conv: convParam() })
-    if (r.messages.length > 0) {
-      msgs.value = mergeMessages(msgs.value, r.messages)
-      cursor.value = Math.max(cursor.value, r.latest, maxSeq(r.messages))
-      if (!searchMode.value) scrollToBottom()
-    } else if (r.latest > cursor.value) {
-      cursor.value = r.latest
-    }
-    syncState.value = 'idle'
-    void reportRead(cursor.value)
-  } catch {
-    syncState.value = 'offline'
-    loadError.value = '消息同步失败,稍后自动重试'
-  }
-}
-
-async function loadOlder() {
-  const first = msgs.value[0]
-  if (!first || loadingOlder.value) return
-  loadingOlder.value = true
-  const el = listEl.value
-  const prevHeight = el?.scrollHeight ?? 0
-  const prevTop = el?.scrollTop ?? 0
-  try {
-    const r = await listSpaceMessages({ before: first.seq, limit: PAGE, conv: convParam() })
-    msgs.value = mergeMessages(msgs.value, r.messages)
-    hasOlder.value = r.messages.length >= PAGE && (msgs.value[0]?.seq ?? 0) > 1
-    await nextTick()
-    if (el) el.scrollTop = prevTop + (el.scrollHeight - prevHeight)
-  } catch (e) {
-    toast(errText(e, '加载更早消息失败'), 'err')
-  } finally {
-    loadingOlder.value = false
-  }
-}
-
-// ---------- SSE 实时同步 ----------
-function stopPolling() {
-  if (pollTimer !== undefined) {
-    window.clearInterval(pollTimer)
-    pollTimer = undefined
-  }
-}
-
-/** SSE 不可用时的回退轮询(10 秒一次)。 */
-function startPolling() {
-  if (pollTimer !== undefined) return
-  pollTimer = window.setInterval(() => {
-    if (!document.hidden) void pull()
-  }, POLL_MS)
-}
-
-function removeLocal(seq: number) {
-  msgs.value = msgs.value.filter((x) => x.seq !== seq)
-  searchHits.value = searchHits.value.filter((x) => x.seq !== seq)
-  if (deleteTarget.value?.seq === seq) deleteTarget.value = null
-}
-
-function closeEvents() {
-  if (sseRetryTimer !== undefined) {
-    window.clearTimeout(sseRetryTimer)
-    sseRetryTimer = undefined
-  }
-  const ctrl = sseCtrl
-  sseCtrl = null
-  ctrl?.abort()
-}
-
-function connectEvents() {
-  if (sseCtrl || document.hidden) return
-  const ctrl = new AbortController()
-  sseCtrl = ctrl
-  if (sseRetryTimer !== undefined) {
-    window.clearTimeout(sseRetryTimer)
-    sseRetryTimer = undefined
-  }
-  void openSpaceEvents(
-    cursor.value,
-    (ev) => {
-      if (ev.type === 'delete') removeLocal(ev.seq)
-      else void pull()
-      void app.refreshSpaceUnread()
-    },
-    ctrl.signal,
-    () => {
-      stopPolling()
-      // SSE 已连上:关掉全局 30s 未读轮询(角标改由下面的实时事件驱动)
-      app.setSpaceLive(true)
-      void pull()
-    },
-  )
-    .catch(() => {
-      /* 断开后由 finally 回退轮询并安排重连 */
-    })
-    .finally(() => {
-      if (sseCtrl === ctrl) sseCtrl = null
-      app.setSpaceLive(false)
-      if (ctrl.signal.aborted) return
-      startPolling()
-      sseRetryTimer = window.setTimeout(() => {
-        sseRetryTimer = undefined
-        if (!document.hidden) connectEvents()
-      }, SSE_RETRY_MS)
-    })
-}
-
-// ---------- 发送 / 失败重试 ----------
-function applySent(m: SpaceMessage) {
-  msgs.value = mergeMessages(msgs.value, [m])
-  cursor.value = Math.max(cursor.value, m.seq)
-  nearBottom = true
-  scrollToBottom(true)
+const {
+  msgs, cursor, hasOlder, loading, loadingOlder, sending, syncState,
+  draft, listEl, draftEl, fileInput, uploading,
+  deleteTarget, deleting, saveTarget, saveOpen, saving,
+  filesOpen, filesLoading, filesGroups, thumbFailed, filesTotal,
+  searchQ, searchHits, searching, searchMode, replyTarget,
+  selectMode, selectedSeqs, failed, flashSeq,
+  errText, reportRead, onScroll, scrollToBottom, setMsgRef,
+  loadLatest, pull, loadOlder, stopPolling, startPolling,
+  removeLocal, closeEvents, connectEvents,
+} = useSpaceChat()
   void reportRead(cursor.value)
 }
 
@@ -603,148 +314,11 @@ function exitSelect() {
   selectedSeqs.value = []
 }
 
-function copySelected() {
-  const list = msgs.value.filter((m) => selectedSeqs.value.includes(m.seq))
-  if (!list.length) return
-  const n = list.length
-  void copyText(joinCopiedMessages(list), n > 1 ? `已复制 ${n} 条消息` : '已复制')
-  exitSelect()
-}
-
-const batchBusy = ref(false)
-
-function saveBlob(blob: Blob, name: string) {
-  const href = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = href
-  a.download = name || 'attachment'
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  window.setTimeout(() => URL.revokeObjectURL(href), 1000)
-}
-
-/**
- * 批量下载：把选中消息的所有附件在服务端打成一个 zip，前端用 blob 触发下载。
- * 文件名优先取 Content-Disposition（服务端可给可读名），取不到回落 space-<conv>-<时间>.zip。
- */
-async function batchDownloadSelected(): Promise<void> {
-  if (batchBusy.value) return
-  const seqs = collectSeqs(msgs.value, selectedSeqs.value)
-  if (!seqs.length) {
-    toast('请先选择要下载的消息', 'info')
-    return
-  }
-  batchBusy.value = true
-  try {
-    const { blob, disposition } = await downloadSpaceZip(convParam(), seqs)
-    const name = parseZipFilename(disposition, { conv: convParam() ?? 'self' })
-    saveBlob(blob, name)
-    toast(`已打包下载 ${seqs.length} 条消息`, 'ok')
-    exitSelect()
-  } catch (e) {
-    toast(errText(e, '打包下载失败'), 'err')
-  } finally {
-    batchBusy.value = false
-  }
-}
-
-// ---------- 批量转发 ----------
-const forwardOpen = ref(false)
-const forwardTargetId = ref('')
-const forwarding = ref(false)
-/** 目标会话候选：复用现有会话列表（我的设备 / 单聊 / 群聊）。 */
-const forwardTargets = computed(() => convs.value)
-
-function openForward(): void {
-  if (!selectedSeqs.value.length) {
-    toast('请先选择要转发的消息', 'info')
-    return
-  }
-  forwardTargetId.value = ''
-  forwardOpen.value = true
-}
-
-async function submitForward(): Promise<void> {
-  const to = forwardTargetId.value
-  if (!to) {
-    toast('请选择目标会话', 'info')
-    return
-  }
-  const seqs = collectSeqs(msgs.value, selectedSeqs.value)
-  if (!seqs.length || forwarding.value) return
-  forwarding.value = true
-  try {
-    await forwardSpaceMessages({ fromConv: convParam(), seqs, toConv: convParam(to) })
-    toast(`已转发 ${seqs.length} 条消息`, 'ok')
-    forwardOpen.value = false
-    exitSelect()
-    // 切到目标会话并刷新（转发到当前会话时也刷新一次）。
-    if (to === activeConvId.value) {
-      await loadLatest()
-    } else {
-      selectConv(to)
-    }
-  } catch (e) {
-    toast(errText(e, '转发失败'), 'err')
-  } finally {
-    forwarding.value = false
-  }
-}
-
-// ---------- 批量删除 ----------
-const batchDeleteOpen = ref(false)
-const batchDeleting = ref(false)
-
-function openBatchDelete(): void {
-  if (!selectedSeqs.value.length) {
-    toast('请先选择要删除的消息', 'info')
-    return
-  }
-  batchDeleteOpen.value = true
-}
-
-async function confirmBatchDelete(): Promise<void> {
-  const seqs = collectSeqs(msgs.value, selectedSeqs.value)
-  if (!seqs.length || batchDeleting.value) return
-  batchDeleting.value = true
-  try {
-    await deleteSpaceMessages(convParam(), seqs)
-    const gone = new Set(seqs)
-    msgs.value = msgs.value.filter((m) => !gone.has(m.seq))
-    searchHits.value = searchHits.value.filter((m) => !gone.has(m.seq))
-    batchDeleteOpen.value = false
-    toast(`已删除 ${seqs.length} 条消息`, 'ok')
-    exitSelect()
-  } catch (e) {
-    toast(errText(e, '删除失败'), 'err')
-  } finally {
-    batchDeleting.value = false
-  }
-}
-
-// 消息被删除 / 重载后,清掉已不存在的选中项。
-watch(msgs, (list) => {
-  if (!selectMode.value) return
-  const alive = new Set(list.map((m) => m.seq))
-  selectedSeqs.value = selectedSeqs.value.filter((s) => alive.has(s))
-  if (!selectedSeqs.value.length) exitSelect()
-})
-
-async function jumpToSeq(seq: number) {
-  if (seq <= 0) return
-  if (!msgs.value.some((x) => x.seq === seq)) {
-    try {
-      const r = await listSpaceMessages({ before: seq + 1, limit: PAGE, conv: convParam() })
-      msgs.value = mergeMessages(msgs.value, r.messages)
-    } catch (e) {
-      toast(errText(e, '加载原消息失败'), 'err')
-      return
-    }
-  }
-  await nextTick()
-  const el = msgEls.get(seq)
-  if (!el) {
+const {
+  enterSelect, toggleSelect, exitSelect, copySelected,
+  batchDownloadSelected, openForward, submitForward,
+  openBatchDelete, confirmBatchDelete,
+} = useSpaceBatch({ msgs, convs, selectMode, selectedSeqs })
     toast('原消息已不在当前列表', 'info')
     return
   }
