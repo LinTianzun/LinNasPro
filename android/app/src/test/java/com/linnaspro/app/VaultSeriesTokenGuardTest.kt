@@ -73,9 +73,16 @@ class VaultSeriesTokenGuardTest {
     fun `系列操作必须先取令牌再发请求`() {
         val logic = source("VaultSeriesLogic.kt")
         // 入口处要有「拿不到令牌就提示解锁并返回」的早退。
+        val split = listOf(
+            "VaultSeriesLogic.kt",
+            "VaultSeriesHelpers.kt",
+            "VaultSeriesMenus.kt",
+            "VaultSeriesEntries.kt",
+            "VaultSeriesDrill.kt",
+        ).joinToString("\n") { source(it) }
         assertTrue(
-            "系列操作缺保险箱解锁早退",
-            logic.contains("vt ?: run { toast(getString(R.string.vault_please_unlock)); return }"),
+            "ϵвȱȡٷ",
+            split.contains("vt ?: run { toast(getString(R.string.vault_please_unlock)); return }"),
         )
     }
 }
