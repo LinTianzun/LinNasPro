@@ -58,8 +58,9 @@ class SecurityHardeningTest {
         assertFalse("ShareReceiver 不应再单独声明 text/plain", receiver.contains("mimeType=\"text/plain\""))
         assertTrue("文件分享入口仍需保留", receiver.contains("mimeType=\"*/*\""))
         // 纯文字来源必须有页面内提示
+        val data = readMain("java/com/linnaspro/app/ui/share/ShareReceiverData.kt")
+        assertTrue(data.contains("val textFromOtherApp: Boolean = false"))
         val screen = readMain("java/com/linnaspro/app/ui/share/ShareReceiverScreen.kt")
-        assertTrue(screen.contains("val textFromOtherApp: Boolean = false"))
         assertTrue(screen.contains("R.string.share_text_external_hint"))
     }
 
