@@ -94,16 +94,19 @@ func (s *Server) handleLibUpdate(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.Path) != "" {
 		abs, err := filepath.Abs(strings.TrimSpace(req.Path))
 		if err != nil {
+			s.cfgMu.Unlock()
 			writeErr(w, 400, "路径无效")
 			return
 		}
 		info, err := os.Stat(abs)
 		if err != nil || !info.IsDir() {
+			s.cfgMu.Unlock()
 			writeErr(w, 400, "路径不存在或不是目录")
 			return
 		}
 		for _, l := range s.cfg.Libraries {
 			if l.ID != lib.ID && strings.EqualFold(filepath.Clean(l.Path), filepath.Clean(abs)) {
+				s.cfgMu.Unlock()
 				writeErr(w, 409, "该路径已被其它存储库使用")
 				return
 			}

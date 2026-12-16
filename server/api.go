@@ -1053,6 +1053,10 @@ func (s *Server) handleMkdir(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "请通过「隐私保险箱」操作")
 		return
 	}
+	if s.excluded(lib, abs) {
+		writeErr(w, 403, "该目录已被排除")
+		return
+	}
 	if lib.ReadOnly {
 		writeErr(w, 403, errReadOnly.Error())
 		return
@@ -1085,6 +1089,10 @@ func (s *Server) handleRename(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.inVault(abs) {
 		writeErr(w, 403, "请通过「隐私保险箱」操作")
+		return
+	}
+	if s.excluded(lib, abs) {
+		writeErr(w, 403, "该路径已被排除")
 		return
 	}
 	if lib.ReadOnly {
@@ -1121,6 +1129,10 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.inVault(abs) {
 		writeErr(w, 403, "请通过「隐私保险箱」操作")
+		return
+	}
+	if s.excluded(lib, abs) {
+		writeErr(w, 403, "该路径已被排除")
 		return
 	}
 	if lib.ReadOnly {

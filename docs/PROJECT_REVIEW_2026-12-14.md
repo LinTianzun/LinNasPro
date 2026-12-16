@@ -2,11 +2,11 @@
 
 > **本文是唯一权威版本**：由同日「初始审查」与「二次核对（复审）」合并而成。复审对初版 39 条发现的判定为 **32 属实 / 6 部分属实 / 1 误报**，并新增 13 条（1 个 P0、4 个 P1、8 个 P2）。本文以复审判定为准修正所有条目，剔除误报，并入新增项，重排优先级。单独的复审文档已删除，避免结论冲突；修订记录见 §八。
 >
-> **时效说明（2026-12-14 审查快照）**：三方核对确认本文对审查当日的记录准确，但**不代表当前状态**。后续修复陆续落地于 `09e75da7`（P1-4/5/6）、`c3f619e6`（S-P2-1/4/5/7、N-W-1/5、P1-10 的 CI 门禁拆分、7 份文档口径刷新）、`bd06f04d`（性能基线 + 收口）与 `0eb7f436`（A-P1-3 播放器跨主机剥 X-Token、A-P1-4 离线下载通知权限守卫，Android 2.4.85）等；各条目的 ✅ 标注记录这些后续变化。**当前状态以源码与 `docs/DEVELOPMENT_STATUS.md` 为准。**
+> **时效说明（2026-12-14 审查快照）**：三方核对确认本文对审查当日的记录准确，但**不代表当前状态**。后续修复陆续落地于 `09e75da7`（P1-4/5/6）、`c3f619e6`（S-P2-1/4/5/7、N-W-1/5、P1-10 的 CI 门禁拆分、7 份文档口径刷新）、`bd06f04d`（性能基线 + 收口）、`0eb7f436`（A-P1-3 播放器跨主机剥 X-Token、A-P1-4 离线下载通知权限守卫，Android 2.4.85）与 `be1e9e01`/`61098b13`（服务端 1.18.99、Android 2.4.86/vc297、8 项 Android 大文件拆分；`61098b13` 为收尾提交、数字不变）等；各条目的 ✅ 标注记录这些后续变化。**当前状态以源码与 `docs/DEVELOPMENT_STATUS.md` 为准。** 二轮深度审查（2026-12-16）收敛 HEAD 为 `1c49c4a7`，成稿后 HEAD 前进至 `dfe88a60`（仅新增 Go/Android 拆分护栏测试文件）；`61098b13` 保留为历史快照口径。
 >
-> **行号时效警告（2026-12-16 核对新增）**：`c31a44b4` 将 `server/security.go` 按领域拆分为 `auth_store.go`（认证/用户 CRUD）、`session.go`（会话）、`audit.go`（审计）、`shares.go`（分享数据层），主文件从 2382 行降至 809 行；`f1c2fb44` 将 `PlayerSheets.kt` 的纯函数段拆到 `PlayerSheetOptions.kt`。**本文所有 `security.go:XXXX` 行号及部分 `.kt:XXXX` 行号均为审查当日快照，拆分后多已失效**，请按函数名在拆分后的文件里重新定位（`esc()` → `inbox.go:778` 的 `htmlEscape`、`Sessions` → `session.go:202`、`shareAbs` → `security.go:510`、`handleAuthSessions` → `security.go:108`）。各历史行号保留原样以便追溯审查结论。
+> **行号时效警告（2026-12-16 核对新增）**：`c31a44b4` 将 `server/security.go` 按领域拆分为 `auth_store.go`（认证/用户 CRUD）、`session.go`（会话）、`audit.go`（审计）、`shares.go`（分享数据层），主文件从 2382 行降至 809 行；`f1c2fb44` 将 `PlayerSheets.kt` 的纯函数段拆到 `PlayerSheetOptions.kt`。**本文所有 `security.go:XXXX` 行号及部分 `.kt:XXXX` 行号均为审查当日快照，拆分后多已失效**，请按函数名在拆分后的文件里重新定位（`esc()` → `inbox.go:778` 的 `htmlEscape`、`Sessions` → `session.go:202`、`shareAbs` → `security.go:510`、`handleAuthSessions` → `security.go:108`）。此外 `0eb7f436`→`be1e9e01` 之间另有 **8 项 Android 大文件拆分**（VaultScreen 1183→473、PlayerSheets 1308→334、OfflineDownloader 1059→581、ShareReceiverScreen 1002→598、VaultSeriesLogic 951→203、FilesList 887→219、MediaScreen 805→399、HomeScreen 710→112），历史行号保留但多个已越界，关键两处（OfflineDownloader / PlayerSheets）详见 §3.3 / §4.3 正文提示，其余按函数名在新文件定位。各历史行号保留原样以便追溯审查结论。
 >
-> 审查范围：`server/`（Go 服务端，审查当日 306 个 .go；当前 HEAD `0eb7f436` 实测 320 个 .go）、`web/`（Vue 3 + TS 管理端，审查当日 317 个 .ts/.vue；当前 321）、`android/`（Kotlin + Compose 客户端，审查当日 577 个 .kt/.xml；当前 586）。
+> 审查范围：`server/`（Go 服务端，审查当日 306 个 .go；当前 HEAD `61098b13` 实测 321 个 .go）、`web/src`（Vue 3 + TS 管理端，审查当日 317 个 .ts/.vue；当前 324，web/src 口径）、`android/app/src`（Kotlin + Compose 客户端，审查当日 577 个 .kt/.xml；当前 613 = 476 kt + 137 xml，app/src 口径，不含 `lint-baseline.xml`）。
 > 审查方式：三位审查员分平台实读源码 + Grep 定位 + 实跑测试/类型检查；主理人对 11 条关键发现逐行交叉验证。所有结论以**当前工作区源码**为准，历史文档（`docs/TODO_2026-12-11.md` 等）仅作参考。
 > 性质：**只读审查，未修改任何项目代码**。
 > 严重度：**P0** = 数据丢失 / 严重越权 / 配置损坏；**P1** = 安全问题 / 高频路径正确性 / 测试门禁失效；**P2** = 边界健壮性 / 一致性 / 可维护性。
@@ -15,18 +15,18 @@
 
 ## 一、执行摘要
 
-| 平台 | 评分 | P0 | P1 | P2 | 质量门禁实测（审查当日 → 当前 HEAD `0eb7f436`） |
+| 平台 | 评分 | P0 | P1 | P2 | 质量门禁实测（审查当日 → 三方核对基线 `bd06f04d`；当前 HEAD `dfe88a60`，数字仍以历史快照 `61098b13` 为锚） |
 |---|---|---|---|---|---|
-| 服务端 Go | 7 / 10 | 3 | 7 | 8 | 审查当日 791 个 Test 函数；当前 837 Test 函数 / 184 个 `_test.go`（HEAD 干净树实测），CI 竞态门禁 |
-| Web Vue3 | 8 / 10 | 0 | 1 | 13 | 审查当日 655 例单测全绿；当前 HEAD 658 例 / 87 文件（工作区含未提交新增测试实测 682 例 / 88 文件），vue-tsc / eslint 0 错 |
-| Android | 7 / 10 | 0 | 5 | 10 | 审查当日 173 个 test 文件；当前 HEAD 179 文件 / 1011 个 `@Test`（工作区含未提交测试 180 文件 / 1017 个），30+ 棘轮护栏 |
+| 服务端 Go | 7 / 10 | 3 | 7 | 8 | 审查当日 791 个 Test 函数；当前 838 Test 函数 / 185 个 `_test.go`（HEAD `61098b13` 干净树静态计数实测），CI 竞态门禁 |
+| Web Vue3 | 8 / 10 | 0 | 1 | 13 | 审查当日 655 例单测全绿；当前 HEAD `61098b13` 675 例 / 89 文件（工作区同值，无未提交 Web 改动），vue-tsc / eslint 0 错 |
+| Android | 7 / 10 | 0 | 5 | 10 | 审查当日 173 个 test 文件；当前 HEAD `61098b13` 181 文件 / 1022 个 `@Test`（工作区同值），30+ 棘轮护栏 |
 | **合计** | — | **3** | **13** | **31** | — |
 
 > 计数口径：P0 含合并进来的 N-S-2；P1/P2 已剔除 1 条误报（原 W-07）、移除 1 条时点性项（原 S-P2-9），并纳入 13 条新增。服务端 P2 从 9 降为 8（移除 S-P2-9）。
 >
-> **P1 计数更正（三方核对）**：原表服务端 P1=10、合计 16 属**双计**——§3.1 的 P1-8（WoL 主线程）、P1-9（TransferService 卡死）、P1-10（CI 截图基线）实为 Android 项（见 §3.3），却同时计入「服务端 10 项」与「Android 5 项」。服务端 P1 据实修正为 **7**（P1-1~7），合计修正为 **13 = 服务端 7 / Web 1 / Android 5**（Android 5 项 = A-P1-1/2 + P1-8/9/10，其中 P1-10 与 §3.3 的 A-P1-5 为同一问题）。另注：§3.3 的 A-P1-3/4 与 §4.3 的 A-P2-3/4 为同一问题的重复编号，已在两处加交叉引用；**为维持 13/31 总数不变，这两项按 P2（A-P2-3/4）计数**，§3.3 的 A-P1-3/4 编号系 `0eb7f436` 修复时上移所致，仅作交叉引用、不另计 P1（详见 §3.3 标题与 §4.3 两行说明）。
+> **P1 计数更正（三方核对）**：原表服务端 P1=10、合计 16 属**双计**——§3.1 的 P1-8（WoL 主线程）、P1-9（TransferService 卡死）、P1-10（CI 截图基线）实为 Android 项（见 §3.3），却同时计入「服务端 10 项」与「Android 5 项」。服务端 P1 据实修正为 **7**（P1-1~7），合计修正为 **13 = 服务端 7 / Web 1 / Android 5**（Android 5 项 = A-P1-1/2 + P1-8/9/10，其中 P1-10 与 §3.3 的 A-P1-5 为同一问题）。另注：§3.3 的 A-P1-3/4 与 §4.3 的 A-P2-3/4 为同一问题的重复编号，已在两处加交叉引用；**优先级与计数归属以 §4.3 为准，计入 P2=31（A-P2-3/4），合计 13/31 不变**，§3.3 的 A-P1-3/4 编号系 `0eb7f436` 修复时上移所致，仅作交叉引用、不另计 P1（详见 §3.3 标题与 §4.3 两行说明）。
 >
-> **当前版本基线（HEAD `0eb7f436`）**：服务端 1.18.98 / Web 2.5.60 / Android 2.4.85（vc296）。三方核对基线为 `bd06f04d`（当时 Android 2.4.84 / vc295），`0eb7f436` 仅升 Android 端（A-P1-3/4 修复）。
+> **当前版本基线（实测 HEAD `61098b13`，干净树）**：服务端 1.18.99 / Web 2.5.60 / Android 2.4.86（vc297）。`be1e9e01` 相对 `0eb7f436` 升了服务端与 Android 两端（Web 不变）；`61098b13` 仅为收尾提交（补回 FilesList 的 rowKeys + 4 个护栏测试改指拆分后文件），**版本与测试数字均不变**。三方核对基线为 `bd06f04d`（当时 Android 2.4.84 / vc295），`0eb7f436` 仅升 Android 端（A-P1-3/4 修复）。
 
 **一句话结论**：功能与通用性问题集中在服务端（数据丢失 / 配置损坏风险全部在此）；性能短板集中在 Android（主线程阻塞、进程重启任务卡死）；布局/样式三端都较成熟，问题多为护栏基线漂移而非视觉缺陷。投入优先级：**服务端 P0（含新增的修复范围不全）→ 服务端/ Android 数据丢失 P1 → Web 高频体验 bug → 三端护栏校准**。
 
@@ -41,6 +41,10 @@
 | 通用性 | 7 | 7 | 7 |
 
 **复审总体判断**：初版报告可信度高（39 条仅 1 条误报、0 条「已修复仍报」），可作为整改依据；但复审暴露出「修复清单不完整」这一更深层问题——新增 P0（N-S-2）说明仅按初版 P0-2 的方案整改仍会漏掉三个同样的竞态写入点，必须与原文合并为一个改动批次。
+
+> **二轮深度审查增补注记（2026-12-16）**：二轮深度审查（基线 HEAD `6d5c947b`~`ce284461`，收敛于 `1c49c4a7`）新发现 **12 条候选缺陷：P1×5 / P2×7**，其中 N2-W-3 为讨论中提出、证据弱、未独立复核，**是否计入正式缺陷待定**；成稿曾为 11 条（P1 5 / P2 6，Web 只有 W-1/W-2），N2-W-3 是末轮梳理时追加的候选。原 **13/31** 口径不动；累计 **P1 18 / P2 38**（若不计 N2-W-3，则 P2 37、合计 11 条）。服务端 N2-S-1/2/3 与本轮 QA 附带发现的 `handleSpaceAttachmentSave` 同族遗漏均已修复并有回归测试；Android N2-A-1/2/3/4/5、服务端 N2-S-4、Web N2-W-1/2/3 仍待修。**Web 构建断裂**：曾于 `780fb733` / `ce284461` 的 Web 拆分提交出现（`vue-tsc -b --force` 退出码 2，7 个 TS 语法错误）；已由 `d7d02e06` 回滚六个 Web 拆分修复、`1c49c4a7` 新增 `splitGuard` 护栏，当前 `vue-tsc -b --force` 退出码 0——属**「曾发生、已修复」**，非当前待修紧急项。
+>
+> 当前 HEAD 锚点为 `1c49c4a7`（二轮收敛提交），`61098b13` 保留为**历史快照口径**；本文三端测试数字仍以 `61098b13` 快照为锚，`1c49c4a7` 期间新增测试未重新统计。
 
 ---
 
@@ -209,7 +213,7 @@
 
 > **✅ 已修复（Android 2.4.85）**：`PlayerController` 的播放数据源改用 `OkHttpDataSource.Factory(PlayerHttp.client)`（`build.gradle.kts` 增 `androidx.media3:media3-datasource-okhttp:1.4.1`）；新增 `PlayerHttp.kt`（应用级 `crossHostCredentialStripInterceptor()` + 网络级 `crossHostCredentialStripNetworkInterceptor()` + `serverTokenInterceptor()` + `TlsTrust.configure`）、`HttpCore.kt` 新增 `crossHostCredentialStripNetworkInterceptor()`（重定向每跳都跑，这才是跨主机那一跳被剥头的关键）；`TransferService` 同挂两道；`SecurityHardeningTest` 新增 2 例。
 
-- **A-P1-4**（新增，Android）：离线下载通知无权限守卫 — `OfflineDownloader.kt:1007-1011`（无 `POST_NOTIFICATIONS` 检查/try-catch）、`:660-662`（catch SecurityException → markFailed）、`:993`；对照 `UploadService.kt:493-501` 的 `canNotify()`。影响：Android 13+ 拒绝通知权限时 `notify()` 抛异常被 doWork 捕获并 markFailed，**下载被误判失败**。修复：抽同源 `canNotify(ctx)` + best-effort catch + 源码断言。**交叉引用**：同一问题，本条编号 A-P1-4 与 §4.3 的 A-P2-3 对应；**计数归属以 §4.3 为准，按 P2 计**（本条仅记修复状态，不另计 P1）。
+- **A-P1-4**（新增，Android）：离线下载通知无权限守卫 — `OfflineDownloader.kt:1007-1011`（无 `POST_NOTIFICATIONS` 检查/try-catch）、`:660-662`（catch SecurityException → markFailed）、`:993`（**⚠️ 该文件已于 `bd79d498` 拆分：1059→581 行，另出 `OfflineDownloadRanges.kt` 67 行、`OfflineDownloadWorker.kt` 516 行，守卫 `canNotify` 相关现落在拆分文件中；上述行号为审查当日快照、已越界，按函数名在新文件定位**）；对照 `UploadService.kt:493-501` 的 `canNotify()`。影响：Android 13+ 拒绝通知权限时 `notify()` 抛异常被 doWork 捕获并 markFailed，**下载被误判失败**。修复：抽同源 `canNotify(ctx)` + best-effort catch + 源码断言。**交叉引用**：同一问题，本条编号 A-P1-4 与 §4.3 的 A-P2-3 对应；**计数归属以 §4.3 为准，按 P2 计**（本条仅记修复状态，不另计 P1）。
 
 > **✅ 已修复（Android 2.4.85）**：新增 `NotifyPermission.kt` 的 `canNotify(ctx)`；`OfflineDownloader.updateNotification` 无权限早退 + `SecurityException` 静默 catch（不再被 `doWork` 捕获成 `markFailed`）；`SecurityHardeningTest` 新断言。
 - **A-P1-5**（原初版 Android 第三项 P1 已上移为本文 P1-10「CI 截图基线缺失」，故 Android P1 实际为 A-P1-1/2 + 新增 A-P1-8/9/10 共 5 项，编号见 §三 3.1 的 P1-8/9/10）。
@@ -220,7 +224,7 @@
 
 ## 四、P2 改进项（31 项）
 
-### 4.1 服务端（8 项，原 S-P2-9 已移除；截至 `0eb7f436` 状态分布：已修复 4 / 部分修复 3 / 误报 1）
+### 4.1 服务端（8 项，原 S-P2-9 已移除；截至 `61098b13` 状态分布：已修复 4 / 部分修复 3 / 误报 1）
 
 | # | 位置 | 影响 | 解决方案（含当前状态） |
 |---|---|---|---|
@@ -261,18 +265,42 @@
 
 | # | 位置 | 影响 | 解决方案 |
 |---|---|---|---|
-| A-P2-3 | `OfflineDownloader.kt:1007-1011`（无 `POST_NOTIFICATIONS` 守卫）、`:660-662`（catch SecurityException → markFailed）、`:993`；对照 `UploadService.kt:493-501` | Android 13+ 未授权时 `notify()` 抛异常被 doWork 捕获并 markFailed，**下载被误判为失败** | 抽同源 `canNotify(ctx)` + best-effort catch + 源码断言。**✅ 已修复（Android 2.4.85，`0eb7f436`）**：见 §3.3 A-P1-4 状态标注。**计数归属以本节为准，按 P2 计**（§3.3 A-P1-4 为同一问题的上移别名，不另计 P1） |
-| A-P2-4 | `PlayerController.kt:463-476`；对照 `HttpCore.kt:82-97`、`SecurityHardeningTest.kt:26-40` | ExoPlayer 重定向不剥 X-Token，服务端被劫持 302 到第三方域名时口令外泄；现有守卫覆盖不到播放器链路 | 自定义 DataSource.Factory 按 host:port 条件附 X-Token，或改用挂剥头拦截器的 OkHttp 数据源。**✅ 已修复（Android 2.4.85，`0eb7f436`）**：见 §3.3 A-P1-3 状态标注。**计数归属以本节为准，按 P2 计**（§3.3 A-P1-3 为同一问题的上移别名，不另计 P1）。注：`PlayerSheets.kt` 已于 `f1c2fb44` 拆出 `PlayerSheetOptions.kt`，此处行号为审查当日快照 |
+| A-P2-3 | `OfflineDownloader.kt:1007-1011`（无 `POST_NOTIFICATIONS` 守卫）、`:660-662`（catch SecurityException → markFailed）、`:993`；对照 `UploadService.kt:493-501`。**⚠️ 该文件已于 `bd79d498` 拆分（1059→581，另出 `OfflineDownloadRanges.kt` 67 行、`OfflineDownloadWorker.kt` 516 行），上述行号为审查当日快照、已越界，按函数名在新文件定位** | Android 13+ 未授权时 `notify()` 抛异常被 doWork 捕获并 markFailed，**下载被误判为失败** | 抽同源 `canNotify(ctx)` + best-effort catch + 源码断言。**✅ 已修复（Android 2.4.85，`0eb7f436`）**：见 §3.3 A-P1-4 状态标注。**计数归属以本节（§4.3）为准，计入 P2**（§3.3 A-P1-4 为同一问题的上移别名，不另计 P1） |
+| A-P2-4 | `PlayerController.kt:463-476`；对照 `HttpCore.kt:82-97`、`SecurityHardeningTest.kt:26-40`。**⚠️ 关联的 `PlayerSheets.kt` 经两次拆分：`f1c2fb44` 拆出 `PlayerSheetOptions.kt`；`431b4a35` 再将主文件从 1308 拆到 334 行（另出 `PlayerSheetRows.kt` 559 行、`PlayerLandSheets.kt` 552 行）。此处行号为审查当日快照，按函数名在新文件定位** | ExoPlayer 重定向不剥 X-Token，服务端被劫持 302 到第三方域名时口令外泄；现有守卫覆盖不到播放器链路 | 自定义 DataSource.Factory 按 host:port 条件附 X-Token，或改用挂剥头拦截器的 OkHttp 数据源。**✅ 已修复（Android 2.4.85，`0eb7f436`）**：见 §3.3 A-P1-3 状态标注。**计数归属以本节（§4.3）为准，计入 P2**（§3.3 A-P1-3 为同一问题的上移别名，不另计 P1） |
 | A-P2-5 | `Discovery.kt:201-227`（`:223 delay(3000)`、`:225 c.cancel()`，注释自称「1~2 秒快速通道」且称扫描继续后台跑，自相矛盾） | 即使 200ms 内发现服务器也阻塞满 3 秒，scan 在 3 秒处强砍 254 并发请求；登录扫描迟滞 | 用 `select`/`Channel` 首个结果到达后给 300~500ms 聚合窗口即返回，完整 3 秒作显式选项 |
 | A-P2-6 | `AndroidManifest.xml:47` 起 29 处 configChanges；`MainActivity.kt:476-479`（初版 475-479 已更正）、`:487-491`（初版 487-490 已更正） | 折叠屏展开/多窗口下卡片过宽过密；200% 字体下 hero 自适应无测试（41 张基线无大字体变体） | 引入 `windowSizeClass` 并抽纯函数单测，补 200% 字体 Roborazzi 基线 |
 | A-P2-7 | `HomeTabController.kt:23-97`（`:26/29/30/32/39/51` 串行 await）；对照 `MainActivity.kt:940-955` 已用 async | 每次切回首页等最慢接口，首屏状态延迟；弱网连续切 Tab 叠加请求 | 用 `async` 并发；对成功结果做 `HomeUiState` 判等，未变不写状态 |
 | A-P2-8 | `ui/` 下 15 文件用 `Color.White`；`ColorTokenGuardTest.kt:46` 正则只匹配 `Color(0x…)`；`ContrastTest.kt:160-163` | hero 白字虽是刻意设计，但守卫给人「零硬编码」错觉；浅色新主色下白字对比度不达标 | 把 `Color.White` 收进 `LinNasAccents.onHero`，扩展守卫正则覆盖 `Color.White/Black/Brush`，补 hero 渐变对比度断言 |
 | A-P2-9 | `FileTabController.kt` 1049 行（上限 1050，`FileTabSplitGuardTest.kt:30`）、`PlayerController.kt` 1126 行（上限 1150，`PlayerControllerSplitGuardTest.kt:37`） | 任何小改动触发红测，迫使逻辑塞进扩展文件，形成「主壳 + N 个隐式耦合扩展」 | 主动再拆 1~2 个纯逻辑文件，把护栏余量恢复到 10% 以上 |
 | A-P2-11 | 11 文件用 `setContentThemed`；10 文件裸 `setContent`（含页面级 `FilesUiTest`/`PlayerSheetsUiTest` 等）；`MainDispatcherRule` 仅 2 文件；`LinNasTheme.kt:15-20` fallback 写死墨蓝 | 未套主题时颜色断言与真机不符；协程页面偶发失败 | 10 文件统一迁 `setContentThemed` + `MainDispatcherRule`，加 `TestKitAdoptionGuard` 禁页面级裸 setContent |
-| A-P2-12 | `androidTest/` 仅 3 文件；`test/` 173 文件（审查当日快照，当前 HEAD 179 文件 / 1011 个 `@Test`）多为纯函数与源码文本护栏；无 `TestAppModule`/Fake 网络层 | 登录→配对 claim→连接状态机→浏览/上传/下载→播放完整链路无端到端断言，行为回归不可见 | 建 Fake `NasRepository`/固定 dispatcher 的 `TestAppModule`，补 `MainActivity.connectAndLoad` 成功/无网/401/403 四条 Robolectric 用例及上传失败 UI 反馈 |
+| A-P2-12 | `androidTest/` 仅 3 文件；`test/` 173 文件（审查当日快照，当前 HEAD `61098b13` 181 文件 / 1022 个 `@Test`）多为纯函数与源码文本护栏；无 `TestAppModule`/Fake 网络层 | 登录→配对 claim→连接状态机→浏览/上传/下载→播放完整链路无端到端断言，行为回归不可见 | 建 Fake `NasRepository`/固定 dispatcher 的 `TestAppModule`，补 `MainActivity.connectAndLoad` 成功/无网/401/403 四条 Robolectric 用例及上传失败 UI 反馈 |
 | N-A-3（新增） | `OfflineDao.kt:20`（offline 主键仅 vpath）、`OfflineStore.kt:107-116`（缓存名 `stableId(vpath)` 不含 server/user）、`PlaybackDao.kt:14-20`、`FavoriteDao.kt:19-30`、`MainActivity.kt:443-446` | 本地缓存/续播/收藏按 vpath 全局主键，**跨服务器与跨账号串数据**：在服务器 A 缓存 `/lib1/movies/a.mp4`，切到 B（或换账号）后相同 vpath 命中 A 的本地文件直接 `file://` 播放，即使在线且 B 上同名内容不同；续播位置也串 | 主键与缓存路径加入 `serverKey(baseUrl)+user` 组合；或切换账号/服务器时清理隔离 OfflineStore/PlaybackStore；openFile 增加「在线时校验缓存归属」 |
 
 > 编号说明：初版 Android P2 从 A-P2-9 直接跳到 A-P2-11（缺 A-P2-10），本文按原编号保留并补入 N-A-3，未强行重编号，以免与历史审查记录失去对应关系。
+
+---
+
+## 四·补 二轮深度审查新发现（2026-12-16，待修/已修混合）
+
+### P1（5 条）
+
+1. **N2-S-1｜cfgMu 锁泄漏致全站配置永久死锁**（服务端 / P1）——`server/fsops.go:87` 加锁，原 `:96-99`/`:101-104`/`:105-109` 三处错误分支 return 前漏 Unlock；传一次错误库路径即永久阻塞所有持 cfgMu 的 handler。**已修复**：三处补 Unlock（当前工作区未提交），回归测试 `TestLibUpdateErrorReleasesCfgMu`。残留风险：`setMediaHide` / `SaveConfig` 在锁内 panic 仍会泄漏，建议 defer 包裹（注意不可与手动 Unlock 并存，且 RescanLib 须留在锁外）；`media_hide.go:106-113` 同模式另案。
+2. **N2-S-2｜写接口漏 excluded 守卫**（服务端 / P1）——`server/api.go:1039-1169` 的 mkdir/rename/delete 只查 inVault + ReadOnly；根因 `store.go:61-94` 的 `Config.Resolve` 不含 excluded（只做 withinRoot + verifyRealPath）。普通 user 可把 Exclude 目录改名洗白或删除其中文件；`fsops.go:202/232` 的 move/copy 已有双检构成反证。**已修复**：三个 handler 各补 excluded 403；QA 另发现 `handleSpaceAttachmentSave`（`space_attachments.go:277-289`）同族遗漏（可向 Exclude 目录另存附件），一并补守卫。回归测试 `TestWriteHandlersRejectExcludedPath` / `TestSpaceAttachmentSaveRejectsExcludedDir`。残留：junction/symlink 指向排除目录可绕过词法 `ExcludedAbs`（`security.go:536-537` 有 full+real 双检先例）；`organize.go:748/818` 的 os.Rename 仍无 excluded，另案。
+3. **N2-A-1｜SharedHttp 漏挂网络级跨主机剥头**（Android / P1）——`HttpCore.kt:53-72`：共享客户端只挂应用级 `crossHostCredentialStripInterceptor()`，网络级 `crossHostCredentialStripNetworkInterceptor()`（`:108-123`）仅注册于 PlayerHttp / TransferService。应用级拦截器整个 Call 只跑一次，跨主机 302 重定向会把 X-Token 带给第三方，可致账号接管。**待修复**。
+4. **N2-A-2｜离线缓存页回调主线程同步查 Room 闪退**（Android / P1）——`OfflineCacheActivity.kt:66-115` 等多个点击回调在主线程直接调 OfflineDownloader.pause/cancel/pauseAll/resumeAll/onNetworkPrefsChanged/retry，Room 2.6.1 的 `assertNotMainThread()` 抛异常。QA 更正：**resume 安全，retry 不安全**——`OfflineDownloader.kt:179` 的 `OfflineStore.get` 在 `lifecycleScope.launch` 默认 Main 上下文调用同样会崩。**待修复**。
+5. **N2-A-3｜切服务器 token 外泄**（Android / P1）——`ServerConnectActivity.kt:196-232`：先改 `ServerConfig.baseUrl` 再探测新服务器、成功后才清 token，导致旧服务器的 token 被发给新主机。**待修复**。
+
+### P2（7 条）
+
+6. **N2-S-3｜缩略图绕过三守卫**（服务端 / P2）——`space_attachments.go:192/:131-137`：VPath 附件只调用 `cfg.Resolve`，未复核 inVault/excluded/inTrash；文件事后被排除或移入回收站后，30 分钟签名 TTL 内仍能拿到缩略图。**已修复**：`spaceAttachmentAbsPath` 每次调用复核三守卫，读路径 `openSpaceAttachment`（`space_store.go:657-690`）本已有三守卫且一致。回归 `TestSpaceThumbAttachmentGuardsAfterMove`。
+7. **N2-S-4｜分享列表脱敏不全**（服务端 / P2）——`security.go:391-405` 只删 recent；viewer 经 `GET /api/shares` 仍可拿到他人的 lastVisitIp / lastVisitUa。**待修复**（注意 `c31a44b4` 拆分 security.go 后该行号属历史快照，按函数名在新文件定位）。
+8. **N2-A-4｜跨主机剥头清单漏 `X-Vault-Token` / `X-Series-User`**（Android / P2）——`HttpCore.kt:89-92/:115-118`：**待修复**。
+9. **N2-A-5｜`VaultSeriesTokenGuardTest.kt:59-70` 只守 3/15 调用点**（Android / P2）——属拆分回归护栏缺口、**非现存 bug**；计数更正为 3/15、漏守 12 处（Logic 3 / Menus 6 / Entries 4 / Drill 2）。**待修复**。
+10. **N2-W-1｜对话空间错误条常驻**（Web / P2）——`SpaceView.vue:281-299`（HEAD 已迁至 `useSpaceChat.ts:113-151`）：`pull()` 成功路径不清 `loadError`，自动恢复后错误条永久残留。**待修复**。
+11. **N2-W-2｜`waitForZipUrl` 兜底轮询不重新 load**（Web / P2）——`tasks.ts:140-171`：兜底轮询全程只读本地 `tasks.value`、不重新 `load()`；SSE 断流时静默返回 null。**待修复**。
+12. **N2-W-3｜VaultView `loadFlat()` 竞态**（Web / P2，候选）——`VaultView.vue:204-254`：load-more 在飞时 reset 被守卫放行，两路结果串台污染搜索/范围清单。**证据弱、未独立复核，是否计入正式缺陷待定**（原讨论编号 W-N-2／建议 N-W-9，成稿正文未列）。
+
+本节 12 条为二轮新发现，**与原 13/31 彼此独立、不互换编号**；修复状态以本注记为准。
 
 ---
 
@@ -295,7 +323,7 @@
 1. **服务端双层防穿越**：`store.go:61-118` 词法 `withinRoot` + `verifyRealPath` 解析符号链接/junction 复核，`cachedFinalRoot` 缓存库根真实路径且不缓存失败结果——全仓最扎实抽象（复审抽样复核成立）。
 2. **服务端命令执行零 shell 注入面**：全仓 `exec.Command` 均 argv 切片；`disk_health.go:277-294` PowerShell 脚本是编译期常量；`hotspot.go` Target 枚举白名单后才拼 URI（复审抽样复核成立）。
 3. **凭据生命周期治理**：会话只落 SHA-256（`security.go:66-81`）、闲置锁定 + 绝对寿命、全局口令 90 天硬上限（`config.go:102-112`）、配对码 120s 单次、登录指数退避且持久化、媒体 Cookie 只对 GET/HEAD 生效（复审抽样复核成立）。
-4. **Web 工程质量门禁**：审查当日 655 单测全绿（当前 HEAD `0eb7f436` 658 例全绿，工作区含未提交新增测试实测 682 例）、vue-tsc / eslint 0 错、无 `as any`/`@ts-ignore`/空 catch；鉴权头统一 `authHeaders()`，媒体直链与 zip 下载走 HttpOnly Cookie 不入 URL；`useAggScope.ts:287-358` 竞态/缓存/三态防护完整。
+4. **Web 工程质量门禁**：审查当日 655 单测全绿（当前 HEAD `61098b13` 675 例全绿，静态 grep 全量口径，见 §九）、vue-tsc / eslint 0 错、无 `as any`/`@ts-ignore`/空 catch；鉴权头统一 `authHeaders()`，媒体直链与 zip 下载走 HttpOnly Cookie 不入 URL；`useAggScope.ts:287-358` 竞态/缓存/三态防护完整。
 5. **Android 现代化与护栏**：仓库层 + 连接状态机 + 4 TabController + Room（6 实体）+ Hilt；三路发现端口/魔数/服务名与上游 LinNAS 隔离（`_linnaspro._tcp.`/52780/52781/`LINNASPRO_DISCOVER`）；断点续传异常路径细致；30+ 棘轮护栏 + lint `abortOnError`。
 
 ---
@@ -327,7 +355,7 @@
 
 ### 阶段三 · 批量一致性（低成本高收益，可一次提交）
 
-- 服务端 P2（截至 `0eb7f436` 四档状态）：**✅ 已修复 4**（`c3f619e6`：S-P2-1 `LastActivity` + cleanupIdle 快照/同序摘除含数据竞争修复、S-P2-4 空间分享三守卫 + 每次读盘复核、S-P2-5 viewer 对 POST/PUT/PATCH/DELETE 一律拒绝、S-P2-7 complete 前 `os.Lstat` 存在即 409 + `ReadOnly`/excluded 复核）；**部分修复 3**（S-P2-2 `offset=1 & limit=MaxInt` 仍溢出、S-P2-6 仍漏 `vaultRoots` 且 libs/overview 下发绝对 Path、S-P2-8 默认恢复路径仍无 `withinRoot`/`Resolve` 复核）；**误报建议销账 1**（S-P2-3 `Retry-After` 恒约 1s 不成立）。
+- 服务端 P2（截至 `61098b13` 四档状态）：**✅ 已修复 4**（`c3f619e6`：S-P2-1 `LastActivity` + cleanupIdle 快照/同序摘除含数据竞争修复、S-P2-4 空间分享三守卫 + 每次读盘复核、S-P2-5 viewer 对 POST/PUT/PATCH/DELETE 一律拒绝、S-P2-7 complete 前 `os.Lstat` 存在即 409 + `ReadOnly`/excluded 复核）；**部分修复 3**（S-P2-2 `offset=1 & limit=MaxInt` 仍溢出、S-P2-6 仍漏 `vaultRoots` 且 libs/overview 下发绝对 Path、S-P2-8 默认恢复路径仍无 `withinRoot`/`Resolve` 复核）；**误报建议销账 1**（S-P2-3 `Retry-After` 恒约 1s 不成立）。
 - Web P2：分页 `serverOffset`、离线缓存失效、鉴权头顺序、storage 读写 try/catch、e2e mock `mtime`→`modTime`；**N-W-1（网络抖动即登出）、N-W-5（重试后假传输）与裸按钮基线统一均已修复（`c3f619e6`）**；**N-W-7 仍待办**，与 W-01/W-02 同源一并修。
 - Android P2：通知权限守卫（已上移 §3.3 A-P1-4）**✅ 已修复（Android 2.4.85）**、ExoPlayer token（已上移 §3.3 A-P1-3）**✅ 已修复（Android 2.4.85）**、发现快速返回、首页请求并发、Color token 化、巨型控制器再拆、缓存主键加 server/user 维度（N-A-3）。
 - 一致性修订：按 §八 清单同步 AGENTS.md 与相关文档的基线/行号。
@@ -335,11 +363,16 @@
 
 ### 阶段四 · 长期技术债（按季度排期）
 
-- **God 文件拆分**：`VaultView.vue`(审查当日 3836，现 3881)/`BrowseView.vue`(3726)/`MediaView.vue`(2599)、`security.go`(审查当日 2253)/`index.go`(审查当日 1718，现 1843)、`FileTabController.kt`(1049)/`PlayerController.kt`(1126，现 1124)（未标注者为审查当日快照行号）；配行数棘轮防回潮。**✅ `security.go` 已拆分完成（`c31a44b4`：2382→809，按领域拆出 `auth_store.go` 649 / `session.go` 281 / `audit.go` 222 / `shares.go` 312，加 `security_split_test.go` 防回抄棘轮）**；`PlayerSheets.kt` 亦已拆出 `PlayerSheetOptions.kt`（`f1c2fb44`）。剩余 Big Three（`VaultView.vue` / `index.go` / `PlayerController.kt`）仍待排期。
+- **God 文件拆分**：`VaultView.vue`(审查当日 3836，现 3881)/`BrowseView.vue`(3726)/`MediaView.vue`(2599)、`security.go`(审查当日 2253)/`index.go`(审查当日 1718，现 1843)、`FileTabController.kt`(1049)/`PlayerController.kt`(1126，现 1124)（未标注者为审查当日快照行号）；配行数棘轮防回潮。**✅ `security.go` 已拆分完成（`c31a44b4`：2382→809，按领域拆出 `auth_store.go` 649 / `session.go` 281 / `audit.go` 222 / `shares.go` 312，加 `security_split_test.go` 防回抄棘轮）**；`PlayerSheets.kt` 于 `f1c2fb44` 拆出 `PlayerSheetOptions.kt`，并于 `431b4a35` 二次拆分（1308→334，另出 `PlayerSheetRows.kt` 559 / `PlayerLandSheets.kt` 552）。**✅ 8 项大文件拆分已完成（`692d5ca6` VaultScreen 1183→473、`431b4a35` PlayerSheets 1308→334、`bd79d498` OfflineDownloader 1059→581、`8c22db62` ShareReceiverScreen 1002→598、`6b4609ff` VaultSeriesLogic 951→203、`f633b711` FilesList 887→219、`0f9321cb` MediaScreen 805→399、`be1e9e01` HomeScreen 710→112）；A-P2-9 关注的两个控制器 `FileTabController.kt`(1049)/`PlayerController.kt`(1126→1124) 本轮未拆、仍列待办**。剩余 Big Three（`VaultView.vue` / `index.go` / `PlayerController.kt`）仍待排期。
 - **端到端测试基建**：建 Fake 网络层 + `TestAppModule`，补登录/配对/连接/传输/播放全链路（A-P2-12）；Web 补下载协议（`/api/raw` `/api/zip` Cookie）与上传 409/404 e2e。
 - **响应式与无障碍**：Android 引入 `windowSizeClass` 覆盖折叠屏 + 200% 字体基线（A-P2-6）；Web 补 375/768/1440 视口与暗色对比度、LCP/帧率测量。
 - **文档治理**：`DEVELOPMENT_STATUS.md` / `ARCHITECTURE.md` 版本号**已刷新**（服务端 1.18.98 / Web 2.5.60 / Android 2.4.84，`c3f619e6`）；N-34（`MaxFileMB` 默认值）**已修复**（`config_max_file_test.go`）并已在 `DEVELOPMENT_STATUS.md` 销账；`PROJECT_AUDIT_2026-12-07.md` 与历史 `TODO_2026-12-11.md` 未更新，仍需统一测试数字与行号。
 - **共存真机实测**：与上游 LinNAS 同机/同网段的 mDNS、端口、魔数真机验证（本机核查已全绿，需设备）。
+
+> **报告发现集之外的后续变化（2026-12-16，均非本报告发现项、不影响 13/31 计数）**：
+> ① **服务端 SQLITE_BUSY 全写者串行化**（`554b7fea`，1.18.99，索引写锁）——P1 量级生产稳定性修复，但本报告对「sqlite / busy / 索引并发写」零命中，不对应任何已列条目，故不新增 ✅；
+> ② **Web N-19 错误态推广**（`92b5db8f` / `c4e3bb47`）——来自 `docs/TODO_2026-12-11.md` 的 A10，不在报告 31 项缺陷内（报告对「错误态 / LnErrorState / N-19」零命中；N-W-3 是 FOUC、N-W-5 是重试假传输、N-W-6 是 title 覆盖，均无关）；
+> ③ **`eed88cfb` 六份 PRD / 架构草稿**（外置工具框架、视频画质，约 3266 行）——明确为**草稿 / 待评审 / 未落地 / 不改版本号**，不作实现依据，仅作后续候选指针。
 
 ---
 
@@ -361,6 +394,8 @@
 | 12 | Android P2 编号 | 原 A-P2-9 直接跳 A-P2-11（缺 A-P2-10），保留原编号并补 N-A-3，未强行重编号。 |
 | 13 | 新增 13 条 | N-S-2（P0）、N-S-1/N-S-3/P1-8/P1-9（P1）、N-A-3 与 Web 7 条（P2）已并入对应章节与 Roadmap。 |
 | 14 | 2026-12-16 复核（HEAD `0eb7f436`） | **基线/数字刷新**：HEAD 锚点 `bd06f04d` → `0eb7f436`、Android 2.4.84/vc295 → 2.4.85/vc296；三端测试数按 HEAD 干净树实测刷新（Go 837/184、Web 658/87、Android 1011/179）并区分工作区口径。**归属收口**：A-P1-3/4 ↔ A-P2-3/4 双重计数按「维持 13/31、计 P2」统一表述（§一/§3.3/§4.3）。**行号时效警告**：`c31a44b4` 拆分 `security.go`（2382→809）致本文 `security.go:XXXX` 行号多已失效，补新文件定位表；`f1c2fb44` 拆 `PlayerSheets.kt`。**Roadmap 同步**：`security.go` 拆分标为已完成（阶段四）。审查结论本身未变。 |
+| 15 | 2026-12-16 复核（HEAD `61098b13`） | **数字/版本/基线刷新**：当前 HEAD 锚点 `0eb7f436` → `be1e9e01` → `61098b13`（`61098b13` 为收尾提交、数字不变；`0eb7f436` 保留为历史修复/三方核对语境）；Go 837/184 → **838/185**、Web 658/87（工作区 682/88）→ **675/89（HEAD 与工作区同值）**、Android 1011/179（工作区 1017/180）→ **1022/181**；版本服务端 1.18.98 → **1.18.99**、Android 2.4.85/vc296 → **2.4.86/vc297**、Web 2.5.60 不变；审查范围文件数（src 口径）321 .go / 324 web/src .ts/.vue / 613 android/app/src .kt/.xml。**结构性行号提示**：`0eb7f436`→`be1e9e01` 之间 8 项 Android 大文件拆分（VaultScreen 1183→473、PlayerSheets 1308→334、OfflineDownloader 1059→581、ShareReceiverScreen 1002→598、VaultSeriesLogic 951→203、FilesList 887→219、MediaScreen 805→399、HomeScreen 710→112），其中 `OfflineDownloader.kt`（`bd79d498`，§3.3 A-P1-4 / §4.3 A-P2-3）与 `PlayerSheets.kt`（`f1c2fb44` + `431b4a35`，§4.3 A-P2-4）历史行号已越界、按函数名在新文件定位；阶段四补记 8 项拆分完成，A-P2-9 两控制器未拆、仍待办。**口径说明**：Web 675 例为全 `*.test.ts` 静态 grep 行数（glob `web/src/**/*.test.ts` 会漏根目录 3 文件共 12 例），`npm run test` 的 `it.each` 展开数属另一口径，Go/Android 为 HEAD 树对象静态计数。**审查结论本身未变，13/31 未动，未给报告外变化加 ✅。** |
+| 16 | 2026-12-16 二轮深度审查（收敛 HEAD 1c49c4a7；成稿后 HEAD 前进至 dfe88a60，仅新增 Go/Android 拆分护栏测试文件） | 新增 §四·补 12 条候选（P1 5 / P2 7，N2-W-3 待定），13/31 不动、累计 P1 18 / P2 38（不计 W-3 则 37 / 11 条）。服务端 N2-S-1/2/3 与 handleSpaceAttachmentSave 同族遗漏已修复并补 4 组回归测试（fsops.go / api.go / space_attachments.go + 新增 server/n2_server_hardening_test.go，**均未提交**）。Web 构建断裂（780fb733 / ce284461，7 个 TS 错误）已由 d7d02e06 回滚六个 Web 拆分修复、1c49c4a7 加 splitGuard，当前 vue-tsc -b --force 退出码 0，改标「曾发生、已修复」。 |
 
 ---
 
@@ -369,5 +404,8 @@
 - **已验证** = 主理人或复审员逐行读取源码确认的行号与逻辑，非转述；两轮共验证 11 条高价值项（P0-1、P0-2、P1-1、W-01、A-P1-1、A-P1-3、N-S-2、N-S-1、N-W-1、N-W-5、N-A-2）。
 - 评分是三端**相对刻度**，用于横向比较投入优先级，不是官方质量分。
 - 历史待办 `docs/TODO_2026-12-11.md` 部分条目已滞后（例：N-34 已修复并有 `config_max_file_test.go`），本报告以当前工作区源码为准。
+- **测试数字口径（2026-12-16 复核，HEAD `61098b13`）**：Web 用例数统一采用「`git grep -hE '^\s*(it|test)(\.each|\.skip|\.only|\.fails)?\(' HEAD -- 'web/src/**/*.test.ts' 'web/src/*.test.ts'` 静态匹配全量行数 = 675」。仅用 `web/src/**/*.test.ts` glob 会漏掉 `web/src` 根目录 3 个 test 文件（`errorStateGuard` 4 + `styleGuard` 1 + `styleTokenGuard` 7，共 12 例），得数偏低；`npm run test` 的 `it.each` 展开数会更高，属另一口径，本表不采用。Go Test 函数/`_test.go` 与 Android test 文件/`@Test` 均为 HEAD 树对象静态计数（审查当日值保留作历史对照）。
 - 两份原始报告（初版 + 复审）已合并入本文并删除，本文为唯一权威版本。
-- 本轮审查为只读；此后修复陆续落地，见 `09e75da7` / `c3f619e6` / `bd06f04d` / `0eb7f436`（详见本文各条状态标注）；另有两次结构性重构 `c31a44b4`（`security.go` 拆分）/ `f1c2fb44`（`PlayerSheets.kt` 拆分）影响本文行号引用，见顶部行号时效警告。需要补丁 diff 或 PoC 验证思路时可基于本报告继续。
+- 本轮审查为只读；此后修复陆续落地，见 `09e75da7` / `c3f619e6` / `bd06f04d` / `0eb7f436`（详见本文各条状态标注）；`554b7fea`（SQLITE_BUSY 串行化）/ `92b5db8f` / `c4e3bb47`（Web N-19 错误态）则属**本报告发现集之外**的后续变化，不对应 31 项缺陷、不影响 13/31 计数（见 §七末段）。结构性重构 `c31a44b4`（`security.go` 拆分）、`f1c2fb44` + `431b4a35`（`PlayerSheets.kt` 两次拆分）、`bd79d498`（`OfflineDownloader.kt` 拆分）及 `be1e9e01`/`61098b13` 期间的另 8 项 Android 大文件拆分影响本文行号引用，见顶部行号时效警告。需要补丁 diff 或 PoC 验证思路时可基于本报告继续。
+- **二轮审查性质变更（2026-12-16）**：二轮审查不再是纯只读：服务端 4 处修复已落盘但未提交；Go 回归测试在 `server/n2_server_hardening_test.go`。
+- **Windows 测试偶发失败口径**：Windows 下 `TestConcurrentConfigWritersRace` / `TestVaultSetupDoesNotBreakLibraries` 偶发失败，原因是 `t.TempDir()` cleanup 时 audit.log 仍被异步审计写入持有句柄（`unlinkat ... The process cannot access the file because it is being used by another process`），与本次修复无关，建议另案排查句柄泄漏。

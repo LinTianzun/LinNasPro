@@ -14,7 +14,6 @@ import (
 	"time"
 )
 
-
 func (s *Server) handleSpaceShare(w http.ResponseWriter, r *http.Request) {
 	sp := s.spaceStore()
 	if sp == nil {
@@ -128,10 +127,24 @@ func (s *Server) handleSpaceAttachment(w http.ResponseWriter, r *http.Request) {
 }
 
 // spaceAttachmentAbsPath 返回附件源文件的绝对路径(存储库链接解析 vpath,普通附件读 space/files)。
+// 存储库链接每次都按当前真实路径复核三守卫:分享瞬间的守卫挡不住「事后移动」——
+// 源文件可能已被移入排除目录、保险箱或回收站,与 openSpaceAttachment 的读盘复核保持一致。
 func (s *Server) spaceAttachmentAbsPath(st *spaceStore, att spaceAttachment) (string, error) {
 	if att.VPath != "" {
-		_, abs, err := s.cfg.Resolve(att.VPath)
-		return abs, err
+		lib, abs, err := s.cfg.Resolve(att.VPath)
+		if err != nil {
+			return "", err
+		}
+		if s.inVault(abs) {
+			return "", errors.New("附件源文件位于隐私保险箱,无法生成缩略图")
+		}
+		if s.excluded(lib, abs) {
+			return "", errors.New("附件源文件位于排除目录,无法生成缩略图")
+		}
+		if s.inTrash(abs) {
+			return "", errors.New("附件源文件位于回收站,无法生成缩略图")
+		}
+		return abs, nil
 	}
 	return st.filePath(att.ID), nil
 }
@@ -267,6 +280,10 @@ func (s *Server) handleSpaceAttachmentSave(w http.ResponseWriter, r *http.Reques
 	}
 	if s.inVault(dirAbs) {
 		writeErr(w, http.StatusForbidden, "请通过「隐私保险箱」保存")
+		return
+	}
+	if s.excluded(lib, dirAbs) {
+		writeErr(w, http.StatusForbidden, "该目录已被排除")
 		return
 	}
 	if lib.ReadOnly {
