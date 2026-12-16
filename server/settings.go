@@ -76,6 +76,12 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 		info["dataDir"] = ""
 		info["vaultDir"] = ""
 		info["backupTarget"] = ""
+		// vaultRoots 每项也带物理路径 dir,与上面三个字段同属绝对路径,同样只给管理员。
+		if roots, ok := info["vaultRoots"].([]map[string]any); ok {
+			for _, root := range roots {
+				root["dir"] = ""
+			}
+		}
 	}
 	writeJSON(w, 200, info)
 }

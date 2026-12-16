@@ -7,7 +7,7 @@ import (
 )
 
 // Version of LinNasPro server.
-const Version = "1.18.99"
+const Version = "1.19.0"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //

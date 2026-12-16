@@ -1,7 +1,10 @@
 # 开发状态（DEVELOPMENT STATUS）
 
 > 快照时间：2026-12-17（Asia/Shanghai）。
-> 最新一轮（2026-12-17，二轮深度审查待修项收口，工作区未提交）：二轮 §四·补 的 9 条待修项全部修复——N2-A-1 SharedHttp 补挂网络级跨主机剥头（`HttpCore.kt:64-65`）；N2-A-2 离线缓存页 9 个回调改 `withContext(Dispatchers.IO)` + retry 包 IO；N2-A-3 探测前清 token；N2-A-4 剥头清单补 `X-Vault-Token`/`X-Series-User`；N2-A-5 护栏覆盖 15/15；N2-S-4 `hideForeignShareDetail` 再删 `lastVisitIp`/`lastVisitUa`；N2-W-1 SpaceView `pull` 清 `loadError`；N2-W-2 `waitForZipUrl` 兜底重新 load；N2-W-3 VaultView `loadFlat` 代次守卫。测试：go test ./... 全绿、Web Vitest 707 例、Android 1029 例。工作区未提交。
+> 最新一轮（2026-12-17 发版，1.19.0 / Android 2.4.87（versionCode 298）/ Web 2.5.61）：三批 12-17 收口合并发版（二轮深度审查待修项 9 条 · P1-10 截图基线 + 服务端 P2 三项 · Windows 测试偶发失败 + N-W-7 + Android 三小 P2）；go test ./... 全绿、Web Vitest 711 例、Android 1033 例 0 失败。
+> 最新一轮（2026-12-17，Windows 测试偶发失败 + N-W-7 + Android 三小 P2，已随 1.19.0 发版）：`server/config_write_race_test.go` 的 `raceTestServer` 补 `t.Cleanup(func() { _ = s.audit.Close() })`（Windows TempDir cleanup unlinkat 竞态）；N-W-7 `aggNav.ts` 深链自动翻页预算（连续 2 页零增长 / 20 次即停）+ `BrowseView.vue` watcher；A-P2-5 `Discovery.discover` 首命中 400ms 聚合窗（`aggregateWindowMs`、`fullWindow`）；A-P2-7 `HomeTabController` `async` 并发 + `HomeUiState` 判等；A-P2-8 `LinNasAccents.onHero` + `heroGradientColors` + 守卫正则/对比度断言。go test 全绿、Web Vitest 711 例、Android 1033 例全绿。
+> 最新一轮（2026-12-17，P1-10 Linux 截图基线 + 服务端 P2 三项，已随 1.19.0 发版）：`android/app/src/test/snapshots-linux/` 入库 47 张（Windows 同名副本）+ `ScreenshotBaselineGuardTest` 双目录守卫 + CI 删自动录制 fallback（缺基线 hard fail）；`server/api.go` 分页 `limit > len(ents)-off` clamp、`server/settings.go` 非 admin vaultRoots[].dir 置空 + `server/overview.go` libs[].path 置空、`server/trash.go` 默认恢复补 withinRoot+Resolve 复核。`go test ./...` 全绿、`ScreenshotBaselineGuardTest` 4 例全绿。本机无 Linux 环境，基线待 ubuntu runner 实跑。
+> 最新一轮（2026-12-17，二轮深度审查待修项收口，已随 1.19.0 发版）：二轮 §四·补 的 9 条待修项全部修复——N2-A-1 SharedHttp 补挂网络级跨主机剥头（`HttpCore.kt:64-65`）；N2-A-2 离线缓存页 9 个回调改 `withContext(Dispatchers.IO)` + retry 包 IO；N2-A-3 探测前清 token；N2-A-4 剥头清单补 `X-Vault-Token`/`X-Series-User`；N2-A-5 护栏覆盖 15/15；N2-S-4 `hideForeignShareDetail` 再删 `lastVisitIp`/`lastVisitUa`；N2-W-1 SpaceView `pull` 清 `loadError`；N2-W-2 `waitForZipUrl` 兜底重新 load；N2-W-3 VaultView `loadFlat` 代次守卫。测试：go test ./... 全绿、Web Vitest 707 例、Android 1029 例。工作区未提交。
 > 最新一轮（2026-12-16，服务端 1.18.99 / Android 2.4.86 / vc297）：索引库 SQLITE_BUSY 修复（`Index.writeMu` 全写者串行化 + busy_timeout 30s + 并发写者测试）；Android 弹窗「完成不自动消失」收口（`FormAction.autoDismiss` 先关再回调 + `InputSheet.validate`，16 处调用点清点）；空间页 Compose 化（`SpaceActivity` 512→190 行 + `ui/space/SpaceScreen` / `SpaceFilesSheet`，裸 `android.app.Dialog` 清零，i18n 基线净减 43 处）；保险箱总览新增「我的系列」入口 + 列表页对齐合集（计数副标题 / 新建 pill / 空态卡 / chevron）；系列接口全部带 `X-Vault-Token` 解锁令牌（此前 401）。go test 全绿、Android 1022 例全绿。
 > 最新一轮（2026-12-16，Web N-19 错误态推广收口）：`LnErrorState` 推广到 12 个视图文件；`VaultView` 三态收口（整块错误态+按范围重试 / 已有内容时内联错误条保留列表 / 部分读取提示），文案归一进 `vault/vaultErrorState.ts` 纯函数（9 例单测含模板结构护栏）；`StorageOverviewTab` 加 `loadError`；Web Vitest 88 文件 / 682 例全绿。
 > 最新一轮（2026-12-16，Android 2.4.85 / vc296）：A-P1-3 播放器跨主机重定向剥 X-Token（`PlayerHttp.kt` + 网络级 `crossHostCredentialStripNetworkInterceptor` + `OkHttpDataSource`）、A-P1-4 离线下载通知权限守卫（`NotifyPermission.canNotify` + `OfflineDownloader` 早退 / catch SecurityException）；Android 1011 例全绿。
@@ -21,9 +24,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.99 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.86（versionCode 297，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.60（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 1.19.0 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.87（versionCode 298，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.61（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
@@ -44,6 +47,14 @@
 - CI：`.github/workflows/ci.yml` **六个任务** —— `go-windows`（测试 / 55% 覆盖门禁 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`design-tokens`（`design/tokens.json` → `tokens.css` / `colors.xml` 漂移门禁）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）、`vuln-scan`（`govulncheck`）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；另有 `android-ci.yml`（仅 `android/**` 改动触发：单测 / lint / debug 打包）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
+
+### 2026-12-17 P1-10 Linux 截图基线 + 服务端 P2 三项（S-P2-2 / S-P2-6 / S-P2-8）收口（工作区未提交）
+
+- **P1-10**：`android/app/src/test/snapshots-linux/` 入库 47 张 PNG（与 Windows 同名同数）；`ScreenshotBaselineGuardTest.kt` 增双目录/数量一致/关键页断言与 CI 断言；`.github/workflows/android-ci.yml` 删自动录制 fallback（缺基线/比对失败 hard fail）。本机无 Linux 环境，基线由 Windows 同名复制，未在 ubuntu runner 实跑。
+- **S-P2-2**（`server/api.go:953-955`）：handleList 分页先 `if limit > len(ents)-off { limit = len(ents) - off }` 再算 end；新增 `TestListPagingHugeLimitDoesNotOverflow`。
+- **S-P2-6**：`server/settings.go` 非 admin 的 `vaultRoots[].dir` 置空，`server/overview.go` 非 admin 的 `libs[].path` 置空；`settings_test.go` / `overview_test.go` 扩断言。
+- **S-P2-8**：`server/trash.go` 默认恢复路径也做 `withinRoot` + `cfg.Resolve` 复核（越界 400）；新增 `TestTrashRestoreRejectsOutsideOrigPath` / `TestTrashRestoreOriginalPathStillWorks`。
+- **测试**：`go test ./... -count=1` 全绿；`ScreenshotBaselineGuardTest` 4 例全绿。
 
 ### 2026-12-17 二轮深度审查待修项收口（9 条，工作区未提交）
 

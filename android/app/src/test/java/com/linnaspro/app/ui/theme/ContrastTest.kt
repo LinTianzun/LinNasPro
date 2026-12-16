@@ -3,6 +3,7 @@ package com.linnaspro.app.ui.theme
 import androidx.compose.ui.graphics.Color
 import com.linnaspro.app.compose.LinNasComposeTheme
 import com.linnaspro.app.compose.LinNasColors
+import com.linnaspro.app.ui.home.heroGradientColors
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -194,5 +195,24 @@ class ContrastTest {
         val bodyTextCount = Regex("Text\\(text,\\s*color\\s*=\\s*lin\\.text\\)").findAll(src).count()
         assertTrue("ConfirmDialog/InfoDialog 正文应为 lin.text(找到 $bodyTextCount 处)", bodyTextCount >= 2)
         assertTrue("弹层正文不应再用 lin.textDim 作为正文色", !src.contains("Text(text, color = lin.textDim)"))
+    }
+
+    // -------------------------------------------- hero 渐变对比度护栏(A-P2-8)
+
+    @Test
+    fun `hero 渐变两端上的白字对比度达标`() {
+        val fg = 0xFFFFFFFF.toInt()
+        val failures = mutableListOf<String>()
+        for (key in LinNasComposeTheme.keys) {
+            val c = LinNasComposeTheme.of(key)
+            val stops = heroGradientColors(c)
+            for ((i, bg) in stops.withIndex()) {
+                val ratio = Contrast.contrastRatio(fg, bg.argb())
+                if (ratio < Contrast.BODY_MIN) {
+                    failures += "$key/${if (i == 0) "top" else "bottom"} ${"%.2f".format(ratio)} < ${Contrast.BODY_MIN}"
+                }
+            }
+        }
+        assertTrue(failures.joinToString("\n", prefix = "hero 渐变白字对比度不达标:\n"), failures.isEmpty())
     }
 }

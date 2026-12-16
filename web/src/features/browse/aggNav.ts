@@ -28,6 +28,40 @@ export function aggRowIndexById<T extends { key: string }>(rows: readonly T[], i
   return rows.findIndex((r) => r.key === id)
 }
 
+/** N-W-7:深链自动翻页的进度预算。
+ *  深链 id 在已加载行里找不到且还有更多页时,不能只看 hasMore ——
+ *  去重零增长(分页位移)时 hasMore 恒 true,会无限 loadMoreAgg。
+ *  连续 2 页零增长,或累计 20 次自动翻页,就必须停下并清掉无效 id。 */
+export const AGG_AUTO_LOAD_MAX = 20
+export const AGG_AUTO_LOAD_ZERO_GROWTH = 2
+export interface AggAutoLoadBudget {
+  pages: number
+  lastLen: number
+  zeroGrowth: number
+}
+
+export function newAggAutoLoadBudget(): AggAutoLoadBudget {
+  return { pages: 0, lastLen: -1, zeroGrowth: 0 }
+}
+
+export function resetAggAutoLoadBudget(b: AggAutoLoadBudget): void {
+  b.pages = 0
+  b.lastLen = -1
+  b.zeroGrowth = 0
+}
+
+/** 返回是否还允许再自动翻一页。调用一次即记一次尝试。 */
+export function takeAggAutoLoad(b: AggAutoLoadBudget, rowCount: number): boolean {
+  if (b.lastLen === rowCount) b.zeroGrowth += 1
+  else {
+    b.zeroGrowth = 0
+    b.lastLen = rowCount
+  }
+  if (b.zeroGrowth >= AGG_AUTO_LOAD_ZERO_GROWTH || b.pages >= AGG_AUTO_LOAD_MAX) return false
+  b.pages += 1
+  return true
+}
+
 /** 详情深链写入查询串:有 id 就带上,没有就删掉,同时保留 scope 等既有参数。
  *  入参按 Vue Router 的 LocationQuery 形状收(string | string[] | null),输出只留字符串。 */
 export function aggDetailQuery(query: Record<string, unknown>, id: string): Record<string, string | undefined> {

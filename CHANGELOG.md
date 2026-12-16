@@ -1,4 +1,26 @@
-## 二轮深度审查待修项收口（2026-12-17，工作区未提交）
+## Android 2.4.87（2026-12-17）三批收口合并发版
+
+- **发版**：Windows 服务端 1.19.0 / Android 2.4.87（versionCode 298） / Web 管理端 2.5.61 同批发布；合并 12-17 三批收口：二轮深度审查待修项 9 条、P1-10 Linux 截图基线 + 服务端 P2 三项（S-P2-2/S-P2-6/S-P2-8）、Windows 测试偶发失败 + N-W-7 + Android 三小 P2（A-P2-5/7/8）。
+- **验证**：`go test ./... -count=1` 全绿、`go vet ./...` 通过；Web Vitest 94 文件 / 711 例全绿；Android 1033 例 0 失败。
+
+## Windows 测试偶发失败 + N-W-7 + Android 三小 P2（A-P2-5/7/8）收口（2026-12-17，已随 1.19.0 发版）
+
+- **Windows 测试偶发失败**：`server/config_write_race_test.go:30-33` 的 `raceTestServer` 注册 `t.Cleanup(func() { _ = s.audit.Close() })`（t.Cleanup 为 LIFO，先于 t.TempDir 清理执行），关闭异步审计 writer 的常开句柄；`go test ./... -count=1` 全绿。
+- **N-W-7**：`web/src/features/browse/aggNav.ts:31-63` 新增 `AggAutoLoadBudget` + `newAggAutoLoadBudget` / `takeAggAutoLoad` / `resetAggAutoLoadBudget`（连续 2 页零增长或累计 20 次自动翻页即停）；`BrowseView.vue:1449-1471` 的 `?id=` 深链回填 watcher 接入预算、找到行或换 id 时 reset；新增 `aggAutoLoad.test.ts`。
+- **A-P2-5**：`Discovery.kt:206-239` discovery 改 `Channel<Unit>(CONFLATED)` + `withTimeoutOrNull(totalTimeoutMs) { firstHit.receive() }`，首命中后只等 `aggregateWindowMs=400` 聚合窗口；`fullWindow=true` 才回旧 3 秒整窗。
+- **A-P2-7**：`HomeTabController.kt:25-110` 六路读取改 `coroutineScope` + `async` 并发；新增 `lastState: HomeUiState?`，`if (next != lastState)` 才 `onState(next)`；新增 `HomeRefreshConcurrencyGuardTest.kt` 2 例。
+- **A-P2-8**：`design/tokens.json` 加 `androidComponentColors.onHero` → `colors.xml:35` 的 `<color name="on_hero">#FFFFFF</color>` → `LinNasAccents.onHero`；`HomeScreenCards.kt:56-122` 引入 `heroGradientColors(lin)`（`.45/.68` 的 LinNasScrim.hero 压暗），3 处 `Color.White` 改 `heroFg`；`ColorTokenGuardTest.kt` 正则扩 `Color.White/Black/Brush` 并重写 `color-baseline.txt`（22 文件）；`ContrastTest.kt` 加 hero 渐变对比度断言。
+- **测试**：`go test ./... -count=1` 全绿（26.053s）、`go vet ./...` 通过；`npm.cmd run test -- --run` 94 文件 / 711 例全绿；`gradlew.bat --no-daemon :app:testDebugUnitTest` BUILD SUCCESSFUL，Android 1033 例 0 失败。工作区未提交、未改版本号。
+
+## P1-10 截图基线 + 服务端 P2 三项收口（2026-12-17，已随 1.19.0 发版）
+
+- **P1-10**：`android/app/src/test/snapshots-linux/` 入库 47 张 PNG（与 Windows 同名同数）；`ScreenshotBaselineGuardTest.kt` 加双目录/数量一致/关键页断言并断言 CI 用 `snapshots-linux` 与 hard fail；`.github/workflows/android-ci.yml` 的「缺 Linux 基线→自动录+上传」fallback 删除（缺目录即 `exit 1`）；`build.gradle.kts:205` 注释改「已入库,与 Windows 同名」。注：本机无 Linux 环境，`snapshots-linux/` 系由 Windows 同名基线复制，需 ubuntu runner 实跑校验。
+- **S-P2-2**：`server/api.go:953-955` handleList 分页先 `if limit > len(ents)-off { limit = len(ents) - off }` 再算 end，`?limit=MaxInt&offset=1` 不再溢出 panic；新增 `TestListPagingHugeLimitDoesNotOverflow`。
+- **S-P2-6**：`server/settings.go` 非 admin 的 `vaultRoots[].dir` 置空 + `server/overview.go` 非 admin 的 `libs[].path` 置空；补 `settings_test.go` / `overview_test.go` 断言。
+- **S-P2-8**：`server/trash.go` 默认恢复的 `it.OrigPath` 也过 `withinRoot(lib.Path, dst)` + `s.cfg.Resolve(VirtualPath(lib, dst))` 复核，越界 400；新增 `TestTrashRestoreRejectsOutsideOrigPath` / `TestTrashRestoreOriginalPathStillWorks`。
+- **测试**：`go test ./... -count=1` 全绿；`ScreenshotBaselineGuardTest` 4 例全绿；`go vet ./...` 通过。工作区未提交、未改版本号。
+
+## 二轮深度审查待修项收口（2026-12-17，已随 1.19.0 发版）
 
 - **Android N2-A-1**：`HttpCore.kt:64-65` 给 `SharedHttp.client` 补挂网络级 `crossHostCredentialStripNetworkInterceptor()`（此前只挂应用级，跨主机 302 会把 X-Token 带给第三方）；`SecurityHardeningTest.kt:44-51` 新增 `sharedHttpHangsNetworkLevelCredentialStrip`。
 - **Android N2-A-2**：`OfflineCacheActivity.kt:66-130` 9 个回调改 `lifecycleScope.launch { withContext(Dispatchers.IO) { … } }`（主线程查 Room 闪退）；`OfflineDownloader.kt:177-182` 的 `retry` 把 `OfflineStore.get` 包进 `withContext(Dispatchers.IO)`；新增 `OfflineCacheThreadAndServerTokenGuardTest.kt` 3 例。

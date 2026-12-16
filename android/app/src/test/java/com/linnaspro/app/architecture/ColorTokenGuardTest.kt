@@ -43,7 +43,11 @@ class ColorTokenGuardTest {
             .toMap()
     }
 
-    private val hexColor = Regex("""(?<![A-Za-z])Color\(0x[0-9A-Fa-f]{8}\)""")
+    // A-P2-8: 除 Color(0x...) 外,也把 Color.White / Color.Black / Brush.White / Brush.Black
+    // 这类「看起来不算颜色、其实也是硬编码」的写法纳入守卫(.copy(alpha = ...) 的前缀照抓)。
+    private val hexColor = Regex(
+        """(?<![A-Za-z])Color\(0x[0-9A-Fa-f]{8}\)|(?<![A-Za-z])(?:Color|Brush)\.(?:White|Black)\b""",
+    )
 
     @Test
     fun 硬编码颜色只减不增() {

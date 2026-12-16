@@ -50,7 +50,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.compose.LinNasAccents
+import com.linnaspro.app.compose.LinNasColors
 import com.linnaspro.app.compose.LinNasScrim
+
+/** A-P2-8:hero 渐变的两端;对比度断言也走这份公式,避免拷贝漂移。 */
+internal fun heroGradientColors(lin: LinNasColors): List<Color> = listOf(
+    lerp(lin.primary, LinNasScrim.hero, .45f),
+    lerp(lin.primary, LinNasScrim.hero, .68f),
+)
+
 @Composable
 internal fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () -> Unit) {
     val lin = LocalLinNasColors.current
@@ -58,9 +67,7 @@ internal fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () ->
     // 设计稿 v6:亮主色 → 紫 的双色渐变(深色主题提亮 top、加紫底),内层叠柔光与底部压暗
     // v5 原型:主色 → 与卡片底色 55% 混合的同色系渐变(不再加紫色)
     // hero 在深浅主题下统一「深色高饱和 + 白字」:浅底 + 深字会像禁用态,也压不住首页第一屏。
-    val heroFg = Color.White
-    val gradTop = lerp(lin.primary, lin.ink, .26f)
-    val gradBottom = lerp(lin.primary, LinNasScrim.hero, .68f)
+    val heroFg = LinNasAccents.onHero
     val shape = RoundedCornerShape(18.dp)
     // P4 微交互:容量读数从 0 缓动上来,进度条同步长出来(而不是一切进来就满格)
     val usedAnim = animatedFloat((state.totalMB - state.freeMB).toFloat())
@@ -77,13 +84,13 @@ internal fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () ->
                 spotColor = lin.primary.copy(alpha = .48f),
             )
             .clip(shape)
-            .background(Brush.linearGradient(listOf(gradTop, gradBottom))),
+            .background(Brush.linearGradient(heroGradientColors(lin))),
     ) {
         // 顶部柔光
         Box(
             Modifier.matchParentSize().background(
                 Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = .14f), Color.Transparent),
+                    listOf(heroFg.copy(alpha = .14f), Color.Transparent),
                     startY = 0f, endY = 240f,
                 ),
             ),
@@ -92,7 +99,7 @@ internal fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () ->
         Box(
             Modifier.matchParentSize().background(
                 Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = .16f), Color.Transparent),
+                    colors = listOf(heroFg.copy(alpha = .16f), Color.Transparent),
                     center = androidx.compose.ui.geometry.Offset(520f, -60f),
                     radius = 520f,
                 ),
@@ -112,7 +119,7 @@ internal fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () ->
             Modifier.matchParentSize().border(
                 1.dp,
                 Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = .22f), Color.White.copy(alpha = .04f)),
+                    listOf(heroFg.copy(alpha = .22f), heroFg.copy(alpha = .04f)),
                 ),
                 shape,
             ),

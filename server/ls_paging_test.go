@@ -110,3 +110,24 @@ func TestListPagingPagesAreStable(t *testing.T) {
 		t.Fatalf("分页累计条目 = %d, want 26", len(seen))
 	}
 }
+
+// TestListPagingHugeLimitDoesNotOverflow 回归:limit=MaxInt 时 off+limit 会整数溢出
+// 变负数,切片越界 panic。任何 offset 下都必须安全返回。
+func TestListPagingHugeLimitDoesNotOverflow(t *testing.T) {
+	s := newListTestServer(t, 25)
+	for _, tc := range []struct {
+		query string
+		want  int
+	}{
+		{"vpath=/lib1&limit=9223372036854775807", 26},
+		{"vpath=/lib1&offset=1&limit=9223372036854775807", 25},
+	} {
+		resp := doList(t, s, tc.query)
+		if resp.Total != 26 {
+			t.Fatalf("%s: total = %d, want 26", tc.query, resp.Total)
+		}
+		if len(resp.Entries) != tc.want {
+			t.Fatalf("%s: entries = %d, want %d", tc.query, len(resp.Entries), tc.want)
+		}
+	}
+}

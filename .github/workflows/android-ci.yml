@@ -78,37 +78,25 @@ jobs:
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
       # 截图基线按 OS 分目录(见 app/build.gradle.kts 的 snapshotsDir),Windows 与 ubuntu
-      # 像素必然不同,所以这里只比对 Linux 基线:
-      #   - 首次(snapshots-linux 不存在):录基线 + 上传 artifact,warning 放行;
-      #   - 已有基线但比对失败:上传 diff + exit 1,恢复真门禁。
+      # 像素必然不同,所以这里只比对 Linux 基线。Linux 基线已入库:目录或文件缺失不再
+      # 自动补录,直接 hard fail(首次入库的一次性迁移已结束)。
       - name: 截图基线比对
         id: screenshots
         continue-on-error: true
         shell: bash
         run: |
           if [ ! -d app/src/test/snapshots-linux ]; then
-            echo "baseline_missing=true" >> "$GITHUB_OUTPUT"
-            echo "verify_failed=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::未发现 Linux 截图基线,本次已录制并上传;请提交到 android/app/src/test/snapshots-linux/ 后门禁自动生效。"
-            ./gradlew --no-daemon :app:recordRoborazziDebug
-          else
-            ./gradlew --no-daemon :app:verifyRoborazziDebug
-            if [ $? -ne 0 ]; then
-              echo "verify_failed=true" >> "$GITHUB_OUTPUT"
-              echo "::error::Linux 截图基线已存在但比对失败,请查看 diff artifact 与上面的报告。"
-              exit 1
-            fi
-            echo "verify_failed=false" >> "$GITHUB_OUTPUT"
+            echo "verify_failed=true" >> "$GITHUB_OUTPUT"
+            echo "::error::未发现 Linux 截图基线,请重新录制并提交 android/app/src/test/snapshots-linux/。"
+            exit 1
           fi
-
-      - name: 上传首次录制的 Linux 截图基线
-        if: steps.screenshots.outputs.baseline_missing == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: roborazzi-linux-baselines
-          path: android/app/src/test/snapshots-linux/
-          if-no-files-found: warn
-          retention-days: 14
+          ./gradlew --no-daemon :app:verifyRoborazziDebug
+          if [ $? -ne 0 ]; then
+            echo "verify_failed=true" >> "$GITHUB_OUTPUT"
+            echo "::error::Linux 截图基线已存在但比对失败,请查看 diff artifact 与上面的报告。"
+            exit 1
+          fi
+          echo "verify_failed=false" >> "$GITHUB_OUTPUT"
 
       - name: 上传截图比对差异
         if: steps.screenshots.outputs.verify_failed == 'true'

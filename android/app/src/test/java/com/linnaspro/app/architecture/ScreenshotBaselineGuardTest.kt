@@ -1,6 +1,8 @@
 package com.linnaspro.app.architecture
 
 import java.io.File
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,17 +14,33 @@ import org.junit.Test
 class ScreenshotBaselineGuardTest {
 
     private val app = File(".")
+    private val windows = File("src/test/snapshots")
+    private val linux = File("src/test/snapshots-linux")
+
+    private fun pngNames(dir: File): Set<String> =
+        dir.listFiles { f -> f.extension == "png" }?.map { it.name }?.toSet() ?: emptySet()
 
     @Test
     fun baselinesAreInTheRepo() {
-        val dir = File("src/test/snapshots")
-        assertTrue("缺少基线目录 src/test/snapshots", dir.isDirectory)
-        val pngs = dir.listFiles { f -> f.extension == "png" } ?: emptyArray()
-        assertTrue("截图基线少于 40 张（实际 ${pngs.size}），是否被误删或未提交", pngs.size >= 40)
-        // 关键页面必须在
-        for (name in listOf("me.png", "files.png", "home.png", "settings.png")) {
-            assertTrue("缺少基线 $name", File(dir, name).isFile)
+        // 两个 OS 目录都要有基线（Windows 开发机 / Linux CI 各一套，不能只留一边）。
+        for (dir in listOf(windows, linux)) {
+            assertTrue("缺少基线目录 ${dir.path}", dir.isDirectory)
+            val pngs = pngNames(dir)
+            assertTrue("${dir.path} 截图基线少于 40 张（实际 ${pngs.size}），是否被误删或未提交", pngs.size >= 40)
+            // 关键页面必须在
+            for (name in listOf("me.png", "files.png", "home.png", "settings.png")) {
+                assertTrue("${dir.path} 缺少基线 $name", File(dir, name).isFile)
+            }
         }
+    }
+
+    @Test
+    fun baselinesAreTheSameForBothOperatingSystems() {
+        assertEquals(
+            "Windows 与 Linux 的截图基线必须同名同数（OS 分目录但覆盖同一批界面）",
+            pngNames(windows),
+            pngNames(linux),
+        )
     }
 
     @Test
@@ -40,9 +58,11 @@ class ScreenshotBaselineGuardTest {
         assertTrue("找不到 android-ci.yml", ci.isFile)
         val t = ci.readText()
         assertTrue("CI 必须在单测里跑 :app:verifyRoborazziDebug", t.contains(":app:verifyRoborazziDebug"))
+        assertTrue("CI 必须比对 Linux 基线目录", t.contains("snapshots-linux"))
+        assertFalse("Linux 基线入库后不得再保留自动录制 fallback", t.contains(":app:recordRoborazziDebug"))
         assertTrue(
-            "比对失败时要给出可操作的提示（下载 Linux 基线或看 diff）",
-            t.contains("roborazzi-linux-baselines"),
+            "缺 Linux 基线时必须 hard fail 并给出可操作的提示",
+            t.contains("未发现 Linux 截图基线"),
         )
     }
 }

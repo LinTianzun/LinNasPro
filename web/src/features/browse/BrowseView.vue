@@ -48,7 +48,7 @@ import { toast } from '@/stores/toast'
 import { jumpVPath, parseJumpPath } from '@/lib/vpathJump'
 import { formatAgo } from '@/lib/recentDirs'
 import { aggEmptyCopy } from './aggRows'
-import { aggDeleteAction, aggDetailQuery, aggRowIndexById, aggStepCursor } from './aggNav'
+import { aggDeleteAction, aggDetailQuery, aggRowIndexById, aggStepCursor, newAggAutoLoadBudget, resetAggAutoLoadBudget, takeAggAutoLoad } from './aggNav'
 import { coverUrlOf, resetCollageBudget } from './useCover'
 import { TRASH_TIME_OPTIONS } from './trashFilter'
 import { selectedVPaths, summarizeBatchResult } from './aggBatch'
@@ -1446,20 +1446,29 @@ useHotkeys(
   { enabled: () => aggNavEnabled.value },
 )
 
+// N-W-7:深链自动翻页的进度预算(跨 watch 回调保持);换 id / 找到行后 reset。
+const deepLinkAutoLoad = newAggAutoLoadBudget()
+
 /** 深链回填:行数据到达后按 id 还原选中;id 无效时清掉参数,不留僵尸链接。 */
 watch(
   [() => route.query.id, aggViewRows, aggLoading, aggLoadingMore, aggHasMore],
   ([idRaw, rows, loading, loadingMore, hasMore]) => {
     if (!aggScope.value || loading || loadingMore) return
     const id = String(idRaw ?? '')
-    if (!id) return
+    if (!id) { resetAggAutoLoadBudget(deepLinkAutoLoad); return }
     const idx = aggRowIndexById(rows, id)
     if (idx < 0) {
       // 深链指向还没翻到的行:未筛选时继续翻页;筛选后的结果集里没有就是没有。
-      if (hasMore && !hasAggQuery(currentAggQuery())) { void loadMoreAgg(); return }
+      // N-W-7:去重零增长时 hasMore 不会变 false —— 连续 2 页零增长/累计 20 次即停。
+      if (hasMore && !hasAggQuery(currentAggQuery()) && takeAggAutoLoad(deepLinkAutoLoad, rows.length)) {
+        void loadMoreAgg()
+        return
+      }
+      resetAggAutoLoadBudget(deepLinkAutoLoad)
       syncAggDetailQuery('')
       return
     }
+    resetAggAutoLoadBudget(deepLinkAutoLoad)
     if (aggRow.value?.key === id) return
     setAggCursor(idx)
   },

@@ -1,0 +1,126 @@
+# 服务端 2.0 准入门槛
+
+> 更新：2026-12-17。当前服务端 **1.19.0**（权威源 `server/config.go:10` 的 `const Version`）；Android 2.4.87 / vc298、Web 2.5.61。
+> 性质：本文是**版本准入判定标准**，不是已排期的承诺，也不要求"性能优化到极致"。它回答一个问题——服务端做到什么程度，可以名正言顺升 2.0。
+> 口径来源：本项目 `CHANGELOG.md` 的 2.0 先例、`docs/ROADMAP_BACKLOG.md`、`docs/PROJECT_PERFORMANCE_2026-12-04.md`、`docs/PERF_BASELINE_2026-12.md`、`docs/FEATURE_ROADMAP.md`。每条门槛都附**当前证据**，复核后若已闭环请销账、不要重复排期。
+
+## 0. 结论先行
+
+**服务端 2.0 不由性能分数决定。**
+
+看本项目自己的先例就清楚：`CHANGELOG.md:1248-1250` 记 Android 从 1.10.1 跳到 2.0.0，原文是"没有破坏性变更，功能上承接这一轮弹层改造"；Web 2.0.0 同样是视觉与交互改造。所以本项目的**大版本号 = 里程碑能力包的标记**，不是 SemVer 意义上的 breaking change。
+
+因此服务端 2.0 的准入门槛是三件事：**卸掉一次兼容债 + 清零可宣告"稳定"的欠账 + 一个够格的发布理由**。性能只要达到"可宣告可靠"的线即可，不追求最优。
+
+## 1. 门 1（硬门槛，不满足不发版）
+
+### 1.1 卸载配对码直升级会话的兼容路径
+
+这是文档里**唯一明确点名要留到大版本处理**的破坏性项。
+
+- 证据：`CHANGELOG.md:654` 原文——"≤2.4.27 的老客户端仍走「配对码直接升级成长期会话」的兼容路径（令牌即码值），**建议下个大版本移除该兼容**"。
+- 代码位置：`server/api.go:402` 的 `s.auth.AdoptSession(...)`、`server/session.go:125-133`（注释直言"不做随机化"）、`server/p0_hardening_test.go:129-138`（幂等与 `Adopted` 标记断言）。
+- 2.0 该做的事：`AdoptSession` 改为**签发新的随机 token 返回给调用方**，不再把配对码原文当会话令牌；老客户端的兼容分支若必须保留，限制 TTL（如 24h）并在响应里给出升级提示。
+- 发布要求：这是破坏性变更，必须在 `CHANGELOG.md` 的 2.0 条目写清兼容性说明（哪些老客户端会受影响、如何升级）。新客户端已走 `/api/pair/claim`，不受影响。
+
+### 1.2 安全欠账：先复核，别照抄 backlog
+
+`docs/ROADMAP_BACKLOG.md:190` 的 BL-023 仍标"部分完成、仍缺 govulncheck 纳入 CI / 分享上传限速 / CSP 评估"。**这句已经过时**——2026-12-17 逐项核对代码后：
+
+| 项 | 真实状态 | 证据 |
+|---|---|---|
+| govulncheck 纳入 CI | ✅ **已落地** | `.github/workflows/ci.yml:137-141`，`govulncheck ./...` 已是 CI 步骤 |
+| CSP 评估 | ✅ **已落地** | `server/ui_handler.go:199-201`（HTML 下发 `uiContentSecurityPolicy`）、`server/security.go:749-761`（分享页 nonce CSP）+ `share_page_xss_test.go` |
+| 限流 | ✅ **通用层已落地，需复核专项** | `server/rate_limit.go:38-141` 滑动窗口、`api.go:187` 包住整个 `/api` 子链、`api.go:232` 包住公开链、`inbox.go:689` 匿名上传按 IP 限流 |
+| 会话哈希 / 锁定持久化 / 安全头 / XFF 信任策略 / 口令常量时间比较 / 非 admin 白名单默认拒绝 | ✅ 已落地 | `ROADMAP_BACKLOG.md:190` 自身已列"已完成"部分 |
+
+**结论**：门 1 在安全上的实际要求转为**复核项**——确认分享下载与分块上传是否有针对目标的专项限速（通用 IP 级限流已覆盖洪水场景），以及删除操作的独立审计记录（`FEATURE_ROADMAP.md:62` 仍标删除审计缺）。复核后若确认缺失，作为 2.0 收口项补齐；若已存在，直接销账。
+
+### 1.3 性能验收门禁（当前最大欠账）
+
+`docs/PROJECT_PERFORMANCE_2026-12-04.md` 与 `docs/PERF_BASELINE_2026-12.md` 反复标注"门禁与真机计数待补，不代表全部验收完成"。前一轮性能优化只有文档数字、没有 CI 守门，2.0 一发就可能被后续提交悄悄回退——`ScreenshotBaselineGuardTest` 的由来（`verify` 一直红着没人发现）就是前车之鉴。
+
+必须交付三件：
+
+1. **CI 阈值断言**：把 `BenchmarkAPISearch` 宽查询 2 万档 P95、`/api/overview` P95 做成 CI 可断言的指标（现有基准已用 `ReportMetric` 上报 P50/P95，缺的是阈值检查）。
+2. **24.5 万档目标机实测**：`PERF_BASELINE_2026-12.md:84-109` 明确"本机未跑完"，需按其中命令在目标机跑完并回填数字（附 `go version`、CPU、磁盘类型、文件系统；NTFS 不可用时注明回退路径）。**不填推算或编造数字**。
+3. **Android 真机计数**：`StartupTrace.kt` / `PlaybackStats.kt` 埋点已交付，但冷启动、首帧、50 任务 inflate 归零都还只是"代码确认"，无真机数字。
+
+## 2. 门 2（够格门槛，让 2.0 名副其实）
+
+`docs/FEATURE_ROADMAP.md` 里两个大件都还是**设计态未落地**，二选一作为 2.0 的门面：
+
+| 候选 | 首个可交付（P0） | 判断 |
+|---|---|---|
+| **视频画质增强**（推荐） | T02 统一 profile 模型 → T03 转码参数化 + 缓存 key 扩展 → T04 手动切档 Web/Android / T05 Web 滤镜预览 | 零新增依赖、不碰单 exe、复用 `transcode.go` 的单飞 / 缓存 / Range / seek；AI 超分已拍板不做。风险最低 |
+| 外置工具框架与工具生态 | E01 数据层 + 预设库 embed → E02 能力标签闸门 → E03 schema + API → E04 Web 预设库 + 动态表单 | 牵扯"服务端执行命令"红线（C·exec admin 双闸门、默认关），复杂度与审计面更大，建议放 2.x |
+
+**替代方案**：若确实没时间落地能力包，可以明确把 2.0 定位成"**稳定化版本**"——但必须在发布说明里写清楚，不能含糊带过。
+
+## 3. 门 3（不阻塞项，别拿这些拖住 2.0）
+
+以下都是 2.x 的持续优化项，**不作为 2.0 的发布阻塞条件**：
+
+- `/api/search` 宽查询 P95 25.468ms 对 25ms 阈值差 0.47ms——文档已拍板"不为达标而重构，另案"（`PROJECT_PERFORMANCE_2026-12-04.md:115`）。
+- 深翻页随 offset 线性增长（2 万档 offset=5000 时 P95 8.020ms vs 首屏 3.345ms）——游标分页另案。
+- 高频 JSON 状态的写放大：15+ 处 `saveLocked()` 全量序列化 + 原子替换，`playback` 每 2s 全量重写所有账号进度（`playback_test.go` 自身注释已点出）。
+- 复合命中缓存、短 TTL 去重——引入写后一致性风险，排在候选收敛之后。
+- `ReconcileAll` 的近线性增长（2 千 P50 19.3ms → 10 万 781.5ms）是**后台路径**，不在请求热路径，不为它重构。
+
+## 4. 性能"够 2.0"的可判定线
+
+满足以下条件即判定"性能维度够 2.0"，不再追加优化：
+
+| 判定项 | 门槛 | 当前状态 |
+|---|---|---|
+| `/api/search` 宽查询 2 万文件 P95 | ≤ 25ms（25.468ms 按另案接受） | ⚠️ 近似达标，不阻塞 |
+| `/api/overview` P95 增长 | 2 千→2 万文件亚线性 | ✅ 已达标（0.568→0.944ms） |
+| 24.5 万档索引 / 对账实测 | 目标机数字回填基线 | ❌ 待目标机实测 |
+| CI 关键 P95 阈值断言 | 存在且会 fail | ❌ 待建 |
+| Android 冷启动 / 首帧真机计数 | 有真机数字 | ❌ 待补 |
+
+## 5. 发版前必须对齐的版本记录
+
+当前版本号是漂的，发 2.0 时一次性对齐（权威源为 `server/config.go:10`）：
+
+| 位置 | 当前值 | 处理 |
+|---|---|---|
+| `server/config.go:10` | 1.19.0 | 权威源，改为 2.0.0 |
+| `README.md:9` | **1.18.98**（落后） | 同步 |
+| `docs/ARCHITECTURE.md:3` | **1.18.98**（落后） | 同步 |
+| `docs/FEATURE_ROADMAP.md:220` | 1.19.0 | 同步 |
+| `AGENTS.md` 版本表 | 1.19.0 | 同步 |
+| `PLAN.md` / `RELEASING.md` / `CHANGELOG.md` | — | 按 `AGENTS.md` 约定同步更新 |
+
+服务端与 Android / Web 版本号互不推算，各自独立演进。
+
+## 6. 发布检查清单
+
+- [ ] 门 1.1：`AdoptSession` 不再把配对码原文当长期令牌；老客户端兼容 TTL 受限；CHANGELOG 写明破坏性影响
+- [ ] 门 1.2：分享 / 上传专项限速与删除审计复核完成（缺失则补齐，已存在则销账）
+- [ ] 门 1.3.1：CI 关键 P95 阈值断言上线
+- [ ] 门 1.3.2：24.5 万档目标机实测数字回填 `PERF_BASELINE_2026-12.md`
+- [ ] 门 1.3.3：Android 冷启动 / 首帧真机计数入库
+- [ ] 门 2：画质增强 P0 落地，或明确宣告 2.0 = 稳定化版本
+- [ ] 版本记录全表对齐（§5）
+- [ ] `go test ./...` + `go vet ./...` 全绿
+- [ ] 若 UI 有变化：先 `npm run build:embed`（在 `web/` 下），再打包 exe 并落 `release/`；产物校验 PE Subsystem = 2（GUI）
+- [ ] 与上游 LinNAS 共存自检：`scripts/check-coexistence.ps1` 通过（端口 / mDNS / 魔数 / 数据目录 / 图标不得回退）
+
+## 7. 验收命令（沿用既有口径，不新造指标）
+
+```powershell
+cd server
+go test ./...
+go vet ./...
+
+# 2000 / 20000 档（50 样本，P50/P95）
+go test -run '^$' -bench 'Benchmark(API|Reconcile)' -benchtime=50x -count=1 .
+# 24.5 万档：目标机运行，结果回填 PERF_BASELINE_2026-12.md
+$env:LINNAS_BENCH_HUGE=1
+go test -run '^$' -bench 'BenchmarkReconcile/files=245000' -benchtime=50x -count=1 .
+```
+
+## 8. 相关文档
+
+[PROJECT_PERFORMANCE_2026-12-04.md](PROJECT_PERFORMANCE_2026-12-04.md) · [PERF_BASELINE_2026-12.md](PERF_BASELINE_2026-12.md) · [ROADMAP_BACKLOG.md](ROADMAP_BACKLOG.md) · [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) · [VIDEO_QUALITY_ARCHITECTURE.md](VIDEO_QUALITY_ARCHITECTURE.md) · [COEXISTENCE.md](COEXISTENCE.md) · [CHANGELOG.md](../CHANGELOG.md) · [AGENTS.md](../AGENTS.md)

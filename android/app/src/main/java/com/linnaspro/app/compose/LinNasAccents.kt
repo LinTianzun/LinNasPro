@@ -20,6 +20,9 @@ object LinNasAccents {
     val lilac: Color @Composable get() = colorResource(R.color.accent_lilac)
     val teal: Color @Composable get() = colorResource(R.color.accent_teal)
 
+    /** 首页 hero 渐变压暗底上的白字(A-P2-8:从硬编码白色收进令牌)。 */
+    val onHero: Color @Composable get() = colorResource(R.color.on_hero)
+
     /** 五色轮换,用于存储库卡片 / 图例 / 分类这类「按序号取色」的场景。 */
     val palette: List<Color>
         @Composable get() = listOf(blue, green, amber, lilac, teal)

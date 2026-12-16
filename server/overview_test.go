@@ -237,6 +237,33 @@ func TestOverviewRecentFiltersByUser(t *testing.T) {
 	}
 }
 
+// TestOverviewHidesLibPathForNonAdmin 存储库绝对路径只给管理员,非管理员拿到空串。
+func TestOverviewHidesLibPathForNonAdmin(t *testing.T) {
+	s, ix := newOverviewTestServer(t)
+	seedOverviewIndex(t, ix, "lib1")
+	var got struct {
+		Libs []overviewLib `json:"libs"`
+	}
+	for _, tc := range []struct {
+		user, role, want string
+	}{
+		{"bob", "user", ""},
+		{"root", "admin", s.cfg.Libraries[0].Path},
+	} {
+		rec := httptest.NewRecorder()
+		s.handleOverview(rec, overviewRequest(tc.user, tc.role))
+		if rec.Code != 200 {
+			t.Fatalf("%s: 状态码 = %d", tc.user, rec.Code)
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("%s: decode: %v", tc.user, err)
+		}
+		if len(got.Libs) != 1 || got.Libs[0].Path != tc.want {
+			t.Fatalf("%s: lib path = %q, want %q", tc.user, got.Libs[0].Path, tc.want)
+		}
+	}
+}
+
 // TestFilterRecentForUser 纯函数:角色过滤与字段兜底。
 func TestFilterRecentForUser(t *testing.T) {
 	entries := []AuditEntry{

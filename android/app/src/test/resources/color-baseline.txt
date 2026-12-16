@@ -1,10 +1,27 @@
 # 硬编码颜色基线(只减不增)。格式: 路径<TAB>次数
 # 由 ColorTokenGuardTest 读取;未登记的文件上限为 0。
 # player/ 下的深色播放器界面与 LinNasDesign 的影院底是刻意固定深色,保留在基线里。
-23	com/linnaspro/app/ui/player/PlayerSheets.kt
-3	com/linnaspro/app/ui/player/PlayerSheetRows.kt
+# 2026-12-17 A-P2-8:守卫把 Color.White/Black 与 Brush.White/Black 也纳入后,按现有存量一次性补齐(覆盖扩容,不是回退)。
+3	com/linnaspro/app/FavColCards.kt
+2	com/linnaspro/app/SpaceMessageList.kt
+5	com/linnaspro/app/compose/LinNasDesign.kt
+2	com/linnaspro/app/ui/detail/FileDetailScreen.kt
+3	com/linnaspro/app/ui/files/FilesListRows.kt
+4	com/linnaspro/app/ui/home/HomeScreenCards.kt
+2	com/linnaspro/app/ui/home/HomeScreenWidgets.kt
+3	com/linnaspro/app/ui/image/ImageFilmstrip.kt
+8	com/linnaspro/app/ui/image/ImageScreen.kt
+1	com/linnaspro/app/ui/media/MediaScreenRows.kt
+5	com/linnaspro/app/ui/media/MediaWatchCard.kt
 2	com/linnaspro/app/ui/player/PlayerLandSheets.kt
-13	com/linnaspro/app/ui/player/PlayerRoot.kt
-7	com/linnaspro/app/ui/player/PlayerOverlay.kt
-1	com/linnaspro/app/compose/LinNasDesign.kt
+12	com/linnaspro/app/ui/player/PlayerOverlay.kt
+5	com/linnaspro/app/ui/player/PlayerPalette.kt
+18	com/linnaspro/app/ui/player/PlayerRoot.kt
+4	com/linnaspro/app/ui/player/PlayerSheetRows.kt
+15	com/linnaspro/app/ui/player/PlayerSheets.kt
 1	com/linnaspro/app/ui/player/PlayerDetailPane.kt
+1	com/linnaspro/app/ui/settings/SettingsAppearanceScreen.kt
+1	com/linnaspro/app/ui/settings/SettingsContentScreen.kt
+1	com/linnaspro/app/ui/vault/SeriesCover.kt
+3	com/linnaspro/app/ui/vault/VaultPanels.kt
+4	com/linnaspro/app/ui/vault/VaultSeriesScreens.kt

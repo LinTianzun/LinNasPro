@@ -288,6 +288,12 @@ func (s *Server) buildOverview(r *http.Request) overviewResp {
 	if s.uploads != nil {
 		resp.Uploads.Active = s.uploads.Count()
 	}
+	// 存储库绝对路径只对管理员可见(与 /api/settings 同口径)。
+	if u := userFrom(r); u != nil && u.Role != "admin" {
+		for i := range resp.Libs {
+			resp.Libs[i].Path = ""
+		}
+	}
 	return resp
 }
 

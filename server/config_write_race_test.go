@@ -1,4 +1,4 @@
-﻿package main
+package main
 
 import (
 	"encoding/json"
@@ -27,6 +27,10 @@ func raceTestServer(t *testing.T) (*Server, string) {
 		Libraries: []Library{{ID: "lib1", Name: "测试库", Path: libDir, Enabled: true}},
 	}
 	s := NewServer(cfg)
+	// audit 的异步写入器持有常开文件句柄,不关掉的话 t.TempDir 的清理
+	// 在 Windows 上会报 unlinkat ... being used by another process。
+	// t.Cleanup 是 LIFO:这里注册的清理先于 t.TempDir 的清理执行。
+	t.Cleanup(func() { _ = s.audit.Close() })
 	return s, dataDir
 }
 

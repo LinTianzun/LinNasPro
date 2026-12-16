@@ -5,10 +5,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -131,7 +134,7 @@ object Discovery {
                     } catch (_: Exception) { }
                 }
             } catch (_: Exception) { }
-            while (System.currentTimeMillis() < deadline) {
+            while (isActive && System.currentTimeMillis() < deadline) {
                 val pkt = DatagramPacket(buf, buf.size)
                 try {
                     sock.receive(pkt)
@@ -200,29 +203,40 @@ object Discovery {
 
     /**
      * 综合发现:UDP 广播 + mDNS + 端口扫描并行进行,结果去重后回调。
-     * 快速路径通常 1~2 秒就能拿到结果。
+     * A-P2-5:第一个结果到达后只留 300~500ms 的聚合窗口就返回(不再干等满 3 秒)。
+     * 需要完整窗口(旧行为)时显式传 fullWindow = true。
      */
     suspend fun discover(
         port: Int = 52780,
+        totalTimeoutMs: Long = 3000,
+        aggregateWindowMs: Long = 400,
+        fullWindow: Boolean = false,
         onFound: (Server) -> Unit = {},
     ): List<Server> = withContext(Dispatchers.IO) {
         val seen = LinkedHashMap<String, Server>()
         val lock = Any()
+        val firstHit = Channel<Unit>(Channel.CONFLATED)
         fun add(s: Server) {
             val key = "${s.ip}:${s.port}"
             val isNew = synchronized(lock) { seen.putIfAbsent(key, s) == null }
             if (isNew) {
+                firstHit.trySend(Unit)
                 try { onFound(s) } catch (_: Exception) { }
             }
         }
         coroutineScope {
-            val a = launch { listenBeacon(2600) { add(it) } }
-            val b = launch { mdns(2500) { add(it) } }
+            val a = launch { listenBeacon { add(it) } }
+            val b = launch { mdns { add(it) } }
             val c = launch { scan(port) { add(it) } }
-            // 给快速通道 3 秒窗口;扫描仍在后台继续,不阻塞 UI
-            delay(3000)
-            a.join(); b.join()
+            if (fullWindow) {
+                delay(totalTimeoutMs)
+            } else {
+                val got = withTimeoutOrNull(totalTimeoutMs) { firstHit.receive() }
+                if (got != null) delay(aggregateWindowMs)
+            }
+            a.cancel(); b.cancel()
             c.cancel()
+            a.join(); b.join(); c.join()
         }
         synchronized(lock) { seen.values.toList() }
     }

@@ -67,6 +67,16 @@ func TestSettingsInfoRedactsPathsForNonAdmin(t *testing.T) {
 		if out["serverName"] != cfg.ServerName {
 			t.Fatalf("%s 的 serverName = %v, want %q", name, out["serverName"], cfg.ServerName)
 		}
+		roots, _ := out["vaultRoots"].([]any)
+		if len(roots) == 0 {
+			t.Fatalf("%s 的 vaultRoots 不应为空", name)
+		}
+		for _, r := range roots {
+			row, _ := r.(map[string]any)
+			if row["dir"] != "" {
+				t.Fatalf("%s 的 vaultRoots dir = %q, want 空字符串", name, row["dir"])
+			}
+		}
 	}
 
 	admin := get(login("root"))
@@ -78,5 +88,10 @@ func TestSettingsInfoRedactsPathsForNonAdmin(t *testing.T) {
 	}
 	if admin["vaultDir"] == "" {
 		t.Fatalf("admin vaultDir 不应为空")
+	}
+	if roots, _ := admin["vaultRoots"].([]any); len(roots) == 0 {
+		t.Fatalf("admin vaultRoots 不应为空")
+	} else if row, _ := roots[0].(map[string]any); row["dir"] == "" {
+		t.Fatalf("admin 的 vaultRoots[0].dir 不应为空")
 	}
 }

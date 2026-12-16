@@ -1,10 +1,17 @@
 {
-    "versionName":  "2.4.86",
-    "versionCode":  297,
-    "file":  "linNasPro-2.4.86-release.apk",
-    "sha256":  "e6bb9d302f004426b6b1fb53e9ddbf06c4df7e6b8d0fa61c86a549cc2746a44c",
-    "notes":  "**弹窗「完成了之后不自动消失」收口**：`ui/sheet/FormSheetHost.kt` 的 `FormAction` 新增 `autoDismiss: Boolean = true`（默认 true）——`FormPanel` 校验（required + validate）通过后**先关弹层再执行动作**，失败留在原地就地报错；与 `SheetDialogs.kt` ConfirmSheet/InputSheet 的「先关再回调」口径一致。16 处调用点逐一清点：库管理 / 维护 / 用户管理（增删改+启停用）/ 保险箱管理 / 分享 / 创建保险箱等删除冗余手动 dismiss；「复制链接 / 二维码」类动作显式 `autoDismiss = false` 保持打开（复制链接后要同时扫码）；`VaultLockPrompt` 解锁弹窗删掉 `close` 形参，失败 toast 后带错误信息重开；`AddLibrarySheet` 主按钮改先 dismiss 再异步建库。`SessionsActivity` 改密弹窗改「先关再异步、失败 toast」；`BackupActivity` 删除零引用的 DeviceNameDialog 死代码，picked 目录归一化为空新增 `backup_dir_invalid` toast 反馈。\n**输入弹层校验前置**：`InputSheetState` 新增 `validate` 回调（如内容搜索要求 ≥2 字符），确认/IME Done 同一入口：空值校验 → validate → 通过才先关闭后回调。\n**空间页 Compose 化**（旧 UI 清零的一步）：`SpaceActivity` 512→190 行纯状态宿主 + `setContent { LinNasTheme { SpaceScreen } }`；新 `ui/space/SpaceScreen.kt`（顶栏/搜索条/多选条/引用条/输入区/上传进度）与 `ui/space/SpaceFilesSheet.kt`（文件聚合面板，缩略图走 `loadThumb`）；`SpaceMessageList` 改 LazyColumn + `sealed SpaceRow` + 纯函数 `buildSpaceRows`（按日分组）；`SpaceFiles.kt` 198→35 行裸 `android.app.Dialog` 清零。发消息乐观上屏 / SSE + 兜底 pull / 会话切换 / 搜索防抖定位 / 多选批量下载转发删除 / 附件「保存到」走 DirBrowserSheet——全部走原状态机不变。5 个 Space 源文件硬编码中文清零（i18n 基线净减 43 处）。\n**保险箱「我的系列」对齐「我的合集」**：保险箱总览存储库卡片下新增「我的系列」入口行（`VaultSeriesEntryRow`，与文件页快捷入口同形态）；系列列表页加计数副标题（「N 个系列」）+「新建系列」pill + 合集同款空态卡（空态 / 无搜索结果两分支）+ 行尾 chevron；顶栏标题修「进入系列列表页标题空白」缺陷。新建 / 重命名 / 删除 / 加内容 / 拖拽重排 / 网格-列表切换 / 搜索全走原状态机。\n**系列接口带解锁令牌**：`ClientVaultSeries.kt` 全部 10 个系列接口加 `X-Vault-Token` 解锁令牌头（此前全部 401），`VaultSeriesLogic` 15 处调用点统一「未解锁先提示再早退」；新增 `VaultSeriesTokenGuardTest` 护栏。\n**测试**：Android 全量单测 1022 例 0 失败（新增 `SpaceRowsTest` 5 例、`VaultSeriesTokenGuardTest`、`SheetDialogsTest` 输入弹层校验 2 例）；`assembleDebug` / `lint` 通过。\n**发版**：已发 `release/linNasPro-2.4.86-release.apk`（7,795,203 字节，`versionCode` 297，sha256 `e6bb9d302f004426b6b1fb53e9ddbf06c4df7e6b8d0fa61c86a549cc2746a44c`，App 内「检查更新」可发现）。",
+    "versionName":  "2.4.87",
+    "versionCode":  298,
+    "file":  "linNasPro-2.4.87-release.apk",
+    "sha256":  "9c7d6776b1f1d590fd90a4574d3c0856d67c675c4c6671e61e6f925d1ed21a2b",
+    "notes":  "**发版**：Windows 服务端 1.19.0 / Android 2.4.87（versionCode 298） / Web 管理端 2.5.61 同批发布；合并 12-17 三批收口：二轮深度审查待修项 9 条、P1-10 Linux 截图基线 + 服务端 P2 三项（S-P2-2/S-P2-6/S-P2-8）、Windows 测试偶发失败 + N-W-7 + Android 三小 P2（A-P2-5/7/8）。\n**验证**：`go test ./... -count=1` 全绿、`go vet ./...` 通过；Web Vitest 94 文件 / 711 例全绿；Android 1033 例 0 失败。",
     "history":  [
+                    {
+                        "version":  "2.4.87",
+                        "notes":  [
+                                      "**发版**：Windows 服务端 1.19.0 / Android 2.4.87（versionCode 298） / Web 管理端 2.5.61 同批发布；合并 12-17 三批收口：二轮深度审查待修项 9 条、P1-10 Linux 截图基线 + 服务端 P2 三项（S-P2-2/S-P2-6/S-P2-8）、Windows 测试偶发失败 + N-W-7 + Android 三小 P2（A-P2-5/7/8）。",
+                                      "**验证**：`go test ./... -count=1` 全绿、`go vet ./...` 通过；Web Vitest 94 文件 / 711 例全绿；Android 1033 例 0 失败。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.86",
                         "notes":  [
@@ -127,15 +134,6 @@
                                       "**存储一键清理建议**：服务端新增只读 `GET /api/storage/suggestions?lib=`（`server/analysis_suggest.go`）：复用最近一次重复扫描缓存（按浪费体积 Top10）、≥500MB 大文件 Top10、≥100MB 且 730 天未改动 Top10，返回 `items[{kind,title,detail,bytes,count,paths}]` 与 `totalReclaimBytes`（只累计重复/陈旧，大文件不重复计入）；7 例单测。Web 存储页新增「清理建议」页签（可回收汇总、展开路径、查看文件、二次确认清理进回收站）；Android 存储页 `CleanupCard` 下新增建议卡（同口径，文案走 `strings_storage_suggest.xml`），6 例单测。",
                                       "**跨设备播放进度（BL-013）复验**：服务端 `playback.json` 按账号保存（已在备份清单），`/api/playback`、`/api/playback/recent` 与 Web `PlayerModal/audioController`、Android `PlayerProgressTranscode/PlayerPlaylistFlow` 读写链路完整，本轮双端复验通过，无缺口。",
                                       "测试：服务端 `go vet` + `go test ./...` 全绿（新增 `TestSpaceConv*` 9 例、`analysis_suggest` 7 例）；Web Vitest **538 例** + `vue-tsc`/`vite build` 通过；Android 全量单测 **925 例** 绿（含 SpaceSplit/I18n/ColorToken/Typography 护栏）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.75",
-                        "notes":  [
-                                      "**Android「上传收集箱」补齐完整管理**（服务端 M56 起就有接口，Android 端此前完全没有页面）：「我的」页安全组新增入口 → 收集箱列表（名称、目标目录、有效期剩余、已接收数、待审核文件数与体积、是否设密码）；新建表单走 `DirBrowserSheet` 选目标目录，可设有效期（1–8760 小时）、最多文件数（1–200）、单文件上限（1–10240 MB）、允许的扩展名、可选密码，创建后直接给出链接与二维码；卡片可复制链接、查看二维码、删除（二次确认）；「待审核」列表支持多选，归档到目标目录或丢弃（均二次确认）。页面按现有拆分习惯：`InboxActivity` 只留状态机与骨架（≤420 行），逻辑在 `ui/inbox/InboxLogic.kt`（`inboxExpiry/inboxSizeText/inboxParseExts/inboxToggleAllVisible/inboxValidateCreate`），另有 `InboxCreate.kt`、`InboxActions.kt`、`InboxScreen.kt`、`InboxPendingScreen.kt`；新增 `InboxSplitGuardTest`、`InboxLogicTest`、`InboxScreenTest`。文案中英各一份、FLAG_SECURE、颜色走主题 token。",
-                                      "**服务端分享链接访问明细（最多 50 条）**：`Share` 新增 `recent` 环形缓冲（时间 / IP / 截断到 120 字节的 UA / 动作 visit|download / 结果 ok|password-fail|expired|blocked），在分享页 API（`handleShareInfo`）、预览（`handleShareRaw`）与票据下载（`/api/sl/{ticket}`）处逐次记录；`GET /api/shares` 列表对**非管理员且非创建者**抹掉逐条明细（汇总数字仍保留），新增 `GET /api/shares/access?id=` 只给管理员/创建者（单机形态视为本机所有者）。明细随 shares.json 合并窗口落盘。新增 `share_audit_test.go` 6 例（环形上限/UA 截断/未知分享忽略/Close 落盘/权限/接口形状+脱敏）。",
-                                      "**Web 分享「访问统计」弹窗新增「最近访问明细」**：打开时按 `row.key` 拉 `/api/shares/access`，逐条显示「时间 · 浏览/下载 · 成功/密码错误/链接过期/已拦截」与「IP · 短 UA」，空态给「暂无记录」，无权限/失败只给一行提示、不影响原有汇总。纯逻辑在 `web/src/lib/shareAccess.ts`（`shareAccessSection/shareAccessRows/shortUa`）并补 `shareAccess.test.ts` 5 例；`aggregate.spec.ts` 与 `browse-aggregate-consistency.spec.ts` 补 mock 与断言。",
-                                      "测试：`go vet` + `go test ./...` 全绿；Android 全量单测 **909 例**绿；Web Vitest **520 例** + `vue-tsc` 无错 + Playwright（aggregate / browse-aggregate-consistency）**42 例**通过。"
                                   ]
                     }
                 ]

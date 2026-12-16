@@ -950,6 +950,9 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 		if off > len(ents) {
 			off = len(ents)
 		}
+		if limit > len(ents)-off {
+			limit = len(ents) - off
+		}
 		end := off + limit
 		if end > len(ents) {
 			end = len(ents)

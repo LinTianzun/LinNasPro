@@ -44,8 +44,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 297
-        versionName = "2.4.86"
+        versionCode = 298
+        versionName = "2.4.87"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只打包手机需要的 ABI,去掉 x86/x86_64 的 native 库,减小安装包体积。
         ndk {
@@ -202,7 +202,7 @@ dependencies {
 // 像素级比对与操作系统强相关——字体栅格化、抗锯齿、默认字体族都不同,同一张基线在
 // Windows 和 ubuntu 上必然出现几十万像素的差异。所以按 OS 分目录各存一套,互不干扰:
 //   Windows 开发机 -> src/test/snapshots/*.png        (已入库)
-//   Linux CI      -> src/test/snapshots-linux/*.png   (首次由 CI 录制后入库)
+//   Linux CI      -> src/test/snapshots-linux/*.png   (已入库,与 Windows 同名)
 val snapshotsDir = if (System.getProperty("os.name").lowercase().contains("linux")) {
     "src/test/snapshots-linux"
 } else {

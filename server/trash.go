@@ -522,6 +522,17 @@ func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		dst = filepath.Join(destAbs, it.Name)
+	} else {
+		// 默认回原位置:OrigPath 来自回收站 meta,恢复前也必须做越界/符号链接复核,
+		// 不能只信历史记录(与显式 dest 走同一套 Resolve 校验)。
+		if !withinRoot(lib.Path, dst) {
+			writeErr(w, 400, "原始位置无效")
+			return
+		}
+		if rl, _, err := s.cfg.Resolve(VirtualPath(lib, dst)); err != nil || rl == nil || rl.ID != lib.ID {
+			writeErr(w, 400, "原始位置无效")
+			return
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		writeErr(w, 500, "创建目录失败")
