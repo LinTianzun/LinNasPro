@@ -51,3 +51,4 @@
 32	com/linnaspro/app/ui/tabs/TransferTabController.kt
 16	com/linnaspro/app/upload/UploadService.kt
 3	com/linnaspro/app/ui/player/PlayerSheetsController.kt
+1	com/linnaspro/app/ui/home/HomeScreenCards.kt
