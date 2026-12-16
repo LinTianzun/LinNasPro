@@ -29,6 +29,8 @@ import { buildStorageActions } from '@/lib/storageActions'
 import type { StorageAction } from '@/lib/storageActions'
 import { askConfirm } from '@/lib/confirm'
 import * as st from '@/api/modules/storage'
+import { useStorageLibMgmt } from './useStorageLibMgmt'
+import { useStorageCharts } from './useStorageCharts'
 import { healthClass, toleranceText } from './storageShared'
 import type { LargePreset, StorageTabApi, StorageTotals } from './storageShared'
 
@@ -139,136 +141,14 @@ async function load() {
 }
 
 // 存储库卡片操作菜单
-const libMenuId = ref('')
-function libMenuItems() {
-  return [
-    { key: 'browse', label: '浏览文件', icon: 'folder' },
-    { key: 'settings', label: '存储库设置', icon: 'settings' },
-    { key: 'remove', label: '移除存储库', icon: 'trash', danger: true }
-  ]
-}
-function onLibMenu(
-  l: { id: string; name: string; path: string; readOnly: boolean; enabled: boolean },
-  key: string
-) {
-  if (key === 'browse') router.push(`/browse?lib=${l.id}`)
-  else if (key === 'settings') openRename(l)
-  else if (key === 'remove') void removeLibrary(l)
-}
-
-// 添加存储库:选服务器目录 → 自定义库名
-const addPickOpen = ref(false)
-const addNameOpen = ref(false)
-const addPath = ref('')
-const addName = ref('')
-const addBusy = ref(false)
-
-function openAddLib() {
-  addPickOpen.value = true
-}
-function onAddPathPicked(p: string) {
-  addPath.value = p
-  addPickOpen.value = false
-  addName.value = p.split(/[\\/]/).filter(Boolean).pop() ?? ''
-  addNameOpen.value = true
-}
-async function confirmAddLib() {
-  const path = addPath.value.trim()
-  if (!path || addBusy.value) return
-  addBusy.value = true
-  try {
-    await apiAddLib(
-      addName.value.trim() || path.split(/[\\/]/).filter(Boolean).pop() || '新目录',
-      path
-    )
-    addNameOpen.value = false
-    addPath.value = ''
-    addName.value = ''
-    toast('存储库已添加', 'ok')
-    await app.refreshLibs()
-    await load()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '添加失败', 'err')
-  } finally {
-    addBusy.value = false
-  }
-}
-
-// 存储库设置:库名 / 目录 / 只读
-const renameOpen = ref(false)
-const renameTarget = ref<{
-  id: string
-  name: string
-  path: string
-  readOnly: boolean
-  enabled: boolean
-} | null>(null)
-const renameName = ref('')
-const renamePath = ref('')
-const renameReadOnly = ref(false)
-const settingsPickOpen = ref(false)
-const renameBusy = ref(false)
-
-function openRename(l: {
-  id: string
-  name: string
-  path: string
-  readOnly: boolean
-  enabled: boolean
-}) {
-  renameTarget.value = {
-    id: l.id,
-    name: l.name,
-    path: l.path,
-    readOnly: l.readOnly,
-    enabled: l.enabled
-  }
-  renameName.value = l.name
-  renamePath.value = l.path
-  renameReadOnly.value = l.readOnly
-  renameOpen.value = true
-}
-function onSettingsPathPicked(p: string) {
-  renamePath.value = p
-  settingsPickOpen.value = false
-}
-async function confirmRename() {
-  const t = renameTarget.value
-  const name = renameName.value.trim()
-  if (!t || !name || renameBusy.value) return
-  renameBusy.value = true
-  try {
-    await apiUpdateLib(t.id, {
-      name,
-      path: renamePath.value.trim() || t.path,
-      readOnly: renameReadOnly.value,
-      enabled: t.enabled
-    })
-    renameOpen.value = false
-    toast('存储库设置已更新', 'ok')
-    await app.refreshLibs()
-    await load()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '保存失败', 'err')
-  } finally {
-    renameBusy.value = false
-  }
-}
-
-async function removeLibrary(l: { id: string; name: string }) {
-  if (!(await askConfirm(`移除存储库「${l.name}」?\n仅从列表取消注册,不会删除磁盘上的任何文件。`)))
-    return
-  try {
-    await apiRemoveLib(l.id)
-    toast('存储库已移除', 'ok')
-    await app.refreshLibs()
-    await load()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '移除失败', 'err')
-  }
-}
-
-/** 概览统计:总容量 / 已用 / 可用 / 文件数。 */
+const {
+  libMenuId, libMenuItems, onLibMenu,
+  addPickOpen, addNameOpen, addPath, addName, addBusy,
+  openAddLib, onAddPathPicked, confirmAddLib,
+  renameOpen, renameTarget, renameName, renamePath, renameReadOnly, settingsPickOpen, renameBusy,
+  openRename, onSettingsPathPicked, confirmRename,
+  removeLibrary,
+} = useStorageLibMgmt({ load })
 const overviewStats = computed(() => {
   const libs = libOverview.value?.libs ?? []
   const total = libs.reduce((a, l) => a + Math.max(0, l.totalMB) * 1024 * 1024, 0)
@@ -578,95 +458,11 @@ const stvMemHist = ref<number[]>([])
 const stvUpHist = ref<number[]>([])
 const stvDnHist = ref<number[]>([])
 
-function stvPush(arr: number[], v: number) {
-  arr.push(Math.max(0, v))
-  if (arr.length > HIST_WINDOW) arr.shift()
-}
-
-/** 把当前 overview 的真实值追加到时序,不做随机抖动。 */
-function stvSample() {
-  const o = libOverview.value
-  if (!o) return
-  stvPush(stvCpuHist.value, o.system?.cpuPct ?? 0)
-  stvPush(stvMemHist.value, o.system?.memPct ?? 0)
-  stvPush(stvUpHist.value, o.system?.upBps ?? 0)
-  stvPush(stvDnHist.value, o.system?.downBps ?? 0)
-}
-
-/** 三张趋势图是否已攒够采样点:不足时改用占位块,避免出现纯空框。 */
-const stvChartsReady = computed(
-  () =>
-    stvCpuHist.value.length >= STV_MIN_SAMPLES &&
-    stvMemHist.value.length >= STV_MIN_SAMPLES &&
-    stvUpHist.value.length >= STV_MIN_SAMPLES
-)
-
-/** 概览页轮询:只刷新 overview 轻量数据并采样,不触发磁盘 / 索引等重查询。 */
-async function poll() {
-  if (!active.value || document.visibilityState !== 'visible') return
-  try {
-    libOverview.value = await st.overview()
-    stvSample()
-  } catch {
-    /* 单次采样失败忽略,下一次继续 */
-  }
-}
-
-/** SVG viewBox — 折线图 100×40 网格, preserveAspectRatio none 撑满容器 */
-const sparkViewBox = '0 0 100 40'
-
-/** 折线 path — 把 0..max 映射到 0-40(Y 轴翻转,上方=高值) */
-function sparkLine(arr: number[], max = 100): string {
-  if (arr.length < 2) return ''
-  const w = 100
-  const h = 40
-  const step = w / (arr.length - 1)
-  const top = Math.max(1, max)
-  return arr
-    .map(
-      (v, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)},${(h - (v / top) * h).toFixed(1)}`
-    )
-    .join(' ')
-}
-
-/** 面积 path — 折线 + 下底线闭合 */
-function sparkArea(arr: number[], max = 100): string {
-  if (arr.length < 2) return ''
-  const w = 100
-  const h = 40
-  const step = w / (arr.length - 1)
-  const top = Math.max(1, max)
-  let d = arr
-    .map(
-      (v, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)},${(h - (v / top) * h).toFixed(1)}`
-    )
-    .join(' ')
-  d += ` L${w},${h} L0,${h} Z`
-  return d
-}
-
-/** 网络折线的动态上限:至少 1 KB/s,跟随窗口内峰值,避免小流量被压成直线。 */
-const stvNetMax = computed(() => Math.max(1024, ...stvUpHist.value, ...stvDnHist.value))
-const stvUpBps = computed(() => libOverview.value?.system?.upBps ?? 0)
-const stvDownBps = computed(() => libOverview.value?.system?.downBps ?? 0)
-
-/** uptime 友好化 */
-const stvUptimeStr = computed(() => {
-  const sec = libOverview.value?.system?.uptimeSec ?? 0
-  if (sec < 60) return `${sec}s`
-  if (sec < 3600) return `${Math.floor(sec / 60)}m ${sec % 60}s`
-  const h = Math.floor(sec / 3600)
-  if (h < 24) return `${h}h ${Math.floor((sec % 3600) / 60)}m`
-  return `${Math.floor(h / 24)}d ${h % 24}h`
-})
-
-async function onFilterChange() {
-  await load()
-}
-
-/** 归档完成后刷新「长期未访问」预览(与原 onArchiveDest 里的那次请求一致)。 */
-async function reloadStale() {
-  await loadStalePreview()
+const {
+  stvCpuHist, stvMemHist, stvUpHist, stvDnHist,
+  stvChartsReady, stvNetMax, stvUpBps, stvDownBps, stvUptimeStr,
+  sparkLine, sparkArea, poll,
+} = useStorageCharts(libOverview)
 }
 
 onBeforeUnmount(() => {
