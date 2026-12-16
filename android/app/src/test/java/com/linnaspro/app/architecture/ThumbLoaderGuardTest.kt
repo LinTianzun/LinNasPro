@@ -31,7 +31,7 @@ class ThumbLoaderGuardTest {
         "com/linnaspro/app/ui/media/MediaScreen.kt",
         "com/linnaspro/app/ui/files/FilesList.kt",
         "com/linnaspro/app/ui/files/FileDetailPane.kt",
-        "com/linnaspro/app/ui/vault/VaultScreen.kt",
+        "com/linnaspro/app/ui/vault/VaultRows.kt",
         "com/linnaspro/app/ui/vault/SeriesCover.kt",
     )
 
