@@ -9,6 +9,7 @@ import LnInput from '@/components/ui/LnInput.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import Breadcrumb from '@/features/browse/Breadcrumb.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import SelectionBar from '@/features/browse/SelectionBar.vue'
@@ -71,6 +72,7 @@ import { useHotkeys } from '@/lib/hotkeys'
 import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
 import { VAULT_ADMIN_NOTICE, vaultAdminSurfaceAllowed } from '@/lib/vaultAdminGates'
 import { shouldOpenOnClick } from './vaultClick'
+import { flatFallbackMessage } from './vaultErrorState'
 import {
   dirMapOf,
   findRootByKey,
@@ -105,6 +107,8 @@ function loadView(): ViewMode {
 
 const path = ref('') // 相对保险箱根(""=根)
 const entries = ref<VaultEntry[]>([])
+/** 最近一次成功列目录的路径:失败时据此区分「换目录失败」(整块错误态)与「原地刷新失败」(保留列表 + 内联提示)。 */
+const loadedPath = ref('')
 // 保险箱最外层「存储库总览」：根层先列出参与保险箱的存储库卡片，
 // 点卡片才进入该库的保险箱；主根卡进入后用 rootFocus='primary' 区分（逻辑路径仍是 ""）。
 const roots = ref<VaultRootStat[]>([])
@@ -127,6 +131,10 @@ const isRootOverview = computed(
 )
 const loading = ref(false)
 const error = ref('')
+/** 平铺清单(全部 / 分类)的失败原因:服务端 flat 挂掉时会被 walkVault 兜底,兜底也空才算真失败。 */
+const flatError = ref('')
+/** 系列列表的失败原因:拿不到列表时不能拿空数组冒充「还没有系列」。 */
+const seriesError = ref('')
 const view = ref<ViewMode>(loadView())
 const thumbFailed = ref(new Set<string>())
 
@@ -163,9 +171,11 @@ const KIND_TABS: { k: string; label: string; icon: string }[] = [
   { k: 'other', label: '其他', icon: 'file' },
 ]
 
-/** 深度 ≤5、最多 2000 项;仅作旧服务端兜底,新服务端走 /api/vault/flat。 */
-async function walkVault(from = ''): Promise<VaultEntry[]> {
+/** 深度 ≤5、最多 2000 项;仅作旧服务端兜底,新服务端走 /api/vault/flat。
+ *  返回 failed(有目录读失败)以便区分「保险箱本来就是空的」与「根本没读到」。 */
+async function walkVault(from = ''): Promise<{ list: VaultEntry[]; failed: number }> {
   const out: VaultEntry[] = []
+  let failed = 0
   const queue: { path: string; depth: number }[] = [{ path: from, depth: 0 }]
   while (queue.length && out.length < 2000) {
     const batch = queue.splice(0, 4)
@@ -174,6 +184,7 @@ async function walkVault(from = ''): Promise<VaultEntry[]> {
         try {
           return { job, list: await vaultLs(vault.vt, job.path) }
         } catch {
+          failed += 1
           return { job, list: [] as VaultEntry[] }
         }
       }),
@@ -186,7 +197,7 @@ async function walkVault(from = ''): Promise<VaultEntry[]> {
       }
     }
   }
-  return out
+  return { list: out, failed }
 }
 
 /** reset=true 重拉首页与统计;false 为滚动到底追加下一页。 */
@@ -214,19 +225,28 @@ async function loadFlat(reset = true) {
     serverFlat.value = reset ? [...r.items] : [...serverFlat.value, ...r.items]
     flatOffset.value = serverFlat.value.length
     if (r.counts.dirs + r.counts.files === 0) {
-      flat.value = await walkVault('')
+      const fb = await walkVault('')
+      flat.value = fb.list
       flatCounts.value = null
       flatTotal.value = flat.value.length
       flatOffset.value = flat.value.length
+      // 一条都读不到才算失败(整块错误态);读了一部分只做提示(清单可能不完整)。
+      flatError.value = flatFallbackMessage(fb.failed, fb.list.length)
     } else {
       flat.value = serverFlat.value
+      flatError.value = ''
     }
-  } catch {
+  } catch (e) {
     if (reset) {
-      flat.value = await walkVault('')
+      const fb = await walkVault('')
+      flat.value = fb.list
       flatCounts.value = null
       flatTotal.value = flat.value.length
       flatOffset.value = flat.value.length
+      // 兜底读到了部分文件:走内联提示而不是整块错误态,列表照样能看。
+      flatError.value = flatFallbackMessage(fb.failed, fb.list.length, errText(e, '未知错误'))
+    } else {
+      flatError.value = `加载更多失败：${errText(e, '未知错误')}`
     }
   } finally {
     flatLoading.value = false
@@ -296,6 +316,39 @@ const displayEntries = computed<VaultEntry[]>(() => {
   }
   return out.sort(byName)
 })
+
+/**
+ * 当前范围的失败原因:目录浏览=目录读取,系列=系列列表,平铺清单(全部/按类型)=清单读取。
+ * 系列内下钻(s:*)的失败由 seriesDrillError / seriesFlatError 就地提示,不进这里。
+ */
+const scopeError = computed(() => {
+  if (scope.value === 'dir') return error.value
+  if (scope.value === 'series') return seriesError.value
+  if (scope.value === 'all' || String(scope.value).startsWith('k:')) return flatError.value
+  return ''
+})
+
+/** 当前范围是否已有内容:有内容时失败只给内联提示,不整块替换已经渲染出来的列表。 */
+const scopeHasContent = computed(() => {
+  // 根层总览显示的是存储库卡片(由 loadRoots 驱动),就算目录读取挂了也算「有内容」。
+  if (scope.value === 'dir') return entries.value.length > 0 || isRootOverview.value
+  if (scope.value === 'series') return series.value.length > 0
+  return displayEntries.value.length > 0
+})
+
+/** 错误块标题:按范围说清楚是哪一块没读出来。 */
+const scopeErrorTitle = computed(() => {
+  if (scope.value === 'series') return '系列列表没加载出来'
+  if (scope.value === 'all' || String(scope.value).startsWith('k:')) return '保险箱清单没加载出来'
+  return '保险箱内容没加载出来'
+})
+
+/** 错误态的「重试」:按当前范围重新拉对应数据源。 */
+function retryScope() {
+  if (scope.value === 'series') void loadSeries()
+  else if (scope.value === 'dir') void load()
+  else void loadFlat(true)
+}
 
 
 const selection = useVaultSelection(() => displayEntries.value)
@@ -884,14 +937,17 @@ const seriesTitle = computed(() =>
 async function loadSeries() {
   if (!vault.vt) {
     series.value = []
+    seriesError.value = ''
     return
   }
   try {
     const r = await vaultSeriesList(vault.vt)
     series.value = r.items ?? []
+    seriesError.value = ''
     await migrateLocalSeries()
-  } catch {
+  } catch (e) {
     series.value = []
+    seriesError.value = `读取系列失败：${errText(e, '未知错误')}`
   }
 }
 
@@ -1132,6 +1188,7 @@ async function load() {
   error.value = ''
   try {
     entries.value = await vaultLs(vault.vt, path.value)
+    loadedPath.value = path.value
     if (path.value === '') void loadRoots()
   } catch (e) {
     const msg = e instanceof Error ? e.message : '读取失败'
@@ -1141,7 +1198,8 @@ async function load() {
     } else {
       error.value = msg
     }
-    entries.value = []
+    // 原地刷新失败:保留已渲染的列表(内联提示);换目录失败:清掉旧目录的内容(整块错误态)。
+    if (loadedPath.value !== path.value) entries.value = []
   } finally {
     loading.value = false
   }
@@ -2117,8 +2175,22 @@ useHotkeys(
         </div>
       </div>
         <div class="vault__body" @scroll="onFlatScroll">
-        <div v-if="error" class="vault__error">{{ error }}</div>
-        <LnSpinner v-if="loading" class="vault__loading" />
+        <!-- 已经有内容时刷新失败:保留已渲染的列表,只给一条内联提示 + 重试 -->
+        <div v-if="scopeError && scopeHasContent" class="vault__inline-error" role="alert" data-testid="vault-inline-error">
+          <LnIcon name="alert" :size="14" />
+          <span>{{ scopeError }}</span>
+          <LnBtn size="sm" variant="ghost" data-testid="vault-inline-error-retry" @click="retryScope">重试</LnBtn>
+        </div>
+        <LnSpinner v-if="!scopeError && loading" class="vault__loading" />
+        <!-- 当前范围一条数据都没读到:整块错误态 + 重试(和「还没有内容」的空态区分开) -->
+        <LnErrorState
+          v-else-if="scopeError && !scopeHasContent"
+          :title="scopeErrorTitle"
+          :hint="scopeError"
+          :busy="loading"
+          data-testid="vault-error"
+          @retry="retryScope"
+        />
         <div v-else-if="scope === 'series'" class="vseries" :class="{ 'vseries--list': view === 'list' }" data-testid="series-list">
           <article
             v-for="it in series"
@@ -3568,7 +3640,19 @@ useHotkeys(
 .vault__seg { display: inline-flex; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; }
 .vault__seg-btn { width: 34px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--l-text-dim); }
 .vault__seg-btn--on { background: var(--l-primary); color: var(--l-on-primary); }
-.vault__error { font-size: var(--fs-sm); color: var(--l-danger); }
+/* 已有内容时失败的内联错误条:列表保留,错误只占一行 */
+.vault__inline-error {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+}
+.vault__inline-error > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vault__loading { align-self: center; margin: var(--sp-8) 0; }
 .vault__list { display: flex; flex-direction: column; gap: 2px; }
 /* 系列内下钻的加载/失败态:明确可辨认,可重试,不再把空数组当成空文件夹。 */

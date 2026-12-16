@@ -1,3 +1,11 @@
+## Web 错误态推广收口（2026-12-16，N-19 / A10，Web 2.5.60 内改进）
+
+- **`LnErrorState` 从 4 个文件推广到 12 个视图文件**：`VaultView` / `MediaView` / `StorageOverviewTab` / `SearchView` / `MusicView` / `RemoteView` / `ProfileView` / `PairView` 全部接入，用户不再分不清「没有数据」和「加载失败」；聚合范围继续走 `AggStatePane`（同组件）。
+- **`VaultView` 错误态收口为三态**：当前范围一条数据都没读到 → 整块错误态（`LnErrorState` + 按范围重试）；已有内容时刷新失败 → 内联错误条（保留已渲染列表，不整块替换）；平铺清单部分目录读取失败 → 只提示「清单可能不完整」。换目录失败清掉旧目录内容，原地刷新失败保留内容；根层总览（存储库卡片）失败时按「有内容」处理给内联条。
+- **文案归一进纯函数**：`web/src/features/vault/vaultErrorState.ts` 的 `flatFallbackMessage()` 统一「全部读到=空串 / 部分读到=内联提示 / 一条没读到=整块文案」三态，杜绝模板里手拼文案漂移。
+- **`StorageOverviewTab`**：新增 `loadError` ref——首次加载失败给整块 `LnErrorState` + 重试，刷新失败给内联错误条（不再只 `toast` 一条就沉了）。
+- **测试**：新增 `vaultErrorState.test.ts` 9 例（三态文案矩阵 + VaultView 模板结构护栏：内联条 / 整块态必须存在、旧 `.vault__error` 裸条不得复活）；Web Vitest 88 文件 / 682 例全绿，`vue-tsc` 干净。
+
 ## Android 2.4.85（2026-12-16）A-P1-3 播放器跨主机重定向剥 X-Token · A-P1-4 离线下载通知权限守卫
 
 - **A-P1-3 播放器跨主机重定向剥凭据**：`PlayerController` 的播放数据源从 `DefaultHttpDataSource.Factory`（内部走 `HttpURLConnection`，302 跨主机跳转时 `X-Token` 会原样跟过去）换成 `OkHttpDataSource.Factory(PlayerHttp.client)`；新增 `PlayerHttp.kt`（播放器专用 `OkHttpClient`：应用级 `crossHostCredentialStripInterceptor()` + **网络级** `crossHostCredentialStripNetworkInterceptor()` + `serverTokenInterceptor()` + `TlsTrust.configure`）。`HttpCore.kt` 新增 `crossHostCredentialStripNetworkInterceptor()`：OkHttp 的应用级拦截器只跑一遍，重定向的每一跳由 `RetryAndFollowUpInterceptor` 内部重建请求、不会重过应用级拦截器，只有网络级拦截器每跳都跑，跨主机那一跳才能把 `X-Token` / `Authorization` / `X-Device-Id` / `X-Device-Name` 剥掉；`TransferHttp` 同挂两道拦截器；`build.gradle.kts` 增 `androidx.media3:media3-datasource-okhttp:1.4.1`。

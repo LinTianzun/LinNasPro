@@ -7,6 +7,7 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import LnCard from '@/components/ui/LnCard.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnField from '@/components/ui/LnField.vue'
@@ -56,6 +57,8 @@ const dups = ref<st.DupStatus | null>(null)
 // ---- 概览 / 存储库管理 ----
 const libOverview = ref<st.OverviewResp | null>(null)
 const libsLoading = ref(false)
+/** 概览整块读取失败的原因:一条数据都没读到时给整块错误态,刷新失败时给内联提示(N-19)。 */
+const loadError = ref('')
 
 const libCards = computed(() =>
   app.libs.map((l) => {
@@ -109,6 +112,7 @@ function libUsedPct(l: { totalMB: number; freeMB: number }): number {
 
 async function load() {
   libsLoading.value = true
+  loadError.value = ''
   try {
     libOverview.value = await st.overview()
     stvSample()
@@ -127,7 +131,8 @@ async function load() {
     await loadStalePreview()
     emit('totals', overviewStats.value)
   } catch (e) {
-    toast(e instanceof Error ? e.message : '读取存储库失败', 'err')
+    // 已有内容时不 toast 轰炸,由模板的内联错误条提示;一条都没读到时给整块错误态。
+    loadError.value = e instanceof Error ? e.message : '读取存储库失败'
   } finally {
     libsLoading.value = false
   }
@@ -956,6 +961,13 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
     <LnEmptyState v-else compact icon="folder" title="没有需要归档的旧文件" hint="近一年内都有修改。" />
   </LnCard>
 
+  <!-- 刷新失败但概览已渲染:内联提示 + 重试,不把整页换成错误块(N-19) -->
+  <div v-if="loadError && libOverview" class="stv__inline-err" role="alert">
+    <LnIcon name="alert" :size="14" />
+    <span>{{ loadError }}</span>
+    <LnBtn size="sm" variant="ghost" @click="load">重试</LnBtn>
+  </div>
+
   <div v-if="libsLoading && !libOverview" class="stv__libgrid">
     <LnCard v-for="n in 3" :key="n" class="stv__libcard stv__skeleton-card">
       <span class="stv__skeleton stv__skeleton--title" />
@@ -964,6 +976,13 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
       <span class="stv__skeleton stv__skeleton--line" />
     </LnCard>
   </div>
+  <LnErrorState
+    v-else-if="loadError && !libOverview"
+    title="存储概览没加载出来"
+    :hint="loadError"
+    :busy="libsLoading"
+    @retry="load"
+  />
   <LnEmptyState
     v-else-if="libCards.length === 0"
     icon="drive"
@@ -1666,6 +1685,26 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
 }
 .stv__libadd small {
   font-size: var(--fs-xs);
+}
+/* 刷新失败但概览已渲染时的内联错误条(N-19) */
+.stv__inline-err {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--l-danger);
+  border: var(--stroke) solid var(--l-danger);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-danger) 8%, transparent);
+}
+.stv__inline-err > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .stv__modal-path {
   font-size: var(--fs-sm);

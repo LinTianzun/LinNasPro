@@ -3,6 +3,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
@@ -224,8 +225,12 @@ function hitMeta(h: IndexHit): string {
   return `${libName(h.libId)} · ${fmtSize(h.size)} · ${fmtTime(h.modTime)}`
 }
 const empty = computed(
-  () => done.value && !busy.value && filteredNameHits.value.length === 0 && filteredContentHits.value.length === 0,
+  () => done.value && !busy.value && !error.value && filteredNameHits.value.length === 0 && filteredContentHits.value.length === 0,
 )
+/** 是否有命中结果:用来区分「搜索失败」与「真的没匹配到」,也决定错误态是整块还是内联。 */
+const hasHits = computed(() => filteredNameHits.value.length > 0 || filteredContentHits.value.length > 0)
+/** 是否渲染结果区:有命中才渲染(失败但有命中时保留旧结果,失败且无命中时由错误态接管)。 */
+const showResults = computed(() => hasHits.value)
 onMounted(() => {
   const initial = String(route.query.q ?? '').trim()
   if (initial) {
@@ -310,18 +315,32 @@ onMounted(() => {
       </div>
     </div>
 
-    <div v-if="error" class="search__error">{{ error }}</div>
+    <!-- N-19:搜索失败必须持久可见(不能只飘一条 toast):
+         没有命中结果时给整块错误态 + 重试,已有命中时给内联错误条(保留结果)。 -->
+    <LnErrorState
+      v-if="!busy && error && !hasHits"
+      title="搜索没跑通"
+      :hint="error"
+      :busy="busy"
+      data-testid="search-error"
+      @retry="run()"
+    />
+    <div v-if="!busy && error && hasHits" class="search__inline-error" role="alert" data-testid="search-inline-error">
+      <LnIcon name="alert" :size="14" />
+      <span>{{ error }}</span>
+      <LnBtn size="sm" variant="ghost" data-testid="search-error-retry" @click="run()">重试</LnBtn>
+    </div>
 
     <LnSpinner v-if="busy" class="search__loading" />
 
     <LnEmptyState
-      v-else-if="empty"
+      v-if="!busy && empty"
       icon="search"
       :title="q ? '没有找到匹配结果' : '输入关键词开始搜索'"
       hint="文件名走索引即时返回;正文内容支持 txt/md/docx/xlsx/pptx 等格式"
     />
 
-    <div v-else class="src-cols" :class="{ 'src-cols--single': !(sortedNameHits.length && filteredContentHits.length) }">
+    <div v-if="!busy && showResults" class="src-cols" :class="{ 'src-cols--single': !(sortedNameHits.length && filteredContentHits.length) }">
       <!-- 文件名 / 文件夹命中 -->
       <section v-if="sortedNameHits.length > 0" class="search__sec" data-testid="search-section-files">
         <h2 class="search__sec-title">文件 <span class="search__sec-count">（{{ shownNameTotal }}）</span></h2>
@@ -566,10 +585,19 @@ onMounted(() => {
 .search__vt { width: 34px; height: 32px; display: inline-flex; align-items: center; justify-content: center; color: var(--l-text-dim); }
 .search__vt:hover { color: var(--l-text); }
 .search__vt.on { background: var(--l-primary); color: var(--l-on-primary); }
-.search__error {
-  font-size: var(--fs-sm);
-  color: var(--l-danger);
+/* 已有命中后失败的内联错误条 */
+.search__inline-error {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
 }
+.search__inline-error > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search__loading { align-self: center; margin: var(--sp-8) 0; }
 
 .search__sec { display: flex; flex-direction: column; gap: var(--sp-2); }

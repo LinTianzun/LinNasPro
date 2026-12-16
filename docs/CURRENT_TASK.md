@@ -81,7 +81,7 @@
 1. **先止血（N-01~N-04）**：收敛工作区未提交的 Android 播放页拆分（`PlayerController.kt` -606 行 + 未跟踪 `PlayerSheetsController.kt`），然后回写 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) 的版本表与测试段（现写 1.18.55 / 2.5.25 / 375 例，实际 1.18.63 / 2.5.32 / 488 例）、本文件「下一步」段、补 12-09 / 12-10 流水。
 2. **安全收口（N-07~N-11）**：`userDisabled()` 对查不到用户放行 → 多用户模式下视为无效；`deviceGateExempt` 改正向白名单（与 `publicAPI` 注册表合并）；`AdoptSession` 改为签发随机 token；全局口令会话加绝对寿命；上传 `diskUsage` 失败不再静默放行。
 3. **一致性批量（N-14~N-18）**：Web 字号字面量 77 处回潮、断点 9 档、写死深色阴影 29 处、10px×4 与设置页 9px、compact 档 38px 触摸目标，一次提交做完并跑 `vue-tsc` + Vitest + 相关 e2e。
-4. **功能补齐（N-05 / N-19 / N-12 / N-13 / N-20）**：图片查看器「打开归顶 + 关闭还原」（视频侧已修，图片侧仍缺）、`LnErrorState` 推广到其余请求视图、`/api/vault/flat` 进契约测试、e2e「6 例历史红」整理成基线清单、combo 32px 记入设计决策。
+4. **功能补齐（N-05 / N-12 / N-13 / N-20）**：图片查看器「打开归顶 + 关闭还原」（视频侧已修，图片侧仍缺）、`/api/vault/flat` 进契约测试、e2e「6 例历史红」整理成基线清单、combo 32px 记入设计决策。~~`LnErrorState` 推广到其余请求视图~~（N-19 已修复，2026-12-16：`VaultView` 三态收口 + `MediaView` / `StorageOverviewTab` / `SearchView` / `MusicView` / `RemoteView` / `ProfileView` / `PairView` 接入，见 [TODO_2026-12-11.md](TODO_2026-12-11.md) §三 A10）。
 5. **长期（N-23~N-30）**：服务端 God 文件拆分（`security.go` 2253 / `index.go` 1718 / `space.go` 1551）、Web 与 Android i18n、Android 双轨迁移（`FavColActivity` 2066 / `SpaceActivity` 1606 / `VaultActivity` 1593）、共存真机实测、`bgIO` 并发基准、审计文档回写与 e2e 盲区（space / TLS / 断点 / 对比度）。
 6. 发布产物按 [RELEASING.md](../RELEASING.md) 执行；递增版本号时同步 `server/config.go` / `android/app/build.gradle.kts` / `web/package.json` 与 README、PLAN、CHANGELOG、AGENTS 版本表。
 
@@ -93,6 +93,7 @@
 
 ## 最近完成
 
+- 2026-12-16 **N-19 错误态推广收口（Web）**：`LnErrorState` 从 4 个文件推广到 12 个视图文件；`VaultView` 错误态收口为三态——整块错误态（`LnErrorState` + 按范围重试）/ 内联错误条（保留列表 + 重试）/ 部分读取提示（清单可能不完整），文案归一进 `vault/vaultErrorState.ts` 纯函数（9 例单测，含防回退结构护栏）；`MediaView`、`StorageOverviewTab`（整块 + 刷新内联条）、`SearchView`、`MusicView`、`RemoteView`、`ProfileView`、`PairView` 接入。`vue-tsc` 通过。
 - 2026-12-04 **行动清单批次 G（部分）**：G4 局域网发现协程补退出条件（关服后不再每 3 秒广播）；G5 补备份恢复 8 例 + 保险箱导出 4 例负向测试，并修掉「截断的 `.lvault` 容器静默导出半截明文」——分块 AEAD 只校验已有块，缺块看起来就是正常 EOF，现在核对字节数。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
 - 2026-12-04 **行动清单批次 E（Android 主线程，E1–E4）**：传输页离线/下载区改复用行视图并把 Room 取数移出主线程；对话空间角标轮询改 10 秒自调度；播放进度周期保存改 `PlaybackStore.saveAsync`（串行 IO 队列）；GIF 改有界线程池 + 字节 LRU + Holder 复用校验。E5（其余主线程查询）与 E6（`Thread.sleep` → `delay`）逐处复核后确认无可量化收益，不做。每项独立提交，`:app:compileDebugKotlin` / `:app:testDebugUnitTest` 通过。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
 - 2026-12-04 **行动清单批次 D（服务端同步 IO 热点，D1–D8）**：访问/审计日志改异步批量落盘（`asynclog.go`，审计不再持锁做文件 IO）；`/api/size` 与 `/api/info` 合并为可取消的 `dirStats`；媒体时间轴统计年月合并 + 迁移 v5 覆盖索引 + `PRAGMA optimize`；按类型列文件补迁移 v6 `(kind, mod_time)` 排序索引、未满页不再精确计数；重复扫描候选查询下推 LIMIT；回收站列表并发读 meta；保险箱候选目录并发探测；热点状态加 5s TTL 缓存。D2「改查索引汇总」与 D6「单索引文件」复核后未采纳（前者会返回过期数字、Windows 遍历本就不慢；后者牵动写入路径与崩溃一致性，收益不抵风险）。每项独立提交，`go vet` / `go test ./...` 全绿。见 [ACTION_LIST_2026-12-04.md](ACTION_LIST_2026-12-04.md)。
