@@ -1,0 +1,118 @@
+classDiagram
+    class ToolRegistry {
+        +tools map
+        +settings ToolsSettings
+        +presets PresetFile
+        +Load(dataDir)
+        +Create(entry) error
+        +Update(entry) error
+        +Toggle(id, enabled) error
+        +FromPreset(presetId) ToolEntry
+        +Available(req) AvailableResult
+        +toPublicTool(entry) PublicTool
+    }
+    class ToolEntry {
+        +string id
+        +string name
+        +ToolType type
+        +ClientScope[] clients
+        +bool enabled
+        +string source
+        +string presetId
+        +int presetVersion
+        +Capability[] capabilities
+        +string visibility
+        +bool userUsable
+        +ToolActivation activation
+        +ToolCommand command
+        +int revision
+        +int64 updatedAt
+    }
+    class PublicTool {
+        +string id
+        +string name
+        +ToolType type
+        +ClientScope[] clients
+        +Capability[] capabilities
+        +ToolActivation activation
+        +TranscodePreset[] transcode
+        +LocalCaptureStatus localCapture
+        +string notApplicableReason
+    }
+    class ToolPreset {
+        +string id
+        +int presetVersion
+        +string name
+        +ToolType type
+        +ClientScope[] clients
+        +ToolActivation activationTemplate
+        +TranscodePreset[] transcodePresets
+        +string defaultNote
+        +RiskLevel riskLevel
+        +string[] prerequisites
+        +Capability[] capabilities
+        +bool builtinEnabled
+    }
+    class PresetFile {
+        +int presetVersion
+        +string minAppVersion
+        +ToolPreset[] presets
+    }
+    class ToolActivation {
+        +ActivationMode mode
+        +string[] guide
+        +string[] hotkeys
+        +bool popout
+        +string urlTemplate
+        +string note
+    }
+    class ToolCommand {
+        +CommandBackend backend
+        +TranscodePreset[] presets
+        +string binaryKey
+        +string[] argv
+        +int timeoutMs
+    }
+    class TranscodePreset {
+        +string id
+        +string label
+        +int maxWidth
+        +int maxHeight
+        +int videoBps
+        +int audioBps
+        +string container
+        +string note
+    }
+    class ActivationSchema {
+        +ActivationMode mode
+        +FieldSchema[] fields
+    }
+    class FieldSchema {
+        +string key
+        +string label
+        +string kind
+        +bool required
+        +int min
+        +int max
+        +int maxLen
+        +string pattern
+        +string[] options
+        +string help
+    }
+    class CapabilityService {
+        +Validate(caps, type) error
+        +IsBlocking(cap) bool
+        +TagsConsistentWithType(entry) bool
+        +ReasonFor(entry, client, isLocal) string
+    }
+    ToolRegistry "1" *-- "many" ToolEntry
+    ToolRegistry "1" o-- "1" PresetFile
+    PresetFile "1" *-- "many" ToolPreset
+    ToolEntry "1" *-- "1" ToolActivation
+    ToolEntry "1" o-- "0..1" ToolCommand
+    ToolCommand "1" *-- "many" TranscodePreset
+    ToolPreset "1" *-- "1" ToolActivation
+    ToolPreset "1" *-- "0..*" TranscodePreset
+    ActivationSchema "1" *-- "many" FieldSchema
+    ToolRegistry ..> PublicTool : toPublicTool()
+    ToolRegistry ..> CapabilityService

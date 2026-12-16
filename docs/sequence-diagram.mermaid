@@ -1,0 +1,102 @@
+%% 时序图 1：从预设一键添加工具
+sequenceDiagram
+    autonumber
+    participant A as 管理员
+    participant UI as ToolsPresets.vue
+    participant API as /api/tools/*
+    participant REG as ToolRegistry
+    participant PF as 内嵌 tool-presets.json
+    participant AUD as 审计
+
+    A->>UI: 打开"外置工具预设库"
+    UI->>API: GET /api/tools/presets (X-Token, admin)
+    API->>PF: 读取内嵌预设（只读）
+    PF-->>API: [ToolPreset...]
+    API-->>UI: {presetVersion, presets:[...]}
+    UI-->>A: 展示预设卡片（风险等级/能力标签/默认启用）
+    A->>UI: 点击"一键添加"(presetId=preset-potplayer)
+    UI->>UI: 展示 defaultNote 确认对话框
+    A->>UI: 确认
+    UI->>API: POST /api/tools/from-preset {presetId} (X-Token)
+    API->>REG: FromPreset(presetId)
+    REG->>PF: 查预设是否存在
+    alt 预设不存在
+        REG-->>API: presetlib_not_found
+        API-->>UI: 404 + code
+    else id 已存在
+        REG-->>API: presetlib_already_added
+        API-->>UI: 409 + code（提示"已添加"）
+    else 可创建
+        REG->>REG: 用模板生成 ToolEntry(source=builtin, presetId, presetVersion, revision=1)
+        REG->>REG: 校验能力标签/占位符/schema
+        REG-->>API: 新 ToolEntry
+        API->>AUD: 记 tool.fromPreset
+        API-->>UI: {ok:true, tool}
+        UI-->>A: 条目已加入（默认停用，待验证后启用）
+    end
+
+%% 时序图 2：新工具（B 类 PotPlayer 为例）零代码接入全流程
+sequenceDiagram
+    autonumber
+    participant A as 管理员
+    participant UI as 设置页(预设库+动态表单)
+    participant API as /api/tools/*
+    participant CAP as 能力标签/闸门
+    participant REG as ToolRegistry
+    participant C as 客户端(PC/Android)
+    participant ST as /api/stream
+
+    Note over A,ST: ① 发现
+    A->>UI: 浏览预设库，选 PotPlayer(B)
+    Note over A,ST: ② 判断类别（自动）
+    UI->>API: GET /api/tools/schema (admin)
+    API-->>UI: 四种激活模式 schema + 能力标签目录
+    UI->>CAP: 按标签判定：network-stream+read-only+needs-client-app，无拦截标签 → 可接入
+    Note over A,ST: ③ 配置（套模板，零代码）
+    A->>UI: 一键添加 → 动态表单按 deeplink schema 预填 urlTemplate={streamUrl}
+    A->>UI: 微调名称/文案（不可改底层白名单/模式）
+    UI->>API: POST /api/tools/from-preset 或 POST /api/tools/update
+    API->>REG: 校验 schema：urlTemplate 仅含 {streamUrl}；能力标签合法
+    REG-->>API: 保存，revision++
+    Note over A,ST: ④ 验证
+    A->>UI: 用测试视频点激活，核对票据 URL 可打开/Range/过期提示
+    Note over A,ST: ⑤ 启用（热加载）
+    A->>UI: 打开 enabled 开关
+    UI->>API: POST /api/tools/toggle {id, enabled:true}
+    API->>REG: enabled=true, revision++（旧票据失效）
+    C->>API: GET /api/tools/available?client=pc (Cookie)
+    API->>CAP: 适用性闸门 + 能力标签二次判断 + 脱敏
+    CAP-->>API: [PublicTool: PotPlayer]
+    API-->>C: {tools:[PotPlayer], excluded:[...]}
+    C->>API: POST /api/tools/activate {id, vpath, client:pc}
+    API-->>C: {kind:deeplink, url(ttok), expiresIn, launch}
+    C->>ST: GET /api/stream?vpath=...&ttok=... (Range)
+    ST-->>C: 206 流（只读票据）
+
+%% 时序图 3：能力标签驱动闸门二次判断 + notApplicableReason 生成
+sequenceDiagram
+    autonumber
+    participant C as 客户端
+    participant API as /api/tools/available
+    participant REG as ToolRegistry
+    participant CAP as CapabilityService
+    participant G as 适用性闸门
+
+    C->>API: GET /api/tools/available?client=android (Cookie)
+    API->>REG: 取快照
+    loop 每个已启用条目
+        API->>G: clients 匹配 + 本机判定 + 角色
+        alt 不适用当前端
+            API->>CAP: ReasonFor(entry, client, isLocal)
+            CAP-->>API: notApplicableReason（如"小黄鸭仅服务端本机屏幕，对手机无效"）
+            API->>API: 放入 excluded[]
+        else 适用
+            API->>CAP: IsBlocking(caps)? 二次判断
+            alt 命中拦截标签(offline-file-process/new-runtime-dep/needs-elevation/writes-registry)
+                API->>API: 跳过（框架层拒绝，不出现在任何端）
+            else 无拦截
+                API->>API: toPublicTool 脱敏 → tools[]
+            end
+        end
+    end
+    API-->>C: {serverLocal, tools:[...], excluded:[{id,notApplicableReason}]}
