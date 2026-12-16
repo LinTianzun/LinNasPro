@@ -60,6 +60,12 @@ data class FormAction(
     val style: FormActionStyle = FormActionStyle.Tonal,
     /** 可选图标,用于「用指纹解锁」这类带图标入口。 */
     val iconRes: Int? = null,
+    /**
+     * 确认类动作默认「先关闭弹层再执行回调」(与 InputSheet/ConfirmSheet 一致):
+     * 异步结果失败由调用方 toast 反馈,不再依赖各调用点自己 dismiss。
+     * 需要「点了留在弹层」的动作(如复制链接、查看二维码)显式传 false。
+     */
+    val autoDismiss: Boolean = true,
     val onClick: (values: List<String>, segment: Int) -> Unit,
 )
 
@@ -224,6 +230,7 @@ fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
                         if (!blocked) {
                             val msg = state.validate?.invoke(values.toList(), segment)
                             if (msg.isNullOrBlank()) {
+                                if (action.autoDismiss) onDismiss()
                                 action.onClick(values.toList(), segment)
                             } else {
                                 formError = msg

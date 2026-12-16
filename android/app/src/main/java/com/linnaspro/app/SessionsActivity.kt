@@ -89,11 +89,12 @@ class SessionsActivity : ComponentActivity() {
                 onToast = { toast(it) },
                 onDismiss = { showChangePassword = false },
                 onSave = { old, new ->
+                    // 先关弹窗再异步改密码:确认即关,失败用 toast 反馈(与 Sheet 家族口径一致)
+                    showChangePassword = false
                     lifecycleScope.launch {
                         try {
                             // 网络请求必须离开主线程(否则 NetworkOnMainThreadException)。
                             withContext(Dispatchers.IO) { repo.raw.changeMyPassword(old, new) }
-                            showChangePassword = false
                             toast(getString(R.string.ui_password_changed))
                         } catch (e: Exception) {
                             toast(getString(R.string.vault_modify_failed, e.message ?: ""))

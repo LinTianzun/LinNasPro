@@ -161,10 +161,10 @@ internal fun InboxActivity.showCreatedLink(id: String, name: String) {
                 texts = listOf(name, url),
                 extra = qr,
                 actions = listOf(
-                    FormAction(getString(R.string.inbox_action_copy), FormActionStyle.Primary) { _, _ ->
+                    FormAction(getString(R.string.inbox_action_copy), FormActionStyle.Primary, autoDismiss = false) { _, _ ->
                         copyInboxLink(id)
                     },
-                    FormAction(getString(R.string.inbox_action_qr), FormActionStyle.Tonal) { _, _ ->
+                    FormAction(getString(R.string.inbox_action_qr), FormActionStyle.Tonal, autoDismiss = false) { _, _ ->
                         showInboxQr(id, name)
                     },
                     FormAction(getString(R.string.action_close)) { _, _ -> sheets.dismiss() },

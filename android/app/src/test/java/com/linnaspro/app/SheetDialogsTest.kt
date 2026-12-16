@@ -192,4 +192,35 @@ class SheetDialogsTest {
         assertTrue("清空动作应以危险色渲染", source.contains("Text(state.clearLabel, color = lin.danger)"))
         assertTrue("列表弹层应可滚动并限高", source.contains("heightIn(max = maxListHeight)"))
     }
+
+    /**
+     * 输入弹层确认后必须自动关闭(用户反馈「Android 里一些弹窗完成了之后不会自动消失」)。
+     *
+     * 根因:`InputSheet` 的确认按钮 / IME Done 原来只调 `state.onConfirm(v)`,不调 `onDismiss()`;
+     * 而 ConfirmSheet / ChoiceSheet / ListSheet 都是「先 onDismiss() 再回调」。调用方没自己
+     * dismiss 的实例就永远关不掉。这里钉住组件层的自动关闭,并保留「校验不过就留在原地」。
+     */
+    @Test
+    fun `输入弹层确认后自动关闭`() {
+        val source = mainFile("ui/sheet/SheetDialogs.kt").readText()
+        assertTrue("InputSheet 缺少确认后的自动关闭(onDismiss)", source.contains("onDismiss()"))
+        assertTrue(
+            "InputSheet 应把「校验 → 关闭 → 回调」收敛到一个 confirm",
+            source.contains("val confirm: () -> Unit = {"),
+        )
+        // 顺序很关键:先关闭弹层,再回调业务(否则回调里再弹层会被立刻关掉)。
+        val dismissAt = source.indexOf("onDismiss()\n                state.onConfirm(v)")
+        assertTrue("InputSheet 必须先关闭弹层再回调 onConfirm", dismissAt >= 0)
+        assertTrue("InputSheetState 缺少额外校验钩子 validate", source.contains("val validate: ((String) -> String?)? = null"))
+    }
+
+    /** 确认按钮与输入法 Done 必须走同一个 confirm 入口,避免两条路径行为不一致。 */
+    @Test
+    fun `输入弹层的确认按钮与输入法Done走同一入口`() {
+        val source = mainFile("ui/sheet/SheetDialogs.kt").readText()
+        val doneCalls = Regex("onDone\\s*=\\s*\\{\\s*confirm\\(\\)\\s*\\}").findAll(source).count()
+        assertTrue("输入法的 Done 没有走 confirm()", doneCalls >= 1)
+        val btnCalls = Regex("onClick\\s*=\\s*\\{\\s*confirm\\(\\)\\s*\\}").findAll(source).count()
+        assertTrue("确认按钮没有走 confirm()", btnCalls >= 1)
+    }
 }

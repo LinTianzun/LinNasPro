@@ -92,7 +92,6 @@ import java.io.File
                                 }
                                 // 创建成功后直接用刚设置的密码换 token 进入已解锁状态,
                                 // 不再「创建完又让用户输一次刚设置的密码」。
-                                sheets.dismiss()
                                 val tok = try { withContext(Dispatchers.IO) { client.vaultUnlock(a) } } catch (_: Exception) { "" }
                                 if (tok.isNotBlank()) {
                                     vt = tok
@@ -174,7 +173,7 @@ import java.io.File
             }
         }
         actions += FormAction(getString(R.string.action_unlock), FormActionStyle.Primary) { values, _ ->
-            unlockWithPassword(values[0], viaBio = false, close = { sheets.dismiss() }) { msg ->
+            unlockWithPassword(values[0], viaBio = false) { msg ->
                 // 密码不对:重开弹层并带上错误提示(旧实现是把错误挂在输入框上)
                 toast(msg)
                 showPasswordSheet(msg)
@@ -205,7 +204,6 @@ import java.io.File
     internal fun VaultActivity.unlockWithPassword(
         pw: String,
         viaBio: Boolean,
-        close: (() -> Unit)? = null,
         onError: (String) -> Unit,
     ) {
         lifecycleScope.launch {
@@ -221,8 +219,6 @@ import java.io.File
                     Log.w(VaultActivity.TAG, "自动保存指纹解锁密码失败,下次进入仍需输入密码")
                 }
                 VaultSession.unlock(this@unlockWithPassword, tok)
-                // 解锁成功后自动关闭密码输入弹层,避免停留在已解锁页面上。
-                close?.invoke()
                 ui.hint = getString(if (viaBio) R.string.vault_unlocked_bio_hint else R.string.vault_unlocked_hint)
                 showUnlocked()
                 loadList()

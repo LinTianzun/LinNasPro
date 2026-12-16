@@ -1,499 +1,586 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.linnaspro.app
 
-import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
-import android.graphics.drawable.GradientDrawable
-import android.net.Uri
-import android.os.Bundle
-import android.provider.OpenableColumns
-import android.text.Editable
-import android.text.InputType
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.TextWatcher
-import android.text.style.ForegroundColorSpan
-import android.util.TypedValue
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.widget.Button
-import android.widget.EditText
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.ScrollView
-import android.widget.TextView
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import coil.load
+import com.linnaspro.app.compose.LinNasRadius
+import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.loadThumb
-import com.google.android.material.materialswitch.MaterialSwitch
-import com.linnaspro.app.backup.BackupConfig
-import com.linnaspro.app.space.SpaceNotifyConfig
-import com.linnaspro.app.space.SpaceNotifyPermission
-import com.linnaspro.app.space.SpaceNotifyScheduler
-import com.linnaspro.app.ui.sheet.ActionItem
-import com.linnaspro.app.ui.sheet.ActionSheet
-import com.linnaspro.app.ui.sheet.ActionSheetState
-import com.linnaspro.app.ui.sheet.DirBrowserSheet
-import com.linnaspro.app.ui.sheet.DirBrowserState
-import com.linnaspro.app.ui.sheet.DirEntry
-import com.linnaspro.app.ui.sheet.ConfirmSheet
-import com.linnaspro.app.ui.sheet.ConfirmSheetState
-import com.linnaspro.app.ui.sheet.FormAction
-import com.linnaspro.app.ui.sheet.FormActionStyle
-import com.linnaspro.app.ui.sheet.FormSheet
-import com.linnaspro.app.ui.sheet.FormSheetState
-import com.linnaspro.app.ui.sheet.SheetHost
 import com.linnaspro.app.ui.space.SpaceConversation
-import com.linnaspro.app.ui.space.SwitchRow
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.UUID
 
-    internal fun SpaceActivity.render() {
-        // 消息被删除 / 重载后,清掉已不存在的选中项。
+/**
+ * 消息列表(Compose):状态驱动渲染。行模型 [SpaceRow] 与构建器 [buildSpaceRows]
+ * 是纯函数,配单测;气泡/附件/引用块等仍挂在 [SpaceActivity] 扩展上。
+ *
+ * 右侧气泡判定沿用 isMine():sentSeqs(本会话本机发出的 seq)→ 本机 deviceId →
+ * 服务端设备 ID,逻辑在 SpaceSelectSearch.kt,迁移不改判定本身。
+ */
+
+/** 列表行模型:日期分隔 / 已入库消息 / 发送失败的本地待重试条目。 */
+internal sealed interface SpaceRow {
+    data class Day(val daySec: Long) : SpaceRow
+    data class Msg(val m: SpaceMessage) : SpaceRow
+    data class Pend(val p: SpaceActivity.PendingSend, val idx: Int) : SpaceRow
+}
+
+internal val SpaceRow.rowKey: String
+    get() = when (this) {
+        is SpaceRow.Day -> "d${daySec / 86_400L}"
+        is SpaceRow.Msg -> "m${m.seq}"
+        is SpaceRow.Pend -> "p$idx"
+    }
+
+internal val SpaceRow.rowType: String
+    get() = when (this) {
+        is SpaceRow.Day -> "day"
+        is SpaceRow.Msg -> "msg"
+        is SpaceRow.Pend -> "pending"
+    }
+
+/** 纯函数:把消息按日分组并追加待发送条目,顺序即列表顺序。 */
+internal fun buildSpaceRows(
+    messages: List<SpaceMessage>,
+    pending: List<SpaceActivity.PendingSend>,
+): List<SpaceRow> {
+    val rows = ArrayList<SpaceRow>(messages.size + pending.size + 8)
+    var lastDay = -1L
+    for (m in messages) {
+        val day = m.created / 86_400L
+        if (day != lastDay) {
+            lastDay = day
+            rows.add(SpaceRow.Day(m.created))
+        }
+        rows.add(SpaceRow.Msg(m))
+    }
+    pending.forEachIndexed { i, p -> rows.add(SpaceRow.Pend(p, i)) }
+    return rows
+}
+
+internal fun SpaceActivity.spaceRowIndex(seq: Long): Int =
+    buildSpaceRows(messages, pending).indexOfFirst { it is SpaceRow.Msg && it.m.seq == seq }
+
+@Composable
+internal fun SpaceActivity.render(modifier: Modifier) {
+    val lin = LocalLinNasColors.current
+    // 消息被删除 / 重载后,清掉已不存在的选中项。
+    LaunchedEffect(messages, activeConv) {
         if (selecting) {
             val alive = messages.mapTo(HashSet()) { it.seq }
-            selectedSeqs.retainAll(alive)
-            if (selectedSeqs.isEmpty()) {
-                selecting = false
-                selectBar.visibility = View.GONE
+            val kept = selectedSeqs.filter { it in alive }
+            if (kept.size != selectedSeqs.size) {
+                selectedSeqs = kept.toSet()
+                if (kept.isEmpty()) selecting = false
+            }
+        }
+    }
+    if (searchMode) {
+        renderSearchResults(modifier)
+        return
+    }
+    if (messages.isEmpty() && pending.isEmpty()) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    stringResource(R.string.ui_no_messages_yet),
+                    style = LinNasType.subtitle.copy(color = lin.text),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.ui_type_below_or_tap_the),
+                    style = LinNasType.caption.copy(color = lin.textDim),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        return
+    }
+    val rows = remember(messages, pending) { buildSpaceRows(messages, pending) }
+    // 只在用户本来就在底部附近时才自动滚底,避免读历史时被打断。
+    LaunchedEffect(activeConv, rows.size) {
+        if (rows.isEmpty()) return@LaunchedEffect
+        val info = listState.layoutInfo
+        val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+        val nearBottom = info.totalItemsCount == 0 || lastVisible >= info.totalItemsCount - 3
+        if (nearBottom) listState.animateScrollToItem(rows.lastIndex)
+    }
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(items = rows, key = { it.rowKey }, contentType = { it.rowType }) { row ->
+            when (row) {
+                is SpaceRow.Day -> dayDivider(row.daySec)
+                is SpaceRow.Msg -> messageRow(row.m)
+                is SpaceRow.Pend -> pendingRow(row.p)
+            }
+        }
+    }
+}
+
+/** 日期分隔条:居中胶囊,浅色字。 */
+@Composable
+internal fun SpaceActivity.dayDivider(sec: Long) {
+    val lin = LocalLinNasColors.current
+    val pattern = stringResource(R.string.space_day_format)
+    val label = remember(sec, pattern) {
+        SimpleDateFormat(pattern, Locale.getDefault()).format(Date(sec * 1000))
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(
+            label,
+            style = LinNasType.overline.copy(color = lin.textDim),
+            modifier = Modifier
+                .background(lin.surfaceHigh, RoundedCornerShape(LinNasRadius.SM.dp))
+                .padding(horizontal = 12.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+internal fun SpaceActivity.messageRow(m: SpaceMessage) {
+    val lin = LocalLinNasColors.current
+    val mine = isMine(m)
+    val selected = selecting && m.seq in selectedSeqs
+    val click: () -> Unit = if (selecting) ({ toggleSelect(m.seq) }) else ({})
+    val longClick: () -> Unit = if (selecting) ({ toggleSelect(m.seq) }) else ({ showMessageActions(m) })
+    val base = Modifier
+        .fillMaxWidth()
+        .then(
+            if (selected) {
+                Modifier.background(
+                    lin.primary.copy(alpha = 30f / 255f),
+                    RoundedCornerShape(LinNasRadius.MD.dp),
+                )
             } else {
-                updateSelectBar()
-            }
-        }
-        box.removeAllViews()
-        rowViews.clear()
-        if (searchMode) {
-            renderSearchResults()
-            return
-        }
-        if (messages.isEmpty() && pending.isEmpty()) {
-            box.addView(
-                ScreenUi.emptyState(
-                    this,
-                    getString(R.string.ui_no_messages_yet),
-                    getString(R.string.ui_type_below_or_tap_the),
-                ),
-            )
-            return
-        }
-        var lastDay = -1L
-        messages.forEach { m ->
-            val day = m.created / 86_400L
-            if (day != lastDay) {
-                lastDay = day
-                box.addView(dayDivider(m.created))
-            }
-            val row = messageRow(m)
-            rowViews[m.seq] = row
-            box.addView(row)
-        }
-        pending.forEach { box.addView(pendingRow(it)) }
-        // 只在用户本来就在底部附近时才自动滚底,避免读历史时被打断。
-        val anchor = scroll.getChildAt(0)?.height ?: 0
-        if (anchor > 0 && scroll.height > 0) {
-            val nearBottom = scroll.scrollY + scroll.height >= anchor - dp(220)
-            if (nearBottom) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-        } else {
-            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-        }
-    }
-
-    /** 日期分隔条:居中胶囊,浅色字。 */
-    internal fun SpaceActivity.dayDivider(sec: Long): View {
-        val label = java.text.SimpleDateFormat(getString(R.string.space_day_format), Locale.getDefault()).format(Date(sec * 1000))
-        val pill = android.widget.TextView(this).apply {
-            text = label
-            textSize = 10.5f
-            setTextColor(ThemeColors.color(this@dayDivider, R.attr.lTextDim))
-            gravity = android.view.Gravity.CENTER
-            setPadding(dp(12), dp(3), dp(12), dp(3))
-            background = GradientDrawable().apply {
-                setColor(ThemeColors.color(this@dayDivider, R.attr.lSurfaceHigh))
-                cornerRadius = dp(10).toFloat()
-            }
-        }
-        return LinearLayout(this).apply {
-            gravity = android.view.Gravity.CENTER
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, dp(6), 0, dp(6))
-            addView(pill)
-        }
-    }
-
-    internal fun SpaceActivity.messageRow(m: SpaceMessage): View {
-        val mine = isMine(m)
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = if (mine) Gravity.END else Gravity.START
-            setPadding(if (mine) dp(56) else 0, 0, if (mine) 0 else dp(56), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(12) }
-        }
-        val fgAttr = if (mine) R.attr.lOnPrimary else R.attr.lText
-        val bubble = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = bubbleBackground(mine)
-            setPadding(dp(13), dp(9), dp(13), dp(9))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
-        if (m.replyTo > 0) bubble.addView(replyQuoteView(m))
-        if (m.text.isNotBlank()) {
-            bubble.addView(
-                ScreenUi.text(this, m.text, R.dimen.text_md, fgAttr).apply {
-                    setLineSpacing(0f, 1.15f)
-                },
-            )
-        }
-        m.attachments.forEach { a ->
-            bubble.addView(attachmentView(a, fgAttr))
-        }
-        // 群聊里对端消息在气泡上方标出发送者名 + 设备名，避免同一条消息看不出是谁发的。
+                Modifier
+            },
+        )
+        .combinedClickable(onClick = click, onLongClick = longClick)
+        .padding(start = if (mine) 56.dp else 0.dp, end = if (mine) 0.dp else 56.dp)
+    Column(base, horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+        // 群聊里对端消息在气泡上方标出发送者名 + 设备名,避免同一条消息看不出是谁发的。
         if (convKind == SpaceConversation.GROUP && !mine) {
             val device = m.deviceName
             val senderLine = if (device.isNotBlank()) "${senderName(m)} · $device" else senderName(m)
-            wrap.addView(
-                ScreenUi.text(this, senderLine, R.dimen.text_caption, R.attr.lTextDim, maxLines = 1, ellipsize = true).apply {
-                    setPadding(dp(4), 0, dp(4), dp(2))
-                },
+            Text(
+                senderLine,
+                style = LinNasType.caption.copy(color = lin.textDim),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 2.dp),
             )
         }
-        wrap.addView(bubble)
-        if (selecting) {
-            wrap.setOnClickListener { toggleSelect(m.seq) }
-            wrap.setOnLongClickListener { toggleSelect(m.seq); true }
-            if (selectedSeqs.contains(m.seq)) wrap.background = selectionBackground()
-        } else {
-            wrap.setOnLongClickListener { showMessageActions(m); true }
-        }
-
-        val meta = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, 0)
-        }
-        meta.addView(sourceChip(m, mine))
-        meta.addView(
-            ScreenUi.text(this, fmtTime(m.created), R.dimen.text_caption, R.attr.lTextDim).apply {
-                setPadding(dp(6), 0, 0, 0)
-            },
-        )
-        if (!selecting) {
-            meta.addView(
-                ImageView(this).apply {
-                    setImageResource(R.drawable.ic_trash_bin)
-                    imageTintList = ThemeColors.csl(this@messageRow, R.attr.lTextDim)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    contentDescription = getString(R.string.ui_delete_message)
-                    setPadding(dp(4), dp(4), dp(4), dp(4))
-                    setOnClickListener { confirmDelete(m) }
-                },
-                LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginStart = dp(4) },
-            )
-        }
-        wrap.addView(meta)
-        return wrap
-    }
-
-    /** 气泡内引用块:展示回复目标快照,点击尽量滚到原消息。 */
-    internal fun SpaceActivity.replyQuoteView(m: SpaceMessage): View {
-        val mine = isMine(m)
-        val originalMine = messages.firstOrNull { it.seq == m.replyTo }?.let { isMine(it) }
-        val label = spaceReplySenderLabel(m.replySender, originalMine)
-        val snippet = m.replyText.ifBlank { getString(R.string.ui_attachment) }
-        val tint = ThemeColors.color(this, if (mine) R.attr.lOnPrimary else R.attr.lPrimary)
-        return ScreenUi.text(
-            this,
-            "回复 $label：$snippet",
-            R.dimen.text_caption,
-            if (mine) R.attr.lOnPrimary else R.attr.lText,
-            maxLines = 2,
-            ellipsize = true,
-        ).apply {
-            setPadding(dp(8), dp(4), dp(8), dp(4))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(8).toFloat()
-                setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tint, if (mine) 40 else 28))
+        Column(
+            bubbleBackground(mine).padding(horizontal = 13.dp, vertical = 9.dp),
+            horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+        ) {
+            if (m.replyTo > 0) {
+                replyQuoteView(m)
             }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(4) }
-            setOnClickListener { scrollToSeq(m.replyTo) }
-        }
-    }
-
-    /** 发送失败的本地条目:右侧中性气泡 + 「点击重试」。 */
-    internal fun SpaceActivity.pendingRow(p: SpaceActivity.PendingSend): View {
-        val wrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END
-            setPadding(dp(56), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(12) }
-            setOnClickListener { retryPending(p) }
-        }
-        val bubble = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = bubbleBackground(false)
-            setPadding(dp(13), dp(9), dp(13), dp(9))
-        }
-        if (p.replyPreview.isNotBlank()) {
-            bubble.addView(
-                ScreenUi.text(this, p.replyPreview, R.dimen.text_caption, R.attr.lTextDim, maxLines = 2, ellipsize = true),
-            )
-        }
-        if (p.text.isNotBlank()) {
-            bubble.addView(
-                ScreenUi.text(this, p.text, R.dimen.text_md, R.attr.lText).apply {
-                    setLineSpacing(0f, 1.15f)
-                },
-            )
-        }
-        val attachmentName = p.attachment?.name ?: p.name
-        if (attachmentName.isNotBlank()) {
-            bubble.addView(
-                ScreenUi.text(this, attachmentName, R.dimen.text_sm, R.attr.lText, maxLines = 1, ellipsize = true),
-            )
-        }
-        wrap.addView(bubble)
-        wrap.addView(
-            ScreenUi.text(this, getString(R.string.ui_send_failed_tap_to_retry), R.dimen.text_caption, R.attr.lDanger).apply {
-                setPadding(0, dp(4), 0, 0)
-            },
-        )
-        return wrap
-    }
-
-    /** 来源端标签:PC / Android / iOS + 设备名,一眼看出消息来自哪一端。 */
-    internal fun SpaceActivity.sourceChip(m: SpaceMessage, mine: Boolean): TextView {
-        val chip = ScreenUi.text(this, sourceText(m), R.dimen.text_caption, R.attr.lTextDim).apply {
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setPadding(dp(8), dp(2), dp(8), dp(2))
-        }
-        val bg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(9).toFloat()
-            val c = ThemeColors.color(this@sourceChip, if (mine) R.attr.lPrimary else R.attr.lSurfaceHigh)
-            setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(c, if (mine) 44 else 255))
-        }
-        chip.background = bg
-        return chip
-    }
-
-    internal fun SpaceActivity.attachmentView(a: SpaceAttachment, fgAttr: Int): View {
-        return if (a.mime.startsWith("image/")) {
-            ImageView(this).apply {
-                load(client.spaceAttachmentUrl(a))
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = a.name
-                layoutParams = LinearLayout.LayoutParams(dp(210), dp(150)).apply {
-                    topMargin = dp(6)
-                }
-                setOnClickListener { openExternally(a) }
-                setOnLongClickListener { showAttachmentActions(a); true }
+            if (m.text.isNotBlank()) {
+                Text(
+                    m.text,
+                    style = LinNasType.body.copy(
+                        color = if (mine) lin.onPrimary else lin.text,
+                        lineHeight = LinNasType.body.lineHeight * 1.15f,
+                    ),
+                )
             }
-        } else {
-            LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(6), 0, dp(2))
-                setOnClickListener {
-                    if (isPlayable(a)) playAttachment(a) else showAttachmentActions(a)
+            m.attachments.forEach { a -> attachmentView(a, mine) }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = 4.dp),
+        ) {
+            sourceChip(m, mine)
+            Text(
+                fmtTime(m.created),
+                style = LinNasType.caption.copy(color = lin.textDim),
+                maxLines = 1,
+                modifier = Modifier.padding(start = 6.dp),
+            )
+            if (!selecting) {
+                Icon(
+                    painterResource(R.drawable.ic_trash_bin),
+                    contentDescription = stringResource(R.string.ui_delete_message),
+                    tint = lin.textDim,
+                    modifier = Modifier
+                        .padding(start = 4.dp)
+                        .width(24.dp)
+                        .height(24.dp)
+                        .clip(RoundedCornerShape(LinNasRadius.XS.dp))
+                        .clickable { confirmDelete(m) }
+                        .padding(4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 气泡内引用块:展示回复目标快照,点击尽量滚到原消息。 */
+@Composable
+internal fun SpaceActivity.replyQuoteView(m: SpaceMessage) {
+    val lin = LocalLinNasColors.current
+    val mine = isMine(m)
+    val originalMine = messages.firstOrNull { it.seq == m.replyTo }?.let { isMine(it) }
+    val label = spaceReplySenderLabel(m.replySender, originalMine)
+    val snippet = m.replyText.ifBlank { getString(R.string.ui_attachment) }
+    val quote = stringResource(R.string.space_reply_quote, label, snippet)
+    val tint = if (mine) lin.onPrimary else lin.primary
+    Text(
+        quote,
+        style = LinNasType.caption.copy(color = if (mine) lin.onPrimary else lin.text),
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp)
+            .background(
+                tint.copy(alpha = if (mine) 40f / 255f else 28f / 255f),
+                RoundedCornerShape(LinNasRadius.SM.dp),
+            )
+            .clickable { scrollToSeq(m.replyTo) }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    )
+}
+
+/** 发送失败的本地条目:右侧中性气泡 + 「点击重试」。 */
+@Composable
+internal fun SpaceActivity.pendingRow(p: SpaceActivity.PendingSend) {
+    val lin = LocalLinNasColors.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 56.dp)
+            .clickable { retryPending(p) },
+        horizontalAlignment = Alignment.End,
+    ) {
+        Column(
+            bubbleBackground(false).padding(horizontal = 13.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            if (p.replyPreview.isNotBlank()) {
+                Text(
+                    p.replyPreview,
+                    style = LinNasType.caption.copy(color = lin.textDim),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (p.text.isNotBlank()) {
+                Text(
+                    p.text,
+                    style = LinNasType.body.copy(
+                        color = lin.text,
+                        lineHeight = LinNasType.body.lineHeight * 1.15f,
+                    ),
+                )
+            }
+            val attachmentName = p.attachment?.name ?: p.name
+            if (attachmentName.isNotBlank()) {
+                Text(
+                    attachmentName,
+                    style = LinNasType.bodySmall.copy(color = lin.text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.ui_send_failed_tap_to_retry),
+            style = LinNasType.caption.copy(color = lin.danger),
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+/** 来源端标签:PC / Android / iOS + 设备名,一眼看出消息来自哪一端。 */
+@Composable
+internal fun SpaceActivity.sourceChip(m: SpaceMessage, mine: Boolean) {
+    val lin = LocalLinNasColors.current
+    Text(
+        sourceText(m),
+        style = LinNasType.caption.copy(color = lin.textDim),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .background(
+                if (mine) lin.primary.copy(alpha = 44f / 255f) else lin.surfaceHigh,
+                RoundedCornerShape(LinNasRadius.SM.dp),
+            )
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+internal fun SpaceActivity.attachmentView(a: SpaceAttachment, mine: Boolean) {
+    val lin = LocalLinNasColors.current
+    val fg = if (mine) lin.onPrimary else lin.text
+    if (a.mime.startsWith("image/")) {
+        AndroidView(
+            factory = { ctx ->
+                android.widget.ImageView(ctx).apply {
+                    scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    contentDescription = a.name
                 }
-                setOnLongClickListener { showAttachmentActions(a); true }
-                addView(
-                    ImageView(this@attachmentView).apply {
-                        // 非图片附件:用服务端首帧/文档缩略图,失败(404/网络)回落类型图标。
-                        loadThumb(client.spaceAttachmentThumbUrl(a)) {
+            },
+            update = { iv ->
+                val url = client.spaceAttachmentUrl(a)
+                if (iv.tag != url) {
+                    iv.tag = url
+                    iv.load(url)
+                }
+            },
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .width(210.dp)
+                .height(150.dp)
+                .combinedClickable(
+                    onClick = { openExternally(a) },
+                    onLongClick = { showAttachmentActions(a) },
+                ),
+        )
+    } else {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .padding(top = 6.dp, bottom = 2.dp)
+                .combinedClickable(
+                    onClick = { if (isPlayable(a)) playAttachment(a) else showAttachmentActions(a) },
+                    onLongClick = { showAttachmentActions(a) },
+                ),
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    android.widget.ImageView(ctx).apply {
+                        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                        contentDescription = ""
+                    }
+                },
+                update = { iv ->
+                    // 非图片附件:用服务端首帧/文档缩略图,失败(404/网络)回落类型图标。
+                    val url = client.spaceAttachmentThumbUrl(a)
+                    if (iv.tag != url) {
+                        iv.tag = url
+                        iv.loadThumb(url) {
                             placeholder(R.drawable.ic_file)
                             error(R.drawable.ic_file)
                         }
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        contentDescription = ""
-                    },
-                    LinearLayout.LayoutParams(dp(36), dp(36)),
-                )
-                addView(
-                    ScreenUi.text(
-                        this@attachmentView,
-                        "${a.name}\n${fmtSize(a.size)}",
-                        R.dimen.text_sm,
-                        fgAttr,
-                        maxLines = 2,
-                        ellipsize = true,
-                    ).apply {
-                        setPadding(dp(8), 0, dp(8), 0)
-                    },
-                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-                )
-                addView(
-                    ImageView(this@attachmentView).apply {
-                        setImageResource(R.drawable.ic_more)
-                        imageTintList = ThemeColors.csl(this@attachmentView, fgAttr)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                        contentDescription = getString(R.string.ui_attachment_actions)
-                        setOnClickListener { showAttachmentActions(a) }
-                    },
-                    LinearLayout.LayoutParams(dp(24), dp(24)),
-                )
+                    }
+                },
+                modifier = Modifier.width(36.dp).height(36.dp),
+            )
+            Text(
+                "${a.name}\n${fmtSize(a.size)}",
+                style = LinNasType.bodySmall.copy(color = fg),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 8.dp),
+            )
+            Icon(
+                painterResource(R.drawable.ic_more),
+                contentDescription = stringResource(R.string.ui_attachment_actions),
+                tint = fg,
+                modifier = Modifier
+                    .width(24.dp)
+                    .height(24.dp)
+                    .clip(RoundedCornerShape(LinNasRadius.XS.dp))
+                    .clickable { showAttachmentActions(a) },
+            )
+        }
+    }
+}
+
+/** 本机消息用主题色气泡靠右,对端消息用中性气泡靠左,并保留一个尖角。 */
+@Composable
+internal fun SpaceActivity.bubbleBackground(mine: Boolean): Modifier {
+    val lin = LocalLinNasColors.current
+    val r = LinNasRadius.LG.dp
+    val small = LinNasRadius.XS.dp
+    val shape = RoundedCornerShape(
+        topStart = r,
+        topEnd = if (mine) r else small,
+        bottomEnd = if (mine) small else r,
+        bottomStart = r,
+    )
+    return if (mine) {
+        val base = lin.primary
+        Modifier.background(
+            Brush.linearGradient(
+                colors = listOf(
+                    lerp(base, Color.White, 0.14f),
+                    base,
+                    lerp(base, Color.Black, 0.08f),
+                ),
+            ),
+            shape,
+        )
+    } else {
+        Modifier
+            .background(lin.surface, shape)
+            .border(1.dp, lerp(lin.outline, lin.ink, 0.35f), shape)
+    }
+}
+
+/** 命中词主色高亮(纯函数,供单测)。 */
+internal fun highlightMatches(text: String, keyword: String, color: Color): AnnotatedString {
+    if (keyword.isBlank()) return AnnotatedString(text)
+    val lower = text.lowercase(Locale.getDefault())
+    val needle = keyword.lowercase(Locale.getDefault())
+    if (needle.isEmpty()) return AnnotatedString(text)
+    val builder = AnnotatedString.Builder(text)
+    var i = lower.indexOf(needle)
+    while (i >= 0) {
+        builder.addStyle(SpanStyle(color = color), i, i + needle.length)
+        i = lower.indexOf(needle, i + needle.length)
+    }
+    return builder.toAnnotatedString()
+}
+
+@Composable
+internal fun SpaceActivity.renderSearchResults(modifier: Modifier) {
+    val lin = LocalLinNasColors.current
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        if (searchResults.isEmpty()) {
+            Box(
+                Modifier.fillMaxWidth().padding(top = 120.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        stringResource(R.string.ui_no_matching_messages),
+                        style = LinNasType.subtitle.copy(color = lin.text),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.ui_try_another_keyword_message_text),
+                        style = LinNasType.caption.copy(color = lin.textDim),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        } else {
+            Text(
+                stringResource(R.string.space_search_hit_count, searchResults.size),
+                style = LinNasType.caption.copy(color = lin.textDim),
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+            )
+            searchResults.forEach { m ->
+                searchResultRow(m)
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
+}
 
-    /** 本机消息用主题色气泡靠右,对端消息用中性气泡靠左,并保留一个尖角。 */
-    internal fun SpaceActivity.bubbleBackground(mine: Boolean): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        val r = dp(16).toFloat()
-        val small = dp(5).toFloat()
-        cornerRadii = if (mine) {
-            floatArrayOf(r, r, r, r, small, small, r, r)
-        } else {
-            floatArrayOf(r, r, small, small, r, r, r, r)
-        }
-        if (mine) {
-            val base = ThemeColors.color(this@bubbleBackground, R.attr.lPrimary)
-            colors = intArrayOf(
-                lighten(base, 0.14f),
-                base,
-                darken(base, 0.08f),
+/** 搜索结果行:发送者 + 时间 + 命中摘要(命中词主色高亮)。 */
+@Composable
+internal fun SpaceActivity.searchResultRow(m: SpaceMessage) {
+    val lin = LocalLinNasColors.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(LinNasRadius.ROW.dp))
+            .background(lin.surface)
+            .clickable { locateMessage(m) }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                senderName(m),
+                style = LinNasType.caption.copy(color = lin.primary),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            orientation = GradientDrawable.Orientation.TL_BR
-        } else {
-            setColor(ThemeColors.color(this@bubbleBackground, R.attr.lSurface))
-            setStroke(dp(1), ThemeColors.color(this@bubbleBackground, R.attr.lOutline).let { c ->
-                androidx.core.graphics.ColorUtils.blendARGB(c, ThemeColors.color(this@bubbleBackground, R.attr.lInk), 0.35f)
-            })
-        }
-    }
-
-    /** 颜色提亮 / 压暗(气泡渐变用)。 */
-    internal fun SpaceActivity.lighten(c: Int, t: Float): Int =
-        androidx.core.graphics.ColorUtils.blendARGB(c, android.graphics.Color.WHITE, t)
-
-    internal fun SpaceActivity.darken(c: Int, t: Float): Int =
-        androidx.core.graphics.ColorUtils.blendARGB(c, android.graphics.Color.BLACK, t)
-
-    internal fun SpaceActivity.selectionBackground(): GradientDrawable = GradientDrawable().apply {
-        cornerRadius = dp(14).toFloat()
-        setColor(
-            androidx.core.graphics.ColorUtils.setAlphaComponent(
-                ThemeColors.color(this@selectionBackground, R.attr.lPrimary),
-                30,
-            ),
-        )
-    }
-
-    internal fun SpaceActivity.highlight(sp: SpannableString, keyword: String) {
-        if (keyword.isBlank()) return
-        val lower = sp.toString().lowercase(Locale.getDefault())
-        val needle = keyword.lowercase(Locale.getDefault())
-        val color = ThemeColors.color(this, R.attr.lPrimary)
-        var i = lower.indexOf(needle)
-        while (i >= 0) {
-            sp.setSpan(ForegroundColorSpan(color), i, i + needle.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            i = lower.indexOf(needle, i + needle.length)
-        }
-    }
-
-    /** 消息展示摘要:正文优先,纯附件消息列出附件名。 */
-    internal fun SpaceActivity.summaryOf(m: SpaceMessage): String =
-        m.text.ifBlank { m.attachments.joinToString("、") { it.name } }
-
-    /** 引用条与气泡里的发送者展示名。 */
-    internal fun SpaceActivity.senderName(m: SpaceMessage): String =
-        m.sender.ifBlank { if (isMine(m)) getString(R.string.ui_me) else m.deviceName.ifBlank { getString(R.string.ui_other_party) } }
-
-    /** A-17:体积文案只有一份实现 —— 见 [FileFormat.size]。 */
-    internal fun SpaceActivity.fmtSize(n: Long): String = FileFormat.size(n)
-
-    private fun fmtTime(sec: Long): String =
-        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(sec * 1000))
-
-    internal fun SpaceActivity.fmtTime(sec: Long): String =
-        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(sec * 1000))
-
-    internal fun SpaceActivity.dp(v: Int): Int = ScreenUi.dp(this, v)
-
-
-    internal fun SpaceActivity.renderSearchResults() {
-        if (searchResults.isEmpty()) {
-            box.addView(
-                ScreenUi.emptyState(this, getString(R.string.ui_no_matching_messages), getString(R.string.ui_try_another_keyword_message_text)),
+            Text(
+                sourceText(m),
+                style = LinNasType.caption.copy(color = lin.textDim),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
-            return
+            Text(
+                fmtTime(m.created),
+                style = LinNasType.caption.copy(color = lin.textDim),
+                maxLines = 1,
+            )
         }
-        box.addView(
-            ScreenUi.text(this, "找到 ${searchResults.size} 条消息", R.dimen.text_caption, R.attr.lTextDim)
-                .apply { setPadding(dp(4), 0, dp(4), dp(8)) },
-        )
-        searchResults.forEach { box.addView(searchResultRow(it)) }
-    }
-
-    /** 搜索结果行:发送者 + 时间 + 命中摘要(命中词主色高亮)。 */
-    internal fun SpaceActivity.searchResultRow(m: SpaceMessage): View {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_sheet_row)
-            foreground = androidx.appcompat.content.res.AppCompatResources.getDrawable(getContext(), R.drawable.bg_ripple)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(8) }
-            setOnClickListener { locateMessage(m) }
-        }
-        val head = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        head.addView(
-            ScreenUi.text(this, senderName(m), R.dimen.text_caption, R.attr.lPrimary, maxLines = 1, ellipsize = true),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
-        head.addView(
-            ScreenUi.text(this, sourceText(m), R.dimen.text_caption, R.attr.lTextDim, maxLines = 1, ellipsize = true)
-                .apply { setPadding(dp(8), 0, 0, 0) },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        head.addView(
-            ScreenUi.text(this, fmtTime(m.created), R.dimen.text_caption, R.attr.lTextDim),
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
-        card.addView(head)
-
         val summary = spaceSearchSnippet(summaryOf(m), searchQuery)
-        val sp = SpannableString(summary)
-        highlight(sp, searchQuery)
-        card.addView(
-            ScreenUi.text(this, summary, R.dimen.text_sm, R.attr.lText, maxLines = 2, ellipsize = true)
-                .apply {
-                    text = sp
-                    setPadding(0, dp(4), 0, 0)
-                },
+        Text(
+            highlightMatches(summary, searchQuery, lin.primary),
+            style = LinNasType.bodySmall.copy(color = lin.text),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 4.dp),
         )
-        return card
     }
+}
+
+/** 消息展示摘要:正文优先,纯附件消息列出附件名。 */
+internal fun SpaceActivity.summaryOf(m: SpaceMessage): String =
+    m.text.ifBlank { m.attachments.joinToString("、") { it.name } }
+
+/** 引用条与气泡里的发送者展示名。 */
+internal fun SpaceActivity.senderName(m: SpaceMessage): String =
+    m.sender.ifBlank {
+        if (isMine(m)) getString(R.string.ui_me) else m.deviceName.ifBlank { getString(R.string.ui_other_party) }
+    }
+
+/** A-17:体积文案只有一份实现 —— 见 [FileFormat.size]。 */
+internal fun SpaceActivity.fmtSize(n: Long): String = FileFormat.size(n)
+
+internal fun SpaceActivity.fmtTime(sec: Long): String =
+    SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(sec * 1000))

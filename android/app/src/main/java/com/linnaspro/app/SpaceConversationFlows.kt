@@ -4,7 +4,6 @@ import android.content.ContentValues
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
@@ -40,7 +39,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /*
- * 多会话 UI 流程(View 层)与消息多选批量下载。
+ * 多会话 UI 流程(Compose 迁移后:只改状态)与消息多选批量下载。
  *
  * 纯逻辑分别在 ui/space/SpaceConversations.kt、ui/space/SpaceBulkOps.kt;
  * 本文件只做数据装载、弹层拼装与 Activity 生命周期调用。
@@ -57,9 +56,7 @@ internal fun SpaceActivity.openConversationSheet() {
             toast(getString(R.string.space_conv_load_failed, e.message ?: ""))
             emptyList()
         }
-        conversations.clear()
-        conversations.addAll(sortConversations(loaded))
-        applyConvHeader()
+        conversations = sortConversations(loaded)
         val selfLabel = getString(R.string.space_self_devices)
         val items = mutableListOf<ActionItem>()
         conversations.forEach { conv ->
@@ -98,10 +95,7 @@ internal fun SpaceActivity.openConversationSheet() {
 
 /** 切换到某个会话:关掉旧实时流、重置游标与列表,再重新拉取并(自会话)重建 SSE。 */
 internal fun SpaceActivity.switchConversation(conv: SpaceConversation) {
-    if (conv.id == activeConv) {
-        applyConvHeader()
-        return
-    }
+    if (conv.id == activeConv) return
     closeRealtime()
     exitSearch()
     exitSelect()
@@ -109,15 +103,12 @@ internal fun SpaceActivity.switchConversation(conv: SpaceConversation) {
     activeConv = conv.id
     convKind = conv.kind
     convTitleText = conversationTitle(conv, getString(R.string.space_self_devices))
-    messages.clear()
-    pending.clear()
-    rowViews.clear()
+    messages = emptyList()
+    pending = emptyList()
     cursor = 0L
     reportedSeq = 0L
     loaded = false
-    selectedSeqs.clear()
-    applyConvHeader()
-    render()
+    selectedSeqs = emptySet()
     lifecycleScope.launch {
         loadLatest()
         startSse()
@@ -135,22 +126,15 @@ internal fun SpaceActivity.goHomeConversation() {
     activeConv = ""
     convKind = SpaceConversation.SELF
     convTitleText = ""
-    messages.clear()
-    pending.clear()
-    rowViews.clear()
+    messages = emptyList()
+    pending = emptyList()
     cursor = 0L
     reportedSeq = 0L
     loaded = false
-    applyConvHeader()
-    render()
     lifecycleScope.launch {
         loadLatest()
         startSse()
     }
-}
-
-internal fun SpaceActivity.applyConvHeader() {
-    titleView.text = convTitleText.ifBlank { getString(R.string.space_self_devices) }
 }
 
 // ---- 新建会话 ----
@@ -245,9 +229,7 @@ internal fun SpaceActivity.createConversation(kind: NewConvKind, members: List<S
             val conv = withContext(Dispatchers.IO) {
                 client.spaceCreateConversation(kind.wire, members, title)
             }
-            val merged = sortConversations(conversations.filter { it.id != conv.id } + conv)
-            conversations.clear()
-            conversations.addAll(merged)
+            conversations = sortConversations(conversations.filter { it.id != conv.id } + conv)
             toast(getString(R.string.space_conv_created))
             switchConversation(conv)
         } catch (e: Exception) {
@@ -307,9 +289,8 @@ private fun SpaceActivity.doRename(conv: SpaceConversation, title: String) {
         try {
             val updated = withContext(Dispatchers.IO) { client.spaceUpdateConversation(conv.id, title) }
             replaceConversation(updated)
-            if (conv.id == activeConv || (updated.id == activeConv)) {
+            if (conv.id == activeConv || updated.id == activeConv) {
                 convTitleText = conversationTitle(updated, getString(R.string.space_self_devices))
-                applyConvHeader()
             }
             toast(getString(R.string.space_conv_renamed))
         } catch (e: Exception) {
@@ -331,8 +312,8 @@ internal fun SpaceActivity.leaveConversation(conv: SpaceConversation) {
                     lifecycleScope.launch {
                         try {
                             withContext(Dispatchers.IO) { client.spaceLeaveConversation(conv.id) }
-                            conversations.removeAll { it.id == conv.id }
-                            if (conv.id == activeConv) goHomeConversation() else render()
+                            conversations = conversations.filterNot { it.id == conv.id }
+                            if (conv.id == activeConv) goHomeConversation()
                             toast(getString(R.string.space_conv_leave_done))
                         } catch (e: Exception) {
                             toast(getString(R.string.space_conv_op_failed, e.message ?: ""))
@@ -358,8 +339,8 @@ internal fun SpaceActivity.deleteConversation(conv: SpaceConversation) {
                     lifecycleScope.launch {
                         try {
                             withContext(Dispatchers.IO) { client.spaceDeleteConversation(conv.id) }
-                            conversations.removeAll { it.id == conv.id }
-                            if (conv.id == activeConv) goHomeConversation() else render()
+                            conversations = conversations.filterNot { it.id == conv.id }
+                            if (conv.id == activeConv) goHomeConversation()
                             toast(getString(R.string.space_conv_delete_done))
                         } catch (e: Exception) {
                             toast(getString(R.string.space_conv_op_failed, e.message ?: ""))
@@ -373,9 +354,7 @@ internal fun SpaceActivity.deleteConversation(conv: SpaceConversation) {
 }
 
 private fun SpaceActivity.replaceConversation(updated: SpaceConversation) {
-    val merged = sortConversations(conversations.filter { it.id != updated.id } + updated)
-    conversations.clear()
-    conversations.addAll(merged)
+    conversations = sortConversations(conversations.filter { it.id != updated.id } + updated)
 }
 
 // ---- 消息多选批量下载(顺序执行 / 逐个进度 / 结束汇总;失败不中断) ----
@@ -391,13 +370,13 @@ internal fun SpaceActivity.bulkDownloadSelected() {
     val name = bulkZipFileName(label, seqs.size, System.currentTimeMillis())
     exitSelect()
     lifecycleScope.launch {
-        progressRow.visibility = View.VISIBLE
-        progressText.text = getString(R.string.space_bulk_downloading, 1, 1, name)
-        progressBar.progress = 0
+        uploadName = name
+        uploadLabel = getString(R.string.space_bulk_downloading, 1, 1, name)
+        uploadRatio = 0f
         try {
             val path = withContext(Dispatchers.IO) {
                 saveZipToDownloads(seqs, name) { fraction ->
-                    runOnUiThread { progressBar.progress = (fraction * 1000).toInt().coerceIn(0, 1000) }
+                    runOnUiThread { uploadRatio = fraction.coerceIn(0f, 1f) }
                 }
             }
             hideProgress()
@@ -513,7 +492,7 @@ internal fun SpaceActivity.deleteSelected() {
                     lifecycleScope.launch {
                         try {
                             withContext(Dispatchers.IO) { client.spaceDeleteBatch(conv, seqs) }
-                            messages.removeAll { it.seq in seqs }
+                            messages = messages.filterNot { it.seq in seqs }
                             exitSelect()
                         } catch (e: Exception) {
                             toast(getString(R.string.space_bulk_delete_failed, e.message ?: ""))

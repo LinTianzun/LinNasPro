@@ -67,6 +67,11 @@ data class InputSheetState(
     val initial: String = "",
     /** 输入框为空时的错误提示;为 null 表示不做空值校验。 */
     val emptyError: String? = null,
+    /**
+     * 额外校验:返回非 null 的错误文案则**不关闭弹层**并显示该提示,返回 null 才算通过。
+     * 空值校验之外的规则(太短 / 格式不对 / 名字已存在等)都走这里。
+     */
+    val validate: ((String) -> String?)? = null,
     val confirmLabel: String,
     val cancelLabel: String,
     /** 数字键盘(用不上就保持文本)。 */
@@ -93,6 +98,23 @@ fun InputSheet(state: InputSheetState, onDismiss: () -> Unit) {
     // 输入内容用 rememberSaveable:旋转屏幕 / 进程重建后不丢用户已经打好的字。
     var text by rememberSaveable(state) { mutableStateOf(state.initial) }
     var error by remember(state) { mutableStateOf<String?>(null) }
+
+    // 确认:先过校验,再关闭弹层并回调(校验不过就留在原地,给出错误文案)。
+    // 确认后自动关闭与 ConfirmSheet / ChoiceSheet / ListSheet 口径一致,调用方不必各自 dismiss。
+    val confirm: () -> Unit = {
+        val v = text.trim()
+        if (v.isEmpty() && state.emptyError != null) {
+            error = state.emptyError
+        } else {
+            val problem = state.validate?.invoke(v)
+            if (problem != null) {
+                error = problem
+            } else {
+                onDismiss()
+                state.onConfirm(v)
+            }
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -132,8 +154,7 @@ fun InputSheet(state: InputSheetState, onDismiss: () -> Unit) {
                         ),
                         keyboardActions = KeyboardActions(
                             onDone = {
-                                val v = text.trim()
-                                if (v.isEmpty() && state.emptyError != null) error = state.emptyError else state.onConfirm(v)
+                                confirm()
                             },
                         ),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -158,10 +179,7 @@ fun InputSheet(state: InputSheetState, onDismiss: () -> Unit) {
                         Text(state.cancelLabel, color = lin.textDim)
                     }
                     TextButton(
-                        onClick = {
-                            val v = text.trim()
-                            if (v.isEmpty() && state.emptyError != null) error = state.emptyError else state.onConfirm(v)
-                        },
+                        onClick = { confirm() },
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(state.confirmLabel, color = lin.primary, fontWeight = FontWeight.SemiBold)

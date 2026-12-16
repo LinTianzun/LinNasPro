@@ -1,6 +1,7 @@
 # 开发状态（DEVELOPMENT STATUS）
 
 > 快照时间：2026-12-16（Asia/Shanghai）。
+> 最新一轮（2026-12-16，服务端 1.18.99 / Android 2.4.86 / vc297）：索引库 SQLITE_BUSY 修复（`Index.writeMu` 全写者串行化 + busy_timeout 30s + 并发写者测试）；Android 弹窗「完成不自动消失」收口（`FormAction.autoDismiss` 先关再回调 + `InputSheet.validate`，16 处调用点清点）；空间页 Compose 化（`SpaceActivity` 512→190 行 + `ui/space/SpaceScreen` / `SpaceFilesSheet`，裸 `android.app.Dialog` 清零，i18n 基线净减 43 处）；保险箱总览新增「我的系列」入口 + 列表页对齐合集（计数副标题 / 新建 pill / 空态卡 / chevron）；系列接口全部带 `X-Vault-Token` 解锁令牌（此前 401）。go test 全绿、Android 1022 例全绿。
 > 最新一轮（2026-12-16，Web N-19 错误态推广收口）：`LnErrorState` 推广到 12 个视图文件；`VaultView` 三态收口（整块错误态+按范围重试 / 已有内容时内联错误条保留列表 / 部分读取提示），文案归一进 `vault/vaultErrorState.ts` 纯函数（9 例单测含模板结构护栏）；`StorageOverviewTab` 加 `loadError`；Web Vitest 88 文件 / 682 例全绿。
 > 最新一轮（2026-12-16，Android 2.4.85 / vc296）：A-P1-3 播放器跨主机重定向剥 X-Token（`PlayerHttp.kt` + 网络级 `crossHostCredentialStripNetworkInterceptor` + `OkHttpDataSource`）、A-P1-4 离线下载通知权限守卫（`NotifyPermission.canNotify` + `OfflineDownloader` 早退 / catch SecurityException）；Android 1011 例全绿。
 > 最新一轮（2026-12-15，1.18.98 / 2.5.60 / 2.4.84）：用户报告 5 项——对话空间图片绝对化（ClientSpace 三 helper absoluteUrl + SpaceAttachmentUrlTest 6 例）、文件页保险箱入口、保险箱系列对齐我的合集（VaultSeriesLayout.kt）、登录/崩溃旧页 Compose 化、保险箱迁移进度条（vault move|copy async）；go test 全绿、Web Vitest 657~658 例、Android 1009 例。
@@ -19,8 +20,8 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.18.98 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.85（versionCode 296，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Windows 服务端 | 1.18.99 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.86（versionCode 297，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.60（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度

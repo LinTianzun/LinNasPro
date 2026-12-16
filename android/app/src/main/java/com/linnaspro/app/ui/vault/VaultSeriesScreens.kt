@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -63,6 +62,8 @@ import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.compose.linCardBackground
 import com.linnaspro.app.compose.linPressScale
 import com.linnaspro.app.compose.rememberPressSource
+import com.linnaspro.app.ui.common.EmptyKind
+import com.linnaspro.app.ui.common.EmptyStateCard
 import com.linnaspro.app.ui.collections.VisibleBox
 import com.linnaspro.app.ui.collections.moveItem
 import com.linnaspro.app.ui.collections.targetIndexAtPointer
@@ -73,7 +74,10 @@ import kotlinx.coroutines.launch
  * 和 [VaultScreen] 一样只负责「怎么画」,数据与动作全来自 [VaultActivity]。
  */
 
-/** 系列列表:封面网格 + 「新建系列」卡片。 */
+/**
+ * 系列列表:与「我的合集」([com.linnaspro.app.FavColActivity]) 同一套口径——
+ * 计数副标题与「新建系列」pill 在 [VaultSeriesHomeHeader],这里负责搜索 / 视图切换与内容区。
+ */
 @Composable
 fun VaultSeriesList(
     items: List<VaultSeriesItem>,
@@ -86,33 +90,30 @@ fun VaultSeriesList(
     grid: Boolean = true,
     onToggleGrid: () -> Unit = {},
 ) {
-    val colors = LocalLinNasColors.current
     val q = query.trim()
     val shown = if (q.isEmpty()) items else items.filter { it.name.contains(q, ignoreCase = true) }
     Column(modifier.fillMaxSize()) {
-        if (items.isNotEmpty()) {
-            VaultSeriesToolbar(query, onQueryChange, grid, onToggleGrid)
-        }
+        // 搜索 / 列表-网格切换常驻(与合集页 SearchBox 同款,空态也能搜)。
+        VaultSeriesToolbar(query, onQueryChange, grid, onToggleGrid)
         Box(Modifier.weight(1f)) {
             when {
-                items.isEmpty() -> SeriesEmpty(
-                    icon = R.drawable.ic_star,
-                    title = stringResource(R.string.vault_series_empty),
-                    hint = stringResource(R.string.vault_series_empty_hint),
-                    actionLabel = stringResource(R.string.vault_series_create),
-                    onAction = onCreate,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 72.dp),
-                )
-                shown.isEmpty() -> SeriesEmpty(
-                    icon = R.drawable.ic_search,
-                    title = stringResource(R.string.vault_series_no_match),
-                    hint = stringResource(R.string.vault_series_no_match_hint),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 72.dp),
-                )
+                // 空态与合集页同款:EmptyStateCard(标题 / 提示 / 「新建系列」按钮)。
+                items.isEmpty() -> Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+                    EmptyStateCard(
+                        EmptyKind.Media,
+                        stringResource(R.string.vault_series_empty),
+                        stringResource(R.string.vault_series_empty_hint),
+                        actionLabel = stringResource(R.string.vault_series_create),
+                        onAction = onCreate,
+                    )
+                }
+                shown.isEmpty() -> Box(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+                    EmptyStateCard(
+                        EmptyKind.Generic,
+                        stringResource(R.string.vault_series_no_match),
+                        stringResource(R.string.vault_series_no_match_hint),
+                    )
+                }
                 grid -> LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
@@ -120,7 +121,6 @@ fun VaultSeriesList(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    item(key = "@new") { SeriesNewTile(onCreate) }
                     items(shown, key = { it.id }) { s ->
                         SeriesTile(s, onOpen = { onOpen(s) }, onMore = { onMore(s) })
                     }
@@ -130,45 +130,12 @@ fun VaultSeriesList(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    item(key = "@new") { VaultSeriesNewListRow(onCreate) }
                     items(shown, key = { it.id }) { s ->
                         VaultSeriesListRow(s, onOpen = { onOpen(s) }, onMore = { onMore(s) })
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SeriesNewTile(onCreate: () -> Unit) {
-    val colors = LocalLinNasColors.current
-    val view = LocalView.current
-    val interaction = rememberPressSource()
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .linPressScale(interaction)
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.dp, colors.text.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
-            .clickableNoHaptics(view, onCreate)
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            painterResource(R.drawable.ic_folder_add), null,
-            tint = colors.textDim,
-            modifier = Modifier.size(26.dp),
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.vault_series_create),
-            color = colors.textDim,
-            fontSize = LinNasType.BODY_SMALL.sp,
-            fontWeight = FontWeight.Medium,
-        )
     }
 }
 

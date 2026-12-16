@@ -239,7 +239,11 @@ class BackupActivity : ComponentActivity() {
     /** 选中目录:落本地偏好(虚拟路径,与旧值格式一致)+ 上报服务端。 */
     private fun applyPickedDir(vpath: String) {
         val normalized = BackupConfig.normalizeDir(vpath.trim())
-        if (normalized.isBlank()) return
+        if (normalized.isBlank()) {
+            // 归一化后为空:选择器留在原地,给出明确提示而不是无反馈地吃掉这次点击
+            toast(getString(R.string.backup_dir_invalid))
+            return
+        }
         BackupConfig.setTargetDir(this, normalized)
         state = state.copy(dir = normalized)
         refreshPhysicalDir(normalized)
@@ -392,51 +396,6 @@ private fun RecordsDialog(names: List<String>, onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(androidx.compose.ui.res.stringResource(R.string.backup_close))
-            }
-        },
-    )
-}
-
-/**
- * 本机设备命名:只改本地偏好(BackupConfig.device_name);空串保存后回落到机型名。
- *
- * 命名影响首页备份汇总/记录里显示的本机名字;是否随上报传给服务端由调用方决定。
- */
-@androidx.compose.runtime.Composable
-private fun DeviceNameDialog(
-    initial: String,
-    defaultName: String,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-) {
-    var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(initial) }
-    LinAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(androidx.compose.ui.res.stringResource(R.string.backup_device_name)) },
-        text = {
-            androidx.compose.foundation.layout.Column {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    singleLine = true,
-                    label = { Text(androidx.compose.ui.res.stringResource(R.string.backup_device_name_hint)) },
-                )
-                Text(
-                    androidx.compose.ui.res.stringResource(R.string.backup_device_name_default, defaultName),
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = androidx.compose.ui.Modifier.padding(top = 6.dp),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(text.trim()) }) {
-                Text(androidx.compose.ui.res.stringResource(R.string.backup_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(androidx.compose.ui.res.stringResource(R.string.backup_cancel))
             }
         },
     )

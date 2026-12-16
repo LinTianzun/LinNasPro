@@ -196,7 +196,7 @@ internal fun VaultSeriesDetailToolbar(
 }
 
 @Composable
-private fun VaultSeriesPill(label: String, onClick: () -> Unit) {
+internal fun VaultSeriesPill(label: String, onClick: () -> Unit) {
     val lin = LocalLinNasColors.current
     val view = LocalView.current
     Box(

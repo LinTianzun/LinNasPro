@@ -1,4 +1,21 @@
-## Web 错误态推广收口（2026-12-16，N-19 / A10，Web 2.5.60 内改进）
+## Android 2.4.86（2026-12-16）弹窗确认自动关闭收口 · 空间页 Compose 化 · 保险箱「我的系列」入口与合集对齐 · 系列接口带解锁令牌
+
+- **弹窗「完成了之后不自动消失」收口**：`ui/sheet/FormSheetHost.kt` 的 `FormAction` 新增 `autoDismiss: Boolean = true`（默认 true）——`FormPanel` 校验（required + validate）通过后**先关弹层再执行动作**，失败留在原地就地报错；与 `SheetDialogs.kt` ConfirmSheet/InputSheet 的「先关再回调」口径一致。16 处调用点逐一清点：库管理 / 维护 / 用户管理（增删改+启停用）/ 保险箱管理 / 分享 / 创建保险箱等删除冗余手动 dismiss；「复制链接 / 二维码」类动作显式 `autoDismiss = false` 保持打开（复制链接后要同时扫码）；`VaultLockPrompt` 解锁弹窗删掉 `close` 形参，失败 toast 后带错误信息重开；`AddLibrarySheet` 主按钮改先 dismiss 再异步建库。`SessionsActivity` 改密弹窗改「先关再异步、失败 toast」；`BackupActivity` 删除零引用的 DeviceNameDialog 死代码，picked 目录归一化为空新增 `backup_dir_invalid` toast 反馈。
+- **输入弹层校验前置**：`InputSheetState` 新增 `validate` 回调（如内容搜索要求 ≥2 字符），确认/IME Done 同一入口：空值校验 → validate → 通过才先关闭后回调。
+- **空间页 Compose 化**（旧 UI 清零的一步）：`SpaceActivity` 512→190 行纯状态宿主 + `setContent { LinNasTheme { SpaceScreen } }`；新 `ui/space/SpaceScreen.kt`（顶栏/搜索条/多选条/引用条/输入区/上传进度）与 `ui/space/SpaceFilesSheet.kt`（文件聚合面板，缩略图走 `loadThumb`）；`SpaceMessageList` 改 LazyColumn + `sealed SpaceRow` + 纯函数 `buildSpaceRows`（按日分组）；`SpaceFiles.kt` 198→35 行裸 `android.app.Dialog` 清零。发消息乐观上屏 / SSE + 兜底 pull / 会话切换 / 搜索防抖定位 / 多选批量下载转发删除 / 附件「保存到」走 DirBrowserSheet——全部走原状态机不变。5 个 Space 源文件硬编码中文清零（i18n 基线净减 43 处）。
+- **保险箱「我的系列」对齐「我的合集」**：保险箱总览存储库卡片下新增「我的系列」入口行（`VaultSeriesEntryRow`，与文件页快捷入口同形态）；系列列表页加计数副标题（「N 个系列」）+「新建系列」pill + 合集同款空态卡（空态 / 无搜索结果两分支）+ 行尾 chevron；顶栏标题修「进入系列列表页标题空白」缺陷。新建 / 重命名 / 删除 / 加内容 / 拖拽重排 / 网格-列表切换 / 搜索全走原状态机。
+- **系列接口带解锁令牌**：`ClientVaultSeries.kt` 全部 10 个系列接口加 `X-Vault-Token` 解锁令牌头（此前全部 401），`VaultSeriesLogic` 15 处调用点统一「未解锁先提示再早退」；新增 `VaultSeriesTokenGuardTest` 护栏。
+- **测试**：Android 全量单测 1022 例 0 失败（新增 `SpaceRowsTest` 5 例、`VaultSeriesTokenGuardTest`、`SheetDialogsTest` 输入弹层校验 2 例）；`assembleDebug` / `lint` 通过。
+- **发版**：已发 `release/linNasPro-2.4.86-release.apk`（7,795,203 字节，`versionCode` 297，sha256 `e6bb9d302f004426b6b1fb53e9ddbf06c4df7e6b8d0fa61c86a549cc2746a44c`，App 内「检查更新」可发现）。
+
+## 服务端 1.18.99（2026-12-16）索引库 SQLITE_BUSY：全部写者串行化 + busy_timeout 30s
+
+- **根因**：手机相册备份连续上传期间，`index.db` 的并发写者（周对账 `ReconcileLib`、扫描 `ScanAll` 的 meta 写、EXIF 回填、换库/删库等）互相踩 SQLITE_BUSY：WAL 是单写者，`busy_timeout` 只有 5s，长事务（周对账对每个变更图片读 EXIF）持锁期间其它写者排队超时就报 `database is busy` 落 500。
+- **修复**：`server/index.go` 的 `Index` 新增 `writeMu sync.Mutex` + `withWrite()` 助手，全部写路径持锁互斥且**互不嵌套**（`updateSubtree` 不持锁、只调持锁叶子；`removeSubtreeRows` / `ensureAncestorRows` / `stageLib` flush / `swapStaging` 等各自短临界区）；`ReconcileLib` 的差异写事务整段持锁（EXIF 读取在锁内，避免两次穿越竞态）；`busy_timeout` 5s→30s 只作短冲突兜底。快照 / 读路径不受影响，读不受写阻塞。
+- **测试**：`go vet` + `go test ./...` 全绿；新增 `server/index_write_lock_test.go`——并发跑全部写者（快照 / 对账 / 增量 / 换库 / 清库 / 回填）3 轮，任何嵌套持锁会因 `sync.Mutex` 不可重入直接死锁、由测试超时暴露。
+- **发版**：已发 `release/linNasPro-server-1.18.99-windows-amd64.exe`（18,114,560 字节，subsystem=2，sha256 `08c3aa01d84cbe29994cea2ed6b5e30a62050a85e0410afc1caf906ca642065d`）。
+
+
 
 - **`LnErrorState` 从 4 个文件推广到 18 个文件（13 个目标页面全接入）**：`VaultView` / `MediaView` / `SearchView` / `MusicView` / `RemoteView` / `ProfileView` / `PairView` / `ComboView` / `TasksView` / `AuditView` / `SpaceView` / `DevicesView` / `InboxView` 全部接入，用户不再分不清「没有数据」和「加载失败」；聚合范围继续走 `AggStatePane`（同组件）。
 - **第二轮补齐页面的错误态口径**：`TasksView` 走 `useTaskStore` 已有的 `loadError`（列表空时整块错误态 + 重试）；`AuditView` / `DevicesView` / `InboxView` 首载失败整块 `LnErrorState`、已有数据时刷新失败落内联错误条（不再只 `toast` 一条就沉）；`SpaceView` 首载失败整块错误态、同步失败落消息区内联条，并顺手把定义了却从未渲染的 `syncState` 离线态接到消息区。

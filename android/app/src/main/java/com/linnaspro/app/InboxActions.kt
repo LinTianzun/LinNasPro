@@ -57,7 +57,7 @@ internal fun InboxActivity.showInboxQr(id: String, name: String) {
                 texts = listOf(name, url) + if (bmp == null) listOf(getString(R.string.inbox_qr_missing)) else emptyList(),
                 extra = qr,
                 actions = listOf(
-                    FormAction(getString(R.string.inbox_action_copy), FormActionStyle.Primary) { _, _ ->
+                    FormAction(getString(R.string.inbox_action_copy), FormActionStyle.Primary, autoDismiss = false) { _, _ ->
                         copyInboxLink(id)
                     },
                     FormAction(getString(R.string.action_close)) { _, _ -> sheets.dismiss() },

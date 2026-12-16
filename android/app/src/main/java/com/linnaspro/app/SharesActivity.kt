@@ -187,7 +187,7 @@ class SharesActivity : AppCompatActivity() {
                     ),
                     // 「复制链接」不关闭弹层,便于同时扫码;与旧版行为一致
                     actions = listOf(
-                        FormAction(getString(R.string.ui_copy_link), FormActionStyle.Primary) { _, _ ->
+                        FormAction(getString(R.string.ui_copy_link), FormActionStyle.Primary, autoDismiss = false) { _, _ ->
                             copyUrl(url)
                             toast(getString(R.string.ui_link_copied))
                         },
@@ -227,7 +227,6 @@ class SharesActivity : AppCompatActivity() {
                                     val s = withContext(Dispatchers.IO) {
                                         client.createShare(vpath, hoursVal, values[2], segment == 1)
                                     }
-                                    sheets.dismiss()
                                     toast("已创建分享:${s.name}")
                                     loadList()
                                 } catch (e: Exception) {

@@ -1,10 +1,22 @@
 {
-    "versionName":  "2.4.85",
-    "versionCode":  296,
-    "file":  "linNasPro-2.4.85-release.apk",
-    "sha256":  "b73178edb7b4808a00c0158d64e093c6a0e3e6862464561c5b4f82ec198ecb91",
-    "notes":  "**A-P1-3 播放器跨主机重定向剥凭据**：`PlayerController` 的播放数据源从 `DefaultHttpDataSource.Factory`（内部走 `HttpURLConnection`，302 跨主机跳转时 `X-Token` 会原样跟过去）换成 `OkHttpDataSource.Factory(PlayerHttp.client)`；新增 `PlayerHttp.kt`（播放器专用 `OkHttpClient`：应用级 `crossHostCredentialStripInterceptor()` + **网络级** `crossHostCredentialStripNetworkInterceptor()` + `serverTokenInterceptor()` + `TlsTrust.configure`）。`HttpCore.kt` 新增 `crossHostCredentialStripNetworkInterceptor()`：OkHttp 的应用级拦截器只跑一遍，重定向的每一跳由 `RetryAndFollowUpInterceptor` 内部重建请求、不会重过应用级拦截器，只有网络级拦截器每跳都跑，跨主机那一跳才能把 `X-Token` / `Authorization` / `X-Device-Id` / `X-Device-Name` 剥掉；`TransferHttp` 同挂两道拦截器；`build.gradle.kts` 增 `androidx.media3:media3-datasource-okhttp:1.4.1`。\n**A-P1-4 离线下载通知权限守卫**：新增 `NotifyPermission.kt` 的 `canNotify(ctx)`（与 `UploadService` / `SpaceNotify` 的 `canNotify` 同口径：API 33+ 查 `POST_NOTIFICATIONS`，异常按不能通知）；`OfflineDownloader.updateNotification` 无权限直接 `return`、`manager.notify` 的 `SecurityException` 静默 catch → Android 13+ 拒绝通知权限时不再被 `doWork` 捕获成 `markFailed`。\n**顺带**：`VaultListCore.showChangePassword()` 非管理员早退（改密码是管理员接口，普通账号会 403）；`vault_change_password_admin_only` 中英各 +1 条。\n**测试**：Android 全量单测 1011 例 0 失败（新增 `SecurityHardeningTest.playerRedirectStripsCredentialsViaOkHttpNetworkInterceptor` / `offlineDownloadNotificationChecksPermissionBeforePosting` 2 例）。\n**发版**：已发 `release/linNasPro-2.4.85-release.apk`（7,764,995 字节，`versionCode` 296，sha256 `b73178edb7b4808a00c0158d64e093c6a0e3e6862464561c5b4f82ec198ecb91`）。",
+    "versionName":  "2.4.86",
+    "versionCode":  297,
+    "file":  "linNasPro-2.4.86-release.apk",
+    "sha256":  "e6bb9d302f004426b6b1fb53e9ddbf06c4df7e6b8d0fa61c86a549cc2746a44c",
+    "notes":  "**弹窗「完成了之后不自动消失」收口**：`ui/sheet/FormSheetHost.kt` 的 `FormAction` 新增 `autoDismiss: Boolean = true`（默认 true）——`FormPanel` 校验（required + validate）通过后**先关弹层再执行动作**，失败留在原地就地报错；与 `SheetDialogs.kt` ConfirmSheet/InputSheet 的「先关再回调」口径一致。16 处调用点逐一清点：库管理 / 维护 / 用户管理（增删改+启停用）/ 保险箱管理 / 分享 / 创建保险箱等删除冗余手动 dismiss；「复制链接 / 二维码」类动作显式 `autoDismiss = false` 保持打开（复制链接后要同时扫码）；`VaultLockPrompt` 解锁弹窗删掉 `close` 形参，失败 toast 后带错误信息重开；`AddLibrarySheet` 主按钮改先 dismiss 再异步建库。`SessionsActivity` 改密弹窗改「先关再异步、失败 toast」；`BackupActivity` 删除零引用的 DeviceNameDialog 死代码，picked 目录归一化为空新增 `backup_dir_invalid` toast 反馈。\n**输入弹层校验前置**：`InputSheetState` 新增 `validate` 回调（如内容搜索要求 ≥2 字符），确认/IME Done 同一入口：空值校验 → validate → 通过才先关闭后回调。\n**空间页 Compose 化**（旧 UI 清零的一步）：`SpaceActivity` 512→190 行纯状态宿主 + `setContent { LinNasTheme { SpaceScreen } }`；新 `ui/space/SpaceScreen.kt`（顶栏/搜索条/多选条/引用条/输入区/上传进度）与 `ui/space/SpaceFilesSheet.kt`（文件聚合面板，缩略图走 `loadThumb`）；`SpaceMessageList` 改 LazyColumn + `sealed SpaceRow` + 纯函数 `buildSpaceRows`（按日分组）；`SpaceFiles.kt` 198→35 行裸 `android.app.Dialog` 清零。发消息乐观上屏 / SSE + 兜底 pull / 会话切换 / 搜索防抖定位 / 多选批量下载转发删除 / 附件「保存到」走 DirBrowserSheet——全部走原状态机不变。5 个 Space 源文件硬编码中文清零（i18n 基线净减 43 处）。\n**保险箱「我的系列」对齐「我的合集」**：保险箱总览存储库卡片下新增「我的系列」入口行（`VaultSeriesEntryRow`，与文件页快捷入口同形态）；系列列表页加计数副标题（「N 个系列」）+「新建系列」pill + 合集同款空态卡（空态 / 无搜索结果两分支）+ 行尾 chevron；顶栏标题修「进入系列列表页标题空白」缺陷。新建 / 重命名 / 删除 / 加内容 / 拖拽重排 / 网格-列表切换 / 搜索全走原状态机。\n**系列接口带解锁令牌**：`ClientVaultSeries.kt` 全部 10 个系列接口加 `X-Vault-Token` 解锁令牌头（此前全部 401），`VaultSeriesLogic` 15 处调用点统一「未解锁先提示再早退」；新增 `VaultSeriesTokenGuardTest` 护栏。\n**测试**：Android 全量单测 1022 例 0 失败（新增 `SpaceRowsTest` 5 例、`VaultSeriesTokenGuardTest`、`SheetDialogsTest` 输入弹层校验 2 例）；`assembleDebug` / `lint` 通过。\n**发版**：已发 `release/linNasPro-2.4.86-release.apk`（7,795,203 字节，`versionCode` 297，sha256 `e6bb9d302f004426b6b1fb53e9ddbf06c4df7e6b8d0fa61c86a549cc2746a44c`，App 内「检查更新」可发现）。",
     "history":  [
+                    {
+                        "version":  "2.4.86",
+                        "notes":  [
+                                      "**弹窗「完成了之后不自动消失」收口**：`ui/sheet/FormSheetHost.kt` 的 `FormAction` 新增 `autoDismiss: Boolean = true`（默认 true）——`FormPanel` 校验（required + validate）通过后**先关弹层再执行动作**，失败留在原地就地报错；与 `SheetDialogs.kt` ConfirmSheet/InputSheet 的「先关再回调」口径一致。16 处调用点逐一清点：库管理 / 维护 / 用户管理（增删改+启停用）/ 保险箱管理 / 分享 / 创建保险箱等删除冗余手动 dismiss；「复制链接 / 二维码」类动作显式 `autoDismiss = false` 保持打开（复制链接后要同时扫码）；`VaultLockPrompt` 解锁弹窗删掉 `close` 形参，失败 toast 后带错误信息重开；`AddLibrarySheet` 主按钮改先 dismiss 再异步建库。`SessionsActivity` 改密弹窗改「先关再异步、失败 toast」；`BackupActivity` 删除零引用的 DeviceNameDialog 死代码，picked 目录归一化为空新增 `backup_dir_invalid` toast 反馈。",
+                                      "**输入弹层校验前置**：`InputSheetState` 新增 `validate` 回调（如内容搜索要求 ≥2 字符），确认/IME Done 同一入口：空值校验 → validate → 通过才先关闭后回调。",
+                                      "**空间页 Compose 化**（旧 UI 清零的一步）：`SpaceActivity` 512→190 行纯状态宿主 + `setContent { LinNasTheme { SpaceScreen } }`；新 `ui/space/SpaceScreen.kt`（顶栏/搜索条/多选条/引用条/输入区/上传进度）与 `ui/space/SpaceFilesSheet.kt`（文件聚合面板，缩略图走 `loadThumb`）；`SpaceMessageList` 改 LazyColumn + `sealed SpaceRow` + 纯函数 `buildSpaceRows`（按日分组）；`SpaceFiles.kt` 198→35 行裸 `android.app.Dialog` 清零。发消息乐观上屏 / SSE + 兜底 pull / 会话切换 / 搜索防抖定位 / 多选批量下载转发删除 / 附件「保存到」走 DirBrowserSheet——全部走原状态机不变。5 个 Space 源文件硬编码中文清零（i18n 基线净减 43 处）。",
+                                      "**保险箱「我的系列」对齐「我的合集」**：保险箱总览存储库卡片下新增「我的系列」入口行（`VaultSeriesEntryRow`，与文件页快捷入口同形态）；系列列表页加计数副标题（「N 个系列」）+「新建系列」pill + 合集同款空态卡（空态 / 无搜索结果两分支）+ 行尾 chevron；顶栏标题修「进入系列列表页标题空白」缺陷。新建 / 重命名 / 删除 / 加内容 / 拖拽重排 / 网格-列表切换 / 搜索全走原状态机。",
+                                      "**系列接口带解锁令牌**：`ClientVaultSeries.kt` 全部 10 个系列接口加 `X-Vault-Token` 解锁令牌头（此前全部 401），`VaultSeriesLogic` 15 处调用点统一「未解锁先提示再早退」；新增 `VaultSeriesTokenGuardTest` 护栏。",
+                                      "**测试**：Android 全量单测 1022 例 0 失败（新增 `SpaceRowsTest` 5 例、`VaultSeriesTokenGuardTest`、`SheetDialogsTest` 输入弹层校验 2 例）；`assembleDebug` / `lint` 通过。",
+                                      "**发版**：已发 `release/linNasPro-2.4.86-release.apk`（7,795,203 字节，`versionCode` 297，sha256 `e6bb9d302f004426b6b1fb53e9ddbf06c4df7e6b8d0fa61c86a549cc2746a44c`，App 内「检查更新」可发现）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.85",
                         "notes":  [
@@ -124,16 +136,6 @@
                                       "**服务端分享链接访问明细（最多 50 条）**：`Share` 新增 `recent` 环形缓冲（时间 / IP / 截断到 120 字节的 UA / 动作 visit|download / 结果 ok|password-fail|expired|blocked），在分享页 API（`handleShareInfo`）、预览（`handleShareRaw`）与票据下载（`/api/sl/{ticket}`）处逐次记录；`GET /api/shares` 列表对**非管理员且非创建者**抹掉逐条明细（汇总数字仍保留），新增 `GET /api/shares/access?id=` 只给管理员/创建者（单机形态视为本机所有者）。明细随 shares.json 合并窗口落盘。新增 `share_audit_test.go` 6 例（环形上限/UA 截断/未知分享忽略/Close 落盘/权限/接口形状+脱敏）。",
                                       "**Web 分享「访问统计」弹窗新增「最近访问明细」**：打开时按 `row.key` 拉 `/api/shares/access`，逐条显示「时间 · 浏览/下载 · 成功/密码错误/链接过期/已拦截」与「IP · 短 UA」，空态给「暂无记录」，无权限/失败只给一行提示、不影响原有汇总。纯逻辑在 `web/src/lib/shareAccess.ts`（`shareAccessSection/shareAccessRows/shortUa`）并补 `shareAccess.test.ts` 5 例；`aggregate.spec.ts` 与 `browse-aggregate-consistency.spec.ts` 补 mock 与断言。",
                                       "测试：`go vet` + `go test ./...` 全绿；Android 全量单测 **909 例**绿；Web Vitest **520 例** + `vue-tsc` 无错 + Playwright（aggregate / browse-aggregate-consistency）**42 例**通过。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.74",
-                        "notes":  [
-                                      "**Android 合集在搜索/筛选状态下也能拖拽排序**：此前一旦有筛选就整列禁用拖拽（`draggable = ui.query.isBlank()`），用户只能清空筛选才能调顺序。现在按「当前可见的块」拖：`CollectionDetailList` 用 `canDrag = block.reorderable`，松手后由新纯函数 `entryOrderFromBlocks(blocks, entries)` 只重排可见且可拖的条目，**被筛掉的条目保持原槽位**，不会被挤到末尾。",
-                                      "**Web 保险箱根层（存储库总览）详情补全**：右侧详情栏现在显示名称、绝对路径、文件数、保险箱已占用 / 总容量、占用百分比与占用条、是否可写、可用状态；不可用的存储库「打开保险箱」按钮置灰并给出原因。根卡选中态与文件卡统一（主色 14% 底 + 55% 主色内描边、无 box-shadow）；键盘 ↑↓ 移动、Home/End 首尾、Enter 进入、空格选中。",
-                                      "**服务端 `/api/vault/roots` 补两个字段**：每根新增 `dir`（该保险箱根的绝对路径）与 `writable`（主根恒 true；库根 = 该库已启用且非只读），前端不再靠 `/api/settings` 二次合并才能拿到路径。",
-                                      "**Android 保险箱「我的系列」**：系列详情根层新增「选择 / 完成」，勾选后批量「移除」（二次确认，走已有 `POST /api/vault/series/entries/remove`）；「播放全部」改为递归展开文件夹（最多 5 层，只收音视频，文件夹本身不入队，按系列条目顺序原位展开）；详情行也递归展开子目录（缩进、子行不可拖、不带序号与更多按钮）。",
-                                      "测试：服务端 `go vet` + `go test ./...` 全绿；Android 全量单测 **899 例**绿（含新增 `entryOrderFromBlocks_*`、`planSeriesRows_*`、`seriesQueueFlat_*`）；Web Vitest **516 例** + `vue-tsc` + Playwright 13 例绿。"
                                   ]
                     }
                 ]

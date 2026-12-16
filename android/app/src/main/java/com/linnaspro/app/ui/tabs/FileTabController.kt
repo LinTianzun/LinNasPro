@@ -880,16 +880,13 @@ class FileTabController(
             title = ctx.getString(R.string.ft_content_search),
             subtitle = ctx.getString(R.string.ft_content_search_sub),
             hint = ctx.getString(R.string.ft_keyword_hint),
+            // 关键词至少 2 个字:不满足就留在弹层里给提示,不要弹完就消失。
+            validate = { q -> if (q.length < 2) ctx.getString(R.string.ft_need_two_chars) else null },
             confirmLabel = ctx.getString(R.string.action_search),
             cancelLabel = ctx.getString(R.string.action_cancel),
             onConfirm = { raw ->
                 val q = raw.trim()
-                if (q.length < 2) {
-                    host.toast(ctx.getString(R.string.ft_need_two_chars))
-                } else {
-                    inputSheet = null
-                    runContentSearch(q)
-                }
+                runContentSearch(q)
             },
         )
         installOverlayHost()

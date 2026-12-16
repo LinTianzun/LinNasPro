@@ -22,6 +22,12 @@ import (
 type Index struct {
 	db *sql.DB
 
+	// writeMu 串行化 index.db 的全部写者(增量索引/对账/快照/EXIF 回填/扫描换库)。
+	// SQLite WAL 全库同时只允许一个写事务,busy_timeout 只能兜底「短」冲突;
+	// 手机备份连传图片撞上周对账/快照的长事务时曾直接报 SQLITE_BUSY
+	// (2026-12-16 生产日志),因此在应用层按写者互斥,busy_timeout 仅作兜底。
+	writeMu sync.Mutex
+
 	mu          sync.Mutex
 	scanning    bool
 	reconciling bool
@@ -95,7 +101,7 @@ func OpenIndex(dataDir string) (*Index, error) {
 	// recursive_triggers 让 INSERT OR REPLACE 冲突删除也触发 content 的 DELETE
 	// 触发器,保证 content_fts 外部内容表与 content 始终同步(否则会残留/撞 rowid)。
 	dsn := "file:" + filepath.ToSlash(dbPath) +
-		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)" +
+		"?_pragma=busy_timeout(30000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)" +
 		"&_pragma=recursive_triggers(1)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -343,6 +349,14 @@ func (ix *Index) refreshCount() error {
 	return nil
 }
 
+// withWrite 在持有 writeMu 的情况下执行 fn(用于零散的单条写语句,
+// 避免与其它索引写者撞 SQLITE_BUSY)。
+func (ix *Index) withWrite(fn func() error) error {
+	ix.writeMu.Lock()
+	defer ix.writeMu.Unlock()
+	return fn()
+}
+
 // ============================================================
 //  存储空间趋势快照
 // ============================================================
@@ -375,6 +389,9 @@ func (ix *Index) Snapshot() error {
 	}
 	_ = rows.Close()
 
+	// 写事务与其它索引写者互斥(WAL 单写者),避免 SQLITE_BUSY。
+	ix.writeMu.Lock()
+	defer ix.writeMu.Unlock()
 	tx, err := ix.db.Begin()
 	if err != nil {
 		return err
@@ -453,13 +470,20 @@ func (ix *Index) ScanAll(cfg *Config) {
 		// 没有 sqlite_stat1 时 SQLite 只能靠默认启发式挑索引,会挑中「范围更紧但要回表」
 		// 的旧索引,把覆盖索引晾在一边(实测 /api/media/stats 仍走 idx_files_kind_taken)。
 		// PRAGMA optimize 只对「统计缺失或已显著偏移」的表做 ANALYZE,开销远小于全量 ANALYZE。
-		if _, err := ix.db.Exec(`PRAGMA optimize`); err != nil {
+		if err := ix.withWrite(func() error {
+			_, err := ix.db.Exec(`PRAGMA optimize`)
+			return err
+		}); err != nil {
 			log.Printf("刷新查询计划统计失败(仅影响索引选择): %v", err)
 		}
 		scanFinished := time.Now()
 		if len(scanErrors) == 0 {
-			if _, err := ix.db.Exec(`INSERT OR REPLACE INTO meta(k, v) VALUES ('last_scan', ?)`,
-				strconv.FormatInt(scanFinished.Unix(), 10)); err != nil {
+			err := ix.withWrite(func() error {
+				_, err := ix.db.Exec(`INSERT OR REPLACE INTO meta(k, v) VALUES ('last_scan', ?)`,
+					strconv.FormatInt(scanFinished.Unix(), 10))
+				return err
+			})
+			if err != nil {
 				scanErrors = append(scanErrors, "保存扫描时间失败: "+err.Error())
 			}
 		}
@@ -489,6 +513,8 @@ func (ix *Index) ScanAll(cfg *Config) {
 }
 
 func (ix *Index) removeUnconfiguredLibraries(enabled map[string]bool) error {
+	ix.writeMu.Lock()
+	defer ix.writeMu.Unlock()
 	tx, err := ix.db.Begin()
 	if err != nil {
 		return err
@@ -567,6 +593,8 @@ func (ix *Index) stageLib(cfg *Config, lib Library, vaultDir string) (int, error
 		if len(batch) == 0 {
 			return nil
 		}
+		ix.writeMu.Lock()
+		defer ix.writeMu.Unlock()
 		tx, err := ix.db.Begin()
 		if err != nil {
 			return err
@@ -663,6 +691,8 @@ func (ix *Index) stageLib(cfg *Config, lib Library, vaultDir string) (int, error
 
 // swapStaging 在一个短事务里用 staging 行替换该库的正式索引。
 func (ix *Index) swapStaging(libID string) error {
+	ix.writeMu.Lock()
+	defer ix.writeMu.Unlock()
 	tx, err := ix.db.Begin()
 	if err != nil {
 		return err
@@ -702,6 +732,8 @@ func (ix *Index) swapStaging(libID string) error {
 
 // clearStaging 丢弃某个库尚未切换的临时索引行。
 func (ix *Index) clearStaging(libID string) error {
+	ix.writeMu.Lock()
+	defer ix.writeMu.Unlock()
 	_, err := ix.db.Exec(`DELETE FROM files_staging WHERE lib_id = ?`, libID)
 	return err
 }
@@ -809,12 +841,15 @@ func (ix *Index) removeSubtreeRows(libID, vpath string) {
 	vpath = path.Clean("/" + strings.TrimPrefix(vpath, "/"))
 	pat := likeEscape(vpath) + "/%"
 	const cond = `lib_id = ? AND (path = ? COLLATE NOCASE OR path LIKE ? ESCAPE '\')`
-	if err := dropNameFTSRows(ix.db, cond, libID, vpath, pat); err != nil {
-		log.Printf("移除文件名索引 %s 失败: %v", vpath, err)
-	}
-	if _, err := ix.db.Exec(`DELETE FROM files WHERE `+cond, libID, vpath, pat); err != nil {
-		log.Printf("移除索引 %s 失败: %v", vpath, err)
-	}
+	_ = ix.withWrite(func() error {
+		if err := dropNameFTSRows(ix.db, cond, libID, vpath, pat); err != nil {
+			log.Printf("移除文件名索引 %s 失败: %v", vpath, err)
+		}
+		if _, err := ix.db.Exec(`DELETE FROM files WHERE `+cond, libID, vpath, pat); err != nil {
+			log.Printf("移除索引 %s 失败: %v", vpath, err)
+		}
+		return nil
+	})
 }
 
 // likeEscape escapes SQL LIKE wildcards so a path matches literally.
@@ -899,26 +934,37 @@ func (ix *Index) ensureAncestorRows(lib *Library, abs string) error {
 		}
 		ancestors = append(ancestors, dir)
 	}
+	type ancestorRow struct {
+		vp string
+		mt int64
+	}
+	var rows []ancestorRow
 	for i := len(ancestors) - 1; i >= 0; i-- {
 		p := ancestors[i]
 		info, err := os.Stat(p)
 		if err != nil || !info.IsDir() {
 			continue
 		}
-		vp := VirtualPath(lib, p)
-		mt := info.ModTime().Unix()
-		if _, err := ix.db.Exec(`INSERT OR IGNORE INTO files
-			(lib_id,path,parent,name,is_dir,size,mod_time,kind,taken_time) VALUES (?,?,?,?,1,0,?,?,?)`,
-			lib.ID, vp, DirVirtual(vp), filepath.Base(p), mt, "dir", mt); err != nil {
-			return err
-		}
+		rows = append(rows, ancestorRow{vp: VirtualPath(lib, p), mt: info.ModTime().Unix()})
 	}
-	return nil
+	return ix.withWrite(func() error {
+		for _, r := range rows {
+			if _, err := ix.db.Exec(`INSERT OR IGNORE INTO files
+				(lib_id,path,parent,name,is_dir,size,mod_time,kind,taken_time) VALUES (?,?,?,?,1,0,?,?,?)`,
+				lib.ID, r.vp, DirVirtual(r.vp), filepath.Base(r.vp), r.mt, "dir", r.mt); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // insertSubtree walks abs and inserts/replaces index rows for it and its
 // descendants (single tx; on error the old rows are kept).
 func (ix *Index) insertSubtree(cfg *Config, lib *Library, vaultDir, abs string) error {
+	// 写事务(walk+upsert 单事务)与其它索引写者互斥(WAL 单写者),避免 SQLITE_BUSY。
+	ix.writeMu.Lock()
+	defer ix.writeMu.Unlock()
 	tx, err := ix.db.Begin()
 	if err != nil {
 		return err
@@ -1125,6 +1171,9 @@ func (ix *Index) ReconcileLib(cfg *Config, lib Library) error {
 	}
 	_ = rows.Close()
 
+	// 差异写事务与其它索引写者互斥(WAL 单写者),避免 SQLITE_BUSY。
+	ix.writeMu.Lock()
+	defer ix.writeMu.Unlock()
 	tx, err := ix.db.Begin()
 	if err != nil {
 		return err
@@ -1238,10 +1287,15 @@ func (ix *Index) ReconcileAll(cfg *Config) {
 // removed from the config or disabled).
 func (ix *Index) RemoveLibRows(libID string) {
 	go func() {
-		if err := dropNameFTSRows(ix.db, `lib_id = ?`, libID); err != nil {
-			log.Printf("移除库 %s 文件名索引失败: %v", libID, err)
-		}
-		if _, err := ix.db.Exec(`DELETE FROM files WHERE lib_id = ?`, libID); err != nil {
+		var err error
+		_ = ix.withWrite(func() error {
+			if ferr := dropNameFTSRows(ix.db, `lib_id = ?`, libID); ferr != nil {
+				log.Printf("移除库 %s 文件名索引失败: %v", libID, ferr)
+			}
+			_, err = ix.db.Exec(`DELETE FROM files WHERE lib_id = ?`, libID)
+			return err
+		})
+		if err != nil {
 			log.Printf("移除库 %s 索引失败: %v", libID, err)
 			return
 		}
@@ -1610,6 +1664,8 @@ func (ix *Index) BackfillTakenTimes(cfg *Config) {
 			if len(batch) == 0 {
 				return nil
 			}
+			ix.writeMu.Lock()
+			defer ix.writeMu.Unlock()
 			tx, err := ix.db.Begin()
 			if err != nil {
 				return err
@@ -1654,8 +1710,11 @@ func (ix *Index) BackfillTakenTimes(cfg *Config) {
 			log.Printf("EXIF 拍摄时间回填: 写入失败: %v", err)
 			return
 		}
-		if _, err := ix.db.Exec(`INSERT OR REPLACE INTO meta(k, v) VALUES (?, ?)`,
-			exifBackfillMetaKey, strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
+		if err := ix.withWrite(func() error {
+			_, werr := ix.db.Exec(`INSERT OR REPLACE INTO meta(k, v) VALUES (?, ?)`,
+				exifBackfillMetaKey, strconv.FormatInt(time.Now().Unix(), 10))
+			return werr
+		}); err != nil {
 			log.Printf("EXIF 拍摄时间回填: 记录完成状态失败: %v", err)
 			return
 		}

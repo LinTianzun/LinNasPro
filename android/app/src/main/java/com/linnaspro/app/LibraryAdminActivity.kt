@@ -384,7 +384,6 @@ class LibraryAdminActivity : ScreenScaffold() {
                                     withContext(Dispatchers.IO) {
                                         client.libUpdate(lib.id, name, path, readOnly, enabled)
                                     }
-                                    sheets.dismiss()
                                     toast(getString(R.string.state_saved))
                                     load()
                                 } catch (e: Exception) {

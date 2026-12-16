@@ -136,7 +136,6 @@ class UserAdminActivity : ScreenScaffold() {
                             lifecycleScope.launch {
                                 try {
                                     withContext(Dispatchers.IO) { client.createUser(u, p, ROLE_CODES[segment]) }
-                                    sheets.dismiss()
                                     toast(getString(R.string.user_created, u))
                                     load()
                                 } catch (e: Exception) {
@@ -172,7 +171,6 @@ class UserAdminActivity : ScreenScaffold() {
                                     withContext(Dispatchers.IO) {
                                         client.updateUser(u.id, p.takeIf { it.isNotBlank() }, r.takeIf { it.isNotBlank() })
                                     }
-                                    sheets.dismiss()
                                     toast(getString(R.string.state_saved))
                                     load()
                                 } catch (e: Exception) {
@@ -189,7 +187,6 @@ class UserAdminActivity : ScreenScaffold() {
                                     withContext(Dispatchers.IO) {
                                         client.updateUser(u.id, null, null, !u.disabled)
                                     }
-                                    sheets.dismiss()
                                     load()
                                 } catch (e: Exception) {
                                     toast(getString(R.string.save_failed, e.message ?: ""))

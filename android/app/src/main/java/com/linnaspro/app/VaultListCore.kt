@@ -388,7 +388,6 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
                                     ui.selection = emptySet()
                                     // 旧密码已作废,清掉之前自动保存的指纹密码;下次解锁成功会重新自动保存。
                                     BiometricGate.clearSecret(this@showChangePassword, vaultPwKey())
-                                    sheets.dismiss()
                                     showLocked()
                                     promptUnlock()
                                 } catch (e: Exception) { toast(getString(R.string.vault_modify_failed, e.message ?: "")) }

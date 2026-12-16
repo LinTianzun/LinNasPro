@@ -205,7 +205,6 @@ class MaintenanceActivity : ScreenScaffold() {
                                             mapOf("trashRetentionDays" to days, "transcodeCacheMB" to cache),
                                         )
                                     }
-                                    sheets.dismiss()
                                     toast(getString(R.string.state_saved))
                                     load()
                                 } catch (e: Exception) {

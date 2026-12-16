@@ -1,7 +1,7 @@
 # i18n 基线:每行 <中文字符串字面量数>	<相对 app/src/main/java 的路径>
 # 迁移一个文件后把该行数字调小或删掉;新文件不许凭空出现。
 # 调试日志(Log.*)不计入可见文案。
-# 合计 505 处 / 46 个文件
+# 合计 462 处 / 41 个文件(Space 五文件 Compose 迁移后清零)
 42	com/linnaspro/app/AddLibrarySheet.kt
 1	com/linnaspro/app/ApiTypes.kt
 1	com/linnaspro/app/AuditActivity.kt
@@ -25,11 +25,6 @@
 8	com/linnaspro/app/ScreenScaffold.kt
 32	com/linnaspro/app/SessionsActivity.kt
 14	com/linnaspro/app/SharesActivity.kt
-19	com/linnaspro/app/SpaceActivity.kt
-11	com/linnaspro/app/SpaceAttachmentOps.kt
-3	com/linnaspro/app/SpaceComposeSend.kt
-2	com/linnaspro/app/SpaceMessageList.kt
-8	com/linnaspro/app/SpaceSelectSearch.kt
 10	com/linnaspro/app/ThemeStore.kt
 16	com/linnaspro/app/TrashActivity.kt
 25	com/linnaspro/app/WolActivity.kt

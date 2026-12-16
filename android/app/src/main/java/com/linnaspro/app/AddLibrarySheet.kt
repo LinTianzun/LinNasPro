@@ -90,10 +90,11 @@ fun AppCompatActivity.showAddLibrarySheet(onAdded: () -> Unit = {}) {
 
     fun addLibrary(path: String, name: String) {
         val nm = name.ifBlank { fallbackName(path) }.trim()
+        // 先关再异步:确认即关,失败用 toast 反馈(与 ConfirmSheet 家族口径一致)
+        sheets.dismiss()
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { client.addLibrary(nm, path) }
-                sheets.dismiss()
                 toast("已添加 $nm")
                 onAdded()
             } catch (e: Exception) {

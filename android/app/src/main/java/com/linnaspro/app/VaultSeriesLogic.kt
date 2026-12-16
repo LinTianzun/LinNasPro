@@ -145,7 +145,7 @@ internal fun VaultActivity.loadSeries(after: (List<VaultSeries>) -> Unit = {}) {
     val user = seriesUser()
     lifecycleScope.launch {
         val list = try {
-            withContext(Dispatchers.IO) { client.vaultSeriesList(user) }
+            withContext(Dispatchers.IO) { client.vaultSeriesList(user, token) }
         } catch (e: Exception) {
             toast(getString(R.string.vault_series_load_failed, e.message ?: ""))
             emptyList()
@@ -186,7 +186,7 @@ internal fun VaultActivity.openSeries(s: VaultSeriesItem) {
     ui.seriesId = s.id
     ui.seriesName = s.name
     lifecycleScope.launch {
-        val all = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(user) } }
+        val all = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(user, token) } }
             .getOrDefault(emptyList())
             .firstOrNull { it.id == s.id }
         if (all == null) {
@@ -374,7 +374,7 @@ private fun VaultActivity.orderedRow(
 private fun VaultActivity.refreshSeries(seriesId: String) {
     val token = vt ?: return
     lifecycleScope.launch {
-        val list = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(seriesUser()) } }
+        val list = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(seriesUser(), token) } }
             .getOrDefault(emptyList())
         ui.seriesList = decorateSeries(token, list)
         val s = list.firstOrNull { it.id == seriesId } ?: run { goSeriesList(); return@launch }
@@ -389,7 +389,7 @@ private fun VaultActivity.refreshSeries(seriesId: String) {
 // ---------- 新建 / 改名 / 删除 ----------
 
 internal fun VaultActivity.promptCreateSeries() {
-    if (vt == null) { toast(getString(R.string.vault_please_unlock)); return }
+    val token = vt ?: run { toast(getString(R.string.vault_please_unlock)); return }
     val user = seriesUser()
     seriesSheets().show {
         InputSheet(
@@ -402,7 +402,7 @@ internal fun VaultActivity.promptCreateSeries() {
                 onConfirm = { nm ->
                     lifecycleScope.launch {
                         try {
-                            withContext(Dispatchers.IO) { client.vaultSeriesCreate(user, nm.trim()) }
+                            withContext(Dispatchers.IO) { client.vaultSeriesCreate(user, token, nm.trim()) }
                             toast(getString(R.string.vault_series_created, nm.trim()))
                             if (ui.seriesMode == 0) ui.seriesMode = 1
                             loadSeries()
@@ -418,6 +418,7 @@ internal fun VaultActivity.promptCreateSeries() {
 }
 
 internal fun VaultActivity.promptRenameSeries(s: VaultSeriesItem) {
+    val token = vt ?: run { toast(getString(R.string.vault_please_unlock)); return }
     val user = seriesUser()
     seriesSheets().show {
         InputSheet(
@@ -431,7 +432,7 @@ internal fun VaultActivity.promptRenameSeries(s: VaultSeriesItem) {
                 onConfirm = { nm ->
                     lifecycleScope.launch {
                         try {
-                            withContext(Dispatchers.IO) { client.vaultSeriesRename(user, s.id, nm.trim()) }
+                            withContext(Dispatchers.IO) { client.vaultSeriesRename(user, token, s.id, nm.trim()) }
                             toast(getString(R.string.vault_series_renamed, nm.trim()))
                             if (ui.seriesId == s.id) ui.seriesName = nm.trim()
                             loadSeries()
@@ -447,6 +448,7 @@ internal fun VaultActivity.promptRenameSeries(s: VaultSeriesItem) {
 }
 
 internal fun VaultActivity.confirmDeleteSeries(s: VaultSeriesItem) {
+    val token = vt ?: run { toast(getString(R.string.vault_please_unlock)); return }
     val user = seriesUser()
     seriesSheets().show {
         ConfirmSheet(
@@ -459,7 +461,7 @@ internal fun VaultActivity.confirmDeleteSeries(s: VaultSeriesItem) {
                 onConfirm = {
                     lifecycleScope.launch {
                         try {
-                            withContext(Dispatchers.IO) { client.vaultSeriesDelete(user, s.id) }
+                            withContext(Dispatchers.IO) { client.vaultSeriesDelete(user, token, s.id) }
                             toast(getString(R.string.vault_series_deleted, s.name))
                             if (ui.seriesId == s.id) goSeriesList() else loadSeries()
                         } catch (e: Exception) {
@@ -500,7 +502,7 @@ internal fun VaultActivity.showCoverColors(s: VaultSeriesItem) {
     val token = vt ?: return
     val user = seriesUser()
     lifecycleScope.launch {
-        val full = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(user) } }
+        val full = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(user, token) } }
             .getOrDefault(emptyList())
             .firstOrNull { it.id == s.id } ?: return@launch
         val entries = try {
@@ -550,10 +552,11 @@ internal fun VaultActivity.showCoverColors(s: VaultSeriesItem) {
 }
 
 internal fun VaultActivity.setSeriesCover(s: VaultSeriesItem, cover: String?, color: String) {
+    val token = vt ?: run { toast(getString(R.string.vault_please_unlock)); return }
     val user = seriesUser()
     lifecycleScope.launch {
         try {
-            withContext(Dispatchers.IO) { client.vaultSeriesCover(user, s.id, cover ?: "", color) }
+            withContext(Dispatchers.IO) { client.vaultSeriesCover(user, token, s.id, cover ?: "", color) }
             loadSeries()
         } catch (e: Exception) {
             toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
@@ -566,6 +569,7 @@ internal fun VaultActivity.setSeriesCover(s: VaultSeriesItem, cover: String?, co
 /** 批量操作里的「加入系列」:列出现有系列 + 新建。 */
 internal fun VaultActivity.showAddToSeries(rels: List<String>) {
     if (rels.isEmpty()) { toast(getString(R.string.vault_series_need_file)); return }
+    val token = vt ?: run { toast(getString(R.string.vault_please_unlock)); return }
     val user = seriesUser()
     loadSeries { list ->
         val rows = mutableListOf<ListSheetRow>()
@@ -584,7 +588,7 @@ internal fun VaultActivity.showAddToSeries(rels: List<String>) {
                             onConfirm = { nm ->
                                 lifecycleScope.launch {
                                     try {
-                                        val s = withContext(Dispatchers.IO) { client.vaultSeriesCreate(user, nm.trim()) }
+                                        val s = withContext(Dispatchers.IO) { client.vaultSeriesCreate(user, token, nm.trim()) }
                                         addToSeries(s, rels)
                                     } catch (e: Exception) {
                                         toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
@@ -630,7 +634,7 @@ private fun VaultActivity.addToSeries(s: VaultSeries, rels: List<String>) {
                 toast(getString(R.string.vault_series_target_none))
                 return@launch
             }
-            withContext(Dispatchers.IO) { client.vaultSeriesAdd(user, s.id, files) }
+            withContext(Dispatchers.IO) { client.vaultSeriesAdd(user, token, s.id, files) }
             toast(getString(R.string.vault_series_added, s.name, files.size))
             exitVaultSelection()
             loadSeries()
@@ -684,10 +688,11 @@ internal fun VaultActivity.showSeriesEntryMenu(o: OrderedVaultItem) {
 }
 
 internal fun VaultActivity.moveSeriesEntry(series: VaultSeries, rel: String, delta: Int) {
+    val token = vt ?: run { toast(getString(R.string.vault_please_unlock)); return }
     val user = seriesUser()
     lifecycleScope.launch {
         try {
-            withContext(Dispatchers.IO) { client.vaultSeriesMove(user, series.id, rel, delta) }
+            withContext(Dispatchers.IO) { client.vaultSeriesMove(user, token, series.id, rel, delta) }
             refreshSeries(series.id)
         } catch (e: Exception) {
             toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
@@ -708,10 +713,11 @@ internal fun VaultActivity.reorderSeriesEntries(newItems: List<OrderedVaultItem>
     val previous = ui.seriesItems
     ui.seriesItems = newItems
     val paths = seriesReorderPaths(newItems.map { it.item.rel to it.item.isDir })
+    val token = vt ?: run { toast(getString(R.string.vault_please_unlock)); return }
     val user = seriesUser()
     lifecycleScope.launch {
         val ok = runCatching {
-            withContext(Dispatchers.IO) { client.vaultSeriesReorder(user, series.id, paths) }
+            withContext(Dispatchers.IO) { client.vaultSeriesReorder(user, token, series.id, paths) }
         }.isSuccess
         ui.seriesItems = reorderOutcomeOrRollback(previous, newItems, ok)
         if (ok) {
@@ -724,12 +730,13 @@ internal fun VaultActivity.reorderSeriesEntries(newItems: List<OrderedVaultItem>
 
 
 internal fun VaultActivity.removeFromSeries(seriesId: String, name: String, rels: List<String>) {
+    val token = vt ?: run { toast(getString(R.string.vault_please_unlock)); return }
     val user = seriesUser()
     val targets = rels.map { seriesRel(it) }.filter { it.isNotBlank() }
     if (targets.isEmpty()) return
     lifecycleScope.launch {
         try {
-            withContext(Dispatchers.IO) { client.vaultSeriesRemove(user, seriesId, targets) }
+            withContext(Dispatchers.IO) { client.vaultSeriesRemove(user, token, seriesId, targets) }
             toast(getString(R.string.vault_series_removed, name, targets.size))
             exitSeriesSelection()
             refreshSeries(seriesId)
@@ -885,7 +892,7 @@ internal fun VaultActivity.seriesDrillTo(dir: String) {
     ui.selection = emptySet()
     lifecycleScope.launch {
         ui.seriesItems = if (dir.isBlank()) {
-            val all = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(seriesUser()) } }
+            val all = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(seriesUser(), token) } }
                 .getOrDefault(emptyList()).firstOrNull { it.id == ui.seriesId }
             if (all == null) emptyList() else buildSeriesRows(token, all)
         } else {
@@ -904,7 +911,7 @@ internal fun VaultActivity.seriesDrillUp() {
         ui.seriesDrill = ""
         val token = vt ?: return
         lifecycleScope.launch {
-            val all = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(seriesUser()) } }
+            val all = runCatching { withContext(Dispatchers.IO) { client.vaultSeriesList(seriesUser(), token) } }
                 .getOrDefault(emptyList()).firstOrNull { it.id == ui.seriesId } ?: return@launch
             ui.seriesItems = buildSeriesRows(token, all)
         }

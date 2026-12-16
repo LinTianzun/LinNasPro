@@ -255,7 +255,9 @@ fun VaultScreen(
             // 层级交给面包屑表达,标题只写"当前这一层是谁",避免标题和面包屑重复同一串路径。
             title = when {
                 !unlocked -> stringResource(R.string.vault_title)
-                ui.seriesMode != 0 -> ui.seriesName
+                // seriesMode==1(列表)时 seriesName 为空串,回退到「我的系列」,别让标题空白。
+                ui.seriesMode != 0 ->
+                    ui.seriesName.ifBlank { stringResource(R.string.vault_series_title) }
                 path.isNotBlank() -> vaultPathLabel(path, ui.libNames)
                 else -> stringResource(R.string.vault_title)
             },
@@ -302,11 +304,11 @@ fun VaultScreen(
             LockedPanel(onUnlock = onUnlock, modifier = Modifier.weight(1f))
         } else if (ui.seriesMode == 1) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.vault_series_hint),
-                    color = colors.textDim,
-                    fontSize = LinNasType.CAPTION.sp,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                // 对齐「我的合集」:计数副标题 + 「新建系列」pill,搜索与切换由 VaultSeriesToolbar 承担。
+                VaultSeriesHomeHeader(
+                    count = ui.seriesList.size,
+                    hint = stringResource(R.string.vault_series_home_hint),
+                    onCreate = onCreateSeries,
                 )
                 VaultSeriesList(
                     items = ui.seriesList,
@@ -368,6 +370,7 @@ fun VaultScreen(
             VaultOverview(
                 roots = ui.roots,
                 onOpenRoot = onOpenRoot,
+                onOpenSeries = onOpenSeries,
                 modifier = Modifier.weight(1f),
             )
         } else {
@@ -1010,6 +1013,7 @@ private fun SelectionBar(count: Int, onBatch: () -> Unit, onCancel: () -> Unit) 
 private fun VaultOverview(
     roots: List<VaultRoot>,
     onOpenRoot: (VaultRoot) -> Unit,
+    onOpenSeries: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
@@ -1032,6 +1036,10 @@ private fun VaultOverview(
     ) {
         items(roots, key = { it.id.ifBlank { "main" } }) { root ->
             VaultRootCard(root = root, onClick = { onOpenRoot(root) })
+        }
+        // 存储库卡片下方:与文件页「我的收藏与合集 / 文件分享 / 回收站」同一形态的「我的系列」入口行。
+        item(key = "series-entry") {
+            VaultSeriesEntryRow(onClick = onOpenSeries)
         }
     }
 }

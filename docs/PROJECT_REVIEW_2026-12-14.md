@@ -2,9 +2,11 @@
 
 > **本文是唯一权威版本**：由同日「初始审查」与「二次核对（复审）」合并而成。复审对初版 39 条发现的判定为 **32 属实 / 6 部分属实 / 1 误报**，并新增 13 条（1 个 P0、4 个 P1、8 个 P2）。本文以复审判定为准修正所有条目，剔除误报，并入新增项，重排优先级。单独的复审文档已删除，避免结论冲突；修订记录见 §八。
 >
-> **时效说明（2026-12-14 审查快照）**：三方核对确认本文对审查当日的记录准确，但**不代表当前状态**。后续修复陆续落地于 `09e75da7`（P1-4/5/6）、`c3f619e6`（S-P2-1/4/5/7、N-W-1/5、P1-10 的 CI 门禁拆分、7 份文档口径刷新）与 `bd06f04d`（性能基线 + 收口）；各条目的 ✅ 标注记录这些后续变化。**当前状态以源码与 `docs/DEVELOPMENT_STATUS.md` 为准。**
+> **时效说明（2026-12-14 审查快照）**：三方核对确认本文对审查当日的记录准确，但**不代表当前状态**。后续修复陆续落地于 `09e75da7`（P1-4/5/6）、`c3f619e6`（S-P2-1/4/5/7、N-W-1/5、P1-10 的 CI 门禁拆分、7 份文档口径刷新）、`bd06f04d`（性能基线 + 收口）与 `0eb7f436`（A-P1-3 播放器跨主机剥 X-Token、A-P1-4 离线下载通知权限守卫，Android 2.4.85）等；各条目的 ✅ 标注记录这些后续变化。**当前状态以源码与 `docs/DEVELOPMENT_STATUS.md` 为准。**
 >
-> 审查范围：`server/`（Go 服务端，306 个 .go；审查当日 2026-12-14 快照；当前实测 315 个 .go）、`web/`（Vue 3 + TS 管理端，317 个 .ts/.vue）、`android/`（Kotlin + Compose 客户端，577 个 .kt/.xml）。
+> **行号时效警告（2026-12-16 核对新增）**：`c31a44b4` 将 `server/security.go` 按领域拆分为 `auth_store.go`（认证/用户 CRUD）、`session.go`（会话）、`audit.go`（审计）、`shares.go`（分享数据层），主文件从 2382 行降至 809 行；`f1c2fb44` 将 `PlayerSheets.kt` 的纯函数段拆到 `PlayerSheetOptions.kt`。**本文所有 `security.go:XXXX` 行号及部分 `.kt:XXXX` 行号均为审查当日快照，拆分后多已失效**，请按函数名在拆分后的文件里重新定位（`esc()` → `inbox.go:778` 的 `htmlEscape`、`Sessions` → `session.go:202`、`shareAbs` → `security.go:510`、`handleAuthSessions` → `security.go:108`）。各历史行号保留原样以便追溯审查结论。
+>
+> 审查范围：`server/`（Go 服务端，审查当日 306 个 .go；当前 HEAD `0eb7f436` 实测 320 个 .go）、`web/`（Vue 3 + TS 管理端，审查当日 317 个 .ts/.vue；当前 321）、`android/`（Kotlin + Compose 客户端，审查当日 577 个 .kt/.xml；当前 586）。
 > 审查方式：三位审查员分平台实读源码 + Grep 定位 + 实跑测试/类型检查；主理人对 11 条关键发现逐行交叉验证。所有结论以**当前工作区源码**为准，历史文档（`docs/TODO_2026-12-11.md` 等）仅作参考。
 > 性质：**只读审查，未修改任何项目代码**。
 > 严重度：**P0** = 数据丢失 / 严重越权 / 配置损坏；**P1** = 安全问题 / 高频路径正确性 / 测试门禁失效；**P2** = 边界健壮性 / 一致性 / 可维护性。
@@ -13,18 +15,18 @@
 
 ## 一、执行摘要
 
-| 平台 | 评分 | P0 | P1 | P2 | 质量门禁实测（审查当日 → 当前 HEAD `bd06f04d`） |
+| 平台 | 评分 | P0 | P1 | P2 | 质量门禁实测（审查当日 → 当前 HEAD `0eb7f436`） |
 |---|---|---|---|---|---|
-| 服务端 Go | 7 / 10 | 3 | 7 | 8 | 审查当日 791 个 Test 函数；当前 836 Test 函数 / 183 个 `_test.go`，CI 竞态门禁 |
-| Web Vue3 | 8 / 10 | 0 | 1 | 13 | 审查当日 655 例单测全绿；当前 673 例 / 87 文件，vue-tsc / eslint 0 错 |
-| Android | 7 / 10 | 0 | 5 | 10 | 审查当日 173 个 test 文件；当前 179 文件 / 1009 个 `@Test`，30+ 棘轮护栏 |
+| 服务端 Go | 7 / 10 | 3 | 7 | 8 | 审查当日 791 个 Test 函数；当前 837 Test 函数 / 184 个 `_test.go`（HEAD 干净树实测），CI 竞态门禁 |
+| Web Vue3 | 8 / 10 | 0 | 1 | 13 | 审查当日 655 例单测全绿；当前 HEAD 658 例 / 87 文件（工作区含未提交新增测试实测 682 例 / 88 文件），vue-tsc / eslint 0 错 |
+| Android | 7 / 10 | 0 | 5 | 10 | 审查当日 173 个 test 文件；当前 HEAD 179 文件 / 1011 个 `@Test`（工作区含未提交测试 180 文件 / 1017 个），30+ 棘轮护栏 |
 | **合计** | — | **3** | **13** | **31** | — |
 
 > 计数口径：P0 含合并进来的 N-S-2；P1/P2 已剔除 1 条误报（原 W-07）、移除 1 条时点性项（原 S-P2-9），并纳入 13 条新增。服务端 P2 从 9 降为 8（移除 S-P2-9）。
 >
-> **P1 计数更正（三方核对）**：原表服务端 P1=10、合计 16 属**双计**——§3.1 的 P1-8（WoL 主线程）、P1-9（TransferService 卡死）、P1-10（CI 截图基线）实为 Android 项（见 §3.3），却同时计入「服务端 10 项」与「Android 5 项」。服务端 P1 据实修正为 **7**（P1-1~7），合计修正为 **13 = 服务端 7 / Web 1 / Android 5**（Android 5 项 = A-P1-1/2 + P1-8/9/10，其中 P1-10 与 §3.3 的 A-P1-5 为同一问题）。另注：§3.3 的 A-P1-3/4 与 §4.3 的 A-P2-3/4 为同一问题的重复编号，已在两处加交叉引用，优先级归属以 §3.3 为准。
+> **P1 计数更正（三方核对）**：原表服务端 P1=10、合计 16 属**双计**——§3.1 的 P1-8（WoL 主线程）、P1-9（TransferService 卡死）、P1-10（CI 截图基线）实为 Android 项（见 §3.3），却同时计入「服务端 10 项」与「Android 5 项」。服务端 P1 据实修正为 **7**（P1-1~7），合计修正为 **13 = 服务端 7 / Web 1 / Android 5**（Android 5 项 = A-P1-1/2 + P1-8/9/10，其中 P1-10 与 §3.3 的 A-P1-5 为同一问题）。另注：§3.3 的 A-P1-3/4 与 §4.3 的 A-P2-3/4 为同一问题的重复编号，已在两处加交叉引用；**为维持 13/31 总数不变，这两项按 P2（A-P2-3/4）计数**，§3.3 的 A-P1-3/4 编号系 `0eb7f436` 修复时上移所致，仅作交叉引用、不另计 P1（详见 §3.3 标题与 §4.3 两行说明）。
 >
-> **当前版本基线（HEAD `bd06f04d`）**：服务端 1.18.98 / Web 2.5.60 / Android 2.4.84（vc295）。
+> **当前版本基线（HEAD `0eb7f436`）**：服务端 1.18.98 / Web 2.5.60 / Android 2.4.85（vc296）。三方核对基线为 `bd06f04d`（当时 Android 2.4.84 / vc295），`0eb7f436` 仅升 Android 端（A-P1-3/4 修复）。
 
 **一句话结论**：功能与通用性问题集中在服务端（数据丢失 / 配置损坏风险全部在此）；性能短板集中在 Android（主线程阻塞、进程重启任务卡死）；布局/样式三端都较成熟，问题多为护栏基线漂移而非视觉缺陷。投入优先级：**服务端 P0（含新增的修复范围不全）→ 服务端/ Android 数据丢失 P1 → Web 高频体验 bug → 三端护栏校准**。
 
@@ -88,6 +90,8 @@
 ---
 
 ## 三、P1 重要问题（13 项；原 16 项含 3 项双计，详见 §一 计数更正）
+
+> **⚠️ 服务端行号迁移提示（2026-12-15 后）**：`c31a44b4` 将原 `server/security.go`（2382 行）按领域拆为 `auth_store.go`（认证/用户 CRUD/密码哈希）、`session.go`（会话类型与管理）、`audit.go`（审计链）、`shares.go`（分享数据层）四个文件，`security.go` 只留 HTTP 处理器（809 行），并加 `security_split_test.go` 防回抄棘轮。因此**本节及以下所有 `security.go:XXXX` 行号均为审查当日快照，多已失效**，按函数名在新文件重新定位：`esc()` → `inbox.go:778`（`htmlEscape`）、`Sessions()` → `session.go:202`、`handleAuthSessions` → `security.go:108`、`shareAbs()` → `security.go:510`。P0-2 涉及的 `config_store.go`/`settings.go` 等文件未拆，行号仍有效。
 
 ### 3.1 服务端（7 项；原列 10 项中的 P1-8/9/10 实为 Android 项，见 §3.3）
 
@@ -181,6 +185,8 @@
 
 ### 3.3 Android（5 项 P1）
 
+> **P1 构成说明**：本节 5 项 = A-P1-1（主线程 profile）/ A-P1-2（subtitle 逃逸）+ P1-8（WoL 主线程）/ P1-9（TransferService 卡死）/ P1-10（CI 截图基线，即下表 A-P1-5）；其中 P1-8/9/10 在 §3.1 以服务端序列编号统一列出，归属 Android。A-P1-3/4 是 `0eb7f436` 修复两项时上移的新编号，**按 P2（§4.3 A-P2-3/4）计数、不另计 P1**，此处仅记修复状态与交叉引用。
+
 #### A-P1-1 主线程同步网络请求：`refreshMeDisks()` 里 `client.profile()` 跑在 Dispatchers.Main
 
 - **位置**：`android/.../MainActivity.kt:739-745`（`lifecycleScope.launch { client.profile() }`，默认 `Main.immediate`）、`ClientProfile.kt:12-13`（`profile()` → 同步 `get()`）、`LinNasClient.kt:113-124`（`get()` 内部 `execute()` 阻塞）、`HttpCore.kt:66`（connectTimeout 8s）；对照正确写法 `ProfileActivity.kt:107`（`withContext(Dispatchers.IO)`）。
@@ -199,11 +205,11 @@
 
 #### A-P1-3 ~ A-P1-5
 
-- **A-P1-3**（新增，Android）：ExoPlayer 允许跨协议重定向但携带 X-Token，无跨主机剥头 — `PlayerController.kt:463-476`（`setAllowCrossProtocolRedirects(true)` + `setDefaultRequestProperties` 带 X-Token）；对照 `HttpCore.kt:82-97` 的 `crossHostCredentialStripInterceptor()`。影响：服务端被劫持 302 到第三方域名时访问口令随重定向外泄；现有 `SecurityHardeningTest.kt:26-40` 只检查 HttpCore 链路，覆盖不到播放器。修复：用自定义 DataSource.Factory 按 host:port 条件附 X-Token，或改用挂了剥头拦截器的 OkHttp 数据源。**交叉引用**：同一问题，本条编号 A-P1-3 与 §4.3 的 A-P2-4 对应，优先级归属以本节（§3.3）为准。
+- **A-P1-3**（新增，Android）：ExoPlayer 允许跨协议重定向但携带 X-Token，无跨主机剥头 — `PlayerController.kt:463-476`（`setAllowCrossProtocolRedirects(true)` + `setDefaultRequestProperties` 带 X-Token）；对照 `HttpCore.kt:82-97` 的 `crossHostCredentialStripInterceptor()`。影响：服务端被劫持 302 到第三方域名时访问口令随重定向外泄；现有 `SecurityHardeningTest.kt:26-40` 只检查 HttpCore 链路，覆盖不到播放器。修复：用自定义 DataSource.Factory 按 host:port 条件附 X-Token，或改用挂了剥头拦截器的 OkHttp 数据源。**交叉引用**：同一问题，本条编号 A-P1-3 与 §4.3 的 A-P2-4 对应；**计数归属以 §4.3 为准，按 P2 计**（本条仅记修复状态，不另计 P1）。
 
 > **✅ 已修复（Android 2.4.85）**：`PlayerController` 的播放数据源改用 `OkHttpDataSource.Factory(PlayerHttp.client)`（`build.gradle.kts` 增 `androidx.media3:media3-datasource-okhttp:1.4.1`）；新增 `PlayerHttp.kt`（应用级 `crossHostCredentialStripInterceptor()` + 网络级 `crossHostCredentialStripNetworkInterceptor()` + `serverTokenInterceptor()` + `TlsTrust.configure`）、`HttpCore.kt` 新增 `crossHostCredentialStripNetworkInterceptor()`（重定向每跳都跑，这才是跨主机那一跳被剥头的关键）；`TransferService` 同挂两道；`SecurityHardeningTest` 新增 2 例。
 
-- **A-P1-4**（新增，Android）：离线下载通知无权限守卫 — `OfflineDownloader.kt:1007-1011`（无 `POST_NOTIFICATIONS` 检查/try-catch）、`:660-662`（catch SecurityException → markFailed）、`:993`；对照 `UploadService.kt:493-501` 的 `canNotify()`。影响：Android 13+ 拒绝通知权限时 `notify()` 抛异常被 doWork 捕获并 markFailed，**下载被误判失败**。修复：抽同源 `canNotify(ctx)` + best-effort catch + 源码断言。**交叉引用**：同一问题，本条编号 A-P1-4 与 §4.3 的 A-P2-3 对应，优先级归属以本节（§3.3）为准。
+- **A-P1-4**（新增，Android）：离线下载通知无权限守卫 — `OfflineDownloader.kt:1007-1011`（无 `POST_NOTIFICATIONS` 检查/try-catch）、`:660-662`（catch SecurityException → markFailed）、`:993`；对照 `UploadService.kt:493-501` 的 `canNotify()`。影响：Android 13+ 拒绝通知权限时 `notify()` 抛异常被 doWork 捕获并 markFailed，**下载被误判失败**。修复：抽同源 `canNotify(ctx)` + best-effort catch + 源码断言。**交叉引用**：同一问题，本条编号 A-P1-4 与 §4.3 的 A-P2-3 对应；**计数归属以 §4.3 为准，按 P2 计**（本条仅记修复状态，不另计 P1）。
 
 > **✅ 已修复（Android 2.4.85）**：新增 `NotifyPermission.kt` 的 `canNotify(ctx)`；`OfflineDownloader.updateNotification` 无权限早退 + `SecurityException` 静默 catch（不再被 `doWork` 捕获成 `markFailed`）；`SecurityHardeningTest` 新断言。
 - **A-P1-5**（原初版 Android 第三项 P1 已上移为本文 P1-10「CI 截图基线缺失」，故 Android P1 实际为 A-P1-1/2 + 新增 A-P1-8/9/10 共 5 项，编号见 §三 3.1 的 P1-8/9/10）。
@@ -214,7 +220,7 @@
 
 ## 四、P2 改进项（31 项）
 
-### 4.1 服务端（8 项，原 S-P2-9 已移除；截至 `bd06f04d` 状态分布：已修复 4 / 部分修复 3 / 误报 1）
+### 4.1 服务端（8 项，原 S-P2-9 已移除；截至 `0eb7f436` 状态分布：已修复 4 / 部分修复 3 / 误报 1）
 
 | # | 位置 | 影响 | 解决方案（含当前状态） |
 |---|---|---|---|
@@ -229,7 +235,7 @@
 
 > **已移除**：原 S-P2-9「工作区不干净」经复审判定为时点性发布流程提醒（复审期间工作区被重置为干净，HEAD=`0f36dc29`），从代码缺陷清单移除；发布前仍应执行 `npm run build:embed` → `go build` → 确认 `git status` 干净。
 
-### 4.2 Web（13 项）
+### 4.2 Web（13 项；下表列 15 行 = 13 项缺陷 + 「裸按钮基线」护栏行 + W-01 上移 P1 后留空的计数口径，见 §一）
 
 | # | 位置 | 影响 | 解决方案 |
 |---|---|---|---|
@@ -255,15 +261,15 @@
 
 | # | 位置 | 影响 | 解决方案 |
 |---|---|---|---|
-| A-P2-3 | `OfflineDownloader.kt:1007-1011`（无 `POST_NOTIFICATIONS` 守卫）、`:660-662`（catch SecurityException → markFailed）、`:993`；对照 `UploadService.kt:493-501` | Android 13+ 未授权时 `notify()` 抛异常被 doWork 捕获并 markFailed，**下载被误判为失败** | 抽同源 `canNotify(ctx)` + best-effort catch + 源码断言。**交叉引用**：与 §3.3 的 A-P1-4 为同一问题（同一问题，本表编号 A-P2-3 与 §3.3 A-P1-4 对应），优先级归属以 §3.3 为准 |
-| A-P2-4 | `PlayerController.kt:463-476`；对照 `HttpCore.kt:82-97`、`SecurityHardeningTest.kt:26-40` | ExoPlayer 重定向不剥 X-Token，服务端被劫持 302 到第三方域名时口令外泄；现有守卫覆盖不到播放器链路 | 自定义 DataSource.Factory 按 host:port 条件附 X-Token，或改用挂剥头拦截器的 OkHttp 数据源。**交叉引用**：与 §3.3 的 A-P1-3 为同一问题（同一问题，本表编号 A-P2-4 与 §3.3 A-P1-3 对应），优先级归属以 §3.3 为准 |
+| A-P2-3 | `OfflineDownloader.kt:1007-1011`（无 `POST_NOTIFICATIONS` 守卫）、`:660-662`（catch SecurityException → markFailed）、`:993`；对照 `UploadService.kt:493-501` | Android 13+ 未授权时 `notify()` 抛异常被 doWork 捕获并 markFailed，**下载被误判为失败** | 抽同源 `canNotify(ctx)` + best-effort catch + 源码断言。**✅ 已修复（Android 2.4.85，`0eb7f436`）**：见 §3.3 A-P1-4 状态标注。**计数归属以本节为准，按 P2 计**（§3.3 A-P1-4 为同一问题的上移别名，不另计 P1） |
+| A-P2-4 | `PlayerController.kt:463-476`；对照 `HttpCore.kt:82-97`、`SecurityHardeningTest.kt:26-40` | ExoPlayer 重定向不剥 X-Token，服务端被劫持 302 到第三方域名时口令外泄；现有守卫覆盖不到播放器链路 | 自定义 DataSource.Factory 按 host:port 条件附 X-Token，或改用挂剥头拦截器的 OkHttp 数据源。**✅ 已修复（Android 2.4.85，`0eb7f436`）**：见 §3.3 A-P1-3 状态标注。**计数归属以本节为准，按 P2 计**（§3.3 A-P1-3 为同一问题的上移别名，不另计 P1）。注：`PlayerSheets.kt` 已于 `f1c2fb44` 拆出 `PlayerSheetOptions.kt`，此处行号为审查当日快照 |
 | A-P2-5 | `Discovery.kt:201-227`（`:223 delay(3000)`、`:225 c.cancel()`，注释自称「1~2 秒快速通道」且称扫描继续后台跑，自相矛盾） | 即使 200ms 内发现服务器也阻塞满 3 秒，scan 在 3 秒处强砍 254 并发请求；登录扫描迟滞 | 用 `select`/`Channel` 首个结果到达后给 300~500ms 聚合窗口即返回，完整 3 秒作显式选项 |
 | A-P2-6 | `AndroidManifest.xml:47` 起 29 处 configChanges；`MainActivity.kt:476-479`（初版 475-479 已更正）、`:487-491`（初版 487-490 已更正） | 折叠屏展开/多窗口下卡片过宽过密；200% 字体下 hero 自适应无测试（41 张基线无大字体变体） | 引入 `windowSizeClass` 并抽纯函数单测，补 200% 字体 Roborazzi 基线 |
 | A-P2-7 | `HomeTabController.kt:23-97`（`:26/29/30/32/39/51` 串行 await）；对照 `MainActivity.kt:940-955` 已用 async | 每次切回首页等最慢接口，首屏状态延迟；弱网连续切 Tab 叠加请求 | 用 `async` 并发；对成功结果做 `HomeUiState` 判等，未变不写状态 |
 | A-P2-8 | `ui/` 下 15 文件用 `Color.White`；`ColorTokenGuardTest.kt:46` 正则只匹配 `Color(0x…)`；`ContrastTest.kt:160-163` | hero 白字虽是刻意设计，但守卫给人「零硬编码」错觉；浅色新主色下白字对比度不达标 | 把 `Color.White` 收进 `LinNasAccents.onHero`，扩展守卫正则覆盖 `Color.White/Black/Brush`，补 hero 渐变对比度断言 |
 | A-P2-9 | `FileTabController.kt` 1049 行（上限 1050，`FileTabSplitGuardTest.kt:30`）、`PlayerController.kt` 1126 行（上限 1150，`PlayerControllerSplitGuardTest.kt:37`） | 任何小改动触发红测，迫使逻辑塞进扩展文件，形成「主壳 + N 个隐式耦合扩展」 | 主动再拆 1~2 个纯逻辑文件，把护栏余量恢复到 10% 以上 |
 | A-P2-11 | 11 文件用 `setContentThemed`；10 文件裸 `setContent`（含页面级 `FilesUiTest`/`PlayerSheetsUiTest` 等）；`MainDispatcherRule` 仅 2 文件；`LinNasTheme.kt:15-20` fallback 写死墨蓝 | 未套主题时颜色断言与真机不符；协程页面偶发失败 | 10 文件统一迁 `setContentThemed` + `MainDispatcherRule`，加 `TestKitAdoptionGuard` 禁页面级裸 setContent |
-| A-P2-12 | `androidTest/` 仅 3 文件；`test/` 173 文件（审查当日快照，当前 179 文件 / 1009 个 `@Test`）多为纯函数与源码文本护栏；无 `TestAppModule`/Fake 网络层 | 登录→配对 claim→连接状态机→浏览/上传/下载→播放完整链路无端到端断言，行为回归不可见 | 建 Fake `NasRepository`/固定 dispatcher 的 `TestAppModule`，补 `MainActivity.connectAndLoad` 成功/无网/401/403 四条 Robolectric 用例及上传失败 UI 反馈 |
+| A-P2-12 | `androidTest/` 仅 3 文件；`test/` 173 文件（审查当日快照，当前 HEAD 179 文件 / 1011 个 `@Test`）多为纯函数与源码文本护栏；无 `TestAppModule`/Fake 网络层 | 登录→配对 claim→连接状态机→浏览/上传/下载→播放完整链路无端到端断言，行为回归不可见 | 建 Fake `NasRepository`/固定 dispatcher 的 `TestAppModule`，补 `MainActivity.connectAndLoad` 成功/无网/401/403 四条 Robolectric 用例及上传失败 UI 反馈 |
 | N-A-3（新增） | `OfflineDao.kt:20`（offline 主键仅 vpath）、`OfflineStore.kt:107-116`（缓存名 `stableId(vpath)` 不含 server/user）、`PlaybackDao.kt:14-20`、`FavoriteDao.kt:19-30`、`MainActivity.kt:443-446` | 本地缓存/续播/收藏按 vpath 全局主键，**跨服务器与跨账号串数据**：在服务器 A 缓存 `/lib1/movies/a.mp4`，切到 B（或换账号）后相同 vpath 命中 A 的本地文件直接 `file://` 播放，即使在线且 B 上同名内容不同；续播位置也串 | 主键与缓存路径加入 `serverKey(baseUrl)+user` 组合；或切换账号/服务器时清理隔离 OfflineStore/PlaybackStore；openFile 增加「在线时校验缓存归属」 |
 
 > 编号说明：初版 Android P2 从 A-P2-9 直接跳到 A-P2-11（缺 A-P2-10），本文按原编号保留并补入 N-A-3，未强行重编号，以免与历史审查记录失去对应关系。
@@ -274,11 +280,11 @@
 
 | 维度 | 服务端 | Web | Android |
 |---|---|---|---|
-| 功能 | **最弱（6）**：P0-1/2/3、P1-1~7 几乎全是功能正确性与越权（截至 `bd06f04d`：读守卫已统一为 `resolveReadable`、配置写入已由 `cfgMu` 收口，本条为审查当日评价） | 8：唯一 P1 是回收站时间窗竞态；新增 N-W-1/5 影响体验 | 7：P1-9 下载卡死、P2-3 通知误判为功能中断 |
+| 功能 | **最弱（6）**：P0-1/2/3、P1-1~7 几乎全是功能正确性与越权（截至 `0eb7f436`：读守卫已统一为 `resolveReadable`、配置写入已由 `cfgMu` 收口，本条为审查当日评价） | 8：唯一 P1 是回收站时间窗竞态；新增 N-W-1/5 影响体验 | 7：P1-9 下载卡死、P2-3 通知误判为功能中断 |
 | 性能 | **最强（8）**：索引/聚合/gzip 扎实，仅 P2 边界问题 | 7：W-06 巨型组件与 CSS | **最弱（6）**：P1-8/A-P1-1/A-P1-2 主线程网络、P2-7 首页串行 |
 | 布局 | —（内嵌 UI 同 Web） | 8：断点收敛，FAB 遮挡等小问题 | 6：折叠屏/200% 字体适配弱（A-P2-6） |
 | 样式 | —（内嵌 UI 同 Web） | 8：token 体系完整，基线漂移 | 7：十主题 token，白字绕过守卫（A-P2-8） |
-| 通用性 | 7：双层防穿越扎实，但读守卫未统一、配置写入点散乱（截至 `bd06f04d`：读守卫已统一为 `resolveReadable`、配置写入已由 `cfgMu` 收口，本条为审查当日评价） | 7：composable 化，重复逻辑仍在 | 7：分层扎实，但 `repo.raw` 逃生口、缓存主键缺隔离维度 |
+| 通用性 | 7：双层防穿越扎实，但读守卫未统一、配置写入点散乱（截至 `0eb7f436`：读守卫已统一为 `resolveReadable`、配置写入已由 `cfgMu` 收口，本条为审查当日评价） | 7：composable 化，重复逻辑仍在 | 7：分层扎实，但 `repo.raw` 逃生口、缓存主键缺隔离维度 |
 
 **结论**：功能与通用性问题集中在服务端；性能短板集中在 Android；布局/样式三端都较成熟。复审新增的 4 个 P1 中，3 个（N-S-1/N-S-3/N-A-2）是初版完全未覆盖的数据丢失/功能中断路径，说明「配置写入点散乱」和「后台任务恢复」是两个需要系统性梳理而非逐点打补丁的主题。
 
@@ -289,7 +295,7 @@
 1. **服务端双层防穿越**：`store.go:61-118` 词法 `withinRoot` + `verifyRealPath` 解析符号链接/junction 复核，`cachedFinalRoot` 缓存库根真实路径且不缓存失败结果——全仓最扎实抽象（复审抽样复核成立）。
 2. **服务端命令执行零 shell 注入面**：全仓 `exec.Command` 均 argv 切片；`disk_health.go:277-294` PowerShell 脚本是编译期常量；`hotspot.go` Target 枚举白名单后才拼 URI（复审抽样复核成立）。
 3. **凭据生命周期治理**：会话只落 SHA-256（`security.go:66-81`）、闲置锁定 + 绝对寿命、全局口令 90 天硬上限（`config.go:102-112`）、配对码 120s 单次、登录指数退避且持久化、媒体 Cookie 只对 GET/HEAD 生效（复审抽样复核成立）。
-4. **Web 工程质量门禁**：审查当日 655 单测全绿（当前 673 例全绿，HEAD `bd06f04d`）、vue-tsc / eslint 0 错、无 `as any`/`@ts-ignore`/空 catch；鉴权头统一 `authHeaders()`，媒体直链与 zip 下载走 HttpOnly Cookie 不入 URL；`useAggScope.ts:287-358` 竞态/缓存/三态防护完整。
+4. **Web 工程质量门禁**：审查当日 655 单测全绿（当前 HEAD `0eb7f436` 658 例全绿，工作区含未提交新增测试实测 682 例）、vue-tsc / eslint 0 错、无 `as any`/`@ts-ignore`/空 catch；鉴权头统一 `authHeaders()`，媒体直链与 zip 下载走 HttpOnly Cookie 不入 URL；`useAggScope.ts:287-358` 竞态/缓存/三态防护完整。
 5. **Android 现代化与护栏**：仓库层 + 连接状态机 + 4 TabController + Room（6 实体）+ Hilt；三路发现端口/魔数/服务名与上游 LinNAS 隔离（`_linnaspro._tcp.`/52780/52781/`LINNASPRO_DISCOVER`）；断点续传异常路径细致；30+ 棘轮护栏 + lint `abortOnError`。
 
 ---
@@ -321,7 +327,7 @@
 
 ### 阶段三 · 批量一致性（低成本高收益，可一次提交）
 
-- 服务端 P2（截至 `bd06f04d` 四档状态）：**✅ 已修复 4**（`c3f619e6`：S-P2-1 `LastActivity` + cleanupIdle 快照/同序摘除含数据竞争修复、S-P2-4 空间分享三守卫 + 每次读盘复核、S-P2-5 viewer 对 POST/PUT/PATCH/DELETE 一律拒绝、S-P2-7 complete 前 `os.Lstat` 存在即 409 + `ReadOnly`/excluded 复核）；**部分修复 3**（S-P2-2 `offset=1 & limit=MaxInt` 仍溢出、S-P2-6 仍漏 `vaultRoots` 且 libs/overview 下发绝对 Path、S-P2-8 默认恢复路径仍无 `withinRoot`/`Resolve` 复核）；**误报建议销账 1**（S-P2-3 `Retry-After` 恒约 1s 不成立）。
+- 服务端 P2（截至 `0eb7f436` 四档状态）：**✅ 已修复 4**（`c3f619e6`：S-P2-1 `LastActivity` + cleanupIdle 快照/同序摘除含数据竞争修复、S-P2-4 空间分享三守卫 + 每次读盘复核、S-P2-5 viewer 对 POST/PUT/PATCH/DELETE 一律拒绝、S-P2-7 complete 前 `os.Lstat` 存在即 409 + `ReadOnly`/excluded 复核）；**部分修复 3**（S-P2-2 `offset=1 & limit=MaxInt` 仍溢出、S-P2-6 仍漏 `vaultRoots` 且 libs/overview 下发绝对 Path、S-P2-8 默认恢复路径仍无 `withinRoot`/`Resolve` 复核）；**误报建议销账 1**（S-P2-3 `Retry-After` 恒约 1s 不成立）。
 - Web P2：分页 `serverOffset`、离线缓存失效、鉴权头顺序、storage 读写 try/catch、e2e mock `mtime`→`modTime`；**N-W-1（网络抖动即登出）、N-W-5（重试后假传输）与裸按钮基线统一均已修复（`c3f619e6`）**；**N-W-7 仍待办**，与 W-01/W-02 同源一并修。
 - Android P2：通知权限守卫（已上移 §3.3 A-P1-4）**✅ 已修复（Android 2.4.85）**、ExoPlayer token（已上移 §3.3 A-P1-3）**✅ 已修复（Android 2.4.85）**、发现快速返回、首页请求并发、Color token 化、巨型控制器再拆、缓存主键加 server/user 维度（N-A-3）。
 - 一致性修订：按 §八 清单同步 AGENTS.md 与相关文档的基线/行号。
@@ -329,7 +335,7 @@
 
 ### 阶段四 · 长期技术债（按季度排期）
 
-- **God 文件拆分**：`VaultView.vue`(审查当日 3836，现 3881)/`BrowseView.vue`(3726)/`MediaView.vue`(2599)、`security.go`(2253)/`index.go`(1718)、`FileTabController.kt`(1049)/`PlayerController.kt`(1126)（未标注者为审查当日快照行号）；配行数棘轮防回潮。
+- **God 文件拆分**：`VaultView.vue`(审查当日 3836，现 3881)/`BrowseView.vue`(3726)/`MediaView.vue`(2599)、`security.go`(审查当日 2253)/`index.go`(审查当日 1718，现 1843)、`FileTabController.kt`(1049)/`PlayerController.kt`(1126，现 1124)（未标注者为审查当日快照行号）；配行数棘轮防回潮。**✅ `security.go` 已拆分完成（`c31a44b4`：2382→809，按领域拆出 `auth_store.go` 649 / `session.go` 281 / `audit.go` 222 / `shares.go` 312，加 `security_split_test.go` 防回抄棘轮）**；`PlayerSheets.kt` 亦已拆出 `PlayerSheetOptions.kt`（`f1c2fb44`）。剩余 Big Three（`VaultView.vue` / `index.go` / `PlayerController.kt`）仍待排期。
 - **端到端测试基建**：建 Fake 网络层 + `TestAppModule`，补登录/配对/连接/传输/播放全链路（A-P2-12）；Web 补下载协议（`/api/raw` `/api/zip` Cookie）与上传 409/404 e2e。
 - **响应式与无障碍**：Android 引入 `windowSizeClass` 覆盖折叠屏 + 200% 字体基线（A-P2-6）；Web 补 375/768/1440 视口与暗色对比度、LCP/帧率测量。
 - **文档治理**：`DEVELOPMENT_STATUS.md` / `ARCHITECTURE.md` 版本号**已刷新**（服务端 1.18.98 / Web 2.5.60 / Android 2.4.84，`c3f619e6`）；N-34（`MaxFileMB` 默认值）**已修复**（`config_max_file_test.go`）并已在 `DEVELOPMENT_STATUS.md` 销账；`PROJECT_AUDIT_2026-12-07.md` 与历史 `TODO_2026-12-11.md` 未更新，仍需统一测试数字与行号。
@@ -345,7 +351,7 @@
 | 2 | P1-1 影响描述 | **加重**：`up` 直接来自可控 `?p=`，构造 URL 即可注入，无需先上传特殊名文件；注明文件项 data-p 分支安全。 |
 | 3 | P1-2 「6 处同等暴露」 | **收窄**：改为 4 处缺双守卫 + 2 处（info/size）仅缺 inTrash；Roadmap 同步按 4+2 分层。 |
 | 4 | P1-3 「分享列表只跳过 `.`」 | **更正**：`:2190-2194` 已有 excluded/inTrash 词法过滤；核心缺陷（无 verifyRealPath/inVault）不变。 |
-| 5 | A-P1-3 影响描述 | **更正**：CI 是 `exit 1` 硬失败而非静默空转，改为「门禁恒红、无有效像素比对」。 |
+| 5 | 初版 A-P1-3（现 P1-10）影响描述 | **更正**：CI 是 `exit 1` 硬失败而非静默空转，改为「门禁恒红、无有效像素比对」。注明此 A-P1-3 是初版编号（即 P1-10），与 §3.3 新增的 A-P1-3（播放器 token，见 `0eb7f436`）不同。 |
 | 6 | W-01「缓存永不命中」 | **收窄**：同秒内仍可命中，改为「缓存跨秒失效」。 |
 | 7 | W-02 / W-03 | 标注**部分属实**并修正引用（W-02 的 `stores/browse.ts` 是文件列表分页）与复现路径（W-03 以内存旧行为主）。 |
 | 8 | W-05 / W-09 / 裸按钮 | W-05 扩大到读写两侧；W-09 补充十余处同类 mock；裸按钮「报错文案沿用旧值」更正为测试两处均 316、旧值只在 AGENTS.md。 |
@@ -354,6 +360,7 @@
 | 11 | S-P2-9 工作区不干净 | **移除**（时点性）：复审期间工作区被重置为干净（HEAD=`0f36dc29`）；发布前流程要求保留在阶段一说明中。 |
 | 12 | Android P2 编号 | 原 A-P2-9 直接跳 A-P2-11（缺 A-P2-10），保留原编号并补 N-A-3，未强行重编号。 |
 | 13 | 新增 13 条 | N-S-2（P0）、N-S-1/N-S-3/P1-8/P1-9（P1）、N-A-3 与 Web 7 条（P2）已并入对应章节与 Roadmap。 |
+| 14 | 2026-12-16 复核（HEAD `0eb7f436`） | **基线/数字刷新**：HEAD 锚点 `bd06f04d` → `0eb7f436`、Android 2.4.84/vc295 → 2.4.85/vc296；三端测试数按 HEAD 干净树实测刷新（Go 837/184、Web 658/87、Android 1011/179）并区分工作区口径。**归属收口**：A-P1-3/4 ↔ A-P2-3/4 双重计数按「维持 13/31、计 P2」统一表述（§一/§3.3/§4.3）。**行号时效警告**：`c31a44b4` 拆分 `security.go`（2382→809）致本文 `security.go:XXXX` 行号多已失效，补新文件定位表；`f1c2fb44` 拆 `PlayerSheets.kt`。**Roadmap 同步**：`security.go` 拆分标为已完成（阶段四）。审查结论本身未变。 |
 
 ---
 
@@ -363,4 +370,4 @@
 - 评分是三端**相对刻度**，用于横向比较投入优先级，不是官方质量分。
 - 历史待办 `docs/TODO_2026-12-11.md` 部分条目已滞后（例：N-34 已修复并有 `config_max_file_test.go`），本报告以当前工作区源码为准。
 - 两份原始报告（初版 + 复审）已合并入本文并删除，本文为唯一权威版本。
-- 本轮审查为只读；此后修复陆续落地，见 `09e75da7` / `c3f619e6` / `bd06f04d`（详见本文各条状态标注）。需要补丁 diff 或 PoC 验证思路时可基于本报告继续。
+- 本轮审查为只读；此后修复陆续落地，见 `09e75da7` / `c3f619e6` / `bd06f04d` / `0eb7f436`（详见本文各条状态标注）；另有两次结构性重构 `c31a44b4`（`security.go` 拆分）/ `f1c2fb44`（`PlayerSheets.kt` 拆分）影响本文行号引用，见顶部行号时效警告。需要补丁 diff 或 PoC 验证思路时可基于本报告继续。
