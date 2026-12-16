@@ -2,6 +2,8 @@
 # 由 ColorTokenGuardTest 读取;未登记的文件上限为 0。
 # player/ 下的深色播放器界面与 LinNasDesign 的影院底是刻意固定深色,保留在基线里。
 23	com/linnaspro/app/ui/player/PlayerSheets.kt
+3	com/linnaspro/app/ui/player/PlayerSheetRows.kt
+2	com/linnaspro/app/ui/player/PlayerLandSheets.kt
 13	com/linnaspro/app/ui/player/PlayerRoot.kt
 7	com/linnaspro/app/ui/player/PlayerOverlay.kt
 1	com/linnaspro/app/compose/LinNasDesign.kt

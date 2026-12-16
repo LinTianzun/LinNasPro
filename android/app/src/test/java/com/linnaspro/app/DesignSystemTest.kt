@@ -74,7 +74,7 @@ class DesignSystemTest {
     fun 列表项都带稳定key() {
         val checks = mapOf(
             "ui/sheet/ActionSheet.kt" to "items(state.items, key = { it.label })",
-            "ui/player/PlayerSheets.kt" to "items(shown.size, key = { pos -> shown[pos] })",
+            "ui/player/PlayerLandSheets.kt" to "items(shown.size, key = { pos -> shown[pos] })",
             "ui/backup/BackupActivity.kt" to "items(names.size, key = { i ->",
         )
         for ((rel, needle) in checks) {
@@ -83,8 +83,10 @@ class DesignSystemTest {
             assertTrue("$rel 的 items(...) 缺 key", f.readText().contains(needle))
         }
         // PlayerSheets 里两处选集列表 + 一处排序列表都要带 key
-        val player = File(mainDir(), "ui/player/PlayerSheets.kt").readText()
-        assertTrue("PlayerSheets 里还有不带 key 的 items", Regex("""items\(\w+(\.\w+)?\)\s*\{""").findAll(player).count() == 0)
+        for (rel in listOf("ui/player/PlayerSheets.kt", "ui/player/PlayerSheetRows.kt", "ui/player/PlayerLandSheets.kt")) {
+            val player = File(mainDir(), rel).readText()
+            assertTrue("$rel 里仍有不带 key 的 items", Regex("""items\(\w+(\.\w+)?\)\s*\{""").findAll(player).count() == 0)
+        }
     }
 
     @Test

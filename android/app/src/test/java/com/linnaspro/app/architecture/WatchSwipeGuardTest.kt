@@ -39,12 +39,13 @@ class WatchSwipeGuardTest {
 
     @Test
     fun `option sheets keep empty-state branch`() {
-        val sheets = src("ui/player/PlayerSheets.kt")
-        assertTrue("PlayerOptionSheet needs emptyHint param", sheets.contains("emptyHint: String? = null"))
-        assertTrue("options-size empty branch must render EmptyStateView", sheets.contains("EmptyStateView"))
-        assertTrue("land Options needs emptyHint field", sheets.contains("val emptyHint: String? = null"))
-        val idx = sheets.indexOf("if (shown.isEmpty())")
-        val window = if (idx >= 0) sheets.substring(idx, minOf(idx + 400, sheets.length)) else ""
+        val rows = src("ui/player/PlayerSheetRows.kt")
+        assertTrue("PlayerOptionSheet needs emptyHint param", rows.contains("emptyHint: String? = null"))
+        assertTrue("options-size empty branch must render EmptyStateView", rows.contains("EmptyStateView"))
+        val land = src("ui/player/PlayerLandSheets.kt")
+        assertTrue("land Options needs emptyHint field", land.contains("val emptyHint: String? = null"))
+        val idx = land.indexOf("if (shown.isEmpty())")
+        val window = if (idx >= 0) land.substring(idx, minOf(idx + 400, land.length)) else ""
         assertTrue("episode panel empty state uses EmptyStateView", window.contains("EmptyStateView"))
     }
 
