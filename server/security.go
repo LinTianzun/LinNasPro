@@ -398,7 +398,11 @@ func (s *Server) hideForeignShareDetail(items []map[string]any, r *http.Request)
 	for _, it := range items {
 		owner, _ := it["createdBy"].(string)
 		if u == nil || owner != u.Username {
+			// N2-S-4: recent 里是逐条访问明细; lastVisitIp/lastVisitUa 同样是"最近一次"的
+			// IP/UA,对非创建者是同一类明细,必须一并抹掉(时间与汇总数字保留)。
 			delete(it, "recent")
+			delete(it, "lastVisitIp")
+			delete(it, "lastVisitUa")
 		}
 	}
 	return items

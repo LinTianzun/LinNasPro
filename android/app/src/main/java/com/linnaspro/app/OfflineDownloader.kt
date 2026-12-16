@@ -174,11 +174,11 @@ object OfflineDownloader {
     suspend fun resume(ctx: Context, vpath: String): Boolean = resume(ctx, vpath, "", 0L)
 
     /** 失败重试:记录存在且处于失败状态时重新排队。 */
-    suspend fun retry(ctx: Context, vpath: String): Boolean {
+    suspend fun retry(ctx: Context, vpath: String): Boolean = withContext(Dispatchers.IO) {
         val app = ctx.applicationContext
-        val item = OfflineStore.get(app, vpath) ?: return false
-        if (item.status != OfflineStore.ST_FAILED) return false
-        return resume(ctx, vpath, item.name, item.size)
+        val item = OfflineStore.get(app, vpath) ?: return@withContext false
+        if (item.status != OfflineStore.ST_FAILED) return@withContext false
+        resume(ctx, vpath, item.name, item.size)
     }
 
     /** 全部暂停:排队中与下载中的都置为暂停。 */

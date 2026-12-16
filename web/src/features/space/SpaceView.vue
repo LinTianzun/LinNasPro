@@ -291,6 +291,8 @@ async function pull() {
       cursor.value = r.latest
     }
     syncState.value = 'idle'
+    // N2-W-1:自动恢复成功要清掉上一次的同步失败提示,否则内部错误条永久残留。
+    loadError.value = ''
     void reportRead(cursor.value)
   } catch {
     syncState.value = 'offline'

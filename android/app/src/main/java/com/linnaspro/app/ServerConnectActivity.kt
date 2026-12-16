@@ -195,6 +195,11 @@ class ServerConnectActivity : AppCompatActivity() {
         if (!addr.startsWith("http://") && !addr.startsWith("https://")) addr = "http://$addr"
         val oldBase = ServerConfig.baseUrl
         val oldToken = ServerConfig.token
+        val oldSessionToken = ServerConfig.sessionToken
+        // N2-A-3:探测新服务器前先清掉旧服务器凭据,否则 serverTokenInterceptor 会把
+        // X-Token 发给刚切换的新主机。失败时在下面一并恢复。
+        ServerConfig.token = ""
+        ServerConfig.sessionToken = ""
         state.connecting = true
         state.message = ""
         state.error = false
@@ -217,6 +222,7 @@ class ServerConnectActivity : AppCompatActivity() {
                 // 连不上就恢复原来的地址,避免把 App 留在坏地址上。
                 ServerConfig.baseUrl = oldBase
                 ServerConfig.token = oldToken
+                ServerConfig.sessionToken = oldSessionToken
                 state.message = getString(R.string.connect_failed, addr)
                 state.error = true
                 return@launch

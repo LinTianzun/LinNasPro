@@ -158,6 +158,9 @@ export const useTaskStore = defineStore('tasks', () => {
       if (i > 0) await new Promise((r) => setTimeout(r, delay))
       ok = true
       try {
+        // N2-W-2:SSE 断流时本地 tasks 不会更新,兜底轮询必须自己重新拉一次列表。
+        // i=0 时 downloadZip 刚 load() 过,不重复发;有别的 load 在飞时也跳过(避免并发)。
+        if (i > 0 && !loading.value) await load()
         const tk = tasks.value.find((t) => t.id === taskId)
         if (tk && isTerminal(tk.state)) {
           const url = (tk.meta as { url?: string } | undefined)?.url

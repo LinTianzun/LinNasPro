@@ -41,6 +41,32 @@ class SecurityHardeningTest {
     }
 
     @Test
+    fun sharedHttpHangsNetworkLevelCredentialStrip() {
+        // N2-A-1:共享客户端此前只挂应用级剥头(整个 Call 只跑一次),
+        // 跨主机 302 重定向的那一跳仍会把 X-Token 带给第三方。网络级拦截器必须也挂上。
+        val http = readMain("java/com/linnaspro/app/HttpCore.kt")
+        val shared = http.substringAfter("object SharedHttp").substringBefore("fun crossHostCredentialStripInterceptor")
+        assertTrue(
+            "SharedHttp 必须挂网络级剥凭据拦截器",
+            shared.contains(".addNetworkInterceptor(crossHostCredentialStripNetworkInterceptor())"),
+        )
+    }
+
+    @Test
+    fun crossHostStripCoversVaultAndSeriesTokens() {
+        // N2-A-4:跨主机剥头清单必须覆盖保险箱 / 系列令牌头。
+        val http = readMain("java/com/linnaspro/app/HttpCore.kt")
+        val appStrip = http.substringAfter("fun crossHostCredentialStripInterceptor(): Interceptor")
+            .substringBefore("fun crossHostCredentialStripNetworkInterceptor")
+        val netStrip = http.substringAfter("fun crossHostCredentialStripNetworkInterceptor(): Interceptor")
+            .substringBefore("fun serverTokenInterceptor")
+        for ((label, body) in listOf("应用级" to appStrip, "网络级" to netStrip)) {
+            assertTrue("$label 剥头清单必须含 X-Vault-Token", body.contains(".removeHeader(\"X-Vault-Token\")"))
+            assertTrue("$label 剥头清单必须含 X-Series-User", body.contains(".removeHeader(\"X-Series-User\")"))
+        }
+    }
+
+    @Test
     fun deviceIdIsRandomNotDerived() {
         val prefs = readMain("java/com/linnaspro/app/Prefs.kt")
         val body = prefs.substringAfter("fun deviceId(): String {").substringBefore("private var activeSessionToken")

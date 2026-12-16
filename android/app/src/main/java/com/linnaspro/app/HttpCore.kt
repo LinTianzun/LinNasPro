@@ -61,6 +61,8 @@ object SharedHttp {
             )
             // 评审安全 #15:先剥跨主机凭据,再(仅对自家 host)补令牌头。
             .addInterceptor(crossHostCredentialStripInterceptor())
+            // N2-A-1:应用级拦截器整个 Call 只跑一次,重定向的每一跳由网络级拦截器再剥一次。
+            .addNetworkInterceptor(crossHostCredentialStripNetworkInterceptor())
             // B7:媒体 / 直链 / 缩略图请求统一用 X-Token 头带令牌(不再拼 ?token=)。
             .addInterceptor(serverTokenInterceptor())
             .connectTimeout(8, TimeUnit.SECONDS)
@@ -90,6 +92,8 @@ fun crossHostCredentialStripInterceptor(): Interceptor = Interceptor { chain ->
                 .removeHeader("Authorization")
                 .removeHeader("X-Device-Id")
                 .removeHeader("X-Device-Name")
+                .removeHeader("X-Vault-Token")
+                .removeHeader("X-Series-User")
                 .build(),
         )
     }
@@ -116,6 +120,8 @@ fun crossHostCredentialStripNetworkInterceptor(): Interceptor = Interceptor { ch
                 .removeHeader("Authorization")
                 .removeHeader("X-Device-Id")
                 .removeHeader("X-Device-Name")
+                .removeHeader("X-Vault-Token")
+                .removeHeader("X-Series-User")
                 .build(),
         )
     }

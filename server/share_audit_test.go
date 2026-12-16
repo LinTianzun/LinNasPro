@@ -136,14 +136,25 @@ func TestHandleShareAccessShape(t *testing.T) {
 func TestHideForeignShareDetail(t *testing.T) {
 	s := &Server{auth: &authStore{users: []User{{Username: "bob"}, {Username: "amy"}}}}
 	items := []map[string]any{
-		{"id": "s1", "createdBy": "bob", "visits": 3, "recent": []ShareAccess{{At: 1}}},
-		{"id": "s2", "createdBy": "amy", "visits": 1, "recent": []ShareAccess{{At: 2}}},
+		{"id": "s1", "createdBy": "bob", "visits": 3, "recent": []ShareAccess{{At: 1}}, "lastVisitAt": 11, "lastVisitIp": "10.0.0.1", "lastVisitUa": "UA-Bob"},
+		{"id": "s2", "createdBy": "amy", "visits": 1, "recent": []ShareAccess{{At: 2}}, "lastVisitAt": 22, "lastVisitIp": "10.0.0.2", "lastVisitUa": "UA-Amy"},
 	}
 	req := httptest.NewRequest("GET", "/api/shares", nil)
 	req = req.WithContext(context.WithValue(req.Context(), ctxKeyUser{}, &Session{Username: "amy", Role: "user"}))
 	got := s.hideForeignShareDetail(items, req)
 	if _, ok := got[0]["recent"]; ok {
 		t.Error("别人的分享不应带 recent 明细")
+	}
+	for _, k := range []string{"lastVisitIp", "lastVisitUa"} {
+		if _, ok := got[0][k]; ok {
+			t.Errorf("别人的分享不应带 %s", k)
+		}
+		if _, ok := got[1][k]; !ok {
+			t.Errorf("自己的分享应保留 %s", k)
+		}
+	}
+	if _, ok := got[0]["lastVisitAt"]; !ok {
+		t.Error("最近访问时间不属于 IP/UA 明细,应保留")
 	}
 	if _, ok := got[0]["visits"]; !ok {
 		t.Error("汇总数字应保留")
@@ -155,8 +166,11 @@ func TestHideForeignShareDetail(t *testing.T) {
 	// 管理员看全部
 	reqAdmin := httptest.NewRequest("GET", "/api/shares", nil)
 	reqAdmin = reqAdmin.WithContext(context.WithValue(reqAdmin.Context(), ctxKeyUser{}, &Session{Username: "root", Role: "admin"}))
-	items2 := []map[string]any{{"id": "s1", "createdBy": "bob", "recent": []ShareAccess{{At: 1}}}}
+	items2 := []map[string]any{{"id": "s1", "createdBy": "bob", "recent": []ShareAccess{{At: 1}}, "lastVisitIp": "10.0.0.1", "lastVisitUa": "UA-Bob"}}
 	if _, ok := s.hideForeignShareDetail(items2, reqAdmin)[0]["recent"]; !ok {
 		t.Error("管理员应能看到明细")
+	}
+	if _, ok := s.hideForeignShareDetail(items2, reqAdmin)[0]["lastVisitIp"]; !ok {
+		t.Error("管理员应能看到 lastVisitIp")
 	}
 }

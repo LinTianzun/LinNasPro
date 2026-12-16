@@ -42,7 +42,7 @@
 
 **复审总体判断**：初版报告可信度高（39 条仅 1 条误报、0 条「已修复仍报」），可作为整改依据；但复审暴露出「修复清单不完整」这一更深层问题——新增 P0（N-S-2）说明仅按初版 P0-2 的方案整改仍会漏掉三个同样的竞态写入点，必须与原文合并为一个改动批次。
 
-> **二轮深度审查增补注记（2026-12-16）**：二轮深度审查（基线 HEAD `6d5c947b`~`ce284461`，收敛于 `1c49c4a7`）新发现 **12 条候选缺陷：P1×5 / P2×7**，其中 N2-W-3 为讨论中提出、证据弱、未独立复核，**是否计入正式缺陷待定**；成稿曾为 11 条（P1 5 / P2 6，Web 只有 W-1/W-2），N2-W-3 是末轮梳理时追加的候选。原 **13/31** 口径不动；累计 **P1 18 / P2 38**（若不计 N2-W-3，则 P2 37、合计 11 条）。服务端 N2-S-1/2/3 与本轮 QA 附带发现的 `handleSpaceAttachmentSave` 同族遗漏均已修复并有回归测试；Android N2-A-1/2/3/4/5、服务端 N2-S-4、Web N2-W-1/2/3 仍待修。**Web 构建断裂**：曾于 `780fb733` / `ce284461` 的 Web 拆分提交出现（`vue-tsc -b --force` 退出码 2，7 个 TS 语法错误）；已由 `d7d02e06` 回滚六个 Web 拆分修复、`1c49c4a7` 新增 `splitGuard` 护栏，当前 `vue-tsc -b --force` 退出码 0——属**「曾发生、已修复」**，非当前待修紧急项。
+> **二轮深度审查增补注记（2026-12-16）**：二轮深度审查（基线 HEAD `6d5c947b`~`ce284461`，收敛于 `1c49c4a7`）新发现 **12 条候选缺陷：P1×5 / P2×7**，其中 N2-W-3 为讨论中提出、证据弱、未独立复核，**是否计入正式缺陷待定**；成稿曾为 11 条（P1 5 / P2 6，Web 只有 W-1/W-2），N2-W-3 是末轮梳理时追加的候选。原 **13/31** 口径不动；累计 **P1 18 / P2 38**（若不计 N2-W-3，则 P2 37、合计 11 条）。服务端 N2-S-1/2/3 与本轮 QA 附带发现的 `handleSpaceAttachmentSave` 同族遗漏均已修复并有回归测试；Android N2-A-1/2/3/4/5、服务端 N2-S-4、Web N2-W-1/2/3 也已于 2026-12-17 全部修复并补回归测试（见 §四·补）。**Web 构建断裂**：曾于 `780fb733` / `ce284461` 的 Web 拆分提交出现（`vue-tsc -b --force` 退出码 2，7 个 TS 语法错误）；已由 `d7d02e06` 回滚六个 Web 拆分修复、`1c49c4a7` 新增 `splitGuard` 护栏，当前 `vue-tsc -b --force` 退出码 0——属**「曾发生、已修复」**，非当前待修紧急项。
 >
 > 当前 HEAD 锚点为 `1c49c4a7`（二轮收敛提交），`61098b13` 保留为**历史快照口径**；本文三端测试数字仍以 `61098b13` 快照为锚，`1c49c4a7` 期间新增测试未重新统计。
 
@@ -280,27 +280,27 @@
 
 ---
 
-## 四·补 二轮深度审查新发现（2026-12-16，待修/已修混合）
+## 四·补 二轮深度审查新发现（2026-12-16 发现；2026-12-17 全部修复）
 
 ### P1（5 条）
 
 1. **N2-S-1｜cfgMu 锁泄漏致全站配置永久死锁**（服务端 / P1）——`server/fsops.go:87` 加锁，原 `:96-99`/`:101-104`/`:105-109` 三处错误分支 return 前漏 Unlock；传一次错误库路径即永久阻塞所有持 cfgMu 的 handler。**已修复**：三处补 Unlock（当前工作区未提交），回归测试 `TestLibUpdateErrorReleasesCfgMu`。残留风险：`setMediaHide` / `SaveConfig` 在锁内 panic 仍会泄漏，建议 defer 包裹（注意不可与手动 Unlock 并存，且 RescanLib 须留在锁外）；`media_hide.go:106-113` 同模式另案。
 2. **N2-S-2｜写接口漏 excluded 守卫**（服务端 / P1）——`server/api.go:1039-1169` 的 mkdir/rename/delete 只查 inVault + ReadOnly；根因 `store.go:61-94` 的 `Config.Resolve` 不含 excluded（只做 withinRoot + verifyRealPath）。普通 user 可把 Exclude 目录改名洗白或删除其中文件；`fsops.go:202/232` 的 move/copy 已有双检构成反证。**已修复**：三个 handler 各补 excluded 403；QA 另发现 `handleSpaceAttachmentSave`（`space_attachments.go:277-289`）同族遗漏（可向 Exclude 目录另存附件），一并补守卫。回归测试 `TestWriteHandlersRejectExcludedPath` / `TestSpaceAttachmentSaveRejectsExcludedDir`。残留：junction/symlink 指向排除目录可绕过词法 `ExcludedAbs`（`security.go:536-537` 有 full+real 双检先例）；`organize.go:748/818` 的 os.Rename 仍无 excluded，另案。
-3. **N2-A-1｜SharedHttp 漏挂网络级跨主机剥头**（Android / P1）——`HttpCore.kt:53-72`：共享客户端只挂应用级 `crossHostCredentialStripInterceptor()`，网络级 `crossHostCredentialStripNetworkInterceptor()`（`:108-123`）仅注册于 PlayerHttp / TransferService。应用级拦截器整个 Call 只跑一次，跨主机 302 重定向会把 X-Token 带给第三方，可致账号接管。**待修复**。
-4. **N2-A-2｜离线缓存页回调主线程同步查 Room 闪退**（Android / P1）——`OfflineCacheActivity.kt:66-115` 等多个点击回调在主线程直接调 OfflineDownloader.pause/cancel/pauseAll/resumeAll/onNetworkPrefsChanged/retry，Room 2.6.1 的 `assertNotMainThread()` 抛异常。QA 更正：**resume 安全，retry 不安全**——`OfflineDownloader.kt:179` 的 `OfflineStore.get` 在 `lifecycleScope.launch` 默认 Main 上下文调用同样会崩。**待修复**。
-5. **N2-A-3｜切服务器 token 外泄**（Android / P1）——`ServerConnectActivity.kt:196-232`：先改 `ServerConfig.baseUrl` 再探测新服务器、成功后才清 token，导致旧服务器的 token 被发给新主机。**待修复**。
+3. **N2-A-1｜SharedHttp 漏挂网络级跨主机剥头**（Android / P1）——`HttpCore.kt:53-72`：共享客户端只挂应用级 `crossHostCredentialStripInterceptor()`，网络级 `crossHostCredentialStripNetworkInterceptor()`（`:108-123`）仅注册于 PlayerHttp / TransferService。应用级拦截器整个 Call 只跑一次，跨主机 302 重定向会把 X-Token 带给第三方，可致账号接管。**✅ 已修复（2026-12-17）**：`HttpCore.kt:64-65` 给 `SharedHttp.client` 补挂 `.addNetworkInterceptor(crossHostCredentialStripNetworkInterceptor())`；`SecurityHardeningTest.kt:44-51` 新增 `sharedHttpHangsNetworkLevelCredentialStrip`。
+4. **N2-A-2｜离线缓存页回调主线程同步查 Room 闪退**（Android / P1）——`OfflineCacheActivity.kt:66-115` 等多个点击回调在主线程直接调 OfflineDownloader.pause/cancel/pauseAll/resumeAll/onNetworkPrefsChanged/retry，Room 2.6.1 的 `assertNotMainThread()` 抛异常。QA 更正：**resume 安全，retry 不安全**——`OfflineDownloader.kt:179` 的 `OfflineStore.get` 在 `lifecycleScope.launch` 默认 Main 上下文调用同样会崩。**✅ 已修复（2026-12-17）**：`OfflineCacheActivity.kt:66-130` 的 9 个回调改 `lifecycleScope.launch { withContext(Dispatchers.IO) { … } }`；`OfflineDownloader.kt:177-182` 的 `retry` 把 `OfflineStore.get` 包进 `withContext(Dispatchers.IO)`；新增 `OfflineCacheThreadAndServerTokenGuardTest.kt` 3 例。
+5. **N2-A-3｜切服务器 token 外泄**（Android / P1）——`ServerConnectActivity.kt:196-232`：先改 `ServerConfig.baseUrl` 再探测新服务器、成功后才清 token，导致旧服务器的 token 被发给新主机。**✅ 已修复（2026-12-17）**：`ServerConnectActivity.kt:198-225` 探测前先存 `oldSessionToken` 并清空 `ServerConfig.token` / `sessionToken`，失败回滚、成功保持清空；新增 guard 测试。
 
 ### P2（7 条）
 
 6. **N2-S-3｜缩略图绕过三守卫**（服务端 / P2）——`space_attachments.go:192/:131-137`：VPath 附件只调用 `cfg.Resolve`，未复核 inVault/excluded/inTrash；文件事后被排除或移入回收站后，30 分钟签名 TTL 内仍能拿到缩略图。**已修复**：`spaceAttachmentAbsPath` 每次调用复核三守卫，读路径 `openSpaceAttachment`（`space_store.go:657-690`）本已有三守卫且一致。回归 `TestSpaceThumbAttachmentGuardsAfterMove`。
-7. **N2-S-4｜分享列表脱敏不全**（服务端 / P2）——`security.go:391-405` 只删 recent；viewer 经 `GET /api/shares` 仍可拿到他人的 lastVisitIp / lastVisitUa。**待修复**（注意 `c31a44b4` 拆分 security.go 后该行号属历史快照，按函数名在新文件定位）。
-8. **N2-A-4｜跨主机剥头清单漏 `X-Vault-Token` / `X-Series-User`**（Android / P2）——`HttpCore.kt:89-92/:115-118`：**待修复**。
-9. **N2-A-5｜`VaultSeriesTokenGuardTest.kt:59-70` 只守 3/15 调用点**（Android / P2）——属拆分回归护栏缺口、**非现存 bug**；计数更正为 3/15、漏守 12 处（Logic 3 / Menus 6 / Entries 4 / Drill 2）。**待修复**。
-10. **N2-W-1｜对话空间错误条常驻**（Web / P2）——`SpaceView.vue:281-299`（HEAD 已迁至 `useSpaceChat.ts:113-151`）：`pull()` 成功路径不清 `loadError`，自动恢复后错误条永久残留。**待修复**。
-11. **N2-W-2｜`waitForZipUrl` 兜底轮询不重新 load**（Web / P2）——`tasks.ts:140-171`：兜底轮询全程只读本地 `tasks.value`、不重新 `load()`；SSE 断流时静默返回 null。**待修复**。
-12. **N2-W-3｜VaultView `loadFlat()` 竞态**（Web / P2，候选）——`VaultView.vue:204-254`：load-more 在飞时 reset 被守卫放行，两路结果串台污染搜索/范围清单。**证据弱、未独立复核，是否计入正式缺陷待定**（原讨论编号 W-N-2／建议 N-W-9，成稿正文未列）。
+7. **N2-S-4｜分享列表脱敏不全**（服务端 / P2）——`security.go:391-405` 只删 recent；viewer 经 `GET /api/shares` 仍可拿到他人的 lastVisitIp / lastVisitUa。**✅ 已修复（2026-12-17）**：`security.go` 的 `hideForeignShareDetail` 除 `recent` 外再删 `lastVisitIp` / `lastVisitUa`；`share_audit_test.go` 的 `TestHideForeignShareDetail` 已扩断言（`c31a44b4` 拆分后按函数名定位）。
+8. **N2-A-4｜跨主机剥头清单漏 `X-Vault-Token` / `X-Series-User`**（Android / P2）——`HttpCore.kt:89-92/:115-118`：**✅ 已修复（2026-12-17）**：两个拦截器的剥头清单都补 `X-Vault-Token` / `X-Series-User`（`HttpCore.kt:95-96` / `:123-124`）；`SecurityHardeningTest` 补断言。
+9. **N2-A-5｜`VaultSeriesTokenGuardTest.kt:59-70` 只守 3/15 调用点**（Android / P2）——属拆分回归护栏缺口、**非现存 bug**；计数更正为 3/15、漏守 12 处（Logic 3 / Menus 6 / Entries 4 / Drill 2）。**✅ 已修复（2026-12-17）**：`VaultSeriesTokenGuardTest.kt:59-78` 扫描扩至 Logic / Helpers / Menus / Entries / Drill 五个文件并断言 15 个调用点全覆盖（原 3/15）。
+10. **N2-W-1｜对话空间错误条常驻**（Web / P2）——`SpaceView.vue:281-299`（HEAD 已迁至 `useSpaceChat.ts:113-151`）：`pull()` 成功路径不清 `loadError`，自动恢复后错误条永久残留。**✅ 已修复（2026-12-17）**：`SpaceView.vue:294-295` 的 `pull()` 成功路径清 `loadError`；新增 `SpaceView.test.ts`。
+11. **N2-W-2｜`waitForZipUrl` 兜底轮询不重新 load**（Web / P2）——`tasks.ts:140-171`：兜底轮询全程只读本地 `tasks.value`、不重新 `load()`；SSE 断流时静默返回 null。**✅ 已修复（2026-12-17）**：`tasks.ts:161-163` 的 `waitForZipUrl` 兜底轮询每次先 `await load()`；新增 `tasks.zipWait.test.ts`。
+12. **N2-W-3｜VaultView `loadFlat()` 竞态**（Web / P2，候选）——`VaultView.vue:204-254`：load-more 在飞时 reset 被守卫放行，两路结果串台污染搜索/范围清单。**证据弱、未独立复核，是否计入正式缺陷待定**（原讨论编号 W-N-2／建议 N-W-9，成稿正文未列）。**✅ 已修复（2026-12-17，复核成立转正式）**：`VaultView.vue:204-263` 的 `loadFlat()` 加 `flatSeq` 代次守卫（reset 递增代次，旧代结果丢弃）；新增 `vaultLoadFlatRace.test.ts`。
 
-本节 12 条为二轮新发现，**与原 13/31 彼此独立、不互换编号**；修复状态以本注记为准。
+本节 12 条为二轮新发现，**与原 13/31 彼此独立、不互换编号**；修复状态以本注记为准（2026-12-17：9 条待修项全部修复，N2-W-3 复核成立转正式）。
 
 ---
 
@@ -396,6 +396,7 @@
 | 14 | 2026-12-16 复核（HEAD `0eb7f436`） | **基线/数字刷新**：HEAD 锚点 `bd06f04d` → `0eb7f436`、Android 2.4.84/vc295 → 2.4.85/vc296；三端测试数按 HEAD 干净树实测刷新（Go 837/184、Web 658/87、Android 1011/179）并区分工作区口径。**归属收口**：A-P1-3/4 ↔ A-P2-3/4 双重计数按「维持 13/31、计 P2」统一表述（§一/§3.3/§4.3）。**行号时效警告**：`c31a44b4` 拆分 `security.go`（2382→809）致本文 `security.go:XXXX` 行号多已失效，补新文件定位表；`f1c2fb44` 拆 `PlayerSheets.kt`。**Roadmap 同步**：`security.go` 拆分标为已完成（阶段四）。审查结论本身未变。 |
 | 15 | 2026-12-16 复核（HEAD `61098b13`） | **数字/版本/基线刷新**：当前 HEAD 锚点 `0eb7f436` → `be1e9e01` → `61098b13`（`61098b13` 为收尾提交、数字不变；`0eb7f436` 保留为历史修复/三方核对语境）；Go 837/184 → **838/185**、Web 658/87（工作区 682/88）→ **675/89（HEAD 与工作区同值）**、Android 1011/179（工作区 1017/180）→ **1022/181**；版本服务端 1.18.98 → **1.18.99**、Android 2.4.85/vc296 → **2.4.86/vc297**、Web 2.5.60 不变；审查范围文件数（src 口径）321 .go / 324 web/src .ts/.vue / 613 android/app/src .kt/.xml。**结构性行号提示**：`0eb7f436`→`be1e9e01` 之间 8 项 Android 大文件拆分（VaultScreen 1183→473、PlayerSheets 1308→334、OfflineDownloader 1059→581、ShareReceiverScreen 1002→598、VaultSeriesLogic 951→203、FilesList 887→219、MediaScreen 805→399、HomeScreen 710→112），其中 `OfflineDownloader.kt`（`bd79d498`，§3.3 A-P1-4 / §4.3 A-P2-3）与 `PlayerSheets.kt`（`f1c2fb44` + `431b4a35`，§4.3 A-P2-4）历史行号已越界、按函数名在新文件定位；阶段四补记 8 项拆分完成，A-P2-9 两控制器未拆、仍待办。**口径说明**：Web 675 例为全 `*.test.ts` 静态 grep 行数（glob `web/src/**/*.test.ts` 会漏根目录 3 文件共 12 例），`npm run test` 的 `it.each` 展开数属另一口径，Go/Android 为 HEAD 树对象静态计数。**审查结论本身未变，13/31 未动，未给报告外变化加 ✅。** |
 | 16 | 2026-12-16 二轮深度审查（收敛 HEAD 1c49c4a7；成稿后 HEAD 前进至 dfe88a60，仅新增 Go/Android 拆分护栏测试文件） | 新增 §四·补 12 条候选（P1 5 / P2 7，N2-W-3 待定），13/31 不动、累计 P1 18 / P2 38（不计 W-3 则 37 / 11 条）。服务端 N2-S-1/2/3 与 handleSpaceAttachmentSave 同族遗漏已修复并补 4 组回归测试（fsops.go / api.go / space_attachments.go + 新增 server/n2_server_hardening_test.go，**均未提交**）。Web 构建断裂（780fb733 / ce284461，7 个 TS 错误）已由 d7d02e06 回滚六个 Web 拆分修复、1c49c4a7 加 splitGuard，当前 vue-tsc -b --force 退出码 0，改标「曾发生、已修复」。 |
+| 17 | 2026-12-17 二轮待修项收口（工作区未提交） | §四·补 的 9 条待修项全部修复并补回归测试：N2-A-1（SharedHttp 补挂网络级剥头，HttpCore.kt:64-65）、N2-A-2（OfflineCacheActivity 回调 withContext(IO) + retry 包 IO）、N2-A-3（ServerConnectActivity 探测前清 token）、N2-A-4（剥头补 X-Vault-Token / X-Series-User）、N2-A-5（VaultSeriesTokenGuardTest 覆盖 15/15）、N2-S-4（hideForeignShareDetail 再删 lastVisitIp/lastVisitUa）、N2-W-1（SpaceView pull 清 loadError）、N2-W-2（waitForZipUrl 兜底重新 load）、N2-W-3（VaultView loadFlat 代次守卫，复核成立转正式 → 累计 P1 18 / P2 38）。新增 OfflineCacheThreadAndServerTokenGuardTest.kt、SpaceView.test.ts、tasks.zipWait.test.ts、vaultLoadFlatRace.test.ts；go test ./... 全绿、Web Vitest 707 例、Android 1029 例全绿。 |
 
 ---
 

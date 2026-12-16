@@ -201,9 +201,13 @@ async function walkVault(from = ''): Promise<{ list: VaultEntry[]; failed: numbe
 }
 
 /** reset=true 重拉首页与统计;false 为滚动到底追加下一页。 */
+let flatSeq = 0
 async function loadFlat(reset = true) {
   if (!vault.unlocked || !vault.vt) return
   if (flatLoading.value || (flatLoadingMore.value && !reset)) return
+  // N2-W-3:load-more 在飞时 reset 会被上面的守卫放行,两路响应会串台。
+  // 用请求代号只认最后一次请求,旧响应直接丢弃(含兜底 walkVault 的等待段)。
+  const seq = ++flatSeq
   if (reset) {
     flatLoading.value = true
     flatOffset.value = 0
@@ -220,12 +224,14 @@ async function loadFlat(reset = true) {
       sort: 'name',
       order: 'asc',
     })
+    if (seq !== flatSeq) return
     flatCounts.value = r.counts
     flatTotal.value = r.total
     serverFlat.value = reset ? [...r.items] : [...serverFlat.value, ...r.items]
     flatOffset.value = serverFlat.value.length
     if (r.counts.dirs + r.counts.files === 0) {
       const fb = await walkVault('')
+      if (seq !== flatSeq) return
       flat.value = fb.list
       flatCounts.value = null
       flatTotal.value = flat.value.length
@@ -237,8 +243,10 @@ async function loadFlat(reset = true) {
       flatError.value = ''
     }
   } catch (e) {
+    if (seq !== flatSeq) return
     if (reset) {
       const fb = await walkVault('')
+      if (seq !== flatSeq) return
       flat.value = fb.list
       flatCounts.value = null
       flatTotal.value = flat.value.length
@@ -249,8 +257,10 @@ async function loadFlat(reset = true) {
       flatError.value = `加载更多失败：${errText(e, '未知错误')}`
     }
   } finally {
-    flatLoading.value = false
-    flatLoadingMore.value = false
+    if (seq === flatSeq) {
+      flatLoading.value = false
+      flatLoadingMore.value = false
+    }
   }
 }
 

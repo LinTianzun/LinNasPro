@@ -57,11 +57,20 @@ class VaultSeriesTokenGuardTest {
 
     @Test
     fun `系列调用点必须把令牌传下去`() {
-        val logic = source("VaultSeriesLogic.kt")
+        // N2-A-5:系列调用点分布在 5 个系列文件里(Logic 3 / Menus 6 / Entries 4 / Drill 2),
+        // 只扫 VaultSeriesLogic.kt 会漏掉 12/15。
+        val all = listOf(
+            "VaultSeriesLogic.kt",
+            "VaultSeriesHelpers.kt",
+            "VaultSeriesMenus.kt",
+            "VaultSeriesEntries.kt",
+            "VaultSeriesDrill.kt",
+        ).joinToString("\n") { source(it) }
         // 形如 client.vaultSeriesXxx(user, token, ...) / client.vaultSeriesXxx(seriesUser(), token)
         // 参数里可能有嵌套调用(seriesUser()),所以要允许一层括号。
-        val calls = Regex("client\\.vaultSeries\\w+\\(((?:[^()]|\\([^()]*\\))*)\\)").findAll(logic)
-        assertTrue("VaultSeriesLogic 里没有系列调用点(护栏失效?)", calls.count() > 0)
+        val calls = Regex("client\\.vaultSeries\\w+\\(((?:[^()]|\\([^()]*\\))*)\\)").findAll(all)
+        assertTrue("系列文件里没有系列调用点(护栏失效?)", calls.count() > 0)
+        assertTrue("系列调用点应覆盖全部 15 处, 实际 ${calls.count()}", calls.count() == 15)
         val offenders = calls.map { it.groupValues[1] }.filter { args ->
             // 参数里必须出现 token(或持有 token 的局部变量),否则就是「只传 user」的回退。
             !args.contains("token")

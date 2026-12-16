@@ -1,3 +1,14 @@
+## 二轮深度审查待修项收口（2026-12-17，工作区未提交）
+
+- **Android N2-A-1**：`HttpCore.kt:64-65` 给 `SharedHttp.client` 补挂网络级 `crossHostCredentialStripNetworkInterceptor()`（此前只挂应用级，跨主机 302 会把 X-Token 带给第三方）；`SecurityHardeningTest.kt:44-51` 新增 `sharedHttpHangsNetworkLevelCredentialStrip`。
+- **Android N2-A-2**：`OfflineCacheActivity.kt:66-130` 9 个回调改 `lifecycleScope.launch { withContext(Dispatchers.IO) { … } }`（主线程查 Room 闪退）；`OfflineDownloader.kt:177-182` 的 `retry` 把 `OfflineStore.get` 包进 `withContext(Dispatchers.IO)`；新增 `OfflineCacheThreadAndServerTokenGuardTest.kt` 3 例。
+- **Android N2-A-3**：`ServerConnectActivity.kt:198-225` 探测前存 `oldSessionToken` 并清空 `ServerConfig.token` / `sessionToken`，失败回滚、成功保持清空。
+- **Android N2-A-4 / N2-A-5**：两个跨主机剥头拦截器补 `X-Vault-Token` / `X-Series-User`；`VaultSeriesTokenGuardTest.kt:59-78` 扫描 5 文件断言 15 个调用点全覆盖（原 3/15）。
+- **服务端 N2-S-4**：`security.go` 的 `hideForeignShareDetail` 除 `recent` 外再删 `lastVisitIp` / `lastVisitUa`；`share_audit_test.go` 的 `TestHideForeignShareDetail` 扩断言。
+- **Web N2-W-1/2/3**：`SpaceView.vue:294-295` pull 成功路径清 `loadError`；`tasks.ts:161-163` `waitForZipUrl` 兜底轮询每次 `await load()`；`VaultView.vue:204-263` `loadFlat()` 加 `flatSeq` 代次守卫。新增 `SpaceView.test.ts` / `tasks.zipWait.test.ts` / `vaultLoadFlatRace.test.ts`。
+- **测试**：`go test ./... -count=1` 全绿；Web Vitest 93 文件 / 707 例全绿；Android `:app:testDebugUnitTest` 1029 例 0 失败。
+- **说明**：二轮深度审查 §四·补 的 9 条待修项全部收口；工作区未提交、未递增版本号。
+
 ## Android 2.4.86（2026-12-16）弹窗确认自动关闭收口 · 空间页 Compose 化 · 保险箱「我的系列」入口与合集对齐 · 系列接口带解锁令牌
 
 - **弹窗「完成了之后不自动消失」收口**：`ui/sheet/FormSheetHost.kt` 的 `FormAction` 新增 `autoDismiss: Boolean = true`（默认 true）——`FormPanel` 校验（required + validate）通过后**先关弹层再执行动作**，失败留在原地就地报错；与 `SheetDialogs.kt` ConfirmSheet/InputSheet 的「先关再回调」口径一致。16 处调用点逐一清点：库管理 / 维护 / 用户管理（增删改+启停用）/ 保险箱管理 / 分享 / 创建保险箱等删除冗余手动 dismiss；「复制链接 / 二维码」类动作显式 `autoDismiss = false` 保持打开（复制链接后要同时扫码）；`VaultLockPrompt` 解锁弹窗删掉 `close` 形参，失败 toast 后带错误信息重开；`AddLibrarySheet` 主按钮改先 dismiss 再异步建库。`SessionsActivity` 改密弹窗改「先关再异步、失败 toast」；`BackupActivity` 删除零引用的 DeviceNameDialog 死代码，picked 目录归一化为空新增 `backup_dir_invalid` toast 反馈。

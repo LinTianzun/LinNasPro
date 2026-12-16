@@ -64,43 +64,55 @@ class OfflineCacheActivity : ComponentActivity() {
                     onBack = { finish() },
                     onPickDir = { downloadTreeLauncher.launch(null) },
                     onDelete = { row ->
-                        OfflineDownloader.cancel(this, row.vpath)
-                        refresh()
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { OfflineDownloader.cancel(this@OfflineCacheActivity, row.vpath) }
+                            refresh()
+                        }
                     },
                     onClearAll = {
-                        OfflineDownloader.pauseAll(this)
                         lifecycleScope.launch {
-                            withContext(Dispatchers.IO) { OfflineStore.clearAll(this@OfflineCacheActivity) }
+                            withContext(Dispatchers.IO) {
+                                OfflineDownloader.pauseAll(this@OfflineCacheActivity)
+                                OfflineStore.clearAll(this@OfflineCacheActivity)
+                            }
                             refresh()
                         }
                     },
                     onPause = { row ->
-                        OfflineDownloader.pause(this, row.vpath)
-                        refresh()
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { OfflineDownloader.pause(this@OfflineCacheActivity, row.vpath) }
+                            refresh()
+                        }
                     },
                     onResume = { row ->
                         lifecycleScope.launch {
-                            OfflineDownloader.resume(this@OfflineCacheActivity, row.vpath)
+                            withContext(Dispatchers.IO) { OfflineDownloader.resume(this@OfflineCacheActivity, row.vpath) }
                             refresh()
                         }
                     },
                     onRetry = { row ->
                         lifecycleScope.launch {
-                            OfflineDownloader.retry(this@OfflineCacheActivity, row.vpath)
+                            withContext(Dispatchers.IO) { OfflineDownloader.retry(this@OfflineCacheActivity, row.vpath) }
                             refresh()
                         }
                     },
                     onCancel = { row ->
-                        OfflineDownloader.cancel(this, row.vpath)
-                        refresh()
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { OfflineDownloader.cancel(this@OfflineCacheActivity, row.vpath) }
+                            refresh()
+                        }
                     },
                     onPauseAll = {
-                        OfflineDownloader.pauseAll(this)
-                        refresh()
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { OfflineDownloader.pauseAll(this@OfflineCacheActivity) }
+                            refresh()
+                        }
                     },
                     onResumeAll = {
-                        OfflineDownloader.resumeAll(this)
-                        refresh()
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { OfflineDownloader.resumeAll(this@OfflineCacheActivity) }
+                            refresh()
+                        }
                     },
                     onSaveLimit = { mb ->
                         UiPrefs.setOfflineLimitMb(this, mb)
@@ -111,8 +123,10 @@ class OfflineCacheActivity : ComponentActivity() {
                     },
                     onWifiOnlyChange = { enabled ->
                         UiPrefs.setOfflineWifiOnly(this, enabled)
-                        OfflineDownloader.onNetworkPrefsChanged(this)
-                        refresh()
+                        lifecycleScope.launch {
+                            withContext(Dispatchers.IO) { OfflineDownloader.onNetworkPrefsChanged(this@OfflineCacheActivity) }
+                            refresh()
+                        }
                     },
                     onAutoCleanChange = { enabled ->
                         UiPrefs.setOfflineAutoClean(this, enabled)

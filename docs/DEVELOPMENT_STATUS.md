@@ -1,6 +1,7 @@
 # 开发状态（DEVELOPMENT STATUS）
 
-> 快照时间：2026-12-16（Asia/Shanghai）。
+> 快照时间：2026-12-17（Asia/Shanghai）。
+> 最新一轮（2026-12-17，二轮深度审查待修项收口，工作区未提交）：二轮 §四·补 的 9 条待修项全部修复——N2-A-1 SharedHttp 补挂网络级跨主机剥头（`HttpCore.kt:64-65`）；N2-A-2 离线缓存页 9 个回调改 `withContext(Dispatchers.IO)` + retry 包 IO；N2-A-3 探测前清 token；N2-A-4 剥头清单补 `X-Vault-Token`/`X-Series-User`；N2-A-5 护栏覆盖 15/15；N2-S-4 `hideForeignShareDetail` 再删 `lastVisitIp`/`lastVisitUa`；N2-W-1 SpaceView `pull` 清 `loadError`；N2-W-2 `waitForZipUrl` 兜底重新 load；N2-W-3 VaultView `loadFlat` 代次守卫。测试：go test ./... 全绿、Web Vitest 707 例、Android 1029 例。工作区未提交。
 > 最新一轮（2026-12-16，服务端 1.18.99 / Android 2.4.86 / vc297）：索引库 SQLITE_BUSY 修复（`Index.writeMu` 全写者串行化 + busy_timeout 30s + 并发写者测试）；Android 弹窗「完成不自动消失」收口（`FormAction.autoDismiss` 先关再回调 + `InputSheet.validate`，16 处调用点清点）；空间页 Compose 化（`SpaceActivity` 512→190 行 + `ui/space/SpaceScreen` / `SpaceFilesSheet`，裸 `android.app.Dialog` 清零，i18n 基线净减 43 处）；保险箱总览新增「我的系列」入口 + 列表页对齐合集（计数副标题 / 新建 pill / 空态卡 / chevron）；系列接口全部带 `X-Vault-Token` 解锁令牌（此前 401）。go test 全绿、Android 1022 例全绿。
 > 最新一轮（2026-12-16，Web N-19 错误态推广收口）：`LnErrorState` 推广到 12 个视图文件；`VaultView` 三态收口（整块错误态+按范围重试 / 已有内容时内联错误条保留列表 / 部分读取提示），文案归一进 `vault/vaultErrorState.ts` 纯函数（9 例单测含模板结构护栏）；`StorageOverviewTab` 加 `loadError`；Web Vitest 88 文件 / 682 例全绿。
 > 最新一轮（2026-12-16，Android 2.4.85 / vc296）：A-P1-3 播放器跨主机重定向剥 X-Token（`PlayerHttp.kt` + 网络级 `crossHostCredentialStripNetworkInterceptor` + `OkHttpDataSource`）、A-P1-4 离线下载通知权限守卫（`NotifyPermission.canNotify` + `OfflineDownloader` 早退 / catch SecurityException）；Android 1011 例全绿。
@@ -43,6 +44,13 @@
 - CI：`.github/workflows/ci.yml` **六个任务** —— `go-windows`（测试 / 55% 覆盖门禁 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`design-tokens`（`design/tokens.json` → `tokens.css` / `colors.xml` 漂移门禁）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）、`vuln-scan`（`govulncheck`）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；另有 `android-ci.yml`（仅 `android/**` 改动触发：单测 / lint / debug 打包）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
+
+### 2026-12-17 二轮深度审查待修项收口（9 条，工作区未提交）
+
+- **Android**（N2-A-1/2/3/4/5）：`HttpCore.kt:64-65` SharedHttp.client 补挂网络级 `crossHostCredentialStripNetworkInterceptor()`；`OfflineCacheActivity.kt:66-130` 9 个回调改 `lifecycleScope.launch { withContext(Dispatchers.IO) { … } }`（`retry` 的 `OfflineStore.get` 也进 IO）；`ServerConnectActivity.kt:198-225` 探测前存 `oldSessionToken` 并清 `ServerConfig.token`/`sessionToken`，失败回滚；两个跨主机剥头拦截器补 `X-Vault-Token`/`X-Series-User`；`VaultSeriesTokenGuardTest.kt:59-78` 扫 5 文件断言 15 调用点。新增 `OfflineCacheThreadAndServerTokenGuardTest.kt` 3 例。
+- **服务端**（N2-S-4）：`security.go` 的 `hideForeignShareDetail` 除 `recent` 外再删 `lastVisitIp`/`lastVisitUa`；`share_audit_test.go` 的 `TestHideForeignShareDetail` 扩断言。
+- **Web**（N2-W-1/2/3）：`SpaceView.vue:294-295` pull 成功路径清 `loadError`；`tasks.ts:161-163` `waitForZipUrl` 兜底循环每次 `await load()`；`VaultView.vue:204-263` `loadFlat()` 加 `flatSeq` 代次守卫。新增 `SpaceView.test.ts` / `tasks.zipWait.test.ts` / `vaultLoadFlatRace.test.ts`。
+- **测试**：`go test ./... -count=1` 22.254s 全绿；Web Vitest 93 文件 / 707 例全绿；Android `:app:testDebugUnitTest` 184 files / 1029 tests / 0 failures。
 
 ### 2026-12-14 跨平台构建修复：Windows 专有符号隔离到平台文件 · 新增源文本护栏挡住回退 · CI 先产出 Linux 二进制（服务端 1.18.92 / Android 2.4.79 / Web 2.5.57）
 
