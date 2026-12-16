@@ -69,44 +69,6 @@ import kotlinx.coroutines.flow.collect
 import com.linnaspro.app.compose.LinNasType
 
 /** 媒体页头部交互 —— 由 [MediaScreen] 抛给控制器,与 [MediaHeaderBar] 的五个回调一一对应。 */
-sealed interface MediaHeaderAction {
-    data class Type(val type: String) : MediaHeaderAction
-    data class Mode(val mode: String) : MediaHeaderAction
-    data class Lib(val lib: String) : MediaHeaderAction
-    data class ViewMode(val viewMode: String) : MediaHeaderAction
-    data object OpenOffline : MediaHeaderAction
-}
-
-/**
- * 媒体页内容状态(条目 / 目录 / 续播 / 分页 / 错误)。
- *
- * 头部状态([MediaHeaderState])不在这里重复:type/mode/lib/viewMode 仍然只有一份,
- * 由 [MediaHeaderBar] 和这里共同读取。
- */
-@Stable
-class MediaScreenState {
-    /** 平铺模式 = 已载入的全部媒体;文件夹模式 = 当前目录的直属媒体。 */
-    var entries by mutableStateOf(listOf<Entry>())
-
-    /** 文件夹模式:当前目录的子目录。 */
-    var folders by mutableStateOf(listOf<MediaFolderEntry>())
-
-    /** 「继续观看」卡数据(仅视频 + 平铺时非空)。 */
-    var watch by mutableStateOf(listOf<MediaWatchRow>())
-
-    /** 首屏加载中(渲染静态骨架屏)。 */
-    var loading by mutableStateOf(false)
-
-    /** 正在加载下一页(列表底部转圈)。 */
-    var loadingMore by mutableStateOf(false)
-
-    /** 最近一次加载失败(错误态 + 重试)。 */
-    var error by mutableStateOf(false)
-
-    /** 是否还能继续加载下一页(触底加载的开关)。 */
-    var canLoadMore by mutableStateOf(false)
-}
-
 /**
  * 媒体 Tab 的全部内容区(头部 + 路径返回条 + 网格 / 列表),整体由 Compose 渲染。
  *
@@ -224,10 +186,10 @@ fun MediaScreen(
 private const val LOAD_MORE_AHEAD = 6
 
 /** 内容区底部留白:避开底部导航栏(与文件页的 104dp 一致)。 */
-private val BOTTOM_PADDING = 104.dp
+internal val BOTTOM_PADDING = 104.dp
 
 @Composable
-private fun GridContent(
+internal fun GridContent(
     items: List<MediaGridItem>,
     header: MediaHeaderState,
     folderPath: String,
@@ -296,7 +258,7 @@ private fun GridContent(
 }
 
 @Composable
-private fun ListContent(
+internal fun ListContent(
     items: List<MediaGridItem>,
     header: MediaHeaderState,
     folderPath: String,
@@ -351,7 +313,7 @@ private fun ListContent(
 
 /** 网格触底加载:最后一条可见项进入「末尾 6 条」区间时请求下一页。 */
 @Composable
-private fun LazyGridLoadMore(
+internal fun LazyGridLoadMore(
     gridState: LazyGridState,
     itemCount: Int,
     canLoadMore: Boolean,
@@ -368,7 +330,7 @@ private fun LazyGridLoadMore(
 
 /** 列表触底加载(与网格同口径)。 */
 @Composable
-private fun LazyListLoadMore(
+internal fun LazyListLoadMore(
     listState: LazyListState,
     itemCount: Int,
     canLoadMore: Boolean,
@@ -383,381 +345,13 @@ private fun LazyListLoadMore(
     }
 }
 
-/** 平铺网格的月份标题(未知时间的组用 media_month_unknown)。 */
-@Composable
-private fun MonthHeaderRow(month: MediaMonthKey, count: Int) {
-    val colors = LocalLinNasColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = if (month.isKnown) {
-                stringResource(R.string.media_month, month.year, month.month)
-            } else {
-                stringResource(R.string.media_month_unknown)
-            },
-            color = colors.text,
-            fontSize = LinNasType.BODY_SMALL.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = stringResource(R.string.media_group_count, count),
-            color = colors.textDim,
-            fontSize = LinNasType.OVERLINE.sp,
-            modifier = Modifier.padding(start = 8.dp),
-        )
-    }
-}
-
-/** 文件夹模式的分区标题(子目录 / 直属媒体)。 */
-@Composable
-private fun SectionHeaderRow(folders: Boolean, count: Int) {
-    val colors = LocalLinNasColors.current
-    Text(
-        text = stringResource(
-            if (folders) R.string.media_c_folders_count else R.string.media_c_media_count,
-            count,
-        ),
-        color = colors.text,
-        fontSize = LinNasType.BODY_SMALL.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
-    )
-}
-
-/** 网格里的媒体卡片:方形封面 + 文件名(最多两行)+ 视频播放徽标。 */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun MediaCell(
-    entry: Entry,
-    thumbUrlOf: (String) -> String,
-    onOpen: (Entry) -> Unit,
-    onRowMore: (Entry) -> Unit,
-) {
-    val colors = LocalLinNasColors.current
-    val vpath = entry.vpath
-    val interaction = rememberPressSource()
-    val view = LocalView.current
-    Column(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            // P2:按下时封面轻缩,与文件页网格卡手感一致
-            .linPressScale(interaction, pressedScale = 0.955f, pressedAlpha = 0.86f)
-            // A-05:长按与文件页一致,直接给这个条目的动作单;单击仍是打开。
-            .combinedClickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = {
-                    Haptics.tap(view)
-                    onOpen(entry)
-                },
-                onLongClick = {
-                    Haptics.longPress(view)
-                    onRowMore(entry)
-                },
-            ),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.surfaceHigh),
-        ) {
-            if (vpath != null) {
-                MediaThumb(
-                    url = thumbUrlOf(vpath),
-                    contentDescription = entry.name,
-                    placeholderRes = placeholderOf(entry),
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            if (FileKinds.extOf(entry.name) in FileKinds.VIDEO) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_play),
-                    contentDescription = stringResource(R.string.action_play),
-                    tint = Color.White.copy(alpha = 0.7f),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(5.dp)
-                        .size(14.dp),
-                )
-            }
-        }
-        // P3:4 列下每格约 84dp,文件名收成单行 11sp —— 两行会把行高撑成方块的两倍,
-        // 照片墙的节奏被打断;完整名在点开后的查看器里可见。
-        Text(
-            text = entry.name,
-            color = colors.textDim,
-            fontSize = LinNasType.OVERLINE.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp),
-        )
-    }
-}
-
-/** 列表里的一行媒体:54dp 方形封面 + 名称 + 扩展名·大小。 */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun MediaRow(
-    entry: Entry,
-    thumbUrlOf: (String) -> String,
-    onOpen: (Entry) -> Unit,
-    onRowMore: (Entry) -> Unit,
-) {
-    val colors = LocalLinNasColors.current
-    val vpath = entry.vpath
-    val view = LocalView.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(linCardBackground(raised = true))
-            .linPressScale(rememberPressSource(), pressedScale = 0.985f, pressedAlpha = 0.9f)
-            // A-05:与文件页行一致,长按给动作单;行尾另有「⋯」,不用长按也能进。
-            .combinedClickable(
-                interactionSource = rememberPressSource(),
-                indication = null,
-                onClick = {
-                    Haptics.tap(view)
-                    onOpen(entry)
-                },
-                onLongClick = {
-                    Haptics.longPress(view)
-                    onRowMore(entry)
-                },
-            )
-            .padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(54.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.surfaceHigh),
-        ) {
-            if (vpath != null) {
-                MediaThumb(
-                    url = thumbUrlOf(vpath),
-                    contentDescription = entry.name,
-                    placeholderRes = placeholderOf(entry),
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        }
-        Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(
-                text = entry.name,
-                color = colors.text,
-                fontSize = LinNasType.BODY_SMALL.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val meta = mediaListMeta(entry)
-            if (meta.isNotEmpty()) {
-                Text(
-                    text = meta,
-                    color = colors.textDim,
-                    fontSize = LinNasType.OVERLINE.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        // A-05:行尾「⋯」——不必长按也能进动作单(与文件页行的发现性一致)。
-        IconButton(onClick = { Haptics.tap(view); onRowMore(entry) }) {
-            Icon(
-                painter = painterResource(R.drawable.ic_more),
-                contentDescription = stringResource(R.string.action_more),
-                tint = colors.textDim,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-    }
-}
-
-/** 文件夹模式的一行子目录。 */
-@Composable
-private fun FolderRow(entry: MediaFolderEntry, onOpenFolder: (MediaFolderEntry) -> Unit) {
-    val view = LocalView.current
-    val colors = LocalLinNasColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(linCardBackground(raised = true))
-            .linPressScale(rememberPressSource(), pressedScale = 0.985f, pressedAlpha = 0.9f)
-            .clickable {
-                Haptics.tap(view)
-                onOpenFolder(entry)
-            }
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(colors.primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_folder),
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-        Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(
-                text = entry.name,
-                color = colors.text,
-                fontSize = LinNasType.BODY_SMALL.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = stringResource(R.string.files_folder),
-                color = colors.textDim,
-                fontSize = LinNasType.OVERLINE.sp,
-                modifier = Modifier.padding(top = 1.dp),
-            )
-        }
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron),
-            contentDescription = null,
-            tint = colors.textDim,
-            modifier = Modifier.size(16.dp),
-        )
-    }
-}
-
-/** 文件夹模式的「上一级」返回条(头部已有路径文本,这里只放可点的返回动作)。 */
-@Composable
-private fun FolderUpBar(onClick: () -> Unit) {
-    val colors = LocalLinNasColors.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(colors.surfaceHigh.copy(alpha = 0.6f))
-            .clickable { onClick() }
-            .asButton()
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_back),
-            contentDescription = null,
-            tint = colors.primary,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = stringResource(R.string.media_c_up),
-            color = colors.primary,
-            fontSize = LinNasType.CAPTION.sp,
-            modifier = Modifier.padding(start = 6.dp),
-        )
-    }
-}
-
-/** 首屏骨架:两行 3 列的静态圆角块(不引入 shimmer 动画依赖)。 */
-@Composable
-private fun Skeleton() {
-    val colors = LocalLinNasColors.current
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            stringResource(R.string.media_loading),
-            fontSize = LinNasType.CAPTION.sp,
-            color = colors.textDim.copy(alpha = .8f),
-            modifier = Modifier.padding(bottom = 2.dp),
-        )
-        repeat(3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(4) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1f)
-                            .linShimmer(RoundedCornerShape(10.dp)),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** 空态:统一走 `EmptyStateView`(插画 + 标题 + 提示 + 重试,服务端起晚了用户可手动再试)。 */
-@Composable
-private fun EmptyState(onRetry: () -> Unit) {
-    EmptyStateView(
-        kind = EmptyKind.Media,
-        title = stringResource(R.string.media_empty_title),
-        hint = stringResource(R.string.media_empty_hint),
-        actionLabel = stringResource(R.string.search_retry),
-        onAction = onRetry,
-        modifier = Modifier.fillMaxSize(),
-        centerVertically = true,
-    )
-}
-
-/** 错误态:加载失败 + 重试。 */
-@Composable
-private fun ErrorState(onRetry: () -> Unit) {
-    val colors = LocalLinNasColors.current
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.media_c_load_failed),
-            color = colors.text,
-            fontSize = LinNasType.BODY.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        TextButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) {
-            Text(stringResource(R.string.search_retry), color = colors.primary, fontSize = LinNasType.BODY_SMALL.sp)
-        }
-    }
-}
-
-/** 底部「正在加载下一页」。 */
-@Composable
-private fun LoadingFooter() {
-    val colors = LocalLinNasColors.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(18.dp),
-            color = colors.primary,
-            strokeWidth = 2.dp,
-        )
-    }
-}
 
 /**
  * 缩略图:仓库里没有 coil-compose,沿用文件页 `ThumbImage` 的 AndroidView 写法
  * (构建脚本不在本次改动范围内,不新增依赖)。
  */
 @Composable
-private fun MediaThumb(
+internal fun MediaThumb(
     url: String,
     contentDescription: String?,
     placeholderRes: Int,
@@ -792,11 +386,11 @@ private fun MediaThumb(
 }
 
 /** 视频用胶片占位图,其余用图片占位图(迁移前适配器的口径)。 */
-private fun placeholderOf(entry: Entry): Int =
+internal fun placeholderOf(entry: Entry): Int =
     if (FileKinds.extOf(entry.name) in FileKinds.VIDEO) R.drawable.ic_video else R.drawable.ic_image
 
 /** 「继续观看」行 → 条目(打开时仍走 [MediaScreen] 的 onOpen,与网格项同一条路径)。 */
-private fun watchRowEntry(row: MediaWatchRow): Entry = Entry(
+internal fun watchRowEntry(row: MediaWatchRow): Entry = Entry(
     name = row.vpath.substringAfterLast('/'),
     isDir = false,
     size = 0L,

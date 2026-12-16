@@ -17,6 +17,7 @@
 4	com/linnaspro/app/Models.kt
 5	com/linnaspro/app/OfflineDownloadProtocol.kt
 2	com/linnaspro/app/ui/files/FilesList.kt
+2	com/linnaspro/app/ui/media/MediaScreen.kt
 24	com/linnaspro/app/OfflineDownloadWorker.kt
 5	com/linnaspro/app/PlayerController.kt
 8	com/linnaspro/app/PlayerMediaInfo.kt
