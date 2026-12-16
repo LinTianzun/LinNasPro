@@ -467,3 +467,4 @@ internal fun ThumbImage(
         },
     )
 }
+internal fun rowKeys(rows: List<ListRow>, basePath: String): List<String> = rows.map { rowKey(it, basePath) }

@@ -113,7 +113,7 @@ class DesignSystemTest {
 
     @Test
     fun 首页hero暗角走令牌而不是裸颜色() {
-        val home = File(mainDir(), "ui/home/HomeScreen.kt").readText()
+        val home = File(mainDir(), "ui/home/HomeScreenCards.kt").readText()
         assertTrue("HomeScreen 应改用 LinNasScrim.hero", home.contains("lerp(lin.primary, LinNasScrim.hero"))
         assertFalse("HomeScreen 里不应再出现裸的 0xFF 颜色常量", Regex("""Color\(0x[0-9A-Fa-f]{8}\)""").containsMatchIn(home))
         // 该令牌必须明确标注「非主题化」,免得后来人顺手把它改成跟随主题

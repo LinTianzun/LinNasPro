@@ -41,7 +41,7 @@ class EmptyStateTest {
     fun `四套页面空态都委托EmptyStateView`() {
         val delegates = listOf(
             "ui/compose/LinNasComponents.kt",
-            "ui/media/MediaScreen.kt",
+            "ui/media/MediaScreenStates.kt",
             "ui/trash/TrashScreen.kt",
             "ui/files/FilesHeader.kt",
         )

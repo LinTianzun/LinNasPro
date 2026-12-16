@@ -90,7 +90,7 @@ class InteractionTest {
 
     @Test
     fun media_rows_offer_long_press_and_more_button() {
-        val media = read("ui/media/MediaScreen.kt")
+        val media = read("ui/media/MediaScreenRows.kt")
         assertTrue(media.contains("onLongClick"))
         assertTrue(media.contains("R.drawable.ic_more"))
         assertTrue(read("ui/tabs/MediaTabController.kt").contains("host.showEntryActions("))
