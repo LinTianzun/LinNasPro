@@ -59,6 +59,24 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  perf-gate:
+    name: Perf thresholds (gate 1.3.1)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      # 门 1.3.1：2 万文件档 /api/search 宽查询与 /api/overview 的 P95 阈值断言。
+      # 阈值常量为 server/perf_gate_test.go 的 perfSearchWideP95Gate / perfOverviewP95Gate；
+      # 默认 go test ./... 会 Skip（LINNAS_PERF_GATE 未置 1），只有本步骤显式运行。
+      - name: Perf P95 thresholds (20k files, 50 samples)
+        working-directory: server
+        env:
+          LINNAS_PERF_GATE: "1"
+        run: go test -run '^TestPerfThresholds$' -v -count=1 .
+
   go-race:
     runs-on: ubuntu-latest
     steps:

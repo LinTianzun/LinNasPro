@@ -133,25 +133,48 @@ func TestAdoptedSessionHasHardTTL(t *testing.T) {
 	if !sess.Adopted {
 		t.Fatal("AdoptSession 产出的会话必须标记 Adopted")
 	}
+	// 2.0 门 1.1:会话令牌必须是全新随机串,配对码不得再当会话主键。
+	if sess.Token == "" || sess.Token == "pair-code-abc" {
+		t.Fatal("AdoptSession 必须签发全新随机会话 token")
+	}
+	if sess.TokenHash != sessionKey(sess.Token) {
+		t.Fatal("会话主键必须是随机 token 的 sha256")
+	}
+	if a.sessions[sessionKey("pair-code-abc")] != nil {
+		t.Fatal("配对码原文不得作为会话主键登记")
+	}
 	// 幂等:同一个码再调一次,拿回的是同一个会话。
 	if again := a.AdoptSession("pair-code-abc", u.ID, "bob", "user", "127.0.0.1"); again == nil || again.TokenHash != sess.TokenHash {
 		t.Fatal("AdoptSession 必须幂等")
 	}
-	// 24 小时内有效。
+	// 新会话 token 有效。
+	if a.Get(sess.Token) == nil {
+		t.Fatal("新会话 token 应有效")
+	}
+	// 24 小时内原配对码作为兼容别名也有效。
 	if a.Get("pair-code-abc") == nil {
 		t.Fatal("24 小时内的升级型会话应有效")
 	}
 	// 超过 24 小时后必须判死,即便 maxAge = 0。
 	a.mu.Lock()
-	s := a.sessions[sessionKey("pair-code-abc")]
+	s := a.sessions[sess.TokenHash]
 	if s == nil {
 		a.mu.Unlock()
 		t.Fatal("会话丢失")
 	}
 	s.Created = time.Now().Add(-adoptedSessionTTL - time.Minute).Unix()
+	al := a.adoptedAliases[sessionKey("pair-code-abc")]
+	if al == nil {
+		a.mu.Unlock()
+		t.Fatal("兼容别名丢失")
+	}
+	al.Expires = time.Now().Add(-time.Second).Unix()
 	a.mu.Unlock()
 	if a.Get("pair-code-abc") != nil {
 		t.Fatalf("超过 %v 的升级型会话必须失效", adoptedSessionTTL)
+	}
+	if a.Get(sess.Token) != nil {
+		t.Fatalf("超过 %v 的升级型会话 token 也必须失效", adoptedSessionTTL)
 	}
 }
 

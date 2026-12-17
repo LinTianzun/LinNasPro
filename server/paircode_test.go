@@ -354,11 +354,15 @@ func TestPairCodeAdoptedAsSessionOnFirstUse(t *testing.T) {
 	h := s.Handler()
 	code := s.pairCodeStoreOf().Mint("", "admin", "admin", time.Now())
 
+	var lastSessionToken string
 	call := func() int {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/api/libs", nil)
 		req.Header.Set("X-Token", code)
 		h.ServeHTTP(rec, req)
+		if v := rec.Header().Get("X-Session-Token"); v != "" {
+			lastSessionToken = v
+		}
 		return rec.Code
 	}
 	if got := call(); got != http.StatusOK {
@@ -367,11 +371,23 @@ func TestPairCodeAdoptedAsSessionOnFirstUse(t *testing.T) {
 	if s.auth.Get(code) == nil {
 		t.Fatal("配对码应被升级成正式会话")
 	}
+	if lastSessionToken == "" || lastSessionToken == code {
+		t.Fatalf("首次使用配对码必须经 X-Session-Token 下发全新随机 token,got %q", lastSessionToken)
+	}
+	if s.auth.Get(lastSessionToken) == nil {
+		t.Fatal("下发的随机会话 token 应有效")
+	}
+	if s.auth.sessions[sessionKey(code)] != nil {
+		t.Fatal("配对码原文不得再作为会话主键")
+	}
 	if s.pairCodeStoreOf().Len() != 0 {
 		t.Fatal("升级后配对码应已从池中移除")
 	}
 	if got := call(); got != http.StatusOK {
 		t.Fatalf("升级后继续使用同一字符串应仍然有效(会话),got %d", got)
+	}
+	if got := recWithToken(h, lastSessionToken); got != http.StatusOK {
+		t.Fatalf("新会话 token 应可直接使用,got %d", got)
 	}
 
 	// 可吊销:这是与「全局令牌」最大的区别。
@@ -379,4 +395,16 @@ func TestPairCodeAdoptedAsSessionOnFirstUse(t *testing.T) {
 	if got := call(); got != http.StatusUnauthorized {
 		t.Fatalf("吊销后应 401,got %d", got)
 	}
+	if got := recWithToken(h, lastSessionToken); got != http.StatusUnauthorized {
+		t.Fatalf("吊销后新会话 token 也应 401,got %d", got)
+	}
+}
+
+// recWithToken 用给定 token 调一次 /api/libs,返回状态码。
+func recWithToken(h http.Handler, tok string) int {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/libs", nil)
+	req.Header.Set("X-Token", tok)
+	h.ServeHTTP(rec, req)
+	return rec.Code
 }

@@ -104,6 +104,12 @@ type Server struct {
 	// rateLimiter 是登录外接口的速率限制(T-11),同样惰性初始化,见 rateLimiterOf。
 	rateLimiter *rateLimiter
 	rlOnce      sync.Once
+	// shareRateLimiter / uploadRateLimiter 是按目标的专项限流(门 1.2):
+	// 分享按 (share id, clientIP),上传控制接口按 clientIP,同样惰性初始化。
+	shareRateLimiter  *rateLimiter
+	shareRLOnce       sync.Once
+	uploadRateLimiter *rateLimiter
+	uploadRLOnce      sync.Once
 	// upFlow / downFlow 是全局限速令牌桶;upGate / downGate 是并发闸门。
 	// playGauge 记录正在播放/转码的会话数,用于「播放时自动降速」。
 	upFlow    *flowLimiter
@@ -184,7 +190,7 @@ func NewServer(cfg *Config) *Server {
 			rt.Handler(s, w, r)
 		})
 	}
-	s.mux.Handle("/api/", s.rateLimit(s.withToken(s.auditLog(s.recordDevice(s.logRequests(api))))))
+	s.mux.Handle("/api/", s.rateLimit(s.uploadControlLimit(s.withToken(s.auditLog(s.recordDevice(s.logRequests(api)))))))
 	// WebDAV 的限流必须在鉴权之前:匿名洪水同样要被挡住。它继续接受 X-Token 与
 	// BasicAuth(见 withWebDAVAuth),与 /api/ 的会话链彼此独立。
 	s.mux.Handle("/dav/", s.rateLimit(s.withWebDAVAuth(s.auditWebDAV(s.recordDevice(s.logRequests(http.HandlerFunc(s.handleWebDAV)))))))
@@ -382,6 +388,8 @@ func (s *Server) withToken(next http.Handler) http.Handler {
 			got = r.URL.Query().Get("token")
 		}
 		var sess *Session
+		viaAdoptedAlias := false
+		adoptedToken := ""
 		if s.cfg.Token != "" && subtleEqual(got, s.cfg.Token) {
 			// 全局口令有硬性绝对寿命:超过上限后这把「万能钥匙」不再被接受,
 			// 管理员必须在设置页重新设一次。签发时刻未知的老配置(TokenSetAt==0)
@@ -392,25 +400,47 @@ func (s *Server) withToken(next http.Handler) http.Handler {
 				return
 			}
 			sess = &Session{Username: "admin", Role: "admin", Token: got}
-		} else if ss := s.auth.Get(got); ss != nil {
+		} else if ss, via := s.auth.ResolveToken(got); ss != nil {
 			sess = ss
+			viaAdoptedAlias = via
 		} else if e, ok := s.pairCodeStoreOf().Take(got, time.Now()); ok {
-			// T-04:配对码首次被当作凭据使用 → 升级成正式会话(token 字符串不变)。
-			// 这样 2.4.x 及更早的 App「扫码即用」不受影响,但它拿到的已经不是
-			// 永久全局令牌,而是一个会出现在「活跃会话」里、可单独吊销、
-			// 受闲置锁定与 sessionMaxDays 约束的会话。
+			// T-04 / 2.0 门 1.1:配对码首次被当作凭据使用 → 升级成正式会话。
+			// 2.0 起会话令牌是全新随机串(会话主键是它的 sha256),配对码本身只登记
+			// 24h 兼容别名;能读响应头的老客户端可切换到新令牌,读不到的在过渡期内
+			// 继续用原码,到期后必须重新扫码或升级到 /api/pair/claim。
 			sess = s.auth.AdoptSession(got, e.userID, e.username, e.role, clientIP(r))
+			if sess != nil && sess.Token != "" {
+				adoptedToken = sess.Token
+				w.Header().Set("X-Session-Token", sess.Token)
+				w.Header().Set("X-Session-Upgrade", "pair-code-deprecated-use-/api/pair/claim")
+			}
 			s.audit.Add(AuditEntry{Time: time.Now().Unix(), User: e.username, IP: clientIP(r),
 				Action: "配对登录", Method: r.Method, Path: r.URL.Path, Status: http.StatusOK})
 		}
 		if sess == nil {
+			if s.auth.IsExpiredAdoptedAlias(got) {
+				writeErrCode(w, http.StatusUnauthorized, "pair_code_session_expired",
+					"配对码兼容会话已过期，请升级客户端后重新扫码配对")
+				return
+			}
 			writeErr(w, http.StatusUnauthorized, "未登录或登录已过期")
 			return
 		}
+		if viaAdoptedAlias {
+			if sess.Token != "" {
+				w.Header().Set("X-Session-Token", sess.Token)
+			}
+			w.Header().Set("X-Session-Upgrade", "pair-code-deprecated-use-/api/pair/claim")
+		}
 		// 迁移兜底:升级前登录的浏览器只有 localStorage 里的 X-Token、没有媒体 Cookie。
 		// 这里顺手补发一个,免得上线后图片 / 视频直链全部 401(用户不必重新登录)。
-		if _, err := r.Cookie(mediaCookieName); err != nil {
-			s.setMediaCookie(w, r, got)
+		// 经兼容别名(或刚用配对码换到新令牌)来的请求,把 Cookie 升级成正式会话 token。
+		cookieTok := got
+		if sess.Token != "" {
+			cookieTok = sess.Token
+		}
+		if _, err := r.Cookie(mediaCookieName); err != nil || viaAdoptedAlias || adoptedToken != "" {
+			s.setMediaCookie(w, r, cookieTok)
 		}
 		if !s.authorize(sess, r) {
 			writeErr(w, http.StatusForbidden, "无权限执行此操作")

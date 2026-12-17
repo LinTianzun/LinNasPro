@@ -17,10 +17,11 @@ const (
 
 // 访问结果。
 const (
-	shareResultOK       = "ok"
-	shareResultPassword = "password-fail"
-	shareResultExpired  = "expired"
-	shareResultBlocked  = "blocked"
+	shareResultOK          = "ok"
+	shareResultPassword    = "password-fail"
+	shareResultExpired     = "expired"
+	shareResultBlocked     = "blocked"
+	shareResultRateLimited = "rate_limited"
 )
 
 // ShareAccess 是一条分享访问明细（新的在前）。
@@ -29,7 +30,7 @@ type ShareAccess struct {
 	IP     string `json:"ip,omitempty"`
 	UA     string `json:"ua,omitempty"`
 	Action string `json:"action"` // visit | download
-	Result string `json:"result"` // ok | password-fail | expired | blocked
+	Result string `json:"result"` // ok | password-fail | expired | blocked | rate_limited
 }
 
 // clipUA 把 UA 截断到 120 字节以内，避免攻击者用超长 UA 撑爆 shares.json。
@@ -59,6 +60,13 @@ func (st *shareStore) RecordAccess(id, ip, ua, action, result string) {
 		_ = st.flushLocked(false)
 		return
 	}
+}
+
+// shareRateLimited 记录一次被按目标专项限流挡下的分享访问并写出 429 + Retry-After。
+// 明细只记 result=rate_limited,不区分密码是否命中,避免限流明细变成密码 oracle。
+func (s *Server) shareRateLimited(w http.ResponseWriter, r *http.Request, shareID, action string, retry time.Duration) {
+	s.shares.RecordAccess(shareID, clientIP(r), r.UserAgent(), action, shareResultRateLimited)
+	writeRateLimited(w, "访问过于频繁,请稍后再试", retry)
 }
 
 // AccessLog 返回某个分享的访问明细副本与是否存在该分享。

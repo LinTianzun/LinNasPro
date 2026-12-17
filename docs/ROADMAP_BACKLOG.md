@@ -187,10 +187,10 @@
 
 ### BL-023 安全加固
 
-- **现状**：部分完成。`sessions.json` 只落盘 SHA-256（B3）；`lockouts.json` 锁定持久化与安全响应头 / 请求 ID 已随阶段 C 交付；`X-Forwarded-For` 仅信任本机代理、口令常量时间比较、非 admin 白名单默认拒绝已随 Wave 0 交付。仍缺：govulncheck 纳入 CI、分享 / 上传速率限制、CSP 评估。
-- **最小可交付**：会话 token 存储与过期策略复核、分享 / 上传限速、登录锁定状态持久化（已完成）、依赖升级（govulncheck 等）、Web UI CSP 评估。
-- **验收标准**：无已知高危依赖；暴力 / 滥用有速率限制；锁定重启后仍生效（已满足）。
-- **涉及**：`server/security.go`、`go.mod`、Web UI。
+- **现状**：已完成（2026-12-18 复核）。`sessions.json` 只落盘 SHA-256（B3）；`lockouts.json` 锁定持久化与安全响应头 / 请求 ID 已随阶段 C 交付；`X-Forwarded-For` 仅信任本机代理、口令常量时间比较、非 admin 白名单默认拒绝已随 Wave 0 交付。原先列为「仍缺」的三项均已落地：govulncheck 已在 CI 的 `vuln-scan` job（`.github/workflows/ci.yml`）；CSP 已覆盖 Web UI（`server/ui_handler.go`）与分享页 nonce CSP（`server/security.go`，`share_page_xss_test.go`）；速率限制为通用 IP 滑动窗口（`server/rate_limit.go`，包住 `/api/` 与公开链，匿名上传另有 `inbox.go`）+ 按目标专项限流——分享按 `(share id, clientIP)` 60 次/分钟覆盖信息/密码校验、raw、ticket 签发与 `/api/sl/{ticket}` 下载（429 + Retry-After，被限流记入分享访问日志 `result=rate_limited`，票据下载被限流不消耗一次性票据），上传控制接口 `init/status/abort` 按 IP 合计 60 次/分钟（分片仍由 `throttle.go` 的并发闸门 + 带宽限速覆盖）。对话空间删除消息（单条/批量）、清理空间、删除会话在成功路径写独立 `AuditEntry`（`User/IP/Path/Target/Status`）。回归见 `server/gate12_ratelimit_audit_test.go`。
+- **最小可交付**：已完成——会话 token 存储与过期策略复核（SHA-256 + 会话锁定/过期）、分享 / 上传限速（通用 + 按目标专项）、登录锁定状态持久化、依赖升级（govulncheck 纳入 CI）、Web UI / 分享页 CSP。
+- **验收标准**：无已知高危依赖；暴力 / 滥用有速率限制（通用 IP + 分享目标 / 上传控制专项）；锁定重启后仍生效；删除/清理操作有独立审计记录（均已满足）。
+- **涉及**：`server/rate_limit.go`、`server/api.go`、`server/share_ticket.go`、`server/share_audit.go`、`server/security.go`、`server/audit.go`、`server/space_handlers.go`、`server/space_conv_handlers.go`、`server/gate12_ratelimit_audit_test.go`、`server/ui_handler.go`、`.github/workflows/ci.yml`、`go.mod`、Web UI。
 
 ### BL-024 国际化与无障碍
 

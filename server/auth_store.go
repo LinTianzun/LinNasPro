@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -44,7 +45,24 @@ type usersDoc struct {
 // 落盘只保存 TokenHash(sha256),原始 token 只存在于登录响应的内存路径中,
 type sessionsDoc struct {
 	Sessions []Session `json:"sessions"`
+	// AdoptedAliases 是 2.0 之前的老客户端兼容别名:老 App 把二维码里的配对码
+	// 原样当 X-Token 用,服务端在首次使用时签发随机 token 会话(Adopted=true),
+	// 同时只保存「配对码 sha256 → 会话 hash」的短时别名(adoptedSessionTTL)。
+	// 配对码原文与随机 token 原文都不落盘。
+	AdoptedAliases []adoptedAliasEntry `json:"adoptedAliases,omitempty"`
 }
+
+// adoptedAliasEntry 是 sessions.json 里的一条兼容别名。
+// CodeHash 是曾经出现在二维码里的配对码的 sha256,仅在 adoptedSessionTTL 内有效。
+type adoptedAliasEntry struct {
+	CodeHash    string `json:"codeHash"`
+	SessionHash string `json:"sessionHash"`
+	Expires     int64  `json:"expires"`
+}
+
+// adoptedAliasExpiredMax 是内存里「已过期兼容别名」提示集合的上限,
+// 仅用于对老客户端返回带升级提示的 401,不能让 map 无限增长。
+const adoptedAliasExpiredMax = 1024
 
 // 登录防爆破:按「用户名 + 来源 IP」统计连续失败次数,超过阈值后指数退避锁定。
 const (
@@ -82,6 +100,10 @@ type authStore struct {
 	mu          sync.Mutex
 	users       []User
 	sessions    map[string]*Session
+	// adoptedAliases:配对码 hash → 兼容别名(仅 24h),不把配对码当会话主键。
+	adoptedAliases map[string]*adoptedAliasEntry
+	// expiredAliases:已过期的兼容别名 hash → 过期 Unix 秒,用于 401 升级提示,有界。
+	expiredAliases map[string]int64
 	fails       map[string]*bruteState
 	path        string
 	sessPath    string
@@ -95,11 +117,13 @@ type authStore struct {
 
 func newAuthStore(dataDir string, idleMinutes int) *authStore {
 	a := &authStore{
-		sessions: map[string]*Session{},
-		fails:    map[string]*bruteState{},
-		path:     filepath.Join(dataDir, "users.json"),
-		sessPath: filepath.Join(dataDir, "sessions.json"),
-		lockPath: filepath.Join(dataDir, "lockouts.json"),
+		sessions:       map[string]*Session{},
+		adoptedAliases: map[string]*adoptedAliasEntry{},
+		expiredAliases: map[string]int64{},
+		fails:          map[string]*bruteState{},
+		path:           filepath.Join(dataDir, "users.json"),
+		sessPath:       filepath.Join(dataDir, "sessions.json"),
+		lockPath:       filepath.Join(dataDir, "lockouts.json"),
 	}
 	if idleMinutes <= 0 {
 		idleMinutes = defaultIdleLockMinutes
@@ -249,6 +273,17 @@ func (a *authStore) loadSessions() {
 	}
 	now := time.Now().Unix()
 	migrated := false
+	if a.adoptedAliases == nil {
+		a.adoptedAliases = map[string]*adoptedAliasEntry{}
+	}
+	// 2.0 原生格式的 Adopted 会话:它的 hash 已被某条 adoptedAliases 指向。
+	// 只有「没被任何别名指向」的 Adopted 会话才是旧格式(主键 = 配对码 hash)。
+	aliasTargets := make(map[string]bool, len(doc.AdoptedAliases))
+	for _, al := range doc.AdoptedAliases {
+		if al.SessionHash != "" {
+			aliasTargets[al.SessionHash] = true
+		}
+	}
 	for _, s := range doc.Sessions {
 		key := s.TokenHash
 		if key == "" && s.Token != "" {
@@ -270,10 +305,44 @@ func (a *authStore) loadSessions() {
 			sess.ID = key[:min(6, len(key))]
 			migrated = true
 		}
+		if sess.Adopted && !aliasTargets[key] {
+			// 2.0 之前:Adopted 会话的主键就是配对码的 sha256(当时「令牌即码值」)。
+			// 2.0 起会话必须用随机 token 的 hash 当主键,配对码只作 24h 兼容别名。
+			// 旧的 key 恰好就是别名需要的 codeHash,所以这里就地换一个新随机会话主键
+			// 并登记别名:老客户端在剩余 TTL 内继续可用,之后需重新扫码/升级。
+			created := sess.Created
+			if created <= 0 {
+				created = now
+				sess.Created = now
+			}
+			expires := created + int64(adoptedSessionTTL/time.Second)
+			if expires <= now {
+				migrated = true
+				continue
+			}
+			newKey := sessionKey(randHex(24))
+			sess.TokenHash = newKey
+			sess.ID = newKey[:min(6, len(newKey))]
+			sess.LastSeen = now
+			a.sessions[newKey] = &sess
+			a.adoptedAliases[key] = &adoptedAliasEntry{CodeHash: key, SessionHash: newKey, Expires: expires}
+			migrated = true
+			continue
+		}
 		sess.Username = u.Username
 		sess.Role = u.Role
 		sess.LastSeen = now
 		a.sessions[key] = &sess
+	}
+	for _, al := range doc.AdoptedAliases {
+		if al.CodeHash == "" || al.SessionHash == "" || al.Expires <= now {
+			continue
+		}
+		if _, ok := a.sessions[al.SessionHash]; !ok {
+			continue
+		}
+		cp := al
+		a.adoptedAliases[al.CodeHash] = &cp
 	}
 	a.sessSavedAt = now
 	if migrated {
@@ -290,7 +359,12 @@ func (a *authStore) saveSessionsLocked() {
 	for _, s := range a.sessions {
 		list = append(list, *s)
 	}
-	raw, err := json.MarshalIndent(sessionsDoc{Sessions: list}, "", "  ")
+	aliases := make([]adoptedAliasEntry, 0, len(a.adoptedAliases))
+	for _, al := range a.adoptedAliases {
+		aliases = append(aliases, *al)
+	}
+	sort.Slice(aliases, func(i, j int) bool { return aliases[i].CodeHash < aliases[j].CodeHash })
+	raw, err := json.MarshalIndent(sessionsDoc{Sessions: list, AdoptedAliases: aliases}, "", "  ")
 	if err != nil {
 		return
 	}
@@ -541,7 +615,7 @@ func (a *authStore) SetDisabled(id string, disabled bool) error {
 	if disabled {
 		for tok, s := range a.sessions {
 			if s.UserID == id {
-				delete(a.sessions, tok)
+				a.removeSessionLocked(tok)
 			}
 		}
 		a.saveSessionsLocked()
@@ -578,7 +652,7 @@ func (a *authStore) DeleteUser(id string) error {
 	// 让该用户的会话失效
 	for tok, s := range a.sessions {
 		if s.UserID == id {
-			delete(a.sessions, tok)
+			a.removeSessionLocked(tok)
 		}
 	}
 	a.saveSessionsLocked()
@@ -697,4 +771,3 @@ func (a *authStore) LockRemaining(username, ip string) int {
 	}
 	return int(time.Until(st.lockUntil).Seconds()) + 1
 }
-

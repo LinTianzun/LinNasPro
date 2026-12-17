@@ -9,6 +9,8 @@ package main
 // 因为它的成本与数据规模无关。
 //
 // 只在显式 `go test -bench` 时运行,不参与 `go test ./...`。
+// 2 万档 P95 阈值门禁见 server/perf_gate_test.go(TestPerfThresholds,
+// 仅 LINNAS_PERF_GATE=1 时运行,CI 的 perf-gate job 显式触发)。
 // 用法:
 //
 //	go test -run '^$' -bench 'Benchmark(API|Reconcile)' -benchtime=50x .
@@ -50,7 +52,7 @@ const benchSeedBody = "x"
 // 大库(>=10 万)用硬链接指向同一个 1 字节种子文件,避免 24.5 万份独立文件分配;
 // Windows NTFS 与 POSIX 均支持硬链接,不支持的文件系统(如 FAT32)退回普通写入,
 // 保证基准在不同环境下都能跑通。种子文件放在库目录之外(同一卷),不被 scanLib 扫到。
-func benchWriteSeedFile(b *testing.B, seedPath, dst string, hardlink bool) {
+func benchWriteSeedFile(b testing.TB, seedPath, dst string, hardlink bool) {
 	b.Helper()
 	if hardlink {
 		if err := os.Link(seedPath, dst); err == nil {
@@ -64,7 +66,8 @@ func benchWriteSeedFile(b *testing.B, seedPath, dst string, hardlink bool) {
 
 // benchSeedLibrary 造一个真实存储库(每目录 200 个文件,接近相册结构),
 // 并用生产同款扫描器 scanLib 建索引。
-func benchSeedLibrary(b *testing.B, n int) *Server {
+// 接受 testing.TB,让基准(*testing.B)与阈值门禁测试(*testing.T)共用同一套造库逻辑。
+func benchSeedLibrary(b testing.TB, n int) *Server {
 	b.Helper()
 	root := b.TempDir()
 	libDir := filepath.Join(root, "lib")
@@ -123,7 +126,8 @@ func benchSeedLibrary(b *testing.B, n int) *Server {
 
 // benchRoutes 起一个真实的 httptest 服务端,把四个热接口按生产路由暴露出来。
 // 鉴权中间件用 withUser 注入会话代替(成本与数据规模无关,不影响可比性)。
-func benchRoutes(b *testing.B, s *Server) *httptest.Server {
+// 接受 testing.TB,供基准与阈值门禁测试共用。
+func benchRoutes(b testing.TB, s *Server) *httptest.Server {
 	b.Helper()
 	sess := &Session{UserID: "bench", Username: "bench", Role: "admin"}
 	wrap := func(h http.HandlerFunc) http.HandlerFunc {

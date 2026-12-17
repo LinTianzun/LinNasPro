@@ -606,6 +606,12 @@ func (s *Server) canManageShare(r *http.Request, sh *Share) bool {
 func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	sh, state := s.shares.Resolve(id)
+	if sh != nil {
+		if ok, retry := s.allowShareTarget(sh.ID, clientIP(r)); !ok {
+			s.shareRateLimited(w, r, sh.ID, shareActionVisit, retry)
+			return
+		}
+	}
 	if sh == nil || state == "expired" {
 		if sh != nil {
 			s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionVisit, shareResultExpired)
@@ -698,6 +704,10 @@ func (s *Server) handleShareRaw(w http.ResponseWriter, r *http.Request) {
 	sh, state := s.shares.Resolve(id)
 	if sh == nil {
 		writeErr(w, 404, "分享不存在或已过期")
+		return
+	}
+	if ok, retry := s.allowShareTarget(sh.ID, clientIP(r)); !ok {
+		s.shareRateLimited(w, r, sh.ID, shareActionVisit, retry)
 		return
 	}
 	if state == "expired" {

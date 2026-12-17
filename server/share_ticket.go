@@ -74,6 +74,21 @@ func (s *slTicketStore) redeem(ticket string) (string, string, bool) {
 	return t.shareID, t.rel, true
 }
 
+// lookup 只查询未过期票据对应的分享 id,不消耗票据。
+// 用于在兑换前先做按 (share id, IP) 的专项限流:被限流的请求不应白白烧掉一次性票据。
+func (s *slTicketStore) lookup(ticket string) (string, bool) {
+	if ticket == "" {
+		return "", false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t, ok := s.m[ticket]
+	if !ok || !t.expires.After(s.now()) {
+		return "", false
+	}
+	return t.shareID, true
+}
+
 func (s *slTicketStore) len() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -86,6 +101,12 @@ func (s *slTicketStore) len() int {
 func (s *Server) handleShareTicket(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	sh, state := s.shares.Resolve(id)
+	if sh != nil {
+		if ok, retry := s.allowShareTarget(sh.ID, clientIP(r)); !ok {
+			s.shareRateLimited(w, r, sh.ID, shareActionVisit, retry)
+			return
+		}
+	}
 	if sh == nil || state == "expired" {
 		writeErr(w, 404, "分享不存在或已过期")
 		return
@@ -138,6 +159,12 @@ func (s *Server) handleShareTicket(w http.ResponseWriter, r *http.Request) {
 // 免登录(票据即凭证)。兑换后重新校验分享状态与路径,再扣一次下载次数。
 func (s *Server) handleShareTicketDownload(w http.ResponseWriter, r *http.Request) {
 	tk := strings.TrimPrefix(r.URL.Path, "/api/sl/")
+	if shareID, found := s.slTickets.lookup(tk); found {
+		if ok, retry := s.allowShareTarget(shareID, clientIP(r)); !ok {
+			s.shareRateLimited(w, r, shareID, shareActionDownload, retry)
+			return
+		}
+	}
 	shareID, rel, ok := s.slTickets.redeem(tk)
 	if !ok {
 		writeErr(w, 404, "链接已失效(一次性票据,60 秒内有效且只能用一次)")

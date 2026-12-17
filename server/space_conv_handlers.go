@@ -295,6 +295,7 @@ func (s *Server) handleSpaceDeleteConversation(w http.ResponseWriter, r *http.Re
 		}
 		return
 	}
+	s.addAudit(r, auditActionSpaceDeleteConv, http.StatusOK, "conv="+id)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

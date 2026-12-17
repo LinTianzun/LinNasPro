@@ -205,6 +205,30 @@ func (s *Server) auditLog(next http.Handler) http.Handler {
 // auditTargetMax 限制审计目标列长度,防止超长路径把日志撑爆。
 const auditTargetMax = 512
 
+// 对话空间删除 / 清理的独立审计动作(这些接口不在 auditActions 中间件表内,
+// 由 handler 在操作成功后通过 addAudit 直接补写)。
+const (
+	auditActionSpaceDeleteMessage = "删除空间消息"
+	auditActionSpaceCleanup       = "清理对话空间"
+	auditActionSpaceDeleteConv    = "删除会话"
+)
+
+// addAudit 直接补写一条独立审计记录,字段口径与 auditLog 中间件一致
+// (User=当前账号、IP=来源、Path=请求路径、Status=响应状态)。
+func (s *Server) addAudit(r *http.Request, action string, status int, target string) {
+	if s == nil || s.audit == nil {
+		return
+	}
+	if len(target) > auditTargetMax {
+		target = target[:auditTargetMax]
+	}
+	s.audit.Add(AuditEntry{
+		Time: time.Now().Unix(), User: currentUserName(r), IP: clientIP(r),
+		Action: action, Method: r.Method, Path: r.URL.Path,
+		Target: target, Status: status,
+	})
+}
+
 // auditHeaderTarget 读取客户端带来的操作目标(百分号编码,规避 HTTP 头只能放
 // ISO-8859-1 的限制)。Web 端写操作的参数都在 JSON body 里,服务端中间件读不到,
 // 所以由客户端在请求头里带一份关键标识(文件路径 / 收藏 id / 重命名前名等)。
@@ -239,4 +263,3 @@ func auditTarget(r *http.Request) string {
 }
 
 // ---------------- 分享链接 ----------------
-

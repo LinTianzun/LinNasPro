@@ -102,6 +102,8 @@ func (s *Server) handleSpaceCleanup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, "读取清理后状态失败: "+err.Error())
 		return
 	}
+	s.addAudit(r, auditActionSpaceCleanup, http.StatusOK,
+		fmt.Sprintf("all=%t deletedMessages=%d deletedAttachments=%d freedBytes=%d", req.All, messages, len(atts), freed))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "deletedMessages": messages, "deletedAttachments": len(atts),
 		"freedBytes": freed, "status": status,
@@ -269,6 +271,7 @@ func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
 			_ = os.Remove(sp.filePath(id))
 		}
 		s.publishSpaceEvent(owner, "delete", req.Seq)
+		s.addAudit(r, auditActionSpaceDeleteMessage, http.StatusOK, fmt.Sprintf("seq=%d", req.Seq))
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	}
@@ -341,11 +344,40 @@ func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
 		for _, seq := range deleted {
 			s.publishSpaceConvEvent(sp, conv, owner, "delete", seq)
 		}
+		s.addAudit(r, auditActionSpaceDeleteMessage, http.StatusOK,
+			fmt.Sprintf("conv=%s seqs=%s", spaceAuditConvLabel(cid), spaceAuditSeqs(deleted)))
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": deleted})
 		return
 	}
 	s.publishSpaceConvEvent(sp, conv, owner, "delete", deleted[0])
+	s.addAudit(r, auditActionSpaceDeleteMessage, http.StatusOK,
+		fmt.Sprintf("conv=%s seqs=%s", spaceAuditConvLabel(cid), spaceAuditSeqs(deleted)))
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": deleted})
+}
+
+// spaceAuditConvLabel 返回审计目标里的会话标识:普通会话用 conv id,
+// self 会话(conv 为空)记为 self(账号已在 User 列)。
+func spaceAuditConvLabel(cid string) string {
+	if cid == "" {
+		return "self"
+	}
+	return cid
+}
+
+// spaceAuditSeqs 把已删除消息序号拼成紧凑的审计目标片段(最多列出 64 个)。
+func spaceAuditSeqs(seqs []int64) string {
+	var b strings.Builder
+	for i, seq := range seqs {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		if i >= 64 {
+			b.WriteString("...")
+			break
+		}
+		b.WriteString(strconv.FormatInt(seq, 10))
+	}
+	return b.String()
 }
 
 // messageAttachmentsFull 读取某条消息的全部附件(含 vpath,用于转发/打包)。

@@ -62,22 +62,100 @@ func (a *authStore) authenticateLocked(username, pw string) (*Session, bool) {
 	return &Session{UserID: u.ID, Username: u.Username, Role: u.Role}, true
 }
 
-func (a *authStore) Get(tok string) *Session {
+// removeSessionLocked 删除一条会话并连带清理指向它的配对码兼容别名。
+// 调用方需持有 a.mu。
+func (a *authStore) removeSessionLocked(sessionHash string) {
+	delete(a.sessions, sessionHash)
+	for codeHash, al := range a.adoptedAliases {
+		if al.SessionHash == sessionHash {
+			delete(a.adoptedAliases, codeHash)
+		}
+	}
+}
+
+// noteExpiredAliasLocked 记录一枚刚过期的兼容别名 hash,用于给老客户端
+// 返回带升级提示的 401。集合有界(adoptedAliasExpiredMax),满了淘汰最早过期的。
+func (a *authStore) noteExpiredAliasLocked(codeHash string, expires int64) {
+	if a.expiredAliases == nil {
+		a.expiredAliases = map[string]int64{}
+	}
+	if _, ok := a.expiredAliases[codeHash]; ok {
+		return
+	}
+	for len(a.expiredAliases) >= adoptedAliasExpiredMax {
+		oldKey := ""
+		var oldVal int64
+		for k, v := range a.expiredAliases {
+			if oldKey == "" || v < oldVal {
+				oldKey, oldVal = k, v
+			}
+		}
+		if oldKey == "" {
+			break
+		}
+		delete(a.expiredAliases, oldKey)
+	}
+	a.expiredAliases[codeHash] = expires
+}
+
+// IsExpiredAdoptedAlias 报告 tok 是否是一枚已经过期的配对码兼容别名。
+// 仅用于 401 升级提示,不是认证依据。
+func (a *authStore) IsExpiredAdoptedAlias(tok string) bool {
 	if tok == "" {
-		return nil
+		return false
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	_, ok := a.expiredAliases[sessionKey(tok)]
+	return ok
+}
+
+// Get 解析凭据并返回会话(见 ResolveToken)。
+func (a *authStore) Get(tok string) *Session {
+	s, _ := a.ResolveToken(tok)
+	return s
+}
+
+// ResolveToken 解析一个凭据:正式会话 token(随机 token 的 sha256),或 24h 内的
+// 配对码兼容别名。viaAdoptedAlias 为 true 表示这次请求用的是老客户端持有的
+// 配对码字符串(不是会话 token),调用方可据此在响应里补发新 token 与升级提示。
+//
+// 安全约束(2.0 门 1.1):配对码原文不再作为会话主键;兼容别名只保存
+// sha256(code) → 会话 hash,且 24h 后硬性失效,之后老客户端必须重新扫码或升级。
+func (a *authStore) ResolveToken(tok string) (*Session, bool) {
+	if tok == "" {
+		return nil, false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := time.Now()
 	key := sessionKey(tok)
 	s, ok := a.sessions[key]
+	viaAlias := false
 	if !ok {
-		return nil
+		al, alOK := a.adoptedAliases[key]
+		if !alOK {
+			return nil, false
+		}
+		if now.Unix() >= al.Expires {
+			delete(a.adoptedAliases, key)
+			a.noteExpiredAliasLocked(key, al.Expires)
+			a.saveSessionsLocked()
+			return nil, false
+		}
+		s, ok = a.sessions[al.SessionHash]
+		if !ok {
+			delete(a.adoptedAliases, key)
+			a.saveSessionsLocked()
+			return nil, false
+		}
+		key = al.SessionHash
+		viaAlias = true
 	}
-	now := time.Now()
 	if a.expiredLocked(s, now) {
-		delete(a.sessions, key)
+		a.removeSessionLocked(key)
 		a.saveSessionsLocked()
-		return nil
+		return nil, false
 	}
 	// 用户被禁用后旧 token 必须立刻失效。这里**不删除**会话:重新启用同一账号后
 	// 原会话可以恢复,符合「禁用 = 临时停权」而不是「注销」的语义。
@@ -88,12 +166,12 @@ func (a *authStore) Get(tok string) *Session {
 	if s.UserID != "" {
 		u := a.findByID(s.UserID)
 		if u == nil {
-			delete(a.sessions, key)
+			a.removeSessionLocked(key)
 			a.saveSessionsLocked()
-			return nil
+			return nil, false
 		}
 		if u.Disabled {
-			return nil
+			return nil, false
 		}
 		s.Role = u.Role
 		s.Username = u.Username
@@ -103,7 +181,7 @@ func (a *authStore) Get(tok string) *Session {
 	if now.Unix()-a.sessSavedAt >= 60 {
 		a.saveSessionsLocked()
 	}
-	return s
+	return s, viaAlias
 }
 
 // NewSession 用随机 token 建立一个正式会话(配对码换取会话时用)。
@@ -122,36 +200,52 @@ func (a *authStore) NewSession(userID, username, role, ip string) *Session {
 	return s
 }
 
-// AdoptSession 把「调用方已经在用的某个字符串」直接登记成一个会话,不做随机化。
-// 用途:老版本 App 扫二维码时会把二维码里的凭据原样存成自己的 token,
-// 服务端只能在首次使用时把它升级成会话;若换一个 token 字符串,老 App 拿不到,
-// 就会立刻 401。因此这里沿用原字符串,幂等(已存在则直接返回)。
+// AdoptSession 把「老客户端正在当凭据用的配对码」升级成正式会话(2.0 门 1.1)。
 //
-// 这种会话会被打上 Adopted 标记,并受 adoptedSessionTTL 的硬性绝对寿命约束:
-// 那枚码曾经出现在二维码截图 / 聊天记录里,不能当成一把可以长期使用的钥匙。
-// 新客户端应走 /api/pair/claim,换取一枚与原码无关的全新随机 token。
+// 2.0 起不再把配对码原文当会话令牌:这里签发一枚全新随机 token(返回值的 Token
+// 字段,调用方经 X-Session-Token 响应头下发给能识别的客户端),会话主键是随机
+// token 的 sha256;配对码本身只登记一条 24h 的兼容别名(只存 sha256(code)),
+// 让还在用旧版 App(≤2.4.27)的客户端在过渡期内继续可用。别名到期后该码彻底
+// 失效,老客户端需升级(≥2.4.28 走 /api/pair/claim)或重新扫码。
+//
+// 幂等:同一个配对码再次调用返回同一个会话(此时 Token 可能为空——进程重启后
+// 原始 token 不落盘,新 token 只能在下发那一刻拿到)。
 func (a *authStore) AdoptSession(tok, userID, username, role, ip string) *Session {
 	if tok == "" {
 		return nil
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	key := sessionKey(tok)
-	if s, ok := a.sessions[key]; ok {
-		return s
+	if a.adoptedAliases == nil {
+		a.adoptedAliases = map[string]*adoptedAliasEntry{}
 	}
 	now := time.Now()
-	id := tok
-	if len(id) > 6 {
-		id = id[:6]
+	codeKey := sessionKey(tok)
+	if al, ok := a.adoptedAliases[codeKey]; ok {
+		if now.Unix() < al.Expires {
+			if s, ok := a.sessions[al.SessionHash]; ok {
+				return s
+			}
+		}
+		delete(a.adoptedAliases, codeKey)
 	}
+	// 兼容旧路径:调用方已经把该字符串登记成会话主键(正常不会再发生)。
+	if s, ok := a.sessions[codeKey]; ok {
+		return s
+	}
+	token := randHex(24)
+	skey := sessionKey(token)
 	s := &Session{
-		Token: tok, TokenHash: key, ID: id,
+		Token: token, TokenHash: skey, ID: token[:6],
 		UserID: userID, Username: username, Role: role,
 		IP: ip, Created: now.Unix(), LastSeen: now.Unix(),
 		Adopted: true,
 	}
-	a.sessions[key] = s
+	a.sessions[skey] = s
+	a.adoptedAliases[codeKey] = &adoptedAliasEntry{
+		CodeHash: codeKey, SessionHash: skey,
+		Expires: now.Add(adoptedSessionTTL).Unix(),
+	}
 	a.saveSessionsLocked()
 	return s
 }
@@ -159,7 +253,12 @@ func (a *authStore) AdoptSession(tok, userID, username, role, ip string) *Sessio
 func (a *authStore) Logout(tok string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	delete(a.sessions, sessionKey(tok))
+	key := sessionKey(tok)
+	if al, ok := a.adoptedAliases[key]; ok {
+		delete(a.adoptedAliases, key)
+		a.removeSessionLocked(al.SessionHash)
+	}
+	a.removeSessionLocked(key)
 	a.saveSessionsLocked()
 }
 
@@ -176,7 +275,7 @@ func (a *authStore) RevokeByIP(ip, exceptHash string) int {
 		if s.IP != ip || key == exceptHash {
 			continue
 		}
-		delete(a.sessions, key)
+		a.removeSessionLocked(key)
 		n++
 	}
 	if n > 0 {
@@ -215,7 +314,7 @@ func (a *authStore) Sessions(caller *Session) []SessionInfo {
 	out := make([]SessionInfo, 0, len(a.sessions))
 	for key, s := range a.sessions {
 		if a.expiredLocked(s, now) {
-			delete(a.sessions, key)
+			a.removeSessionLocked(key)
 			continue
 		}
 		// 非管理员只能看到自己的会话(会话列表里有 IP、活跃时间等情报,不该跨账号可见)。
@@ -261,7 +360,7 @@ func (a *authStore) Revoke(idPrefix string, caller *Session) (int, error) {
 			denied = true
 			continue
 		}
-		delete(a.sessions, key)
+		a.removeSessionLocked(key)
 		removed++
 	}
 	if removed == 0 {
@@ -299,4 +398,3 @@ func (a *authStore) IdleMinutes() int {
 }
 
 // ---------------- 请求上下文里的当前用户 ----------------
-

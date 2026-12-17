@@ -1,6 +1,6 @@
 # 服务端 2.0 准入门槛
 
-> 更新：2026-12-17。当前服务端 **1.19.0**（权威源 `server/config.go:10` 的 `const Version`）；Android 2.4.87 / vc298、Web 2.5.61。
+> 更新：2026-12-18。当前服务端 **1.19.0**（权威源 `server/config.go:10` 的 `const Version`）；Android 2.4.87 / vc298、Web 2.5.61。
 > 性质：本文是**版本准入判定标准**，不是已排期的承诺，也不要求"性能优化到极致"。它回答一个问题——服务端做到什么程度，可以名正言顺升 2.0。
 > 口径来源：本项目 `CHANGELOG.md` 的 2.0 先例、`docs/ROADMAP_BACKLOG.md`、`docs/PROJECT_PERFORMANCE_2026-12-04.md`、`docs/PERF_BASELINE_2026-12.md`、`docs/FEATURE_ROADMAP.md`。每条门槛都附**当前证据**，复核后若已闭环请销账、不要重复排期。
 
@@ -14,13 +14,15 @@
 
 ## 1. 门 1（硬门槛，不满足不发版）
 
-### 1.1 卸载配对码直升级会话的兼容路径
+### 1.1 卸载配对码直升级会话的兼容路径 —— ✅ 已完成（2026-12-18，代码与测试落地）
 
 这是文档里**唯一明确点名要留到大版本处理**的破坏性项。
 
 - 证据：`CHANGELOG.md:654` 原文——"≤2.4.27 的老客户端仍走「配对码直接升级成长期会话」的兼容路径（令牌即码值），**建议下个大版本移除该兼容**"。
 - 代码位置：`server/api.go:402` 的 `s.auth.AdoptSession(...)`、`server/session.go:125-133`（注释直言"不做随机化"）、`server/p0_hardening_test.go:129-138`（幂等与 `Adopted` 标记断言）。
-- 2.0 该做的事：`AdoptSession` 改为**签发新的随机 token 返回给调用方**，不再把配对码原文当会话令牌；老客户端的兼容分支若必须保留，限制 TTL（如 24h）并在响应里给出升级提示。
+- 2.0 已做：`AdoptSession` 改为**签发全新随机 token**（`server/session.go:203-259`），会话主键是随机 token 的 sha256，配对码原文不再登记为会话主键；配对码只登记一条 24h 兼容别名（只存 `sha256(code) → 会话 hash`，不存原文，`server/auth_store.go:96-110` 的 `adoptedAliasEntry` / `adoptedSessionTTL`），老客户端（≤2.4.27）在过渡期内继续可用，别名到期后 401 并返回 `code=pair_code_session_expired` 提示重新扫码/升级（`server/api.go:420-425`）；首次签发/别名访问时经响应头 `X-Session-Token` 下发新 token、`X-Session-Upgrade` 提示改走 `/api/pair/claim`（`server/api.go:407-418,431-436`）。
+- 迁移与吊销：旧版落盘的 Adopted 会话（主键 = 配对码 hash）在载入时就地迁移成新随机会话主键 + 别名（`server/auth_store.go:279-342`，过期旧会话直接丢弃）；Logout / Revoke / RevokeByIP / Sessions 清理 / SetDisabled / DeleteUser 统一走 `removeSessionLocked` 连带清别名（`server/session.go:67-74`、`server/auth_store.go:606-612,644-648`），别名不能成为绕过吊销的后门。
+- 测试：`server/session_adopted_test.go`（随机 token、落盘不含原文、重启持久、24h 硬到期与升级提示、全吊销路径、旧格式迁移/过期丢弃、响应头）、`server/p0_hardening_test.go:117-181`、`server/paircode_test.go:352-407`；`go test ./...` 与 `go vet ./...` 全绿。
 - 发布要求：这是破坏性变更，必须在 `CHANGELOG.md` 的 2.0 条目写清兼容性说明（哪些老客户端会受影响、如何升级）。新客户端已走 `/api/pair/claim`，不受影响。
 
 ### 1.2 安全欠账：先复核，别照抄 backlog
@@ -34,7 +36,14 @@
 | 限流 | ✅ **通用层已落地，需复核专项** | `server/rate_limit.go:38-141` 滑动窗口、`api.go:187` 包住整个 `/api` 子链、`api.go:232` 包住公开链、`inbox.go:689` 匿名上传按 IP 限流 |
 | 会话哈希 / 锁定持久化 / 安全头 / XFF 信任策略 / 口令常量时间比较 / 非 admin 白名单默认拒绝 | ✅ 已落地 | `ROADMAP_BACKLOG.md:190` 自身已列"已完成"部分 |
 
-**结论**：门 1 在安全上的实际要求转为**复核项**——确认分享下载与分块上传是否有针对目标的专项限速（通用 IP 级限流已覆盖洪水场景），以及删除操作的独立审计记录（`FEATURE_ROADMAP.md:62` 仍标删除审计缺）。复核后若确认缺失，作为 2.0 收口项补齐；若已存在，直接销账。
+**复核结论（2026-12-18，门 1.2 已补齐并销账）**：
+
+- 通用 IP 限流与上传 chunk 并发/带宽限速原本已存在（`rate_limit.go`、`throttle.go`）。
+- 本轮补齐两处缺口：① 分享四条路径 `/api/share/{id}`（含密码校验失败）、`/api/share/{id}/raw`、`/api/share/{id}/ticket`、`/api/sl/{ticket}` 按 `(share id, clientIP)` 60 次/分钟滑动窗口限流：超限 429 + `Retry-After`，被限流记入分享访问日志 `result=rate_limited`，票据兑换被限流不消耗一次性票据（`rate_limit.go` 的 `rateShareTargetMax` / `shareRateLimiterOf` / `allowShareTarget`，`share_audit.go` 的 `shareRateLimited`，`security.go`、`share_ticket.go`）。② 上传控制接口 `init/status/abort` 按 IP 合计 60 次/分钟（chunk/complete 不叠加，仍由 throttle 的并发+带宽覆盖，`rateUploadControlMax` / `uploadControlLimit` / `allowUploadControl`，`api.go:187` 串联）。③ 空间删除消息（单条/批量）、清理对话空间、删除会话成功路径写独立 `AuditEntry`（`audit.go` 新增 `auditActionSpaceDeleteMessage` / `auditActionSpaceCleanup` / `auditActionSpaceDeleteConv` 与 `addAudit`；`space_handlers.go` 的 `handleSpaceDelete` / `handleSpaceCleanup`、`space_conv_handlers.go` 的 `handleSpaceDeleteConversation`）。
+- 回归测试：`server/gate12_ratelimit_audit_test.go` 8 项（上传控制限流与恢复、分享密码失败计入限流、raw+ticket 共享额度、票据兑换限流不烧票据、limiter sweep 回收、空间三类删除审计）。
+- 文档同步：`docs/ROADMAP_BACKLOG.md` BL-023 已更新为「已完成（2026-12-18 复核）」，`FEATURE_ROADMAP.md:62` 的「删除操作暂无独立审计记录」表述一并按此修订；GATE 中 govulncheck 行号以 `.github/workflows/ci.yml` 实际为准。
+
+> 遗留可调项：上传控制 60 次/IP/分钟对高频状态轮询偏紧、分享 raw 的 Range 拖动按次计数，阈值集中在 `rate_limit.go` 常量可按真机流量调高。
 
 ### 1.3 性能验收门禁（当前最大欠账）
 

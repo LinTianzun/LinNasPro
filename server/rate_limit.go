@@ -25,6 +25,14 @@ const (
 	// rateSweepEvery 每多少次请求做一次全表清理,防止 map 随来源 IP
 	// 无限增长(每个来过一次的 IP 都留一个 key)。
 	rateSweepEvery = 512
+	// rateShareTargetMax 是单个分享对单个来源 IP 每分钟的访问上限,
+	// 覆盖密码校验、内容读取、票据签发与兑换。通用 IP 限流是 600/min,
+	// 这层按 (share id, clientIP) 收紧,防止针对某一个分享的密码爆破与刷取。
+	rateShareTargetMax = 60
+	// rateUploadControlMax 是单 IP 每分钟 init/status/abort 三个控制接口的
+	// 合计上限。分片(chunk)不在这里限:它已由并发闸门 + 带宽限速覆盖,
+	// 且正常上传的分片请求量远高于 60/min。
+	rateUploadControlMax = 60
 )
 
 var (
@@ -77,13 +85,23 @@ func (rl *rateLimiter) allow(key string, max int) (bool, time.Duration) {
 	return false, retry
 }
 
-// sweep 清掉空 key。窗口滑过后 key 自然变空,这里统一回收。
+// sweep 清掉过期的窗口外时间戳并回收空 key,保证 map 与切片不随历史来源无限增长。
 func (rl *rateLimiter) sweep() {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
+	cut := rl.now().Add(-rateWindow)
 	for k, hs := range rl.hits {
-		if len(hs) == 0 {
+		n := 0
+		for _, ts := range hs {
+			if ts.After(cut) {
+				hs[n] = ts
+				n++
+			}
+		}
+		if n == 0 {
 			delete(rl.hits, k)
+		} else {
+			rl.hits[k] = hs[:n]
 		}
 	}
 }
@@ -126,13 +144,67 @@ func (s *Server) rateLimit(next http.Handler) http.Handler {
 		rl := s.rateLimiterOf()
 		ok, retry := rl.allow(clientIP(r), max)
 		if !ok {
-			secs := int64(retry.Seconds()) + 1
-			w.Header().Set("Retry-After", strconv.FormatInt(secs, 10))
-			writeErr(w, http.StatusTooManyRequests, "请求过于频繁,请稍后再试")
+			writeRateLimited(w, "请求过于频繁,请稍后再试", retry)
 			return
 		}
 		if rl.tick() {
 			rl.sweep()
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// writeRateLimited 写出 429 并带 Retry-After(秒,向上取整到至少 1 秒)。
+func writeRateLimited(w http.ResponseWriter, msg string, retry time.Duration) {
+	secs := int64(retry.Seconds()) + 1
+	w.Header().Set("Retry-After", strconv.FormatInt(secs, 10))
+	writeErr(w, http.StatusTooManyRequests, msg)
+}
+
+// shareRateLimiterOf / uploadRateLimiterOf 惰性初始化按目标的专项限流器。
+func (s *Server) shareRateLimiterOf() *rateLimiter {
+	s.shareRLOnce.Do(func() { s.shareRateLimiter = newRateLimiter() })
+	return s.shareRateLimiter
+}
+
+func (s *Server) uploadRateLimiterOf() *rateLimiter {
+	s.uploadRLOnce.Do(func() { s.uploadRateLimiter = newRateLimiter() })
+	return s.uploadRateLimiter
+}
+
+// allowUploadControl 按来源 IP 对上传控制接口(init/status/abort)合计限流。
+func (s *Server) allowUploadControl(ip string) (bool, time.Duration) {
+	rl := s.uploadRateLimiterOf()
+	ok, retry := rl.allow("upload\x00"+ip, rateUploadControlMax)
+	if rl.tick() {
+		rl.sweep()
+	}
+	return ok, retry
+}
+
+// allowShareTarget 按 (分享 id, 来源 IP) 做滑动窗口限流。
+func (s *Server) allowShareTarget(shareID, ip string) (bool, time.Duration) {
+	rl := s.shareRateLimiterOf()
+	ok, retry := rl.allow("share\x00"+shareID+"\x00"+ip, rateShareTargetMax)
+	if rl.tick() {
+		rl.sweep()
+	}
+	return ok, retry
+}
+
+// uploadControlLimit 只拦 /api/upload/init、status、abort 三个控制接口;
+// 分片(chunk)与完成(complete)不在此限,分别由 throttle 与单次收尾覆盖。
+func (s *Server) uploadControlLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/upload/init", "/api/upload/status", "/api/upload/abort":
+		default:
+			next.ServeHTTP(w, r)
+			return
+		}
+		if ok, retry := s.allowUploadControl(clientIP(r)); !ok {
+			writeRateLimited(w, "上传操作过于频繁,请稍后再试", retry)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})

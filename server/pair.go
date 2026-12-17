@@ -140,7 +140,8 @@ func (s *Server) PairInfoFor(ip string) PairInfo {
 }
 
 // PairInfoForConnect 生成带配对码的 payload(仅供已登录的配对页 / 引导页)。
-// 配对码短时效、绑定签发者身份,首次当凭据使用时升级成正式会话。
+// 配对码短时效、绑定签发者身份,首次当凭据使用时升级成正式会话
+// (2.0 起会话令牌为全新随机串,配对码只作 24h 兼容别名)。
 func (s *Server) PairInfoForConnect(ip, userID, username, role string) PairInfo {
 	code := s.pairCodeStoreOf().Mint(userID, username, role, time.Now())
 	return s.pairInfo(ip, code, int(pairCodeTTL/time.Second))
