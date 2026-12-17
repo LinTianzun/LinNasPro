@@ -84,4 +84,24 @@ describe('app store 轮询', () => {
     expect(delays).toEqual([30000, 30000, 60000])
   })
 
+  it('健康轮询只在服务器名变化时改写标题(N-W-6)', async () => {
+    document.title = '文件浏览 · NAS旧名 · LinNasPro'
+    const app = useAppStore()
+
+    // 第一次:名字变了 → 改写 base
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({ ok: true, version: '1', name: 'NAS新名', checks: {} }))))
+    await app.refreshHealth()
+    expect(document.title).toBe('NAS新名 · LinNasPro')
+
+    // 第二次:名字没变 → 不覆盖(router.afterEach 写的页面标题得以保留)
+    document.title = '任务中心 · NAS新名 · LinNasPro'
+    await app.refreshHealth()
+    expect(document.title).toBe('任务中心 · NAS新名 · LinNasPro')
+
+    // 名字再次变化 → 才改写
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(jsonResponse({ ok: true, version: '1', name: 'NAS又改名', checks: {} }))))
+    await app.refreshHealth()
+    expect(document.title).toBe('NAS又改名 · LinNasPro')
+  })
+
 })

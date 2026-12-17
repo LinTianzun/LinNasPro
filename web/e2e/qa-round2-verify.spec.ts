@@ -23,7 +23,7 @@ function comboMeta(vpath: string, name: string, isDir: boolean, kind = isDir ? '
 }
 
 function lsItem(name: string, isDir = false) {
-  return { name, isDir, size: isDir ? 0 : 4096, mtime: 1707000000 }
+  return { name, isDir, size: isDir ? 0 : 4096, modTime: 1707000000 }
 }
 
 /** 独立 mock:合集 = 一个系列文件夹;目录里 3 集视频 + 1 张图片;媒体索引放一条异目录诱饵。 */

@@ -27,6 +27,15 @@ export const aggCache = new Map<string, { rows: AggRow[]; total: number; at: num
 
 /** 聚合范围的离线兜底缓存:key 与 aggCache 相同(scope+筛选快照),落 localStorage。 */
 const aggOfflineCache = new OfflineCache({ keyPrefix: 'lnp:offline:agg' })
+
+/**
+ * 写操作后让某聚合范围的所有缓存(内存 + 离线兜底)一起失效。
+ * 只清内存 aggCache 不够:离线兜底仍留着旧页,断网重进会把删掉的条目画回来(W-03)。
+ */
+export function invalidateAggOffline(sc: AggScope): void {
+  for (const k of Array.from(aggCache.keys())) if (k.startsWith(`${sc}|`)) aggCache.delete(k)
+  aggOfflineCache.removePrefix(`${sc}|`)
+}
 export type RailLib = OverviewResp['libs'][number]
 
 export interface AggQuery {

@@ -8,7 +8,7 @@ const many = Array.from({ length: 60 }, (_, i) => ({
   size: i === 0 ? 0 : 1024 * 100,
   isDir: i === 0,
   vpath: `/lib1/${i === 0 ? '相册目录' : `图片_${String(i).padStart(3, '0')}.jpg`}`,
-  mtime: 1735689600,
+  modTime: 1735689600,
 }))
 
 test.beforeEach(async ({ page, setupMock }) => {

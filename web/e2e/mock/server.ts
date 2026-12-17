@@ -218,9 +218,9 @@ export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> 
     status: 200,
     body: {
       entries: [
-        { name: '2024年春节.mp4', size: 1_258_291_200, isDir: false, vpath: '/lib1/2024年春节.mp4', mtime: 1735689600 },
-        { name: '家庭照片', size: 0, isDir: true, vpath: '/lib1/家庭照片', mtime: 1735689600 },
-        { name: '个人文档.txt', size: 2048, isDir: false, vpath: '/lib1/个人文档.txt', mtime: 1735689600 },
+        { name: '2024年春节.mp4', size: 1_258_291_200, isDir: false, vpath: '/lib1/2024年春节.mp4', modTime: 1735689600 },
+        { name: '家庭照片', size: 0, isDir: true, vpath: '/lib1/家庭照片', modTime: 1735689600 },
+        { name: '个人文档.txt', size: 2048, isDir: false, vpath: '/lib1/个人文档.txt', modTime: 1735689600 },
       ],
       total: 3,
     },
@@ -231,9 +231,9 @@ export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> 
     status: 200,
     body: {
       entries: [
-        { name: '2024年春节.mp4', size: 1_258_291_200, isDir: false, vpath: '/lib1/2024年春节.mp4', mtime: 1735689600 },
-        { name: '家庭照片', size: 0, isDir: true, vpath: '/lib1/家庭照片', mtime: 1735689600 },
-        { name: '个人文档.txt', size: 2048, isDir: false, vpath: '/lib1/个人文档.txt', mtime: 1735689600 },
+        { name: '2024年春节.mp4', size: 1_258_291_200, isDir: false, vpath: '/lib1/2024年春节.mp4', modTime: 1735689600 },
+        { name: '家庭照片', size: 0, isDir: true, vpath: '/lib1/家庭照片', modTime: 1735689600 },
+        { name: '个人文档.txt', size: 2048, isDir: false, vpath: '/lib1/个人文档.txt', modTime: 1735689600 },
       ],
       total: 3,
     },

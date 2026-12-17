@@ -138,8 +138,8 @@ test.describe('QA 复验:合集下钻', () => {
       const entries =
         vpath === '/lib1/家庭照片'
           ? [
-              { name: '子目录', size: 0, isDir: true, mtime: 1 },
-              { name: '拜年.jpg', size: 100, isDir: false, mtime: 1 },
+              { name: '子目录', size: 0, isDir: true, modTime: 1 },
+              { name: '拜年.jpg', size: 100, isDir: false, modTime: 1 },
             ]
           : []
       await route.fulfill({

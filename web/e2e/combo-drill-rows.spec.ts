@@ -213,7 +213,7 @@ test.describe('下钻容器工具条两行', () => {
     await mockCollection(page)
     await page.route('**/api/ls*', async (route) => {
       const vpath = new URL(route.request().url()).searchParams.get('vpath') || ''
-      const entries = vpath === '/lib1/家庭照片' ? [{ name: '拜年.jpg', size: 100, isDir: false, mtime: 1 }] : []
+      const entries = vpath === '/lib1/家庭照片' ? [{ name: '拜年.jpg', size: 100, isDir: false, modTime: 1 }] : []
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

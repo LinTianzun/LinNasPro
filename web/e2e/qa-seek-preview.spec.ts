@@ -6,9 +6,9 @@ import { test, expect } from './fixtures'
 import { setupDataMock } from './mock/data'
 import { login } from './helpers'
 
-// 仓库里现成的真实 JPEG 缩略图,确保浏览器 <img onload> 一定能触发。
+// 仓库里现成的真实 JPEG 缩略图(demo-data 缩略图),确保浏览器 <img onload> 一定能触发。
 const FAKE_JPEG = readFileSync(
-  fileURLToPath(new URL('../../.probe/data/thumbs/0e1b6da8989978ecded34cbefef144a5f5fcbb5d/240_1794332050577487100.jpg', import.meta.url)),
+  fileURLToPath(new URL('../../release/linNasPro-demo-data/thumbs/16d95514534e71a9cecc66d31f886feba48093db.jpg', import.meta.url)),
 )
 
 async function openVideoPlayer(page: import('@playwright/test').Page) {

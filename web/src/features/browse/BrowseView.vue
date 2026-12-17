@@ -58,7 +58,7 @@ import { nextCursorIndex, cursorRange } from './browseMath'
 import { dirQueryOf, normalizeDirPath, sameQuery } from './browseRoute'
 import { useRecentDirs } from './useRecentDirs'
 import { useAggSelection } from './useAggSelection'
-import { useAggScope, aggCache } from './useAggScope'
+import { useAggScope, invalidateAggOffline } from './useAggScope'
 import { onRecovered } from '@/api/offline'
 import { useBrowseSync } from './useBrowseSync'
 import { useBrowseVirtual } from './useBrowseVirtual'
@@ -627,8 +627,8 @@ async function refreshAggAfterChange(libId?: string) {
   // 写操作后必须让缓存失效:loadRailLibs 末尾会再调 loadAgg,
   // 不清缓存的话删掉的条目还会从缓存里被画回来。
   const sc = aggScope.value
-  // 写操作后该范围所有筛选组合都失效,不能留着旧页把删掉的条目画回来。
-  if (sc) for (const k of Array.from(aggCache.keys())) if (k.startsWith(`${sc}|`)) aggCache.delete(k)
+  // 写操作后该范围所有筛选组合都失效,内存与离线兜底一起清(W-03)。
+  if (sc) invalidateAggOffline(sc)
   await loadRailLibs()
   if (libId && libId === store.libId) void store.refresh({ silent: true })
 }

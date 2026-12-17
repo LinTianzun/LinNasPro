@@ -452,7 +452,7 @@ test.describe('聚合范围一致性', () => {
     let lsHits = 0
     await page.route('**/api/favorites*', (route) => {
       const items = Array.from({ length: 30 }, (_, i) => ({
-        vpath: `/lib1/文件夹${i}`, name: `文件夹${i}`, isDir: true, addedAt: 1_760_000_000_000,
+        vpath: `/lib1/文件夹${i}`, name: `文件夹${i}`, isDir: true, addedAt: 1_760_000_000,
       }))
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items }) })
     })
@@ -461,7 +461,7 @@ test.describe('聚合范围一致性', () => {
       if (vpath.startsWith('/lib1/文件夹')) lsHits++
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
         lib: { id: 'lib1', name: '家庭影音', readOnly: false }, path: vpath, exists: true,
-        entries: [{ name: 'poster.jpg', isDir: false, size: 1, mtime: 1_760_000_000_000 }],
+        entries: [{ name: 'poster.jpg', isDir: false, size: 1, modTime: 1_760_000_000 }],
       }) })
     })
     await page.goto('/#/browse?scope=favorites')

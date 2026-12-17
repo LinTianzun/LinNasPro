@@ -7,22 +7,22 @@ import { test, expect, type Page } from './fixtures'
 import { setupDataMock } from './mock/data'
 import { login } from './helpers'
 
-const now = Date.now()
+const now = Math.floor(Date.now() / 1000)
 
-// 仓库里现成的真实 JPEG,确保 <img onload> 能触发(自造的极简 JPEG 浏览器解码不了)。
+// 仓库里现成的真实 JPEG(demo-data 缩略图),确保 <img onload> 能触发(自造的极简 JPEG 浏览器解码不了)。
 const FAKE_JPEG = readFileSync(
-  fileURLToPath(new URL('../../.probe/data/thumbs/0e1b6da8989978ecded34cbefef144a5f5fcbb5d/240_1794332050577487100.jpg', import.meta.url)),
+  fileURLToPath(new URL('../../release/linNasPro-demo-data/thumbs/16d95514534e71a9cecc66d31f886feba48093db.jpg', import.meta.url)),
 )
 
-/** 4 张可缩略图子项 + 目录 + 文档,验证真实渲染里的过滤与 4 张上限。 */
+/** 4 张可缩略图子项 + 目录 + 文档,验证真实渲染里的过滤与 4 张上限。modTime 是 unix 秒。 */
 const COLLAGE_ENTRIES = [
-  { name: '1.jpg', isDir: false, size: 10, mtime: now },
-  { name: '2.mp4', isDir: false, size: 10, mtime: now },
-  { name: '3.png', isDir: false, size: 10, mtime: now },
-  { name: '4.webp', isDir: false, size: 10, mtime: now },
-  { name: '5.jpeg', isDir: false, size: 10, mtime: now },
-  { name: '子目录', isDir: true, size: 0, mtime: now },
-  { name: '说明.txt', isDir: false, size: 10, mtime: now },
+  { name: '1.jpg', isDir: false, size: 10, modTime: now },
+  { name: '2.mp4', isDir: false, size: 10, modTime: now },
+  { name: '3.png', isDir: false, size: 10, modTime: now },
+  { name: '4.webp', isDir: false, size: 10, modTime: now },
+  { name: '5.jpeg', isDir: false, size: 10, modTime: now },
+  { name: '子目录', isDir: true, size: 0, modTime: now },
+  { name: '说明.txt', isDir: false, size: 10, modTime: now },
 ]
 
 async function mockFolderFavorite(page: Page, onLs?: () => void) {
@@ -43,8 +43,7 @@ async function mockFolderFavorite(page: Page, onLs?: () => void) {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ items: [{ vpath: '/lib1/相册', name: '相册', isDir: true, addedAt: now }] }),
-    })
+      body: JSON.stringify({ items: [{ vpath: '/lib1/相册', name: '相册', isDir: true, addedAt: now }] }),    })
   })
 }
 

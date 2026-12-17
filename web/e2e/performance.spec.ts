@@ -13,7 +13,7 @@ const BIG_ENTRIES = Array.from({ length: BIG_COUNT }, (_, i) => ({
   name: `测试文件-${String(i).padStart(3, '0')}.txt`,
   size: 1024 + i,
   isDir: false,
-  mtime: 1_760_000_000_000,
+  modTime: 1_760_000_000,
 }))
 
 /** 覆盖 /api/ls:任何目录都返回 400 条,库信息按 vpath 推导(与 mock/data.ts 的写法一致)。 */

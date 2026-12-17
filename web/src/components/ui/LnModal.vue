@@ -1,6 +1,15 @@
+<script lang="ts">
+// 多实例共享的模块级状态(title 序号 + 滚动锁计数)。
+// 放在非 setup 的 <script> 块里才是真正的模块级:script setup 的顶层 let 每个实例各有一份,
+// 计数栈会互相清零;且必须先于 setup 使用(TDZ)。
+let lnModalSeq = 0
+let lnModalLockCount = 0
+</script>
 <script setup lang="ts">
 // 模态对话框:Teleport + 遮罩 + ESC 关闭 + Enter 触发主按钮;radius-xl 大圆角(DESIGN.md 弹层规范)。
 // T-27:焦点圈闭——打开时记住触发元素并聚焦面板,Shift/Tab 在首尾之间循环,关闭时归还焦点。
+// N-W-4:aria-labelledby 绑定标题;body 滚动锁用计数栈管理,多弹层叠加时
+// 只有最后一个卸载才恢复 overflow,先关的不会把后开的滚动锁一起清掉。
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnIcon from './LnIcon.vue'
 
@@ -13,8 +22,24 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [v: boolean] }>()
 
 const panelRef = ref<HTMLElement | null>(null)
+const titleId = `ln-modal-title-${++lnModalSeq}`
 // 打开前的焦点持有者(按钮/链接等),关闭时归还,键盘用户不必重新 Tab 回原位。
 let lastActive: HTMLElement | null = null
+
+// body 滚动锁计数:持锁的组件卸载(onBeforeUnmount)时也要释放,
+// 否则「开着弹层直接路由跳转」会永久锁死页面滚动。
+let scrollLockHeld = false
+function acquireScrollLock(): void {
+  scrollLockHeld = true
+  lnModalLockCount++
+  if (lnModalLockCount === 1) document.body.style.overflow = 'hidden'
+}
+function releaseScrollLock(): void {
+  if (!scrollLockHeld) return
+  scrollLockHeld = false
+  lnModalLockCount = Math.max(0, lnModalLockCount - 1)
+  if (lnModalLockCount === 0) document.body.style.overflow = ''
+}
 
 function close() {
   emit('update:modelValue', false)
@@ -75,12 +100,16 @@ function onKey(e: KeyboardEvent) {
 }
 
 onMounted(() => window.addEventListener('keydown', onKey))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
+  releaseScrollLock()
+})
 
 watch(
   () => props.modelValue,
   (open) => {
-    document.body.style.overflow = open ? 'hidden' : ''
+    if (open) acquireScrollLock()
+    else releaseScrollLock()
     if (open) {
       lastActive = document.activeElement as HTMLElement | null
       void nextTick(focusFirst)
@@ -97,10 +126,10 @@ watch(
   <Teleport to="body">
     <Transition name="ln-modal">
       <div v-if="modelValue" class="ln-modal__mask" @click.self="close">
-        <div ref="panelRef" class="ln-modal__panel" :style="{ maxWidth: width ?? '480px' }" role="dialog" aria-modal="true">
+        <div ref="panelRef" class="ln-modal__panel" :style="{ maxWidth: width ?? '480px' }" role="dialog" aria-modal="true" :aria-labelledby="title ? titleId : undefined">
           <header v-if="title || $slots.header" class="ln-modal__head">
             <slot name="header">
-              <h2 class="ln-modal__title">{{ title }}</h2>
+              <h2 :id="titleId" class="ln-modal__title">{{ title }}</h2>
             </slot>
             <button class="ln-modal__close" type="button" title="关闭" @click="close">
               <LnIcon name="x" :size="18" />

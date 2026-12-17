@@ -192,6 +192,31 @@ export class OfflineCache {
     }
   }
 
+  /** 按 key 前缀批量删除(如写操作后按 scope 前缀失效整个聚合范围的离线兜底)。 */
+  removePrefix(prefix: string): void {
+    if (!this.storage) return
+    const metas = this.readIndex()
+    const kept: CacheMeta[] = []
+    for (const m of metas) {
+      if (m.key.startsWith(prefix)) {
+        try {
+          this.storage.removeItem(this.dataKey(m.key))
+        } catch {
+          /* ignore */
+        }
+      } else {
+        kept.push(m)
+      }
+    }
+    if (kept.length !== metas.length) {
+      try {
+        this.writeIndex(kept)
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   clear(): void {
     if (!this.storage) return
     const metas = this.readIndex()

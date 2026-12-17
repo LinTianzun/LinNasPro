@@ -8,8 +8,8 @@ const json = (route: any, body: unknown) =>
   route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
 
 const ENTRIES = [
-  { name: '甲.txt', size: 10, isDir: false, mtime: 1_760_000_000_000 },
-  { name: '乙.txt', size: 20, isDir: false, mtime: 1_760_000_000_000 },
+  { name: '甲.txt', size: 10, isDir: false, modTime: 1_760_000_000 },
+  { name: '乙.txt', size: 20, isDir: false, modTime: 1_760_000_000 },
 ]
 
 /** 浏览器里模拟「切回前台」:可见性是只读属性,只能覆盖 getter 再派事件。 */

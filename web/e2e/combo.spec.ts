@@ -274,11 +274,11 @@ test.describe('合集与收藏夹', () => {
       const entries =
         vpath === '/lib1/家庭照片'
           ? [
-              { name: '子目录', size: 0, isDir: true, mtime: 1 },
-              { name: '拜年.jpg', size: 100, isDir: false, mtime: 1 },
+              { name: '子目录', size: 0, isDir: true, modTime: 1 },
+              { name: '拜年.jpg', size: 100, isDir: false, modTime: 1 },
             ]
           : vpath === '/lib1/家庭照片/子目录'
-            ? [{ name: '深层.txt', size: 10, isDir: false, mtime: 1 }]
+            ? [{ name: '深层.txt', size: 10, isDir: false, modTime: 1 }]
             : []
       await route.fulfill({
         status: 200,
@@ -573,9 +573,9 @@ test.describe('音乐播放页', () => {
       const vpath = u.searchParams.get('vpath') || ''
       const entries = vpath === '/lib1/动漫系列'
         ? [
-            { name: '第02集.mp4', size: 2048, isDir: false, mtime: 1 },
-            { name: '封面.jpg', size: 100, isDir: false, mtime: 1 },
-            { name: '第01集.mp4', size: 2048, isDir: false, mtime: 1 },
+            { name: '第02集.mp4', size: 2048, isDir: false, modTime: 1 },
+            { name: '封面.jpg', size: 100, isDir: false, modTime: 1 },
+            { name: '第01集.mp4', size: 2048, isDir: false, modTime: 1 },
           ]
         : []
       void route.fulfill({

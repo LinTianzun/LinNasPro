@@ -62,11 +62,11 @@ export const OVERVIEW = {
   },
 }
 
-/** 文件浏览：/api/ls 的三条固定条目（与 server.ts 保持一致，便于断言）。 */
+/** 文件浏览：/api/ls 的三条固定条目（与 server.ts 保持一致，便于断言）。modTime 是 unix 秒（与 LsEntry 契约一致）。 */
 export const LS_ENTRIES = [
-  { name: '2024年春节.mp4', size: 1_258_291_200, isDir: false, vpath: '/lib1/2024年春节.mp4', mtime: now },
-  { name: '家庭照片', size: 0, isDir: true, vpath: '/lib1/家庭照片', mtime: now },
-  { name: '个人文档.txt', size: 2048, isDir: false, vpath: '/lib1/个人文档.txt', mtime: now },
+  { name: '2024年春节.mp4', size: 1_258_291_200, isDir: false, vpath: '/lib1/2024年春节.mp4', modTime: now },
+  { name: '家庭照片', size: 0, isDir: true, vpath: '/lib1/家庭照片', modTime: now },
+  { name: '个人文档.txt', size: 2048, isDir: false, vpath: '/lib1/个人文档.txt', modTime: now },
 ]
 
 /** 搜索命中：文件名搜索结果。 */

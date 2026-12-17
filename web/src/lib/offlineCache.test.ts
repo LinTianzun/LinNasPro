@@ -58,6 +58,22 @@ describe('OfflineCache 基本读写', () => {
     expect(storage.length).toBe(0)
   })
 
+  it('removePrefix 按 key 前缀批量失效,不误伤其它前缀(W-03)', () => {
+    const c = new OfflineCache({ storage })
+    c.write('trash|q=', { rows: [1] })
+    c.write('trash|q=春', { rows: [2] })
+    c.write('favorites|q=', { rows: [3] })
+    c.write('collections|q=', { rows: [4] })
+    c.removePrefix('trash|')
+    expect(c.has('trash|q=')).toBe(false)
+    expect(c.has('trash|q=春')).toBe(false)
+    expect(c.has('favorites|q=')).toBe(true)
+    expect(c.has('collections|q=')).toBe(true)
+    // 索引也同步收缩:读回 favorites 仍命中,且索引里没有 trash 残留
+    expect(c.read<{ rows: number[] }>('favorites|q=')?.value.rows).toEqual([3])
+    expect(c.entries().some((m) => m.key.startsWith('trash|'))).toBe(false)
+  })
+
   it('注入 null storage 时全部降级为 no-op,不抛异常', () => {
     const c = new OfflineCache({ storage: null })
     expect(c.write('a', 1)).toBe(false)

@@ -24,6 +24,11 @@ let healthReq: AbortController | null = null
 let spaceReq: AbortController | null = null
 let notifyReq: AbortController | null = null
 
+// 标签页标题的「服务器名」基础段:router.afterEach 会基于 document.title 重算
+// `${页面标题} · ${base}`,健康轮询只在服务器名真正变化时更新这个 base,
+// 否则 30s 轮询会把 afterEach 写好的「页面 · base」覆盖回服务器名(N-W-6)。
+let lastTitleBase = ''
+
 function clearPollTimers() {
   if (pollTimer !== null) {
     window.clearInterval(pollTimer)
@@ -99,7 +104,13 @@ export const useAppStore = defineStore('app', {
         this.serverName = h.name || 'LinNasPro'
         this.version = h.version
         this.conn = 'ok'
-        document.title = h.name ? `${h.name} · LinNasPro` : 'LinNasPro'
+        // 只在服务器名变化时改写标题 base 段:router.afterEach 写的「页面 · base」
+        // 会被 30s 轮询覆盖,导致停留超 30s 标签页标题跳回服务器名(N-W-6)。
+        const base = h.name ? `${h.name} · LinNasPro` : 'LinNasPro'
+        if (base !== lastTitleBase) {
+          lastTitleBase = base
+          document.title = base
+        }
       } catch {
         // 主动 abort(页面离开)不算服务不可达。
         if (!ctrl.signal.aborted) this.conn = 'down'
