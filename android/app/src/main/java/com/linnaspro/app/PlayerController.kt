@@ -46,6 +46,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.cache.CacheDataSource
@@ -355,6 +356,12 @@ class PlayerController(internal val host: PlayerHost) {
 
         override fun onPlayerError(error: PlaybackException) {
             if (!tryPlaybackFallback()) showPlaybackError(error)
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            // 转码 mp4 带内嵌 mov_text 字幕轨,与外挂 SubtitleConfiguration 竞争文本轨:
+            // 轨道列表变化后把选择钉回外挂字幕组(关闭外挂字幕时只清文本覆盖,内嵌轨仍按默认选)。
+            pinExternalSubtitle(tracks)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -794,12 +801,17 @@ class PlayerController(internal val host: PlayerHost) {
         val builder = MediaItem.Builder().setUri(url)
         sub?.let {
             try {
+                // 整片绝对时间轴的字幕:转码流从 t 秒起播(播放器时间轴从 0 开始)时,
+                // 给字幕 URL 带 shift=<秒> 让服务端把 cue 前移;切档/换位置重建 MediaItem 时按新 URL 重算。
+                val subUrl = shiftedSubtitleUrl(it, url)
                 builder.setSubtitleConfigurations(
                     listOf(
-                        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(it))
+                        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(subUrl))
+                            // 侧载字幕轨用固定 Format.id,onTracksChanged 据此认出来并钉住轨道选择
+                            .setId(EXTERNAL_SUBTITLE_TRACK_ID)
                             // 服务端 /api/subtitle/content 统一输出 WebVTT;file:// 本地字幕按扩展名判断
                             .setMimeType(
-                                if (it.startsWith("file:")) when (it.substringAfterLast('.', "").lowercase()) {
+                                if (subUrl.startsWith("file:")) when (subUrl.substringAfterLast('.', "").lowercase()) {
                                     "vtt" -> "text/vtt"
                                     "ass", "ssa" -> "text/x-ssa"
                                     else -> "application/x-subrip"

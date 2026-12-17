@@ -51,7 +51,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -348,20 +347,12 @@ internal fun PlayerEpisodeRow(
     selected: Boolean,
     thumbUrlOf: (String) -> String,
     onClick: () -> Unit,
-    onDark: Boolean = true,
 ) {
-    // 横屏浮层恒为深色底,固定白字;竖屏底部抽屉跟随主题色
+    // 文字色跟随主题(TextBody/TextDim 取自 playerGlass,深色播放器为白字、浅色主题为深色字):
+    // 浅色横屏面板原沿用深色浮层的白字,序号与「播放中」在浅底上看不清。
     val colors = LocalLinNasColors.current
-    val nameColor = if (onDark) {
-        if (selected) TextStrong else TextBody
-    } else {
-        if (selected) colors.primary else colors.text
-    }
-    val indexColor = if (onDark) {
-        if (selected) TextStrong else Color(0x80FFFFFF)
-    } else {
-        if (selected) colors.primary else colors.textDim
-    }
+    val nameColor = if (selected) colors.primary else TextBody
+    val indexColor = if (selected) colors.primary else TextDim
     Row(
         Modifier
             .fillMaxWidth()
@@ -407,7 +398,7 @@ internal fun PlayerEpisodeRow(
         if (selected) {
             Text(
                 text = stringResource(R.string.player_now_playing),
-                color = if (onDark) Color(0xFFF2F2F7) else colors.primary,
+                color = colors.primary,
                 fontSize = LinNasType.OVERLINE.sp,
                 maxLines = 1,
                 modifier = Modifier.padding(start = 8.dp),
@@ -523,7 +514,6 @@ fun PlayerEpisodesSheet(
                     selected = index == selected,
                     thumbUrlOf = thumbUrlOf,
                     onClick = { onPick(index) },
-                    onDark = false,
                 )
             }
         }
@@ -562,7 +552,6 @@ fun PlayerEpisodeList(
                 selected = index == selected,
                 thumbUrlOf = thumbUrlOf,
                 onClick = { onPick(index) },
-                onDark = false,
             )
         }
     }

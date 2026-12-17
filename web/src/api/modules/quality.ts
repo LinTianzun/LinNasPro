@@ -93,6 +93,16 @@ export interface QualityActivateResp {
   available: boolean
 }
 
+export interface QualityFilterApplyResp {
+  ok: boolean
+  /** 服务端保存的自定义档位 id(形如 filter-xxxxxxxx)。 */
+  profileId: string
+  /** 可直接播放的流地址(/api/stream?vpath=..&profile=..&client=pc)。 */
+  url: string
+  note?: string
+  burnEnabled?: boolean
+}
+
 export interface QualityProfilesResp {
   profiles: QualityProfile[]
   settings?: QualitySettings
@@ -134,6 +144,7 @@ const Q = {
   profileUpdate: '/api/quality/profiles/update',
   profileDelete: '/api/quality/profiles/delete',
   profileToggle: '/api/quality/profiles/toggle',
+  filterApply: '/api/quality/filters/apply',
   settings: '/api/quality/settings',
   superresStatus: '/api/quality/superres/status',
 } as const
@@ -150,6 +161,18 @@ export function qualityActivate(
   client: QualityClient = 'pc',
 ): Promise<QualityActivateResp> {
   return api(Q.activate, { method: 'POST', body: { vpath, profileId, client } })
+}
+
+/**
+ * T06 服务端滤镜烧录:把白名单滤镜保存成一个自定义档位,返回可直接播放的流地址。
+ * 服务端会对未知/越界滤镜返回 400 `profile_invalid_field`。
+ */
+export function qualityFilterBurn(
+  vpath: string,
+  filters: FilterSpec[],
+  client: QualityClient = 'pc',
+): Promise<QualityFilterApplyResp> {
+  return api(Q.filterApply, { method: 'POST', body: { vpath, filters, client } })
 }
 
 /** 管理端:全部档位 + 全局设置。 */

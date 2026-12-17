@@ -357,6 +357,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/quality/settings", accessAdmin, (*Server).handleQualitySettingsUpdate},
 	{http.MethodGet, "/api/quality/available", accessUser, (*Server).handleQualityAvailable},
 	{http.MethodPost, "/api/quality/activate", accessUser, (*Server).handleQualityActivate},
+	{http.MethodPost, "/api/quality/filters/apply", accessUser, (*Server).handleQualityFilterBurn},
 	{http.MethodGet, "/api/quality/superres/status", accessUser, (*Server).handleSuperResStatus},
 	{http.MethodPost, "/api/quality/superres/generate", accessUser, (*Server).handleSuperResGenerate},
 }

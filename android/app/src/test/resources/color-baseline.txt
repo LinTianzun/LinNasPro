@@ -13,7 +13,6 @@
 8	com/linnaspro/app/ui/image/ImageScreen.kt
 1	com/linnaspro/app/ui/media/MediaScreenRows.kt
 5	com/linnaspro/app/ui/media/MediaWatchCard.kt
-2	com/linnaspro/app/ui/player/PlayerLandSheets.kt
 12	com/linnaspro/app/ui/player/PlayerOverlay.kt
 5	com/linnaspro/app/ui/player/PlayerPalette.kt
 18	com/linnaspro/app/ui/player/PlayerRoot.kt

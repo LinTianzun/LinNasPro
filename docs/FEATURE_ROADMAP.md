@@ -217,7 +217,7 @@ LinNasPro 的核心优势是用户自己管理文件、数据保存在自己的�
 
 > 2026-12-04 复核：以下性能方向的逐项代码证据、已修项与验收方法见 [PROJECT_PERFORMANCE_2026-12-04.md](PROJECT_PERFORMANCE_2026-12-04.md)；正确性缺陷见 [PROJECT_REVIEW_2026-12-04.md](PROJECT_REVIEW_2026-12-04.md)。
 
-> 基线（2026-12-03 盘点时）：Windows 服务端 1.18.7 / Android 1.8.92（`versionCode` 101）/ Web 1.11.2；**2026-12-18 复核当前已为 服务端 2.0.1 / Android 2.4.88（`versionCode` 299）/ Web 2.5.62**。Android 的 Phase A–C 现代化与 i18n 专项已推进到收尾阶段，下列方向按「先补欠账、再扩功能」排序。
+> 基线（2026-12-03 盘点时）：Windows 服务端 1.18.7 / Android 1.8.92（`versionCode` 101）/ Web 1.11.2；**2026-12-18 复核当前已为 服务端 2.0.2 / Android 2.4.89（`versionCode` 300）/ Web 2.5.63**。Android 的 Phase A–C 现代化与 i18n 专项已推进到收尾阶段，下列方向按「先补欠账、再扩功能」排序。
 
 ### 性能
 

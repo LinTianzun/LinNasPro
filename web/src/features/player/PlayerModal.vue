@@ -8,6 +8,7 @@ import { toast } from '@/stores/toast'
 import { frameUrl, rawUrl, thumbUrl } from '@/api/modules/files'
 import { subtitleList, playbackGet, playbackSet, type SubTrack } from '@/api/modules/media'
 import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from '@/lib/playerKit'
+import { buildSubtitleSrc, streamBaseSeconds } from '@/lib/qualityFilters'
 import { clampRate, SPEEDS, stepRate } from '@/lib/playerRate'
 import { seekPreviewRatio, seekPreviewTime } from '@/lib/seekPreview'
 import { closeMenu, toggleMenu, type PlayerMenu } from '@/lib/playerMenu'
@@ -165,7 +166,15 @@ watch(
 // 切档只换 <video src>,在 loadedmetadata 后 seek 回原位置;不触碰进度保存/清除与播放列表序号。
 const streamOverride = ref('')
 const switchingQuality = ref(false)
-let pendingQualitySeek: { time: number; play: boolean; rate: number; from: string; fallback?: boolean } | null = null
+let pendingQualitySeek: {
+  time: number
+  play: boolean
+  rate: number
+  from: string
+  /** 目标档位 id(即使新档位尚未进入 store.profiles 也要记住实际在播的档位)。 */
+  profileId?: string
+  fallback?: boolean
+} | null = null
 // 当前 <video> 实际在播的档位(与 store.currentProfileId 可能短暂不同:切档中/刷新列表回退时)。
 let playingProfileId = 'original'
 
@@ -179,6 +188,15 @@ const src = computed(() => {
   if (isVideo.value) return streamOverride.value || quality.streamSrc(cur.value.path)
   return rawUrl(cur.value.path)
 })
+
+// 转码流带 ?t=<秒> 起播时,播放器时间轴从 0 开始而字幕仍是整片绝对时间:
+// 给字幕 URL 追加 shift=<秒>,由服务端把 cue 时间整体前移(否则切换清晰度/续播后字幕错位或“消失”)。
+const subShift = computed(() => {
+  return streamBaseSeconds(src.value)
+})
+function trackSrc(url: string): string {
+  return buildSubtitleSrc(url, src.value)
+}
 
 function fmtClock(s: number): string {
   if (!Number.isFinite(s) || s < 0) return '0:00'
@@ -321,6 +339,9 @@ watch(
       } catch {
         tracks.value = []
       }
+      // 字幕 <track> 元素随列表异步渲染;等 DOM 更新后按 activeTrack 重新应用 mode。
+      await nextTick()
+      applyTextTracks()
       // 断点续播:本地 + 服务端取较新
       const vp = cur.value.path
       const local = loadLocalPos(vp)
@@ -361,9 +382,18 @@ function startQualitySwitch(targetId: string, src?: string): boolean {
   if (!el || !cur.value || cur.value.src || switchingQuality.value) return false
   const from = playingProfileId || quality.currentProfileId
   // 先置 switchingQuality 再 setProfile:避免下面的 currentProfileId watcher 重入。
-  pendingQualitySeek = { time: el.currentTime, play: !el.paused, rate: el.playbackRate, from }
+  pendingQualitySeek = {
+    time: el.currentTime,
+    play: !el.paused,
+    rate: el.playbackRate,
+    from,
+    profileId: targetId,
+  }
   switchingQuality.value = true
-  if (!quality.setProfile(targetId)) {
+  // 切档时清掉本地 CSS 预览:服务端烧录后的流已带效果,叠加会重复作用。
+  quality.resetPreviewFilters()
+  // 新烧录档位可能还没进 quality.profiles(load 失败);只要调用方给了现成 src 就照常切。
+  if (!quality.setProfile(targetId) && !src) {
     switchingQuality.value = false
     pendingQualitySeek = null
     void quality.load()
@@ -382,6 +412,11 @@ function onQualitySelect(payload: { profileId: string; src: string }): void {
   startQualitySwitch(payload.profileId, payload.src)
 }
 
+function onFilterSelect(payload: { profileId: string; src: string }): void {
+  // 服务端刚烧录出来的自定义档位:可能尚未出现在 quality.profiles,startQualitySwitch 允许仅凭 src 切换。
+  startQualitySwitch(payload.profileId, payload.src)
+}
+
 // 档位列表刷新后 store 可能把失效的 currentProfileId 回退到别的档位:
 // 正在播放旧档位流时同步把 <video> 切到新档位(保进度),避免菜单高亮与实际流脱节。
 watch(
@@ -394,10 +429,24 @@ watch(
   },
 )
 
+/** 按 activeTrack 应用 <video>.textTracks 的 mode(选中=showing,其余 disabled;activeTrack<0 全 disabled)。 */
+function applyTextTracks(): void {
+  const el = videoEl.value
+  if (!el) return
+  const idx = activeTrack.value
+  Array.from(el.textTracks).forEach((tt, i) => {
+    tt.mode = i === idx ? 'showing' : 'disabled'
+  })
+}
+
 function onVideoLoadedMetadata(): void {
   const p = pendingQualitySeek
   const el = videoEl.value
-  if (!p || !el) return
+  if (!el) return
+  if (!p) {
+    applyTextTracks()
+    return
+  }
   pendingQualitySeek = null
   const d = el.duration || 0
   const limit = Number.isFinite(d) && d > 0 ? Math.max(0, d - 0.05) : Infinity
@@ -408,8 +457,10 @@ function onVideoLoadedMetadata(): void {
   duration.value = d
   if (p.play) void el.play().catch(() => {})
   else el.pause()
-  playingProfileId = quality.currentProfileId
+  playingProfileId = p.profileId || quality.currentProfileId
   switchingQuality.value = false
+  // 换源后浏览器会重建/重置 textTracks:恢复进度/播放后重新应用当前字幕选择。
+  applyTextTracks()
 }
 
 function onVideoError(): void {
@@ -585,11 +636,7 @@ function onEnded() {
 }
 function pickTrack(i: number) {
   activeTrack.value = i
-  const el = videoEl.value
-  if (!el) return
-  Array.from(el.textTracks).forEach((tt, idx) => {
-    tt.mode = idx === i ? 'showing' : 'disabled'
-  })
+  applyTextTracks()
 }
 
 /** 字幕循环:关 → 第 1 条 → 第 2 条 → … → 关 */
@@ -788,12 +835,13 @@ onBeforeUnmount(() => {
           >
             <track
               v-for="(t, i) in tracks"
-              :key="t.url"
+              :key="`${t.url}|${subShift}`"
               kind="subtitles"
               :label="t.label"
               :srclang="t.lang || 'zh'"
-              :src="t.url"
+              :src="trackSrc(t.url)"
               :default="i === activeTrack"
+              @load="applyTextTracks"
             >
           </video>
           <!-- 音频由 audioEngine 单例承载(音乐页内嵌卡 + 迷你播放器共用),全屏弹窗不再持有 <audio>。 -->
@@ -972,8 +1020,14 @@ onBeforeUnmount(() => {
           @select="onQualitySelect"
           @close="dismissMenu"
         />
-        <!-- T05 CSS 滤镜预览:任何视频形态都可本地叠 CSS,不写服务端 -->
-        <FilterPanel v-if="menuOpen === 'filter' && isVideo" />
+        <!-- T05/T06 滤镜:滑块本地预览,「应用到播放」由服务端烧录成新档位 -->
+        <FilterPanel
+          v-if="menuOpen === 'filter' && isVideo"
+          :vpath="cur?.path || ''"
+          :switching="switchingQuality"
+          @select="onFilterSelect"
+          @close="dismissMenu"
+        />
       </div>
     </Transition>
   </Teleport>

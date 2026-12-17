@@ -119,6 +119,58 @@ export const FILTER_WHITELIST: readonly FilterRule[] = FILTER_KINDS.map((k) => F
 
 export type FilterParams = Partial<Record<FilterKind, number>>
 
+/** 滤镜预设(全部由白名单 kind 与白名单区间内的值组合而成,FilterPanel 一键套用)。 */
+export interface FilterPreset {
+  id: string
+  label: string
+  desc: string
+  params: FilterParams
+}
+
+/**
+ * 通用滤镜预设:供滤镜面板一键套用与单测核对。
+ * 值必须落在 FILTER_RULES 的 [min, max] 内;「原图」为无滤镜(空 params)。
+ */
+export const FILTER_PRESETS: readonly FilterPreset[] = [
+  { id: 'original', label: '原图', desc: '不套用滤镜', params: {} },
+  {
+    id: 'vivid',
+    label: '鲜艳',
+    desc: '提高饱和度与对比,轻微锐化',
+    params: { saturate: 1.3, contrast: 1.08, sharpen: 0.3 },
+  },
+  {
+    id: 'warm',
+    label: '暖阳',
+    desc: '略提亮度与饱和,叠加暖色怀旧色调',
+    params: { brightness: 1.08, saturate: 1.12, sepia: 0.15, sharpen: 0.2 },
+  },
+  {
+    id: 'film',
+    label: '胶片',
+    desc: '高对比低饱和,复古胶片感',
+    params: { contrast: 1.12, saturate: 0.85, sepia: 0.25, sharpen: 0.2 },
+  },
+  {
+    id: 'mono',
+    label: '黑白',
+    desc: '去色并提高对比,轻微锐化',
+    params: { grayscale: 1, contrast: 1.15, sharpen: 0.3 },
+  },
+  {
+    id: 'soft',
+    label: '柔光',
+    desc: '略提亮度并柔化,低对比人像感',
+    params: { brightness: 1.04, contrast: 0.96, saturate: 1.05, blur: 0.6 },
+  },
+  {
+    id: 'sharp',
+    label: '清晰',
+    desc: '加强锐化与对比,画面更通透',
+    params: { sharpen: 0.8, contrast: 1.08, saturate: 1.05 },
+  },
+]
+
 /** 全部滤镜的中性值表:预览面板初始状态。 */
 export const FILTER_DEFAULTS: Readonly<Record<FilterKind, number>> = Object.freeze(
   FILTER_KINDS.reduce(
@@ -176,15 +228,40 @@ export function paramsToCss(params: FilterParams | null | undefined): string {
   return parts.join(' ')
 }
 
+/**
+ * 把当前预览参数转为服务端烧录用的 FilterSpec[]:
+ * 只输出非中性值、按白名单顺序、数值 clamp;未知 kind 丢弃。
+ */
+export function paramsToFilterSpecs(
+  params: FilterParams | null | undefined,
+): Array<{ kind: FilterKind; value: number }> {
+  const p = clampFilterParams(params)
+  const out: Array<{ kind: FilterKind; value: number }> = []
+  for (const rule of FILTER_WHITELIST) {
+    const v = p[rule.kind]
+    if (v === rule.neutral) continue
+    out.push({ kind: rule.kind, value: v })
+  }
+  return out
+}
+
+/** 把 FilterSpec[] 转回完整参数表(缺省补中性值);未知 kind 忽略、后值覆盖、数值 clamp。 */
+export function filtersToParams(
+  filters: ReadonlyArray<{ kind: string; value: number }> | null | undefined,
+): Record<FilterKind, number> {
+  const params: FilterParams = {}
+  if (filters) {
+    for (const f of filters) {
+      if (!isFilterKind(f.kind)) continue
+      params[f.kind] = f.value
+    }
+  }
+  return clampFilterParams(params)
+}
+
 /** 把档位里保存的滤镜列表(FilterSpec[])映射为同一套 CSS 预览串。 */
 export function filtersToPreview(filters: ReadonlyArray<{ kind: string; value: number }> | null | undefined): string {
-  if (!filters || filters.length === 0) return ''
-  const params: FilterParams = {}
-  for (const f of filters) {
-    if (!isFilterKind(f.kind)) continue
-    params[f.kind] = f.value
-  }
-  return paramsToCss(params)
+  return paramsToCss(filtersToParams(filters))
 }
 
 /**
@@ -203,4 +280,23 @@ export function buildStreamSrc(
   const t = opts.t
   if (typeof t === 'number' && Number.isFinite(t) && t > 0) parts.push(`t=${Math.floor(t)}`)
   return parts.join('&')
+}
+
+/** 从流地址里取转码起点秒数(`t=` 参数)，无/非法返回 0。 */
+export function streamBaseSeconds(src: string): number {
+  const m = /[?&]t=(\d+(?:\.\d+)?)/.exec(src || '')
+  if (!m) return 0
+  const v = Number(m[1])
+  return Number.isFinite(v) && v > 0 ? v : 0
+}
+
+/**
+ * 字幕地址跟随流的转码起点:转码流带 `t=<秒>` 时播放器时间轴从 0 开始，
+ * 字幕仍是整片绝对时间，需追加 `shift=<秒>` 让服务端整体前移 cue。
+ */
+export function buildSubtitleSrc(url: string, streamSrc: string): string {
+  const shift = streamBaseSeconds(streamSrc)
+  if (!shift) return url
+  if (/[?&]shift=/.test(url)) return url
+  return url + (url.includes('?') ? '&' : '?') + `shift=${shift}`
 }

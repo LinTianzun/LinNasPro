@@ -508,7 +508,7 @@ var nonAdminWritePaths = map[string]bool{
 	"/api/notifications/ack": true,
 	"/api/inbox":             true, "/api/inbox/archive": true, "/api/inbox/discard": true,
 	"/api/zip/extract": true, "/api/zip/extract/cancel": true,
-	"/api/quality/activate": true, "/api/quality/superres/generate": true,
+	"/api/quality/activate": true, "/api/quality/filters/apply": true, "/api/quality/superres/generate": true,
 }
 
 var nonAdminWritePrefixes = []string{

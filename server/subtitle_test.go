@@ -96,6 +96,63 @@ func TestEmbeddedSubtitleFlow(t *testing.T) {
 
 // TestEmbeddedSubtitleAbsent 无内嵌字幕轨的视频不应凭空多出轨道
 //(探测失败/无字幕流时回退到「只有外部文件」或空列表)。
+func TestApplyVTTShift(t *testing.T) {
+	vtt := "WEBVTT\n\n1\n00:00:10.000 --> 00:00:12.000\n第一句\n\n2\n00:00:15.000 --> 00:00:18.000 align:start\n第二句\n\n3\n00:00:18.000 --> 00:00:20.000\n第三句\n"
+	got := applyVTTShift(vtt, 12)
+	if !strings.HasPrefix(got, "WEBVTT") {
+		t.Fatalf("平移后丢了 WEBVTT 头: %q", got)
+	}
+	if strings.Contains(got, "第一句") {
+		t.Fatalf("结束时间在平移点之前的 cue 应丢弃: %q", got)
+	}
+	if !strings.Contains(got, "00:00:03.000 --> 00:00:06.000 align:start") {
+		t.Fatalf("第二条 cue 时间未平移(含 cue settings): %q", got)
+	}
+	if !strings.Contains(got, "00:00:06.000 --> 00:00:08.000") {
+		t.Fatalf("第三条 cue 时间未平移: %q", got)
+	}
+	if strings.Contains(got, "00:00:10.000") || strings.Contains(got, "00:00:15.000") {
+		t.Fatalf("仍残留绝对时间戳: %q", got)
+	}
+	if applyVTTShift(vtt, 0) != vtt {
+		t.Fatalf("shift<=0 应原样返回")
+	}
+	// 非法/负值参数按 0 处理
+	for _, q := range []string{"", "abc", "-3", "NaN", "999999"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/x?shift="+q, nil)
+		if got := subShiftFromQuery(req); got != 0 {
+			t.Fatalf("shift=%q 应归零，实际 %v", q, got)
+		}
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/x?shift=3.5", nil)
+	if got := subShiftFromQuery(req); got != 3.5 {
+		t.Fatalf("shift=3.5 解析失败: %v", got)
+	}
+}
+
+func TestSubtitleShiftHandler(t *testing.T) {
+	dir := t.TempDir()
+	subPath := filepath.Join(dir, "v.zh.srt")
+	subBody := "1\n00:00:01,000 --> 00:00:02,000\n第一句\n\n2\n00:00:05,000 --> 00:00:07,000\n第二句\n\n"
+	if err := os.WriteFile(subPath, []byte(subBody), 0o600); err != nil {
+		t.Fatalf("写测试字幕: %v", err)
+	}
+	s := &Server{cfg: &Config{DataDir: t.TempDir(), Libraries: []Library{{ID: "lib1", Name: "l", Path: dir, Enabled: true}}}}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/subtitle/content?vpath=/lib1/v.zh.srt&shift=3", nil)
+	s.handleSubtitleContent(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("字幕平移返回 %d: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, "第一句") {
+		t.Fatalf("平移点之前的 cue 应丢弃: %q", body)
+	}
+	if !strings.Contains(body, "00:00:02.000 --> 00:00:04.000") || !strings.Contains(body, "第二句") {
+		t.Fatalf("字幕时间未按 shift 平移: %q", body)
+	}
+}
+
 func TestEmbeddedSubtitleAbsent(t *testing.T) {
 	ff := findFFmpeg()
 	if ff == "" {

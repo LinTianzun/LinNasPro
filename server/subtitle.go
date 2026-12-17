@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -188,6 +189,125 @@ func isAllDigits(s string) bool {
 	return true
 }
 
+// subShiftFromQuery 读取字幕时间轴平移量(秒)：转码流带 ?t=<秒> 时播放器时间轴
+// 从 0 开始，而字幕文件仍是整片绝对时间，需要把字幕整体向前平移对应秒数。
+// 非法/负值/过大值按 0 处理。
+func subShiftFromQuery(r *http.Request) float64 {
+	q := r.URL.Query().Get("shift")
+	if q == "" {
+		return 0
+	}
+	v, err := strconv.ParseFloat(q, 64)
+	if err != nil || v <= 0 || v != v || v > 86400 {
+		return 0
+	}
+	return v
+}
+
+// parseVTTTime 解析 WebVTT 时间戳(HH:MM:SS.mmm 或 MM:SS.mmm)，返回秒。
+func parseVTTTime(s string) (float64, bool) {
+	s = strings.TrimSpace(strings.ReplaceAll(s, ",", "."))
+	parts := strings.Split(s, ":")
+	if len(parts) < 2 || len(parts) > 3 {
+		return 0, false
+	}
+	var sec float64
+	last, err := strconv.ParseFloat(parts[len(parts)-1], 64)
+	if err != nil {
+		return 0, false
+	}
+	sec = last
+	if len(parts) == 3 {
+		h, err1 := strconv.Atoi(parts[0])
+		m, err2 := strconv.Atoi(parts[1])
+		if err1 != nil || err2 != nil {
+			return 0, false
+		}
+		return float64(h)*3600 + float64(m)*60 + sec, true
+	}
+	m, err := strconv.Atoi(parts[0])
+	if err != nil {
+		return 0, false
+	}
+	return float64(m)*60 + sec, true
+}
+
+func formatVTTTime(sec float64) string {
+	if sec < 0 {
+		sec = 0
+	}
+	ms := int64(sec*1000 + 0.5)
+	h := ms / 3600000
+	ms %= 3600000
+	m := ms / 60000
+	ms %= 60000
+	s := ms / 1000
+	ms %= 1000
+	return fmt.Sprintf("%02d:%02d:%02d.%03d", h, m, s, ms)
+}
+
+// applyVTTShift 把 WebVTT 的所有 cue 时间整体减 shiftSec 秒，丢弃结束时间
+// 已经落到 shiftSec 之前的 cue（转码从 t 秒开始，这些 cue 已在起点之前）。
+func applyVTTShift(vtt string, shiftSec float64) string {
+	if shiftSec <= 0 {
+		return vtt
+	}
+	norm := strings.ReplaceAll(vtt, "\r\n", "\n")
+	norm = strings.ReplaceAll(norm, "\r", "\n")
+	blocks := strings.Split(norm, "\n\n")
+	out := make([]string, 0, len(blocks))
+	for i, block := range blocks {
+		lines := strings.Split(block, "\n")
+		tsIdx := -1
+		for j, ln := range lines {
+			if strings.Contains(ln, "-->") {
+				tsIdx = j
+				break
+			}
+		}
+		if tsIdx < 0 {
+			// 头部(WEBVTT 等)或无时间轴的块原样保留；全空块丢弃。
+			if strings.TrimSpace(block) != "" || i == 0 {
+				out = append(out, block)
+			}
+			continue
+		}
+		arrow := strings.Index(lines[tsIdx], "-->")
+		left := strings.TrimSpace(lines[tsIdx][:arrow])
+		right := strings.TrimSpace(lines[tsIdx][arrow+3:])
+		fields := strings.Fields(right)
+		if len(fields) == 0 {
+			out = append(out, block)
+			continue
+		}
+		start, ok1 := parseVTTTime(left)
+		end, ok2 := parseVTTTime(fields[0])
+		if !ok1 || !ok2 {
+			out = append(out, block)
+			continue
+		}
+		if end <= shiftSec {
+			continue
+		}
+		settings := ""
+		if len(fields) > 1 {
+			settings = " " + strings.Join(fields[1:], " ")
+		}
+		start -= shiftSec
+		end -= shiftSec
+		if start < 0 {
+			start = 0
+		}
+		lines[tsIdx] = formatVTTTime(start) + " --> " + formatVTTTime(end) + settings
+		out = append(out, strings.Join(lines, "\n"))
+	}
+	res := strings.Join(out, "\n\n")
+	if !strings.HasSuffix(res, "\n") {
+		res += "\n"
+	}
+	return res
+}
+
 // handleSubtitleContent serves one subtitle track as WebVTT:
 //   - 外部字幕文件(?vpath=xxx.srt):转换同目录文件(既有行为);
 //   - 内嵌字幕轨(?vpath=xxx.mkv&track=0):ffmpeg 从容器里抽出该轨。
@@ -195,13 +315,14 @@ func isAllDigits(s string) bool {
 // GET /api/subtitle/content?vpath=/lib1/movie.mkv&track=0
 func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
 	vp := r.URL.Query().Get("vpath")
+	shift := subShiftFromQuery(r)
 	_, abs, status, msg := s.resolveReadable(vp)
 	if status != 0 {
 		writeErr(w, status, msg)
 		return
 	}
 	if track := r.URL.Query().Get("track"); track != "" {
-		s.serveEmbeddedSub(w, r, vp, abs, track)
+		s.serveEmbeddedSub(w, r, vp, abs, track, shift)
 		return
 	}
 	ext := fileExt(abs)
@@ -218,13 +339,13 @@ func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	if ext == "vtt" {
 		if !bytes.HasPrefix(raw, []byte("WEBVTT")) {
-			w.Write([]byte("WEBVTT\n\n"))
+			raw = []byte("WEBVTT\n\n" + string(raw))
 		}
-		w.Write(raw)
+		w.Write([]byte(applyVTTShift(string(raw), shift)))
 		return
 	}
 	if ext == "srt" || ext == "sub" {
-		w.Write([]byte(srtToVTT(string(raw))))
+		w.Write([]byte(applyVTTShift(srtToVTT(string(raw)), shift)))
 		return
 	}
 	// ass/ssa:ask ffmpeg to convert to WebVTT
@@ -242,13 +363,13 @@ func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "字幕转换失败: "+strings.TrimSpace(errb.String()))
 		return
 	}
-	w.Write(out.Bytes())
+	w.Write([]byte(applyVTTShift(out.String(), shift)))
 }
 
 // serveEmbeddedSub 从容器视频里抽出第 idx 条内嵌字幕轨,转成 WebVTT 输出。
 // 抽取走 srt 中转(与外部 ass 文件同一条转换链),结果缓存到
 // 数据目录 subtitle-cache/,键含路径/大小/修改时间/轨道序号。
-func (s *Server) serveEmbeddedSub(w http.ResponseWriter, r *http.Request, vp, abs, track string) {
+func (s *Server) serveEmbeddedSub(w http.ResponseWriter, r *http.Request, vp, abs, track string, shift float64) {
 	idx := 0
 	if _, err := fmt.Sscanf(track, "%d", &idx); err != nil || idx < 0 {
 		writeErr(w, 400, "字幕轨序号无效")
@@ -267,7 +388,7 @@ func (s *Server) serveEmbeddedSub(w http.ResponseWriter, r *http.Request, vp, ab
 	if cached, rerr := os.ReadFile(final); rerr == nil {
 		w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
-		w.Write(cached)
+		w.Write([]byte(applyVTTShift(string(cached), shift)))
 		return
 	}
 	ff := findFFmpeg()
@@ -292,5 +413,5 @@ func (s *Server) serveEmbeddedSub(w http.ResponseWriter, r *http.Request, vp, ab
 	}
 	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.Write([]byte(vtt))
+	w.Write([]byte(applyVTTShift(vtt, shift)))
 }

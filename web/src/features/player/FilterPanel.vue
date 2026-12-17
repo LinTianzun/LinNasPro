@@ -1,12 +1,33 @@
 <script setup lang="ts">
-// 滤镜预览面板(T05):纯浏览器 CSS filter 实时预览,只改内存状态;
-// 全程不调用任何 /api(无写请求、无落盘),也不承诺手机/下载/外部播放器生效。
-import { computed } from 'vue'
+// 滤镜面板(T05 预览 + T06 服务端烧录):
+//   - 滑块 / 预设只改内存里的 CSS 预览参数(零请求、零落盘);
+//   - 「应用到播放」把当前参数转成白名单 FilterSpec[] 提交服务端,由 ffmpeg 烧录成真实流,
+//     成功后切到新档位播放并清空本地预览(避免 CSS 与服务端效果叠加)。
+import { computed, ref } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
-import { FILTER_RULES, FILTER_WHITELIST, type FilterKind } from '@/lib/qualityFilters'
+import { ApiError } from '@/api/client'
+import { qualityFilterBurn } from '@/api/modules/quality'
+import {
+  FILTER_PRESETS,
+  FILTER_RULES,
+  FILTER_WHITELIST,
+  buildStreamSrc,
+  clampFilterParams,
+  paramsToFilterSpecs,
+  type FilterKind,
+  type FilterPreset,
+} from '@/lib/qualityFilters'
 import { useQualityStore } from '@/stores/quality'
+import { toast } from '@/stores/toast'
+
+const props = defineProps<{ vpath: string; switching?: boolean }>()
+const emit = defineEmits<{
+  select: [payload: { profileId: string; src: string }]
+  close: []
+}>()
 
 const quality = useQualityStore()
+const busy = ref(false)
 
 /** 只有存在 CSS 等价函数的项才给滑杆(目前 6 项;sharpen 无 CSS 等价)。 */
 const cssRules = computed(() => FILTER_WHITELIST.filter((r) => !!r.cssFn))
@@ -28,26 +49,100 @@ function onInput(kind: FilterKind, e: Event) {
 function reset() {
   quality.resetPreviewFilters()
 }
+
+/** 当前预览参数是否与某预设完全匹配(高亮当前预设)。 */
+function matchesPreset(preset: FilterPreset): boolean {
+  const want = clampFilterParams(preset.params)
+  return FILTER_WHITELIST.every((r) => quality.previewFilters[r.kind] === want[r.kind])
+}
+
+function applyPreset(preset: FilterPreset) {
+  quality.resetPreviewFilters()
+  quality.setPreviewParams(preset.params)
+}
+
+async function applyBurn() {
+  if (busy.value || props.switching) return
+  const filters = paramsToFilterSpecs(quality.previewFilters)
+  if (filters.length === 0) {
+    toast('请先选择或调整滤镜', 'info')
+    return
+  }
+  const vpathAtStart = props.vpath
+  if (!vpathAtStart) return
+  busy.value = true
+  try {
+    const res = await qualityFilterBurn(vpathAtStart, filters, 'pc')
+    // 切集/关窗后旧请求返回时不得作用到新的一集。
+    if (props.vpath !== vpathAtStart) return
+    if (!res || res.ok === false || !res.profileId) {
+      toast(res?.note || '应用滤镜失败', 'err')
+      return
+    }
+    // url 可能是相对路径,直接用;缺失时按契约本地拼一个兜底。
+    const src = res.url || buildStreamSrc(vpathAtStart, res.profileId)
+    quality.resetPreviewFilters()
+    await quality.load()
+    emit('select', { profileId: res.profileId, src })
+  } catch (e) {
+    const code = e instanceof ApiError ? e.code : ''
+    if (code === 'profile_invalid_field') toast('滤镜参数不合法', 'err')
+    else toast(e instanceof Error ? e.message : '应用滤镜失败', 'err')
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
   <div class="pl__menu pl__menu--filter fp" data-testid="filter-panel" @click.stop>
     <div class="fp__head">
-      <span>滤镜预览</span>
+      <span>滤镜</span>
+      <div class="fp__head-actions">
+        <LnBtn
+          variant="ghost"
+          size="sm"
+          class="fp__reset"
+          :disabled="!quality.hasPreview"
+          data-testid="filter-reset"
+          @click="reset"
+        >
+          重置
+        </LnBtn>
+        <LnBtn
+          variant="ghost"
+          size="sm"
+          class="fp__close"
+          icon="x"
+          aria-label="关闭滤镜"
+          title="关闭"
+          data-testid="filter-close"
+          @click="emit('close')"
+        />
+      </div>
+    </div>
+
+    <div class="fp__presets" role="group" aria-label="滤镜预设">
       <LnBtn
+        v-for="p in FILTER_PRESETS"
+        :key="p.id"
         variant="ghost"
         size="sm"
-        class="fp__reset"
-        :disabled="!quality.hasPreview"
-        data-testid="filter-reset"
-        @click="reset"
+        class="fp__preset"
+        :class="{ 'fp__preset--on': matchesPreset(p) }"
+        :title="p.desc"
+        :data-testid="`filter-preset-${p.id}`"
+        @click="applyPreset(p)"
       >
-        重置
+        {{ p.label }}
       </LnBtn>
     </div>
+
     <div class="fp__hint fp__hint--warn" data-testid="filter-honest-note">
-      仅本网页预览;手机 / 外部播放器 / 下载无效
+      滑块只在本网页预览;点「应用到播放」后由服务端 ffmpeg 烧录成真实流,Web / Android / 外部播放器 / 下载一致;
+      效果接近预览、非像素级一致,首次转码稍慢。
     </div>
+
     <div v-for="rule in cssRules" :key="rule.kind" class="fp__row">
       <div class="fp__row-head">
         <span class="fp__label">{{ rule.label }}</span>
@@ -67,6 +162,22 @@ function reset() {
     </div>
     <div v-if="hasSharpen" class="fp__hint">
       锐化没有 CSS 等价,仅在本网页外(转码烧录)生效。
+    </div>
+
+    <div class="fp__actions">
+      <LnBtn
+        variant="primary"
+        size="sm"
+        block
+        icon="film"
+        class="fp__apply"
+        data-testid="filter-apply"
+        :loading="busy"
+        :disabled="busy || props.switching || !props.vpath"
+        @click="applyBurn"
+      >
+        应用到播放
+      </LnBtn>
     </div>
   </div>
 </template>
@@ -90,14 +201,26 @@ function reset() {
   color: #9aa4b2;
 }
 
-.fp .fp__reset.ln-btn {
+.fp__head-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.fp .fp__reset.ln-btn,
+.fp .fp__close.ln-btn {
   min-height: var(--icon-hit-sm);
   padding: 0 var(--sp-2);
   color: #9aa4b2;
   font-size: var(--fs-xs);
 }
 
-.fp .fp__reset.ln-btn:hover:not(:disabled) {
+.fp .fp__close.ln-btn {
+  padding: 0 var(--sp-1);
+}
+
+.fp .fp__reset.ln-btn:hover:not(:disabled),
+.fp .fp__close.ln-btn:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.08);
   color: #ddd;
   transform: none;
@@ -105,8 +228,43 @@ function reset() {
   filter: none;
 }
 
-.fp .fp__reset.ln-btn::after {
+.fp .fp__reset.ln-btn::after,
+.fp .fp__close.ln-btn::after {
   display: none;
+}
+
+.fp__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 0 4px;
+}
+
+.fp .fp__preset.ln-btn {
+  min-height: var(--icon-hit-sm);
+  padding: 0 var(--sp-2);
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.05);
+  color: #cfd8e3;
+  font-size: var(--fs-xs);
+  transition: none;
+}
+
+.fp .fp__preset.ln-btn::after {
+  display: none;
+}
+
+.fp .fp__preset.ln-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  transform: none;
+  box-shadow: none;
+  filter: none;
+}
+
+.fp .fp__preset--on.ln-btn {
+  background: rgba(110, 168, 254, 0.18);
+  border-color: rgba(110, 168, 254, 0.45);
+  color: #9fc2fe;
 }
 
 .fp__hint {
@@ -150,5 +308,21 @@ function reset() {
   margin: 0;
   accent-color: #6ea8fe;
   cursor: pointer;
+}
+
+.fp__actions {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: var(--stroke) solid #2a323e;
+}
+
+.fp .fp__apply.ln-btn {
+  min-height: var(--icon-hit-sm);
+  font-size: var(--fs-sm);
+}
+
+.fp .fp__apply.ln-btn:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
 }
 </style>

@@ -94,11 +94,11 @@
 
 | 位置 | 当前值 | 处理 |
 |---|---|---|
-| `server/config.go:10` | 2.0.1 | 权威源，2.0.0 发版后因画质审查收口递增为 2.0.1（已完成 2026-12-18） |
-| `README.md:9` | 2.0.1 | 同步为 2.0.1（已完成） |
-| `docs/ARCHITECTURE.md:3` | 2.0.1 | 同步为 2.0.1（已完成） |
-| `docs/FEATURE_ROADMAP.md:220` | 2.0.1 | 同步为 2.0.1（已完成） |
-| `AGENTS.md` 版本表 | 2.0.1 | 同步为 2.0.1（已完成） |
+| `server/config.go:10` | 2.0.2 | 权威源，2.0.1 发版后因滤镜烧录/字幕修复递增为 2.0.2（已完成 2026-12-18） |
+| `README.md:9` | 2.0.2 | 同步为 2.0.2（已完成） |
+| `docs/ARCHITECTURE.md:3` | 2.0.2 | 同步为 2.0.2（已完成） |
+| `docs/FEATURE_ROADMAP.md:220` | 2.0.2 | 同步为 2.0.2（已完成） |
+| `AGENTS.md` 版本表 | 2.0.2 | 同步为 2.0.2（已完成） |
 | `PLAN.md` / `RELEASING.md` / `CHANGELOG.md` | — | 已按 `AGENTS.md` 约定同步（2026-12-18） |
 
 服务端与 Android / Web 版本号互不推算，各自独立演进。
@@ -110,8 +110,8 @@
 - [x] 门 1.3.1：CI 关键 P95 阈值断言上线（2026-12-18，`perf_gate_test.go` + `ci.yml` perf-gate job）
 - [x] 门 1.3.2：24.5 万档目标机实测数字回填 `PERF_BASELINE_2026-12.md`（2026-12-18 已回填 `ReconcileAll` / `/api/overview`；其余接口仍列 §4.2 待补测）
 - [ ] 门 1.3.3：Android 冷启动 / 首帧真机计数入库
-- [x] 门 2：画质增强 P0 落地（T02/T03 服务端 + T04 Web/Android 手动切档 + T05 Web 滤镜预览/设置，2026-12-18；T06 服务端滤镜烧录与超分按 Q8 仍为后续/P2）；审查收口：滤镜映射对齐 Web 预览 + `qualityMappingVersion` 缓存失效、损坏 profiles 恢复重写、usage log 串行化 + 轮转、停用默认档回落 `original`、Web 禁用停用档 / direct 清空滤镜、Android 管线判定与切档状态收口（2026-12-18 2.0.1）
-- [x] 版本记录全表对齐（§5）（2026-12-18，服务端 2.0.1 / Web 2.5.62 / Android 2.4.88 vc299）
+- [x] 门 2：画质增强 P0 落地（T02/T03 服务端 + T04 Web/Android 手动切档 + T05 Web 滤镜预览/设置，2026-12-18；T06 服务端滤镜烧录已落地 2.0.2，超分按 Q8 仍为 P2）；审查收口：滤镜映射对齐 Web 预览 + `qualityMappingVersion` 缓存失效、损坏 profiles 恢复重写、usage log 串行化 + 轮转、停用默认档回落 `original`、Web 禁用停用档 / direct 清空滤镜、Android 管线判定与切档状态收口（2026-12-18 2.0.1）
+- [x] 版本记录全表对齐（§5）（2026-12-18，服务端 2.0.2 / Web 2.5.63 / Android 2.4.89 vc300）
 - [x] `go test ./...` + `go vet ./...` 全绿（2026-12-18）
 - [x] 若 UI 有变化：先 `npm run build:embed`（在 `web/` 下），再打包 exe 并落 `release/`；产物校验 PE Subsystem = 2（GUI）（2026-12-18 已执行：`release/linNasPro-server-2.0.1-windows-amd64.exe`，PE Subsystem=2；2.0.0 产物保留）
 - [x] 与上游 LinNAS 共存自检：`scripts/check-coexistence.ps1` 通过（端口 / mDNS / 魔数 / 数据目录 / 图标不得回退）（2026-12-18 通过）

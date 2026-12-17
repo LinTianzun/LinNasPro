@@ -2,14 +2,19 @@ import { describe, expect, it } from 'vitest'
 import {
   FILTER_DEFAULTS,
   FILTER_KINDS,
+  FILTER_PRESETS,
   FILTER_RULES,
   FILTER_WHITELIST,
+  buildSubtitleSrc,
   buildStreamSrc,
   clampFilterParams,
   clampFilterValue,
+  filtersToParams,
   filtersToPreview,
   isFilterKind,
   paramsToCss,
+  paramsToFilterSpecs,
+  streamBaseSeconds,
 } from './qualityFilters'
 
 describe('qualityFilters 白名单表(与 §7.1 一致)', () => {
@@ -188,6 +193,111 @@ describe('buildStreamSrc', () => {
     expect(buildStreamSrc('/lib1/a.mp4', '720p', { t: -3 })).toBe('/api/stream?vpath=%2Flib1%2Fa.mp4&profile=720p')
     expect(buildStreamSrc('/lib1/a.mp4', '720p', { t: Number.NaN })).toBe(
       '/api/stream?vpath=%2Flib1%2Fa.mp4&profile=720p',
+    )
+  })
+})
+
+describe('FILTER_PRESETS 滤镜预设', () => {
+  it('包含约定的通用预设且 id 唯一', () => {
+    const ids = FILTER_PRESETS.map((p) => p.id)
+    expect(ids).toEqual(['original', 'vivid', 'warm', 'film', 'mono', 'soft', 'sharp'])
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const p of FILTER_PRESETS) {
+      expect(p.label.length).toBeGreaterThan(0)
+      expect(p.desc.length).toBeGreaterThan(0)
+    }
+    expect(FILTER_PRESETS.find((p) => p.id === 'original')?.params).toEqual({})
+  })
+
+  it('预设值都在白名单区间内,且只使用白名单 kind', () => {
+    for (const preset of FILTER_PRESETS) {
+      for (const [kind, value] of Object.entries(preset.params)) {
+        expect(isFilterKind(kind)).toBe(true)
+        const rule = FILTER_RULES[kind as keyof typeof FILTER_RULES]
+        expect(typeof value).toBe('number')
+        expect(value as number).toBeGreaterThanOrEqual(rule.min)
+        expect(value as number).toBeLessThanOrEqual(rule.max)
+      }
+    }
+  })
+
+  it('预设与任务约定的参数一致', () => {
+    const byId = Object.fromEntries(FILTER_PRESETS.map((p) => [p.id, p.params]))
+    expect(byId.vivid).toEqual({ saturate: 1.3, contrast: 1.08, sharpen: 0.3 })
+    expect(byId.warm).toEqual({ brightness: 1.08, saturate: 1.12, sepia: 0.15, sharpen: 0.2 })
+    expect(byId.film).toEqual({ contrast: 1.12, saturate: 0.85, sepia: 0.25, sharpen: 0.2 })
+    expect(byId.mono).toEqual({ grayscale: 1, contrast: 1.15, sharpen: 0.3 })
+    expect(byId.soft).toEqual({ brightness: 1.04, contrast: 0.96, saturate: 1.05, blur: 0.6 })
+    expect(byId.sharp).toEqual({ sharpen: 0.8, contrast: 1.08, saturate: 1.05 })
+  })
+})
+
+describe('paramsToFilterSpecs / filtersToParams', () => {
+  it('只输出非中性值、按白名单顺序排列', () => {
+    expect(
+      paramsToFilterSpecs({ sharpen: 0.8, brightness: 1.08, contrast: 1, saturate: 1, blur: 0, sepia: 0 }),
+    ).toEqual([
+      { kind: 'brightness', value: 1.08 },
+      { kind: 'sharpen', value: 0.8 },
+    ])
+    expect(paramsToFilterSpecs(FILTER_DEFAULTS)).toEqual([])
+    expect(paramsToFilterSpecs({})).toEqual([])
+    expect(paramsToFilterSpecs(null)).toEqual([])
+  })
+
+  it('数值 clamp、未知 kind 丢弃、非数字回落到中性值', () => {
+    expect(paramsToFilterSpecs({ brightness: 9, saturate: -3, grayscale: 1 })).toEqual([
+      { kind: 'brightness', value: 2 },
+      { kind: 'saturate', value: 0 },
+      { kind: 'grayscale', value: 1 },
+    ])
+    expect(paramsToFilterSpecs({ invert: 1, contrast: Number.NaN } as never)).toEqual([])
+    expect(paramsToFilterSpecs({ blur: 99 })).toEqual([{ kind: 'blur', value: 20 }])
+  })
+
+  it('filtersToParams 补全中性值、忽略未知 kind、后者覆盖并 clamp', () => {
+    expect(
+      filtersToParams([
+        { kind: 'grayscale', value: 1 },
+        { kind: 'invert', value: 1 },
+        { kind: 'contrast', value: 9 },
+      ]),
+    ).toEqual({ ...FILTER_DEFAULTS, grayscale: 1, contrast: 2 })
+    expect(filtersToParams([])).toEqual(FILTER_DEFAULTS)
+    expect(filtersToParams(undefined)).toEqual(FILTER_DEFAULTS)
+  })
+
+  it('预设参数转 FilterSpec 后保留全部非中性项(与 clamp 后参数一致)', () => {
+    for (const preset of FILTER_PRESETS) {
+      const specs = paramsToFilterSpecs(preset.params)
+      for (const spec of specs) {
+        expect(spec.value).toBe(preset.params[spec.kind])
+      }
+      const expectedCount = Object.entries(preset.params).filter(
+        ([kind, v]) => v !== FILTER_RULES[kind as keyof typeof FILTER_RULES].neutral,
+      ).length
+      expect(specs.length).toBe(expectedCount)
+    }
+  })
+})
+
+describe('streamBaseSeconds / buildSubtitleSrc', () => {
+  it('从流地址解析转码起点 t=', () => {
+    expect(streamBaseSeconds('/api/stream?vpath=%2Flib1%2Fa.mp4&profile=480p&t=42')).toBe(42)
+    expect(streamBaseSeconds('/api/stream?vpath=%2Flib1%2Fa.mp4&t=7.5')).toBe(7.5)
+    expect(streamBaseSeconds('/api/stream?vpath=%2Flib1%2Fa.mp4')).toBe(0)
+    expect(streamBaseSeconds('/api/stream?vpath=%2Ftmp%2Fa.mp4')).toBe(0)
+    expect(streamBaseSeconds('')).toBe(0)
+  })
+
+  it('转码流带 t= 时给字幕追加 shift,原画/已带 shift 不改', () => {
+    const sub = '/api/subtitle/content?vpath=%2Flib1%2Fa.srt'
+    expect(buildSubtitleSrc(sub, '/api/stream?vpath=%2Flib1%2Fa.mp4&profile=480p&t=42')).toBe(
+      `${sub}&shift=42`,
+    )
+    expect(buildSubtitleSrc(sub, '/api/stream?vpath=%2Flib1%2Fa.mp4')).toBe(sub)
+    expect(buildSubtitleSrc(`${sub}&shift=5`, '/api/stream?vpath=%2Flib1%2Fa.mp4&t=42')).toBe(
+      `${sub}&shift=5`,
     )
   })
 })

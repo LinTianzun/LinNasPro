@@ -1,10 +1,14 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"encoding/hex"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 )
@@ -292,7 +296,119 @@ func (s *Server) handleQualityActivate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "kind": "stream", "url": streamURL, "profile": p.ID,
-		"available": true, "burnEnabled": false, "note": p.Note,
+		"available": true, "burnEnabled": profileBurnsFilters(p), "note": p.Note,
+	})
+}
+
+// POST /api/quality/filters/apply —— 一键烧录滤镜：
+// 白名单校验并归一化滤镜参数后，保存为一个用户档位（相同参数幂等复用），
+// 返回可直接播放的流地址（服务端 ffmpeg 烧录，全端/外放/下载一致）。
+func (s *Server) handleQualityFilterBurn(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		VPath   string       `json:"vpath"`
+		Filters []FilterSpec `json:"filters"`
+		Client  string       `json:"client"`
+		Label   string       `json:"label"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeProfileErr(w, invalidField("请求体不是合法 JSON"))
+		return
+	}
+	vpath := strings.TrimSpace(req.VPath)
+	if vpath == "" {
+		writeProfileErr(w, invalidField("缺少 vpath"))
+		return
+	}
+	if len(req.Filters) == 0 {
+		writeProfileErr(w, invalidField("至少选择一个滤镜"))
+		return
+	}
+	if len(req.Filters) > qualityMaxFilters {
+		writeProfileErr(w, invalidField("滤镜数量超出上限（≤%d）", qualityMaxFilters))
+		return
+	}
+	client, ok := normalizeClient(req.Client)
+	if !ok {
+		client = "pc"
+	}
+	canonical := make([]FilterSpec, 0, len(req.Filters))
+	for _, f := range req.Filters {
+		kind := FilterKind(strings.TrimSpace(string(f.Kind)))
+		lo, hi, ok := filterRange(kind)
+		if !ok {
+			writeProfileErr(w, invalidField("未知滤镜类型: %s", string(f.Kind)))
+			return
+		}
+		if math.IsNaN(f.Value) || math.IsInf(f.Value, 0) || f.Value < lo || f.Value > hi {
+			writeProfileErr(w, invalidField("滤镜 %s 取值须在 %g–%g 之间", string(kind), lo, hi))
+			return
+		}
+		canonical = append(canonical, FilterSpec{Kind: kind, Value: f.Value})
+	}
+	sort.Slice(canonical, func(i, j int) bool {
+		if canonical[i].Kind != canonical[j].Kind {
+			return canonical[i].Kind < canonical[j].Kind
+		}
+		return canonical[i].Value < canonical[j].Value
+	})
+	// 归一化去重 + 确定性 id：同一组白名单滤镜复用同一个用户档位。
+	tmp := QualityProfile{
+		ID: "filter-tmp", Label: "自定义滤镜", Enabled: true, UserUsable: true,
+		Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+		Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+		Filters:  canonical,
+		SuperRes: SuperResSpec{Mode: SRModeOff},
+	}
+	if err := normalizeProfile(&tmp, true); err != nil {
+		writeProfileErr(w, err)
+		return
+	}
+	sigRaw, _ := json.Marshal(struct {
+		Filters []FilterSpec `json:"filters"`
+		Clarity ClaritySpec  `json:"clarity"`
+	}{tmp.Filters, tmp.Clarity})
+	sum := sha256.Sum256(sigRaw)
+	id := "filter-" + hex.EncodeToString(sum[:6])
+	label := strings.TrimSpace(req.Label)
+	if label == "" {
+		label = "自定义滤镜"
+	}
+	if len([]rune(label)) > qualityMaxLabelRunes {
+		label = string([]rune(label)[:qualityMaxLabelRunes])
+	}
+	note := "用户自定义滤镜：保留源分辨率转码烧录，全端生效（首次转码稍慢，之后复用缓存）"
+
+	reg := s.profilesOf()
+	now := time.Now().Unix()
+	var stored *QualityProfile
+	if existing, err := reg.Resolve(id); err == nil {
+		stored = existing
+	}
+	if stored == nil {
+		p := tmp
+		p.ID = id
+		p.Label = label
+		p.Note = note
+		p.Origin = "user"
+		p.UpdatedAt = now
+		created, err := reg.CreateWithOrigin(p, "user")
+		if err != nil {
+			writeProfileErr(w, err)
+			return
+		}
+		stored = &created
+	}
+	usage := qualityUsageEntry{
+		Time: now, User: currentUserName(r), IP: clientIP(r),
+		Profile: stored.ID, Client: client, Kind: "filter_apply", Result: "ok",
+	}
+	s.appendQualityUsage(usage)
+	streamURL := "/api/stream?vpath=" + url.QueryEscape(vpath) +
+		"&profile=" + url.QueryEscape(stored.ID) + "&client=" + url.QueryEscape(client)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "profileId": stored.ID, "url": streamURL,
+		"note": stored.Note, "burnEnabled": true,
+		"available": true, "label": stored.Label,
 	})
 }
 

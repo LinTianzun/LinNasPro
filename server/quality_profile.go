@@ -114,7 +114,7 @@ type QualitySettings struct {
 
 const (
 	qualityProfilesFileName = "profiles.json"
-	qualityProfileVersion   = 1
+	qualityProfileVersion   = 2
 
 	qualityMaxWidth      = 3840
 	qualityMinVideoBps   = 200000
@@ -122,6 +122,7 @@ const (
 	qualityMinAudioBps   = 32000
 	qualityMaxAudioBps   = 320000
 	qualityMaxProfiles   = 64
+	qualityMaxFilters    = 16
 	qualityMaxLabelRunes = 80
 	qualityMaxNoteRunes  = 500
 	qualityDefaultSRMB   = 512
@@ -201,6 +202,89 @@ func qualitySeedProfiles() []QualityProfile {
 			SuperRes: SuperResSpec{Mode: SRModeOff},
 			Note: "更省流、非插帧", Origin: "seed", Revision: 1,
 		},
+		// ---- 增强档位（传统插值放大 + 锐化 + 色彩增强，非 AI 超分）----
+		{
+			ID: "enhance-1080p", Label: "1080P 增强", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, MaxWidth: 1920, MaxHeight: 1080, VideoBps: 4000000, AudioBps: 192000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterSharpen, Value: 0.5}, {Kind: FilterContrast, Value: 1.06}, {Kind: FilterSaturate, Value: 1.12}},
+			SuperRes: SuperResSpec{Mode: SRModeSharpen},
+			Note:     "1080P 增强：传统插值放大 + 锐化 + 色彩增强（非 AI 超分）；首次转码稍慢，之后复用缓存",
+			Origin:   "seed", Revision: 1,
+		},
+		{
+			ID: "enhance-2k", Label: "2K 增强", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, MaxWidth: 2560, MaxHeight: 1440, VideoBps: 6000000, AudioBps: 192000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterSharpen, Value: 0.5}, {Kind: FilterContrast, Value: 1.06}, {Kind: FilterSaturate, Value: 1.12}},
+			SuperRes: SuperResSpec{Mode: SRModeSharpen},
+			Note:     "2K 增强：传统插值放大 + 锐化 + 色彩增强（非 AI 超分）；首次转码稍慢，之后复用缓存",
+			Origin:   "seed", Revision: 1,
+		},
+		{
+			ID: "enhance-4k", Label: "4K 增强", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, MaxWidth: 3840, MaxHeight: 2160, VideoBps: 12000000, AudioBps: 192000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterSharpen, Value: 0.5}, {Kind: FilterContrast, Value: 1.06}, {Kind: FilterSaturate, Value: 1.12}},
+			SuperRes: SuperResSpec{Mode: SRModeSharpen},
+			Note:     "4K 增强：传统插值放大 + 锐化 + 色彩增强（非 AI 超分）；对设备与网络要求高，首次转码稍慢",
+			Origin:   "seed", Revision: 1,
+		},
+		// ---- 通用滤镜预设（保留源分辨率转码烧录，全端生效）----
+		{
+			ID: "preset-vivid", Label: "鲜艳", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterSaturate, Value: 1.3}, {Kind: FilterContrast, Value: 1.08}, {Kind: FilterSharpen, Value: 0.3}},
+			SuperRes: SuperResSpec{Mode: SRModeOff},
+			Note:     "鲜艳滤镜：提高饱和度与对比度；保留源分辨率转码烧录，全端生效",
+			Origin:   "seed", Revision: 1,
+		},
+		{
+			ID: "preset-warm", Label: "暖阳", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterBrightness, Value: 1.08}, {Kind: FilterSaturate, Value: 1.12}, {Kind: FilterSepia, Value: 0.15}, {Kind: FilterSharpen, Value: 0.2}},
+			SuperRes: SuperResSpec{Mode: SRModeOff},
+			Note:     "暖阳滤镜：略提亮、轻微暖色；保留源分辨率转码烧录，全端生效",
+			Origin:   "seed", Revision: 1,
+		},
+		{
+			ID: "preset-film", Label: "胶片", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterContrast, Value: 1.12}, {Kind: FilterSaturate, Value: 0.85}, {Kind: FilterSepia, Value: 0.25}, {Kind: FilterSharpen, Value: 0.2}},
+			SuperRes: SuperResSpec{Mode: SRModeOff},
+			Note:     "胶片滤镜：低饱和复古色调；保留源分辨率转码烧录，全端生效",
+			Origin:   "seed", Revision: 1,
+		},
+		{
+			ID: "preset-mono", Label: "黑白", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterGrayscale, Value: 1.0}, {Kind: FilterContrast, Value: 1.15}, {Kind: FilterSharpen, Value: 0.3}},
+			SuperRes: SuperResSpec{Mode: SRModeOff},
+			Note:     "黑白滤镜：高反差黑白；保留源分辨率转码烧录，全端生效",
+			Origin:   "seed", Revision: 1,
+		},
+		{
+			ID: "preset-soft", Label: "柔光", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterBrightness, Value: 1.04}, {Kind: FilterContrast, Value: 0.96}, {Kind: FilterSaturate, Value: 1.05}, {Kind: FilterBlur, Value: 0.6}},
+			SuperRes: SuperResSpec{Mode: SRModeOff},
+			Note:     "柔光滤镜：轻微柔焦、柔和观感；保留源分辨率转码烧录，全端生效",
+			Origin:   "seed", Revision: 1,
+		},
+		{
+			ID: "preset-sharp", Label: "清晰锐利", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterSharpen, Value: 0.8}, {Kind: FilterContrast, Value: 1.08}, {Kind: FilterSaturate, Value: 1.05}},
+			SuperRes: SuperResSpec{Mode: SRModeOff},
+			Note:     "清晰锐利滤镜：提高锐化与对比；保留源分辨率转码烧录，全端生效",
+			Origin:   "seed", Revision: 1,
+		},
 	}
 }
 
@@ -237,8 +321,16 @@ func newProfileRegistry(dataDir string) *ProfileRegistry {
 		r.settings = normalizeQualitySettings(doc.Settings)
 		r.profiles = normalizeLoadedProfiles(doc.Profiles)
 		r.ensureOriginalAndDefault()
-		if corrupt {
-			// 坏文件恢复成可用的注册表后立刻落盘，避免每次启动都重复告警/丢失修复。
+		// 旧版 profiles.json 升级：补齐后续新增的种子档位（只补缺失 ID，不覆盖已有档位），
+		// 并把版本号写回，避免管理员删除过的种子在下次启动又被补回来。
+		needSave := corrupt
+		if doc.Version < qualityProfileVersion {
+			if r.mergeMissingSeedsLocked() {
+				needSave = true
+			}
+			needSave = true
+		}
+		if needSave {
 			if err := r.saveLocked(); err != nil {
 				log.Printf("重写损坏的 profiles.json 失败: %v", err)
 			}
@@ -316,6 +408,28 @@ func (r *ProfileRegistry) ensureOriginalAndDefault() {
 	if !profileExists(r.profiles, r.settings.DefaultProfile) {
 		r.settings.DefaultProfile = "original"
 	}
+}
+
+// mergeMissingSeedsLocked 在锁外调用（构造期/载入期）补齐缺失的种子档位。
+func (r *ProfileRegistry) mergeMissingSeedsLocked() bool {
+	added := false
+	for _, sp := range qualitySeedProfiles() {
+		if profileExists(r.profiles, sp.ID) {
+			continue
+		}
+		if len(r.profiles) >= qualityMaxProfiles {
+			break
+		}
+		if err := normalizeProfile(&sp, false); err != nil {
+			continue
+		}
+		sp.UpdatedAt = time.Now().Unix()
+		sp.Origin = "seed"
+		sp.Revision = 1
+		r.profiles = append(r.profiles, sp)
+		added = true
+	}
+	return added
 }
 
 func profileExists(list []QualityProfile, id string) bool {
@@ -556,11 +670,11 @@ func normalizeProfile(p *QualityProfile, strict bool) error {
 	}
 
 	// filters
-	if len(p.Filters) > 16 {
+	if len(p.Filters) > qualityMaxFilters {
 		if strict {
-			return invalidField("滤镜数量过多（≤16）")
+			return invalidField("滤镜数量过多（≤%d）", qualityMaxFilters)
 		}
-		p.Filters = p.Filters[:16]
+		p.Filters = p.Filters[:qualityMaxFilters]
 	}
 	var filters []FilterSpec
 	for _, f := range p.Filters {
@@ -693,10 +807,15 @@ func (r *ProfileRegistry) Resolve(id string) (*QualityProfile, error) {
 	return nil, errProfileNotFound
 }
 
-// Create 新增档位；p.ID 为空时自动生成。
+// Create 新增档位（管理员）；p.ID 为空时自动生成。
 func (r *ProfileRegistry) Create(p QualityProfile) (QualityProfile, error) {
+	return r.CreateWithOrigin(p, "admin")
+}
+
+// CreateWithOrigin 新增档位并保留调用方给定的 Origin（如用户滤镜烧录写入 "user"）。
+func (r *ProfileRegistry) CreateWithOrigin(p QualityProfile, origin string) (QualityProfile, error) {
 	p.ID = strings.TrimSpace(p.ID)
-	p.Origin = "admin"
+	p.Origin = origin
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(r.profiles) >= qualityMaxProfiles {
@@ -884,6 +1003,17 @@ func publicAvailability(p QualityProfile) (bool, string) {
 	return true, ""
 }
 
+// profileBurnsFilters 表示该档位是否会把滤镜/传统锐化真正烧录进转码输出。
+func profileBurnsFilters(p *QualityProfile) bool {
+	if p == nil {
+		return false
+	}
+	if len(p.Filters) > 0 {
+		return true
+	}
+	return p.SuperRes.Mode == SRModeSharpen
+}
+
 // PublicFor 返回当前角色 + 客户端可见的脱敏档位列表。
 func (r *ProfileRegistry) PublicFor(role, client string) ([]PublicProfile, string) {
 	r.mu.RLock()
@@ -916,7 +1046,7 @@ func (r *ProfileRegistry) PublicFor(role, client string) ([]PublicProfile, strin
 			Clarity:     p.Clarity,
 			Filters:     append([]FilterSpec(nil), p.Filters...),
 			SuperRes:    p.SuperRes,
-			BurnEnabled: false, // P0 服务端不烧录滤镜
+			BurnEnabled: profileBurnsFilters(&p),
 			Note:        p.Note,
 			Available:   avail,
 			Reason:      reason,

@@ -51,14 +51,18 @@ func TestProfileRegistrySeedAndPersistence(t *testing.T) {
 	dir := t.TempDir()
 	reg := newProfileRegistry(dir)
 	list, st := reg.List()
-	if len(list) != 5 {
-		t.Fatalf("种子档位应为 5 个, got %d", len(list))
+	if len(list) != 14 {
+		t.Fatalf("种子档位应为 14 个（含增强档与滤镜预设）, got %d", len(list))
 	}
 	ids := map[string]bool{}
 	for _, p := range list {
 		ids[p.ID] = true
 	}
-	for _, want := range []string{"original", "720p", "480p", "mobile-lite", "mobile-data"} {
+	for _, want := range []string{
+		"original", "720p", "480p", "mobile-lite", "mobile-data",
+		"enhance-1080p", "enhance-2k", "enhance-4k",
+		"preset-vivid", "preset-warm", "preset-film", "preset-mono", "preset-soft", "preset-sharp",
+	} {
 		if !ids[want] {
 			t.Fatalf("缺少种子档位 %s", want)
 		}
@@ -178,8 +182,8 @@ func TestQualityProfilesAPIRoles(t *testing.T) {
 		t.Fatalf("admin GET profiles: %d %s", code, raw)
 	}
 	profs, _ := out["profiles"].([]any)
-	if len(profs) != 5 {
-		t.Fatalf("admin 应看到 5 个档位, got %d", len(profs))
+	if len(profs) != 14 {
+		t.Fatalf("admin 应看到 14 个档位, got %d", len(profs))
 	}
 	first, _ := profs[0].(map[string]any)
 	if first["enabled"] == nil || first["userUsable"] == nil {
@@ -191,8 +195,8 @@ func TestQualityProfilesAPIRoles(t *testing.T) {
 		t.Fatalf("user GET profiles: %d %s", code, raw)
 	}
 	profs, _ = out["profiles"].([]any)
-	if len(profs) != 5 {
-		t.Fatalf("user 应看到 5 个档位, got %d", len(profs))
+	if len(profs) != 14 {
+		t.Fatalf("user 应看到 14 个档位, got %d", len(profs))
 	}
 	first, _ = profs[0].(map[string]any)
 	if _, has := first["enabled"]; has {
