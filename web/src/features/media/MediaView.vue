@@ -20,9 +20,9 @@ import {
   type MediaType,
 } from '@/api/modules/media'
 import { collectionAddEntries, collectionCreate } from '@/api/modules/collection'
-import { info as fileInfo, rawDownloadUrl, thumbUrl, type InfoResult } from '@/api/modules/files'
+import { rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import { streamUrl } from '@/api/client'
-import { dupScan, dupStatus, overview, type DupStatus } from '@/api/modules/storage'
+import { overview } from '@/api/modules/storage'
 import { useAppStore } from '@/stores/app'
 import { useTaskStore } from '@/stores/tasks'
 import { toast } from '@/stores/toast'
@@ -32,6 +32,7 @@ import MusicView from '@/features/music/MusicView.vue'
 import { useMediaPlayer } from './useMediaPlayer'
 import { useMediaImageViewer } from './useMediaImageViewer'
 import { useMediaPlayback } from './useMediaPlayback'
+import { useMediaDupInfo } from './useMediaDupInfo'
 
 const router = useRouter()
 const route = useRoute()
@@ -353,62 +354,11 @@ function loadMore() {
   void load(false).finally(() => { loadingMore = false })
 }
 
-// ---- 重复照片 ----
-const dupOpen = ref(false)
-const dupBusy = ref(false)
-const dup = ref<DupStatus | null>(null)
-let dupTimer = 0
-const dupGroups = computed(() => (dup.value?.groups ?? []).filter((g) => Array.isArray(g.files) && g.files.length > 0))
-const dupPct = computed(() => {
-  const p = dup.value?.progress
-  if (!p || !p.total) return 0
-  return Math.min(100, Math.round((p.done / p.total) * 100))
-})
-const dupWaste = computed(() =>
-  dupGroups.value.reduce((sum, g) => sum + g.size * (g.files.length - 1), 0),
-)
-
-async function openDuplicates() {
-  dupOpen.value = true
-  dupBusy.value = true
-  try {
-    await dupScan({ kind: 'image', minSizeMB: 0, lib: lib.value || undefined })
-    await pollDup()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '重复照片扫描失败', 'err')
-  } finally {
-    dupBusy.value = false
-  }
-}
-
-async function pollDup() {
-  try {
-    dup.value = await dupStatus()
-    if (dup.value.scanning) {
-      dupTimer = window.setTimeout(() => void pollDup(), 1200)
-    }
-  } catch {
-    /* 轮询失败下次重试 */
-  }
-}
-
-// ---- 媒体信息 ----
-const infoOpen = ref(false)
-const infoBusy = ref(false)
-const infoData = ref<InfoResult | null>(null)
-
-async function showInfo(h: IndexHit) {
-  infoOpen.value = true
-  infoBusy.value = true
-  infoData.value = null
-  try {
-    infoData.value = await fileInfo(h.path)
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '读取媒体信息失败', 'err')
-  } finally {
-    infoBusy.value = false
-  }
-}
+// 重复照片 / 媒体信息弹窗的状态与请求已抽到 useMediaDupInfo(第4批);解构回顶层模板照常绑定。
+const {
+  dupOpen, dupBusy, dup, dupGroups, dupPct, dupWaste,
+  openDuplicates, infoOpen, infoBusy, infoData, showInfo, disposeDupInfo,
+} = useMediaDupInfo({ lib })
 
 /**
  * 合集 / 收藏夹里双击媒体后的深链:/media?type=video&play=<vpath>&list=<json>。
@@ -469,7 +419,7 @@ onUnmounted(() => {
   cancelRender()
   observer?.disconnect()
   gridObserver?.disconnect()
-  window.clearTimeout(dupTimer)
+  disposeDupInfo()
   cancelVidNextHint()
   window.removeEventListener('keydown', onPlayKey)
   window.removeEventListener('popstate', onPlayerPopState)

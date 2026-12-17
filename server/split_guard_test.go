@@ -20,13 +20,14 @@ import (
 // 新批次拆分时把 (原文件, 新文件...) 登记进 splitBatches,棘轮只减不增。
 
 var splitBatches = []struct {
-	orig string
+	orig  string
 	parts []string
 }{
 	{"space.go", []string{"space_store.go", "space_handlers.go", "space_attachments.go"}},
 	{"index.go", []string{"index_store.go", "index_search.go", "index_media.go"}},
 	{"backup.go", []string{"backup_core.go", "backup_stream.go", "backup_verify.go", "backup_scheduler.go"}},
 	{"space_conversations.go", []string{"space_conv_helpers.go", "space_conv_store.go", "space_conv_handlers.go"}},
+	{"index_store.go", []string{"index_store.go", "index_scan.go", "index_update.go", "index_reconcile.go"}},
 }
 
 // goDeclRe 匹配顶层声明(行首无缩进):func / type / const / var。

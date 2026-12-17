@@ -2,8 +2,7 @@
 // 合集 / 收藏夹 详情页:打开后直接浏览其中的文件与文件夹。
 // 这两个容器都是「按 vpath 归组」,条目可能分散在不同存储库与不同目录,
 // 因此元信息由服务端按 vpath 直接解析(/api/collections/entries、/api/favfolders/entries)。
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { captureFlip, playFlip } from './flip'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -13,10 +12,14 @@ import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnField from '@/components/ui/LnField.vue'
-import { collectionAddEntries, collectionDelete, collectionEntries, collectionMedia, collectionRename, collectionRemoveEntries, collectionReorder } from '@/api/modules/collection'
-import type { IndexHit, MediaType } from '@/api/modules/media'
+import { collectionAddEntries, collectionDelete, collectionEntries, collectionRename, collectionRemoveEntries } from '@/api/modules/collection'
 import ComboAddModal from './ComboAddModal.vue'
-import { comboStats, moveItem, rankEntries, sortGrouped } from './comboOrder'
+import { comboStats, rankEntries, sortGrouped } from './comboOrder'
+import { useComboDrag } from './useComboDrag'
+import { useComboFlat } from './useComboFlat'
+import type { ComboFlatFile } from './useComboFlat'
+import { useComboMorePop } from './useComboMorePop'
+import type { ComboKind } from './comboTypes'
 import { ls, rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import type { FolderEntryMeta } from '@/api/modules/favorites'
 import { useFavFolderStore } from '@/stores/favfolder'
@@ -28,7 +31,6 @@ import { askConfirm } from '@/lib/confirm'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import { compareNatural } from '@/lib/naturalSort'
 
-type ComboKind = 'collection' | 'favfolder'
 /** 合集分类:文件夹 / 视频 / 图片 / 音乐,与媒体库 chip 同一套视觉语言。 */
 type EntryCategory = 'all' | 'dir' | 'video' | 'image' | 'audio'
 const CATEGORIES: { key: EntryCategory; label: string; icon: string }[] = [
@@ -92,29 +94,6 @@ const renameValue = ref('')
 const renameBusy = ref(false)
 const addOpen = ref(false)
 
-/** 合集根视图「合集内所有文件」:文件夹里的剧集也展平列出,双击即可整批播放。 */
-interface FlatFile {
-  vpath: string
-  name: string
-  isDir: false
-  size: number
-  modTime: number
-  kind: string
-  lib: string
-  /** 来源文件夹名,仅用于列表副标题。 */
-  folder: string
-}
-const FLAT_TYPES: MediaType[] = ['video', 'image', 'audio']
-/** 与服务端 MediaUnderPaths 上限对齐(>500 会被截到 100)。 */
-const FLAT_LIMIT = 500
-/** 降级 ls 的并发上限,避免文件夹多时一次打几百个请求。 */
-const FLAT_CONCURRENCY = 4
-const flatFiles = ref<FlatFile[]>([])
-const flatLoading = ref(false)
-const flatError = ref('')
-/** 按合集 id 缓存展平结果,切进子目录/返回根不重复取数。 */
-const flatCache = new Map<string, FlatFile[]>()
-
 /** embedded 下的页内目录栈:只换本组件列表,绝不 push 路由,全程保住 scope 深链与双高亮。 */
 interface DirEntry {
   vpath: string
@@ -157,6 +136,18 @@ function toVPath(p: string): string {
   // 已是虚拟路径:补齐前导斜杠,并去掉尾斜杠(ls 目标不能带尾斜杠)。
   return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
 }
+
+/* ---------- 合集根视图:文件夹内文件展平(2026-12-17 拆到 useComboFlat) ---------- */
+const {
+  flatFiles,
+  flatLoading,
+  flatError,
+  flatKey,
+  loadFlat,
+  retryFlat,
+  invalidateFlat,
+  clearFlat,
+} = useComboFlat({ kind, id, entries, toVPath })
 
 const isGrid = computed(() => browse.mode === 'grid')
 const existingPaths = computed(() => entries.value.map((e) => e.vpath))
@@ -224,171 +215,8 @@ function isCurrentMedia(vpath: string): boolean {
   return p === vpath || p === toVPath(vpath)
 }
 
-/* ---------- 合集根视图:文件夹内文件展平 ----------
- * 首选 /api/collections/media:一次 SQL 递归命中文件夹内所有媒体(按 name 排序),
- * 不做 N 次 ls。索引未启用 / 接口失败时降级为按文件夹 ls(有并发上限),
- * 再把合集中直接保存的文件条目并进来,按虚拟路径去重。 */
-function parentFolder(vpath: string): string {
-  return toVPath(vpath).split('/').filter(Boolean).slice(0, -1).pop() ?? ''
-}
-function flatKey(vpath: string): string {
-  return toVPath(vpath).replace(/\/+$/, '').toLowerCase()
-}
-function hitToFlat(h: IndexHit): FlatFile {
-  const vpath = toVPath(h.path)
-  return {
-    vpath,
-    name: h.name || vpath.split('/').pop() || '',
-    isDir: false,
-    size: h.size ?? 0,
-    modTime: h.modTime ?? 0,
-    kind: h.kind || fileKind(h.name),
-    lib: h.libId || vpath.split('/')[1] || '',
-    folder: parentFolder(vpath),
-  }
-}
-function metaToFlat(e: FolderEntryMeta): FlatFile | null {
-  if (e.missing || e.isDir || e.kind === 'dir') return null
-  const k = fileKind(e.name)
-  if (k !== 'video' && k !== 'image' && k !== 'audio') return null
-  const vpath = toVPath(e.vpath)
-  return {
-    vpath,
-    name: e.name,
-    isDir: false,
-    size: e.size ?? 0,
-    modTime: e.modTime ?? 0,
-    kind: k,
-    lib: e.lib || vpath.split('/')[1] || '',
-    folder: parentFolder(vpath),
-  }
-}
-function dedupeFlat(list: FlatFile[]): FlatFile[] {
-  const seen = new Set<string>()
-  const out: FlatFile[] = []
-  for (const f of list) {
-    const key = flatKey(f.vpath)
-    if (!key || seen.has(key)) continue
-    seen.add(key)
-    out.push(f)
-  }
-  return out
-}
-
-async function fetchFlatFromMedia(collectionId: string): Promise<FlatFile[]> {
-  const groups = await Promise.all(
-    FLAT_TYPES.map((t) => collectionMedia(collectionId, t, { sort: 'name', limit: FLAT_LIMIT })),
-  )
-  const out: FlatFile[] = []
-  for (const hits of groups) {
-    // 接口异常返回非数组时按空处理,不能让一个错误响应打断整个合集页面。
-    if (!Array.isArray(hits)) continue
-    for (const h of hits) out.push(hitToFlat(h))
-  }
-  return out
-}
-
-/** 有界并发地图:文件夹很多时也不会一次性打几百个 ls。 */
-async function mapWithLimit<T, R>(items: T[], limit: number, task: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length)
-  let cursor = 0
-  const worker = async (): Promise<void> => {
-    while (cursor < items.length) {
-      const i = cursor++
-      results[i] = await task(items[i])
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, Math.max(1, items.length)) }, () => worker()))
-  return results
-}
-
-async function lsFlatFolder(vpath: string): Promise<FlatFile[]> {
-  const target = toVPath(vpath)
-  if (!target) return []
-  const res = await ls(target, { limit: FLAT_LIMIT })
-  if (res.exists === false) return []
-  const base = toVPath(res.path || target).replace(/\/+$/, '')
-  const out: FlatFile[] = []
-  for (const it of res.entries ?? []) {
-    if (it.isDir) continue
-    const k = fileKind(it.name)
-    if (k !== 'video' && k !== 'image' && k !== 'audio') continue
-    const child = `${base}/${it.name}`
-    out.push({
-      vpath: child,
-      name: it.name,
-      isDir: false,
-      size: it.size ?? 0,
-      modTime: it.modTime ?? ((it as unknown as { mtime?: number }).mtime ?? 0),
-      kind: k,
-      lib: child.split('/')[1] || '',
-      folder: parentFolder(child),
-    })
-  }
-  return out
-}
-
-async function fetchFlatFromLs(): Promise<FlatFile[]> {
-  const dirs = entries.value.filter((e) => !e.missing && (e.isDir || e.kind === 'dir'))
-  const groups = await mapWithLimit(dirs, FLAT_CONCURRENCY, (e) =>
-    lsFlatFolder(e.vpath).catch(() => [] as FlatFile[]),
-  )
-  return groups.flat()
-}
-
-async function loadFlat(collectionId: string, force = false): Promise<void> {
-  if (kind.value !== 'collection' || !collectionId) return
-  // 整个合集没有可用条目时不去请求,也不渲染加载/失败壳,保持原有空态文案。
-  const hasFlattenable = entries.value.some(
-    (e) => !e.missing && (e.isDir || e.kind === 'dir' || ['video', 'image', 'audio'].includes(fileKind(e.name))),
-  )
-  if (!hasFlattenable) {
-    flatFiles.value = []
-    flatError.value = ''
-    flatCache.set(collectionId, [])
-    return
-  }
-  if (!force && flatCache.has(collectionId)) {
-    flatFiles.value = flatCache.get(collectionId) ?? []
-    flatError.value = ''
-    return
-  }
-  flatLoading.value = true
-  flatError.value = ''
-  try {
-    const direct = entries.value.map(metaToFlat).filter((x): x is FlatFile => !!x)
-    let fromFolders: FlatFile[] = []
-    let sourceOk = true
-    try {
-      fromFolders = await fetchFlatFromMedia(collectionId)
-      // 接口成功但索引没覆盖到文件夹时,才用受限并发的 ls 兜底。
-      // 接口本身失败不在这里补发 ls:那会和下钻目录共用 /api/ls,产生重复请求。
-      if (!fromFolders.length) {
-        fromFolders = await fetchFlatFromLs().catch(() => [] as FlatFile[])
-      }
-    } catch {
-      sourceOk = false
-    }
-    const merged = dedupeFlat([...fromFolders, ...direct])
-    flatFiles.value = merged
-    flatCache.set(collectionId, merged)
-    if (!sourceOk && !merged.length) flatError.value = '展平合集文件失败'
-  } catch (e) {
-    flatError.value = e instanceof Error ? e.message : '展平合集文件失败'
-    flatFiles.value = []
-  } finally {
-    flatLoading.value = false
-  }
-}
-
-function retryFlat(): void {
-  if (!id.value) return
-  flatCache.delete(id.value)
-  void loadFlat(id.value, true)
-}
-
 /** 展平条目双击:播单取同类型全部文件(20 集),而不是只带当前一条。 */
-function openFlat(f: FlatFile): void {
+function openFlat(f: ComboFlatFile): void {
   const source = sortedFlatFiles.value
     .filter((x) => fileKind(x.name) === fileKind(f.name))
     .map((x) => ({ path: x.vpath, name: x.name }))
@@ -415,10 +243,7 @@ async function load(force = false) {
     selected.value = new Set()
     // 合集根视图额外取回文件夹内所有文件;收藏夹不展平。
     if (kind.value === 'collection') await loadFlat(id.value, force)
-    else {
-      flatFiles.value = []
-      flatError.value = ''
-    }
+    else clearFlat()
   } catch (e) {
     error.value = e instanceof Error ? e.message : '加载失败'
   } finally {
@@ -429,48 +254,23 @@ onMounted(load)
 
 /* ---------- 工具条右端「⋯」更多菜单 ----------
  * 添加内容 / 重命名 / 删除 / 刷新 收进按需挂载的菜单,给胶囊、搜索、视图、全选、最近腾宽度。
- * 菜单 Teleport 到 body:工具条是 overflow-x:auto,菜单留在里面会被裁掉。 */
-const moreOpen = ref(false)
-const moreBtn = ref<HTMLElement | null>(null)
-const morePop = ref<HTMLElement | null>(null)
-const morePopStyle = ref<Record<string, string>>({ left: '0px', top: '0px' })
-
-function placeMorePop(): void {
-  const b = moreBtn.value
-  if (!b) return
-  const r = b.getBoundingClientRect()
-  morePopStyle.value = { left: `${Math.max(8, r.right - 168)}px`, top: `${r.bottom + 4}px` }
-}
-function toggleMore(): void {
-  moreOpen.value = !moreOpen.value
-  if (moreOpen.value) void nextTick(placeMorePop)
-}
-function closeMore(): void {
-  moreOpen.value = false
-}
-function onMoreDocDown(e: PointerEvent): void {
-  if (!moreOpen.value) return
-  const t = e.target as Node
-  if (moreBtn.value?.contains(t) || morePop.value?.contains(t)) return
-  moreOpen.value = false
-}
-function onMoreKey(e: KeyboardEvent): void {
-  if (e.key === 'Escape' && moreOpen.value) {
-    e.stopPropagation()
-    moreOpen.value = false
-  }
-}
-function runMore(action: 'add' | 'rename' | 'delete' | 'refresh'): void {
-  closeMore()
+ * 菜单 Teleport 到 body:工具条是 overflow-x:auto,菜单留在里面会被裁掉。
+ * 菜单自身状态与 document 监听已拆到 useComboMorePop(2026-12-17)。 */
+function runComboMore(action: 'add' | 'rename' | 'delete' | 'refresh'): void {
   if (action === 'add') addOpen.value = true
   else if (action === 'rename') renameOpenDialog()
   else if (action === 'delete') void deleteCombo()
   else void load(true)
 }
-onMounted(() => {
-  document.addEventListener('pointerdown', onMoreDocDown)
-  document.addEventListener('keydown', onMoreKey)
-})
+/** 模板 ref 必须留在主文件本地声明:组合式只拿引用做定位与开关。 */
+const moreBtn = ref<HTMLElement | null>(null)
+const morePop = ref<HTMLElement | null>(null)
+const {
+  moreOpen,
+  morePopStyle,
+  toggleMore,
+  runMore,
+} = useComboMorePop({ onAction: runComboMore, btn: moreBtn, pop: morePop })
 watch(
   () => [kind.value, id.value],
   () => {
@@ -503,51 +303,24 @@ function toggleAll() {
 }
 
 /* ---------- 条目拖拽排序(仅合集根视图、未筛选时) ----------
- * 拖动的顺序就是「合集内所有文件」的播放顺序:第一个文件夹的文件排完再接第二个。 */
-const canReorder = computed(() => kind.value === 'collection' && !inDir.value && !filter.value.trim())
-const dragVPath = ref('')
-function onRowDragStart(e: FolderEntryMeta, ev: DragEvent): void {
-  if (!canReorder.value) return
-  dragVPath.value = e.vpath
-  if (ev.dataTransfer) {
-    ev.dataTransfer.effectAllowed = 'move'
-    ev.dataTransfer.setData('text/plain', e.vpath)
-  }
-}
-/** 拖动经过时立即让位:被拖起的条目跟着指针走,其它条目实时让出位置(手机桌面式)。 */
-function onRowDragOver(e: FolderEntryMeta, ev: DragEvent): void {
-  if (!canReorder.value || !dragVPath.value || dragVPath.value === e.vpath) return
-  ev.preventDefault()
-  if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'
-  const order = entries.value.map((x) => x.vpath)
-  const fi = order.indexOf(dragVPath.value)
-  const ti = order.indexOf(e.vpath)
-  if (fi < 0 || ti < 0 || fi === ti) return
-  const next = moveItem(order, fi, ti)
-  const body = document.querySelector('.combo__body')
-  const before = body ? captureFlip('.combo__body .crow') : null
-  const byPath = new Map(entries.value.map((x) => [x.vpath, x]))
-  entries.value = next.map((p) => byPath.get(p)!).filter(Boolean)
-  if (before) void nextTick(() => playFlip('.combo__body .crow', before))
-}
-async function onRowDrop(ev: DragEvent): Promise<void> {
-  if (!canReorder.value) return
-  ev.preventDefault()
-  if (!dragVPath.value) return
-  dragVPath.value = ''
-  const next = entries.value.map((x) => x.vpath)
-  try {
-    await collectionReorder(id.value, next)
-    toast('顺序已保存', 'ok')
-    emit('changed')
-  } catch {
-    toast('排序保存失败，已还原', 'err')
-    void load(true)
-  }
-}
-function onRowDragEnd(): void {
-  dragVPath.value = ''
-}
+ * 拖动的顺序就是「合集内所有文件」的播放顺序:第一个文件夹的文件排完再接第二个。
+ * 拖拽实现已拆到 useComboDrag(2026-12-17)。 */
+const {
+  canReorder,
+  dragVPath,
+  onRowDragStart,
+  onRowDragOver,
+  onRowDrop,
+  onRowDragEnd,
+} = useComboDrag({
+  entries,
+  kind,
+  inDir,
+  filter,
+  id,
+  load,
+  onChanged: () => emit('changed'),
+})
 /** 单击文件:只把详情推给右侧面板,不选中也不打开(选中只走勾选框)。 */
 function previewFile(it: { name: string; size: number; modTime: number; vpath: string; lib: string }): void {
   emit('preview-entry', { name: it.name, isDir: false, size: it.size, modTime: it.modTime, path: it.vpath, lib: it.lib })
@@ -590,8 +363,6 @@ function commitOpen(key: string, run: () => void): void {
 }
 onBeforeUnmount(() => {
   cancelPendingOpen()
-  document.removeEventListener('pointerdown', onMoreDocDown)
-  document.removeEventListener('keydown', onMoreKey)
 })
 
 /** 媒体条目:embedded 交给媒体库页内播放器;独立 /combo 页维持原有弹窗行为。 */
@@ -817,7 +588,7 @@ async function removeOne(e: FolderEntryMeta) {
     entries.value = entries.value.filter((x) => x.vpath !== e.vpath)
     selected.value = new Set(Array.from(selected.value).filter((v) => v !== e.vpath))
     // 移走文件夹后展平结果也要跟着变,不能吃旧缓存。
-    flatCache.delete(id.value)
+    invalidateFlat(id.value)
     if (kind.value === 'collection') void loadFlat(id.value, true)
     toast('已移除', 'ok')
     emit('changed')

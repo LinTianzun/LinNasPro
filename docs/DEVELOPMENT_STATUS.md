@@ -1,6 +1,13 @@
 # 开发状态（DEVELOPMENT STATUS）
 
 > 快照时间：2026-12-17（Asia/Shanghai）。
+> 最新一轮（2026-12-17，工作区未提交，无版本号变化）：Web ComboView 拆出 useComboFlat / useComboDrag / useComboMorePop 组合式（`ComboView.vue` 1674→1444 行，`useComboFlat.ts` 244 行 + `useComboDrag.ts` 84 行 + `useComboMorePop.ts` 78 行 + `comboViewSplitGuard.test.ts` 9 例；被 d7d02e06 回滚的六个拆分至此全部重做完成）；`vue-tsc -b` 干净、Web Vitest 100 文件 / 743 例全绿。
+> 最新一轮（2026-12-17，工作区未提交，无版本号变化）：Web SpaceView 拆出 useSpaceSearch / useSpaceFiles / useSpaceBatch 组合式（`SpaceView.vue` 2027→1774 行，`useSpaceSearch.ts` 139 行 + `useSpaceFiles.ts` 112 行 + `useSpaceBatch.ts` 203 行 + `spaceViewSplitGuard.test.ts` 6 例）；`vue-tsc -b` 干净、Web Vitest 99 文件 / 734 例全绿。
+> 最新一轮（2026-12-17，工作区未提交，无版本号变化）：Web StorageOverviewTab 拆出 useStorageOverviewBreakdown / useStorageOverviewStale 组合式（`StorageOverviewTab.vue` 2215→2090 行，`useStorageOverviewBreakdown.ts` 151 行 + `useStorageOverviewStale.ts` 96 行 + `storageOverviewTabSplitGuard.test.ts` 5 例）；`vue-tsc -b` 干净、Web Vitest 98 文件 / 728 例全绿。
+> 最新一轮（2026-12-17，工作区未提交，无版本号变化）：Web MediaView 拆出 useMediaDupInfo 组合式（`MediaView.vue` 2599→2549 行，`useMediaDupInfo.ts` 78 行 + `mediaViewSplitGuard.test.ts` 4 例）；`vue-tsc -b` 干净、Web Vitest 97 文件 / 723 例全绿。
+> 最新一轮（2026-12-17，工作区未提交，无版本号变化）：Web BrowseView 拆出 useBrowseTypeView 组合式（`BrowseView.vue` 3735→3594 行，`useBrowseTypeView.ts` 202 行 + `browseViewSplitGuard.test.ts` 4 例）；`vue-tsc -b` 干净、Web Vitest 96 文件 / 719 例全绿。
+> 最新一轮（2026-12-17，工作区未提交，无版本号变化）：Web VaultView 拆出 useVaultFlat 组合式（`VaultView.vue` 3975→3841 行，`useVaultFlat.ts` 183 行 + `vaultViewSplitGuard.test.ts` 4 例）；`vue-tsc -b` 干净、Web Vitest 95 文件 / 715 例全绿。
+> 最新一轮（2026-12-17，工作区未提交，无版本号变化）：Web 存储空间卡片圆环修复（`StorageOverviewTab.vue:1405-1417` 的 `var(--ring, rgb(255 255 255 / 14%))` 多括号让 background 非法 → 圆环消失）+ 服务端 index 域二级拆分（`index_store.go` 1309→371，拆出 `index_scan.go` / `index_update.go` / `index_reconcile.go`，新增 `index_split_test.go` 防回抄棘轮）；go test ./... 全绿、go vet 通过、Web Vitest 94 文件 / 711 例全绿。
 > 最新一轮（2026-12-17 发版，1.19.0 / Android 2.4.87（versionCode 298）/ Web 2.5.61）：三批 12-17 收口合并发版（二轮深度审查待修项 9 条 · P1-10 截图基线 + 服务端 P2 三项 · Windows 测试偶发失败 + N-W-7 + Android 三小 P2）；go test ./... 全绿、Web Vitest 711 例、Android 1033 例 0 失败。
 > 最新一轮（2026-12-17，Windows 测试偶发失败 + N-W-7 + Android 三小 P2，已随 1.19.0 发版）：`server/config_write_race_test.go` 的 `raceTestServer` 补 `t.Cleanup(func() { _ = s.audit.Close() })`（Windows TempDir cleanup unlinkat 竞态）；N-W-7 `aggNav.ts` 深链自动翻页预算（连续 2 页零增长 / 20 次即停）+ `BrowseView.vue` watcher；A-P2-5 `Discovery.discover` 首命中 400ms 聚合窗（`aggregateWindowMs`、`fullWindow`）；A-P2-7 `HomeTabController` `async` 并发 + `HomeUiState` 判等；A-P2-8 `LinNasAccents.onHero` + `heroGradientColors` + 守卫正则/对比度断言。go test 全绿、Web Vitest 711 例、Android 1033 例全绿。
 > 最新一轮（2026-12-17，P1-10 Linux 截图基线 + 服务端 P2 三项，已随 1.19.0 发版）：`android/app/src/test/snapshots-linux/` 入库 47 张（Windows 同名副本）+ `ScreenshotBaselineGuardTest` 双目录守卫 + CI 删自动录制 fallback（缺基线 hard fail）；`server/api.go` 分页 `limit > len(ents)-off` clamp、`server/settings.go` 非 admin vaultRoots[].dir 置空 + `server/overview.go` libs[].path 置空、`server/trash.go` 默认恢复补 withinRoot+Resolve 复核。`go test ./...` 全绿、`ScreenshotBaselineGuardTest` 4 例全绿。本机无 Linux 环境，基线待 ubuntu runner 实跑。
@@ -47,6 +54,42 @@
 - CI：`.github/workflows/ci.yml` **六个任务** —— `go-windows`（测试 / 55% 覆盖门禁 / vet / 构建 + Android 单测与 debug 构建并上传产物）、`go-race`（竞态检测）、`design-tokens`（`design/tokens.json` → `tokens.css` / `colors.xml` 漂移门禁）、`web-build`（npm ci → Vitest → vue-tsc + Vite 构建并上传产物）、`vuln-scan`（`govulncheck`）、`android-emulator`（API 34 模拟器跑 `connectedDebugAndroidTest`）；另有 `android-ci.yml`（仅 `android/**` 改动触发：单测 / lint / debug 打包）；`release.yml` 在 `v*` 标签构建双端产物、生成 `.sha256` 并创建 GitHub Release。
 
 ## 最近改动
+
+### 2026-12-17 Web ComboView 拆出 useComboFlat / useComboDrag / useComboMorePop 组合式（工作区未提交）
+
+- **ComboView 拆分（纯重构，被 d7d02e06 回滚的六个拆分之一，本轮重做完成）**：`web/src/features/combo/ComboView.vue` 1674→1444 行——合集根视图展平（`ComboFlatFile` / `flatFiles` / `flatLoading` / `flatError` / `flatCache` / `fetchFlatFromMedia` / `fetchFlatFromLs` / `dedupeFlat` / `loadFlat` / `retryFlat`，新增 `invalidateFlat` / `clearFlat`）搬到新 `web/src/features/combo/useComboFlat.ts`（244 行）；拖拽排序（`canReorder` / `dragVPath` / `onRowDragStart` / `onRowDragOver` / `onRowDrop` / `onRowDragEnd`）搬到新 `web/src/features/combo/useComboDrag.ts`（84 行）；「⋯」更多菜单（`moreOpen` / `morePopStyle` / `toggleMore` / `closeMore` / `runMore` 与 document 点击外部 / Esc 监听）搬到新 `web/src/features/combo/useComboMorePop.ts`（78 行）——`moreBtn` / `morePop` 模板 ref 留在主文件本地声明，组合式拿 `Ref` 做定位与开关；`ComboKind` 下沉 `comboTypes.ts`。行为不变：展平仍首选 `/api/collections/media` 递归 + 受限并发 ls 兜底 + 按虚拟路径去重。
+- **护栏/测试**：新增 `web/src/features/combo/comboViewSplitGuard.test.ts` 9 例（ComboView ≤1470 行 / 三组合式关键符号在 return / 不得回抄展平·拖拽·菜单实现 / document 监听归组合式 / 模板 ref 留主文件）并登记 AGENTS.md；`vue-tsc -b` 干净，Web Vitest 100 文件 / 743 例全绿。
+
+### 2026-12-17 Web SpaceView 拆出 useSpaceSearch / useSpaceFiles / useSpaceBatch 组合式（工作区未提交）
+
+- **SpaceView 拆分（纯重构）**：`web/src/features/space/SpaceView.vue` 2027→1774 行——消息搜索与定位高亮（`searchQ` / `searchHits` / `searching` / `searchMode` / `flashSeq` / `msgEls` / `setMsgRef` / `jumpToSeq` / `openSearchHit` / `runSearch`）搬到新 `web/src/features/space/useSpaceSearch.ts`（139 行，`useSpaceSearch({ msgs, convParam })`）；会话内「文件」聚合视图与附件保存（`filesOpen` / `filesLoading` / `filesGroups` / `filesTotal` / `thumbFailed` / `beginSave` / `onSaveDir` / `fetchAllMessagesForFiles` / `openFiles` / `onThumbError` / `previewFile`）搬到新 `web/src/features/space/useSpaceFiles.ts`（112 行，`useSpaceFiles({ convParam })`）；多选与批量动作（`selectMode` / `selectedSeqs` / `batchBusy` / `forward*` / `batchDelete*` / `enterSelect` / `toggleSelect` / `exitSelect` / `copySelected` / `batchDownloadSelected` / `submitForward` / `confirmBatchDelete`）搬到新 `web/src/features/space/useSpaceBatch.ts`（203 行，`useSpaceBatch({...})`）；删消息后搜索命中的清理统一走 `dropSearchHits(seqs)`，模板绑定不变。
+- **护栏/测试**：新增 `web/src/features/space/spaceViewSplitGuard.test.ts` 6 例（SpaceView ≤1800 行 / 三个组合式关键符号在 return / 不得回抄 `jumpToSeq` / `runSearch` / `openFiles` / `previewFile` / `enterSelect` / `submitForward` / `confirmBatchDelete`）并登记 AGENTS.md；`vue-tsc -b` 干净，Web Vitest 99 文件 / 734 例全绿。
+
+### 2026-12-17 Web StorageOverviewTab 拆出 useStorageOverviewBreakdown / useStorageOverviewStale 组合式（工作区未提交）
+
+- **StorageOverviewTab 拆分（纯重构）**：`web/src/features/storage/StorageOverviewTab.vue` 2215→2090 行——「空间构成」卡片（按顶层目录 / 按文件类型 + 二级下钻展开子目录）的 `KIND_META` / `breakGroup` / `breakdown` / `expandedDirs` / `dirChildren` / `breakRows` / `breakRest` / `loadBreakdown` / `toggleDir` / `onBreakRow` 搬到新 `web/src/features/storage/useStorageOverviewBreakdown.ts`（151 行）；「长期未访问(>1 年未修改)预览」卡片的 `STALE_DAYS` / `stalePreview` / `staleItems` / `loadStalePreview` / `staleThumb` / `staleHasThumb` / `openStale` / `gotoStaleList` 搬到新 `web/src/features/storage/useStorageOverviewStale.ts`（96 行）。跳转与下钻动作经 deps 回调交回父组件，模板绑定不变。
+- **护栏/测试**：新增 `web/src/features/storage/storageOverviewTabSplitGuard.test.ts` 5 例（StorageOverviewTab ≤2095 行 / 两个组合式关键符号在 return / 不得回抄 `loadBreakdown` / `toggleDir` / `breakRows` / `loadStalePreview` / `staleThumb` / `openStale` / `STALE_DAYS`）并登记 AGENTS.md；`vue-tsc -b` 干净，Web Vitest 98 文件 / 728 例全绿。
+
+### 2026-12-17 Web MediaView 拆出 useMediaDupInfo 组合式（工作区未提交）
+
+- **MediaView 拆分（纯重构）**：`web/src/features/media/MediaView.vue` 2599→2549 行——重复照片 / 媒体信息弹窗的 `dupOpen` / `dupBusy` / `dup` / `dupGroups` / `dupPct` / `dupWaste` / `openDuplicates` / `pollDup` / `infoOpen` / `infoBusy` / `infoData` / `showInfo` 与 `disposeDupInfo` 搬到新 `web/src/features/media/useMediaDupInfo.ts`（78 行，`useMediaDupInfo({ lib })`）；媒体信息 / 重复照片的模板绑定不变。
+- **护栏/测试**：新增 `web/src/features/media/mediaViewSplitGuard.test.ts` 4 例（MediaView ≤2550 行 / useMediaDupInfo 关键符号在 return / 不得回抄 `openDuplicates` / `dupTimer` / `showInfo`）并登记 AGENTS.md；`vue-tsc -b` 干净，Web Vitest 97 文件 / 723 例全绿。
+
+### 2026-12-17 Web BrowseView 拆出 useBrowseTypeView 组合式（工作区未提交）
+
+- **BrowseView 拆分（纯重构）**：`web/src/features/browse/BrowseView.vue` 3735→3594 行——跨库「按类型」视图的 `loadType` / `clearTypeScrollLoad` / `onMainScrollWithTypeLoad` / `openTypeScope` / `onTypeRowSelect` / `activateTypeRow` / `revealTypeRow` / 键盘导航与 `scope=type:` 地址栏 watch 搬到新 `web/src/features/browse/useBrowseTypeView.ts`（202 行）；类型 state 仍留主文件。
+- **护栏/测试**：新增 `web/src/features/browse/browseViewSplitGuard.test.ts` 4 例并登记 AGENTS.md；`vue-tsc -b` 干净，Web Vitest 96 文件 / 719 例全绿。
+
+### 2026-12-17 Web VaultView 拆出 useVaultFlat 组合式（工作区未提交）
+
+- **VaultView 拆分（纯重构）**：`web/src/features/vault/VaultView.vue` 3975→3841 行——`flat` / `serverFlat` / `flatLoading` / `flatLoadingMore` / `flatTotal` / `flatOffset` / `flatCounts` / `kindCounts` / `dirCount` / `relDir` / `onFlatScroll` / `loadFlat` / `walkVault` / `inSeries` / `vaultQuery` / `sel` / `KIND_TABS` 与 `flatSeq` 代次守卫搬到新 `web/src/features/vault/useVaultFlat.ts`（183 行，`useVaultFlat({ vault, scope, flatError })`）；VaultView 只留 destructure + `defineExpose`（旧 setupState 测试可读）。
+- **护栏/测试**：新增 `web/src/features/vault/vaultViewSplitGuard.test.ts` 4 例并登记 AGENTS.md；`vue-tsc -b` 干净，Web Vitest 95 文件 / 715 例全绿。
+
+### 2026-12-17 Web 存储空间卡片圆环修复 + index 域二级拆分（工作区未提交）
+
+- **Web 圆环**：`web/src/features/storage/StorageOverviewTab.vue:1405-1417` 的 `.stv__hero-ring::before` 上一轮扫 token 时被写成 `rgb(255 255 255 / 14%))`（多右括号），整条 `background` 非法、`ringColor()` 的 `conic-gradient` 覆写也不生效 → 圆环消失。补 `.stv__hero-ring` 的 `--ring` 默认值 + `background: var(--ring, rgb(255 255 255 / 14%))`；`web/src/components/ui/LnToastHost.vue:99` 的 `.ln-toast__act:hover` 多括号同修。
+- **index 域二级拆分**：`server/index_store.go` 1309→371 行（只留结构体 / 生命周期 / 共享助手 / schema 迁移），拆出 `index_scan.go`（385）/ `index_update.go`（274）/ `index_reconcile.go`（224）；新增 `server/index_split_test.go` 防回抄棘轮（关键符号 + 负断言 + 7 文件行数上限：468/454/330/291/429/285/277）；`split_guard_test.go` splitBatches、`index.go` 注释地图、AGENTS.md 已登记。
+- **测试**：`go test ./... -count=1` 全绿、`go vet ./...` 通过（无 gcc，-race 未跑）；Web Vitest 94 文件 / 711 例全绿。
 
 ### 2026-12-17 P1-10 Linux 截图基线 + 服务端 P2 三项（S-P2-2 / S-P2-6 / S-P2-8）收口（工作区未提交）
 

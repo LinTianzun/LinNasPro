@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 存储页 · 概览:实时指标 / 空间构成 / 存储库管理 / 建议操作 / 长期未访问 / 磁盘健康摘要。
 // 取数由主视图 StorageView.vue 调度(切页签 / 刷新时调用本组件暴露的 load)。
-import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnCard from '@/components/ui/LnCard.vue'
@@ -14,7 +14,6 @@ import LnField from '@/components/ui/LnField.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnMenu from '@/components/ui/LnMenu.vue'
 import DirPickModal from '@/features/browse/DirPickModal.vue'
-import { thumbUrl } from '@/api/modules/files'
 import {
   addLib as apiAddLib,
   updateLib as apiUpdateLib,
@@ -31,6 +30,8 @@ import { askConfirm } from '@/lib/confirm'
 import * as st from '@/api/modules/storage'
 import { healthClass, toleranceText } from './storageShared'
 import type { LargePreset, StorageTabApi, StorageTotals } from './storageShared'
+import { useStorageOverviewBreakdown } from './useStorageOverviewBreakdown'
+import { useStorageOverviewStale } from './useStorageOverviewStale'
 
 const emit = defineEmits<{
   'api-ready': [api: StorageTabApi]
@@ -285,131 +286,24 @@ const overviewUsedPct = computed(() => {
 // ---- 概览:磁盘健康摘要(最多两行) ----
 const healthSummary = ref<st.DiskHealthResp | null>(null)
 
-// 概览增强:空间构成(按顶层目录 / 文件类型) / 快捷状态 / 最近活动 / 未读告警
-const KIND_META: Record<string, { label: string; icon: string; color: string }> = {
-  video: { label: '视频', icon: 'video', color: 'var(--l-primary)' },
-  image: { label: '图片', icon: 'image', color: 'var(--l-success)' },
-  audio: { label: '音频', icon: 'music', color: 'var(--l-amber)' },
-  other: { label: '其他文件', icon: 'file', color: '#8B5CF6' }
-}
-const breakGroup = ref<'dir' | 'kind'>('dir')
-const breakdown = ref<st.BreakdownResp | null>(null)
-const breakdownLoading = ref(false)
-// 二级下钻:展开中的目录与已加载的子级数据(按目录 key 缓存)。
-const expandedDirs = ref<Record<string, boolean>>({})
-const dirChildren = ref<Record<string, st.BreakdownResp | null>>({})
-const dirLoading = ref<Record<string, boolean>>({})
-
-interface BreakRow {
-  key: string
-  libId: string
-  name: string
-  bytes: number
-  files: number
-  icon: string
-  color: string
-  pct: number
-  depth: number
-  expandable: boolean
-  open: boolean
-}
-
-const breakRows = computed<BreakRow[]>(() => {
-  const resp = breakdown.value
-  if (!resp || resp.group !== breakGroup.value) return []
-  const total = Math.max(0, resp.totalBytes)
-  const isDir = breakGroup.value === 'dir'
-  const rows: BreakRow[] = []
-  for (const it of resp.items) {
-    const meta = isDir
-      ? { label: it.name, icon: 'folder', color: 'var(--l-primary)' }
-      : (KIND_META[it.key] ?? KIND_META.other)
-    const open = isDir && !!expandedDirs.value[it.key]
-    rows.push({
-      key: it.key,
-      libId: it.libId ?? '',
-      name: isDir ? meta.label : meta.label,
-      bytes: it.bytes,
-      files: it.files,
-      icon: meta.icon,
-      color: meta.color,
-      pct: total > 0 ? Math.max(1, Math.round((it.bytes / total) * 100)) : 0,
-      depth: 0,
-      expandable: isDir && it.dir,
-      open
-    })
-    if (!open) continue
-    const child = dirChildren.value[it.key]
-    if (!child) continue
-    const childTotal = Math.max(1, child.totalBytes)
-    for (const c of child.items) {
-      rows.push({
-        key: c.key,
-        libId: c.libId ?? it.libId ?? '',
-        name: c.name,
-        bytes: c.bytes,
-        files: c.files,
-        icon: 'folder',
-        color: meta.color,
-        pct: Math.max(1, Math.round((c.bytes / childTotal) * 100)),
-        depth: 1,
-        expandable: false,
-        open: false
-      })
-    }
+// 概览增强:空间构成(按顶层目录 / 文件类型)/ 快捷状态 / 最近活动 / 未读告警
+// 「空间构成」与「长期未访问」两块已抽到 useStorageOverviewBreakdown / useStorageOverviewStale
+// (2026-12-17 拆分);解构回顶层模板照常绑定。
+const {
+  breakGroup,
+  breakdown,
+  breakdownLoading,
+  breakRows,
+  breakRest,
+  loadBreakdown,
+  toggleDir,
+  onBreakRow
+} = useStorageOverviewBreakdown({
+  onDrillLarge: (preset) => emit('drill-large', preset),
+  onBrowseDir: (libId, path) => {
+    void router.push(`/browse?lib=${libId}&path=${encodeURIComponent(path)}`)
   }
-  return rows
 })
-/** 超出 top N 之后剩余的目录 / 类型,汇总成一行提示。 */
-const breakRest = computed(() => {
-  const resp = breakdown.value
-  if (!resp || resp.group !== breakGroup.value) return null
-  const shown = resp.items.reduce((a, i) => a + i.bytes, 0)
-  const count = resp.count - resp.items.length
-  const bytes = resp.totalBytes - shown
-  return count > 0 && bytes > 0 ? { count, bytes } : null
-})
-async function loadBreakdown() {
-  breakdownLoading.value = true
-  expandedDirs.value = {}
-  dirChildren.value = {}
-  try {
-    breakdown.value = await st.storageBreakdown(breakGroup.value)
-  } catch {
-    breakdown.value = null
-  } finally {
-    breakdownLoading.value = false
-  }
-}
-watch(breakGroup, () => {
-  void loadBreakdown()
-})
-/** 展开 / 收起某个目录;首次展开才请求子级数据。 */
-async function toggleDir(key: string) {
-  if (expandedDirs.value[key]) {
-    expandedDirs.value = { ...expandedDirs.value, [key]: false }
-    return
-  }
-  expandedDirs.value = { ...expandedDirs.value, [key]: true }
-  if (dirChildren.value[key] !== undefined) return
-  dirLoading.value = { ...dirLoading.value, [key]: true }
-  try {
-    const r = await st.storageBreakdown('dir', '', key)
-    dirChildren.value = { ...dirChildren.value, [key]: r }
-  } catch {
-    dirChildren.value = { ...dirChildren.value, [key]: null }
-  } finally {
-    dirLoading.value = { ...dirLoading.value, [key]: false }
-  }
-}
-/** 按目录时跳到对应文件夹浏览;按类型时沿用「大文件按类型筛选」。 */
-function onBreakRow(r: { key: string; libId: string }) {
-  if (breakGroup.value === 'kind') {
-    emit('drill-large', { kind: r.key, sort: 'size', order: 'desc' })
-    return
-  }
-  if (r.libId) void router.push(`/browse?lib=${r.libId}&path=${encodeURIComponent(r.key)}`)
-}
 const overviewQuick = computed(() => {
   const o = libOverview.value
   return [
@@ -464,41 +358,21 @@ const unreadAlertsLabel = computed(() => {
 })
 
 // ---- 概览:长期未访问(>1 年未修改)预览,带缩略图 ----
-const STALE_DAYS = 365
-const stalePreview = ref<st.LargeResp | null>(null)
-const staleLoading = ref(false)
-async function loadStalePreview() {
-  staleLoading.value = true
-  try {
-    stalePreview.value = await st.storageLarge({
-      olderThanDays: STALE_DAYS,
-      sort: 'time',
-      order: 'asc',
-      limit: 8
-    })
-  } catch {
-    stalePreview.value = null
-  } finally {
-    staleLoading.value = false
-  }
-}
-const staleItems = computed(() =>
-  (stalePreview.value?.items ?? []).filter((i) => i.libId && i.path)
-)
-function staleThumb(it: st.LargeItem): string {
-  return thumbUrl(it.path, 240)
-}
-function staleHasThumb(it: st.LargeItem): boolean {
-  return it.kind === 'image' || it.kind === 'video'
-}
-/** 打开文件所在目录(浏览页不定位到文件本身,避免依赖额外参数)。 */
-function openStale(it: st.LargeItem) {
-  const parent = it.path.slice(0, it.path.lastIndexOf('/')) || `/${it.libId}`
-  void router.push(`/browse?lib=${it.libId}&path=${encodeURIComponent(parent)}`)
-}
-function gotoStaleList() {
-  emit('drill-large', { kind: '', minMB: 0, olderDays: STALE_DAYS, sort: 'time', order: 'asc' })
-}
+const {
+  stalePreview,
+  staleLoading,
+  staleItems,
+  loadStalePreview,
+  staleThumb,
+  staleHasThumb,
+  openStale,
+  gotoStaleList
+} = useStorageOverviewStale({
+  onOpenStale: (libId, path) => {
+    void router.push(`/browse?lib=${libId}&path=${encodeURIComponent(path)}`)
+  },
+  onDrillLarge: (preset) => emit('drill-large', preset)
+})
 
 // ---- 概览:建议操作(按真实数据生成,全部正常时为空) ----
 const storageActions = computed<StorageAction[]>(() =>
@@ -1405,13 +1279,15 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   display: flex;
   align-items: center;
   justify-content: center;
+  /* 环底色默认值;运行时由 ringColor() 用 conic-gradient 覆写 */
+  --ring: rgb(255 255 255 / 14%);
 }
 .stv__hero-ring::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  background: rgb(255 255 255 / 14%));
+  background: var(--ring, rgb(255 255 255 / 14%));
   -webkit-mask: radial-gradient(circle at 50% 50%, transparent 0 24px, #000 24.5px);
   mask: radial-gradient(circle at 50% 50%, transparent 0 24px, #000 24.5px);
 }

@@ -34,6 +34,8 @@ import { useSeriesEntries } from './useSeriesEntries'
 import { useSeriesCrud } from './useSeriesCrud'
 import { useVaultEntryMenu } from './useVaultEntryMenu'
 import { useVaultSelection } from './useVaultSelection'
+import { useVaultFlat } from './useVaultFlat'
+import { flatFallbackMessage } from './vaultErrorState'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
@@ -49,7 +51,6 @@ import {
   vaultMigrate,
   vaultRawUrl,
   vaultThumbUrl,
-  vaultFlat,
   vaultZipUrl,
   vaultChangePassword,
     vaultMoveAsync,
@@ -72,7 +73,6 @@ import { useHotkeys } from '@/lib/hotkeys'
 import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
 import { VAULT_ADMIN_NOTICE, vaultAdminSurfaceAllowed } from '@/lib/vaultAdminGates'
 import { shouldOpenOnClick } from './vaultClick'
-import { flatFallbackMessage } from './vaultErrorState'
 import {
   dirMapOf,
   findRootByKey,
@@ -153,146 +153,13 @@ const entriesSizeText = computed(() => fmtSize(entries.value.reduce((sum, e) => 
 type VScope = 'dir' | 'all' | 'series' | `s:${string}` | `k:${string}`
 const scope = ref<VScope>('dir') // 默认目录浏览:进来就是当前目录,与「我的文件」一致
 /** 兼容旧服务端 / E2E mock:flat 接口报告空库时回落到本地 ls 递归。 */
-const flat = ref<VaultEntry[]>([])
-const serverFlat = ref<VaultEntry[]>([])
-const flatLoading = ref(false)
-const flatLoadingMore = ref(false)
-const flatTotal = ref(0)
-const flatOffset = ref(0)
-const flatPageSize = 120
-const flatCounts = ref<{ dirs: number; files: number; bytes: number; kinds: Record<string, number> } | null>(null)
-const sel = ref('')
+const {
+  flat, serverFlat, flatLoading, flatLoadingMore, flatTotal, flatOffset, flatCounts,
+  kindCounts, dirCount, relDir, onFlatScroll, loadFlat, walkVault, inSeries, vaultQuery, sel, KIND_TABS,
+} = useVaultFlat({ vault, scope, flatError })
 
-const KIND_TABS: { k: string; label: string; icon: string }[] = [
-  { k: 'video', label: '视频', icon: 'video' },
-  { k: 'image', label: '图片', icon: 'image' },
-  { k: 'doc', label: '文档', icon: 'file' },
-  { k: 'archive', label: '压缩包', icon: 'archive' },
-  { k: 'other', label: '其他', icon: 'file' },
-]
-
-/** 深度 ≤5、最多 2000 项;仅作旧服务端兜底,新服务端走 /api/vault/flat。
- *  返回 failed(有目录读失败)以便区分「保险箱本来就是空的」与「根本没读到」。 */
-async function walkVault(from = ''): Promise<{ list: VaultEntry[]; failed: number }> {
-  const out: VaultEntry[] = []
-  let failed = 0
-  const queue: { path: string; depth: number }[] = [{ path: from, depth: 0 }]
-  while (queue.length && out.length < 2000) {
-    const batch = queue.splice(0, 4)
-    const got = await Promise.all(
-      batch.map(async (job) => {
-        try {
-          return { job, list: await vaultLs(vault.vt, job.path) }
-        } catch {
-          failed += 1
-          return { job, list: [] as VaultEntry[] }
-        }
-      }),
-    )
-    for (const { job, list } of got) {
-      for (const e of list) {
-        out.push(e)
-        if (e.isDir && job.depth + 1 <= 5) queue.push({ path: e.path, depth: job.depth + 1 })
-        if (out.length >= 2000) break
-      }
-    }
-  }
-  return { list: out, failed }
-}
-
-/** reset=true 重拉首页与统计;false 为滚动到底追加下一页。 */
-let flatSeq = 0
-async function loadFlat(reset = true) {
-  if (!vault.unlocked || !vault.vt) return
-  if (flatLoading.value || (flatLoadingMore.value && !reset)) return
-  // N2-W-3:load-more 在飞时 reset 会被上面的守卫放行,两路响应会串台。
-  // 用请求代号只认最后一次请求,旧响应直接丢弃(含兜底 walkVault 的等待段)。
-  const seq = ++flatSeq
-  if (reset) {
-    flatLoading.value = true
-    flatOffset.value = 0
-  } else {
-    flatLoadingMore.value = true
-  }
-  try {
-    const kind = String(scope.value).startsWith('k:') ? String(scope.value).slice(2) : ''
-    const r = await vaultFlat(vault.vt, {
-      q: vaultQuery.value.trim(),
-      kind,
-      offset: flatOffset.value,
-      limit: flatPageSize,
-      sort: 'name',
-      order: 'asc',
-    })
-    if (seq !== flatSeq) return
-    flatCounts.value = r.counts
-    flatTotal.value = r.total
-    serverFlat.value = reset ? [...r.items] : [...serverFlat.value, ...r.items]
-    flatOffset.value = serverFlat.value.length
-    if (r.counts.dirs + r.counts.files === 0) {
-      const fb = await walkVault('')
-      if (seq !== flatSeq) return
-      flat.value = fb.list
-      flatCounts.value = null
-      flatTotal.value = flat.value.length
-      flatOffset.value = flat.value.length
-      // 一条都读不到才算失败(整块错误态);读了一部分只做提示(清单可能不完整)。
-      flatError.value = flatFallbackMessage(fb.failed, fb.list.length)
-    } else {
-      flat.value = serverFlat.value
-      flatError.value = ''
-    }
-  } catch (e) {
-    if (seq !== flatSeq) return
-    if (reset) {
-      const fb = await walkVault('')
-      if (seq !== flatSeq) return
-      flat.value = fb.list
-      flatCounts.value = null
-      flatTotal.value = flat.value.length
-      flatOffset.value = flat.value.length
-      // 兜底读到了部分文件:走内联提示而不是整块错误态,列表照样能看。
-      flatError.value = flatFallbackMessage(fb.failed, fb.list.length, errText(e, '未知错误'))
-    } else {
-      flatError.value = `加载更多失败：${errText(e, '未知错误')}`
-    }
-  } finally {
-    if (seq === flatSeq) {
-      flatLoading.value = false
-      flatLoadingMore.value = false
-    }
-  }
-}
-
-/** 内容区触底加载:只有服务端 flat 模式且有下一页才拉。 */
-function onFlatScroll(ev: Event) {
-  if (scope.value === 'dir' || inSeries.value || !flatCounts.value) return
-  const el = ev.currentTarget as HTMLElement
-  if (el.scrollTop + el.clientHeight < el.scrollHeight - 160) return
-  if (serverFlat.value.length < flatTotal.value) void loadFlat(false)
-}
-
-const kindCounts = computed<Record<string, number>>(() => {
-  if (flatCounts.value) return flatCounts.value.kinds
-  const m: Record<string, number> = {}
-  for (const e of flat.value) {
-    if (e.isDir) continue
-    const k = fileKind(e.name)
-    const key = ['video', 'image', 'doc', 'archive'].includes(k) ? k : 'other'
-    m[key] = (m[key] || 0) + 1
-  }
-  return m
-})
-
-const dirCount = computed(() => flatCounts.value?.dirs ?? flat.value.filter((e) => e.isDir).length)
-
-function relDir(pth: string): string {
-  const i = pth.lastIndexOf('/')
-  return i <= 0 ? '根目录' : pth.slice(0, i)
-}
-
-/** 保险箱内搜索(在当前范围里按文件名过滤) */
-const vaultQuery = ref('')
+// 拆分前这些是顶层绑定，测试通过 setupState 读取；defineExpose 让 TS 认为是已使用。
+defineExpose({ flatLoading, flatLoadingMore, flatTotal, flatOffset, walkVault, flatFallbackMessage })
 
 const displayEntries = computed<VaultEntry[]>(() => {
   const q = vaultQuery.value.trim().toLowerCase()
@@ -608,7 +475,6 @@ const {
 } = useSeriesBrowser({ vault, seriesId, replaceSeries, errText })
 
 const currentSeries = computed(() => series.value.find((s) => s.id === seriesId.value))
-const inSeries = computed(() => String(scope.value).startsWith('s:'))
 const seriesFilter = ref('')
 
 // ---------------- 系列列表的多选 ----------------

@@ -1,0 +1,52 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+
+/**
+ * VaultView 拆出 useVaultFlat 的防回抄棘轮(2026-12-17,纯重构)。
+ *
+ * VaultView.vue 3975→3841 行,平铺清单的 state/loadFlat/walkVault/kindCounts/dirCount/
+ * relDir/onFlatScroll 搬到 useVaultFlat.ts(183 行)。回抄或拆坏都会触发下面的断言。
+ */
+describe('VaultView split guard: useVaultFlat', () => {
+  const src = readFileSync(new URL('./VaultView.vue', import.meta.url), 'utf8')
+  const flat = readFileSync(new URL('./useVaultFlat.ts', import.meta.url), 'utf8')
+
+  it('VaultView.vue 行数上限 3900(拆完 3841,只减不增)', () => {
+    expect(src.split('\n').length).toBeLessThanOrEqual(3900)
+  })
+
+  it('VaultView 通过 useVaultFlat 取平铺清单状态', () => {
+    expect(src).toContain("from './useVaultFlat'")
+    expect(src).toContain('useVaultFlat({ vault, scope, flatError })')
+    expect(flat).toContain('export function useVaultFlat')
+  })
+
+  it('useVaultFlat 的关键符号都在 return 里', () => {
+    for (const name of [
+      'flat',
+      'serverFlat',
+      'flatLoading',
+      'flatLoadingMore',
+      'flatTotal',
+      'flatOffset',
+      'flatCounts',
+      'kindCounts',
+      'dirCount',
+      'relDir',
+      'onFlatScroll',
+      'loadFlat',
+      'walkVault',
+      'inSeries',
+      'vaultQuery',
+    ]) {
+      expect(flat).toMatch(new RegExp(`\\b${name}\\b`))
+    }
+  })
+
+  it('VaultView 不得回抄 loadFlat / flatSeq / flatPageSize', () => {
+    expect(src).not.toContain('async function loadFlat')
+    expect(src).not.toContain('let flatSeq')
+    expect(src).not.toContain('const flatPageSize')
+    expect(src).not.toContain('const serverFlat = ref')
+  })
+})

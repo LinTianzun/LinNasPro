@@ -130,6 +130,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   - `UpdateIntegrityTest`（Android）：更新包 sha256 校验链路与「拒绝降级」不得被绕过；
   - `BiometricKeyHardeningTest`（Android）：敏感串密钥必须要求「设备已解锁」、旧密钥密文必须迁移且旧密钥删除、密钥不得改成 per-use 认证；
   - `web/src/styleGuard.test.ts`：Web 裸 `<button>` 只减不增（新代码用 `LnBtn`；基线 316）。
+  - `web/src/features/vault/vaultViewSplitGuard.test.ts`：VaultView 拆出 useVaultFlat 的防回抄棘轮——VaultView.vue ≤3900 行（3841）、useVaultFlat 关键符号在 return、VaultView 不得回抄 `loadFlat`/`flatSeq`/`flatPageSize`。
+  - `web/src/features/browse/browseViewSplitGuard.test.ts`：BrowseView 拆出 useBrowseTypeView 的防回抄棘轮——BrowseView.vue ≤3650 行（3594）、useBrowseTypeView 关键符号在 return、BrowseView 不得回抄 `loadType`/`typeScrollLoadTimer`/`openTypeScope`/`typeNavEnabled`。
+  - `web/src/features/media/mediaViewSplitGuard.test.ts`：MediaView 拆出 useMediaDupInfo 的防回抄棘轮——MediaView.vue ≤2550 行（2549）、useMediaDupInfo 关键符号在 return、MediaView 不得回抄 `openDuplicates`/`dupTimer`/`showInfo`。
+  - `web/src/features/storage/storageOverviewTabSplitGuard.test.ts`：StorageOverviewTab 拆出 useStorageOverviewBreakdown / useStorageOverviewStale 的防回抄棘轮——StorageOverviewTab.vue ≤2095 行（2090）、两个组合式关键符号在 return、StorageOverviewTab 不得回抄 `loadBreakdown`/`toggleDir`/`breakRows`/`loadStalePreview`/`staleThumb`/`openStale`/`STALE_DAYS`。
+  - `web/src/features/space/spaceViewSplitGuard.test.ts`：SpaceView 拆出 useSpaceSearch / useSpaceFiles / useSpaceBatch 的防回抄棘轮——SpaceView.vue ≤1800 行（1774）、三个组合式关键符号在 return、SpaceView 不得回抄 `jumpToSeq`/`runSearch`/`openFiles`/`previewFile`/`enterSelect`/`submitForward`/`confirmBatchDelete`。
+  - `web/src/features/combo/comboViewSplitGuard.test.ts`：ComboView 拆出 useComboFlat / useComboDrag / useComboMorePop 的防回抄棘轮——ComboView.vue ≤1470 行（1444）、三组合式关键符号在 return、ComboView 不得回抄展平（`fetchFlatFromMedia`/`fetchFlatFromLs`/`dedupeFlat`/`flatCache`）与拖拽/菜单实现，document 监听归组合式、`moreBtn`/`morePop` 模板 ref 留主文件。
   - `web/e2e/performance.spec.ts`：三条渲染硬门禁——长列表真实帧率（400 项滚动 800ms，rAF 采样均帧 <40ms、p95 <80ms、帧数 >20）、
     断点横向溢出（375 / 768 / 1440 下 `scrollWidth - clientWidth` ≤1）、主题对比度（深色 + `cloud` 浅色，正文 ≥4.5、辅助 ≥3）。
   - `web/e2e/browse-dir-deeplink.spec.ts`：文件浏览目录深链——`?lib=&path=` 直达子目录、进目录写回 URL、面包屑清 path、浏览器后退回上一级；
@@ -190,6 +196,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   - `server/security_split_test.go`（服务端）：`security.go` 只留 HTTP 处理器，鉴权存储（`auth_store.go`）、
     会话（`session.go`）、审计（`audit.go`）、分享（`shares.go`）四个领域文件的关键符号必须在位，
     security.go 不得再堆回领域类型声明、不得超过 1200 行（防回抄棘轮，与 android 端各 SplitGuard 同款）。
+  - `server/index_split_test.go`（服务端）：index 域拆分棘轮——`index_store.go` 只留入口 / 结构体 / 共享助手与 schema 迁移，
+    扫描（`index_scan.go`）、增量（`index_update.go`）、对账（`index_reconcile.go`）关键符号必须在位；
+    `index_store.go` 不得再堆回扫描 / 增量 / 对账实现，并不得超过 468 行（其余 index 文件各有行数上限，只减不增）。
   新增同类护栏请一并登记于此；棘轮基线只在迁移完成后下调。
 - **虚拟路径与防穿越**：所有文件访问走 `/libN/...` 虚拟路径，经 `Config.Resolve` 校验；不要绕过。
 - **权限模型**：角色 `admin / user / viewer`；新增写接口要在 `security.go` 的 `authorize` 中正确守卫。
