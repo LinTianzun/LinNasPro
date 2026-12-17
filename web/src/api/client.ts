@@ -27,9 +27,13 @@ export interface ApiOptions {
   signal?: AbortSignal
   /** 覆盖默认超时(毫秒);分块上传(rawBody)默认不超时,由任务中心的取消按钮负责中断 */
   timeoutMs?: number
-  /** 附加请求头(如保险箱解锁令牌 X-Vault-Token);不允许覆盖鉴权头。 */
+  /** 附加请求头(如保险箱解锁令牌 X-Vault-Token)。鉴权头不可覆盖——
+   *  误传 X-Token / X-Device-Id 会静默换身份或改写设备标识,这里只放行白名单。 */
   headers?: Record<string, string>
 }
+
+/** 允许调用方通过 opts.headers 注入的非鉴权头白名单(鉴权头一律以 authHeaders() 为准)。 */
+const HEADER_WHITELIST = new Set(['X-Vault-Token', 'Content-Type', 'Accept', 'X-Audit-Target'])
 
 // 默认请求超时:服务端 hang 时快速失败,不让 UI 无限等待。
 // 分块上传走 rawBody(16 MiB/块,弱 WiFi 下可能超过 30s),默认不超时——
@@ -97,7 +101,14 @@ export function auditTargetFromBody(body: unknown): string {
 }
 
 export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders(), ...(opts.headers ?? {}) }
+  // 鉴权头固定在最后展开,调用方 opts.headers 无法覆盖 X-Token / X-Device-*;
+  // 非鉴权头按白名单过滤,防止误传头静默改身份或污染审计字段。
+  const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders() }
+  if (opts.headers) {
+    for (const [k, v] of Object.entries(opts.headers)) {
+      if (HEADER_WHITELIST.has(k)) headers[k] = v
+    }
+  }
   let reqBody: BodyInit | undefined
   if (opts.rawBody !== undefined) {
     reqBody = opts.rawBody
@@ -122,7 +133,16 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   // 由任务中心的取消按钮负责中断;调用方 signal 透传。
   const timeoutMs = opts.rawBody !== undefined ? (opts.timeoutMs ?? 0) : (opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)
   const ctl = timeoutMs > 0 ? new AbortController() : null
-  const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null
+  // 内部超时必须用显式标记判定,不能靠「opts.signal 未 abort」反推:
+  // 调用方没传 signal 时反推恒假,超时会把裸英文 AbortError 抛给 UI,
+  // 且漏掉 recordRequestFailure,离线判定误认为在线(审查项 N-W-2)。
+  let timedOut = false
+  const timer = ctl
+    ? setTimeout(() => {
+        timedOut = true
+        ctl.abort()
+      }, timeoutMs)
+    : null
   if (ctl && opts.signal) {
     if (opts.signal.aborted) ctl.abort()
     else opts.signal.addEventListener('abort', () => ctl.abort(), { once: true })
@@ -170,8 +190,9 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
       throw e
     }
     if (e instanceof DOMException && e.name === 'AbortError') {
-      // 调用方主动 abort → 原样抛出;否则是我们的超时 timer 触发的。
-      if (ctl && opts.signal && !opts.signal.aborted) {
+      // 内部超时 timer 触发 → 归一为带中文提示的 ApiError 并计入离线统计;
+      // 调用方主动 abort(或桥接进来的外部取消)→ 原样抛出让调用方按取消处理。
+      if (timedOut) {
         const err = new ApiError(0, '请求超时,请检查服务端是否响应')
         recordRequestFailure(err)
         throw err
