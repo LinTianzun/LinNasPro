@@ -339,6 +339,9 @@ test.describe('保险箱:我的系列(自建合集)', () => {
   test('新建系列、打开、移出条目、重命名、删除', async ({ page, setupMock }) => {
     await setupMock(page, { scenario: 'normal-user' })
     await richVault(page)
+    // 系列路由必须在解锁前就位:解锁 watch(VaultView)会立刻拉一次系列列表,
+    // 注册晚了这次 GET 会落进 fixtures 的 500 兜底,把 seriesError 挂到整个用例。
+    await mockSeries(page)
 
     await page.goto('/')
     await page.getByPlaceholder('输入用户名').fill('admin')
@@ -348,8 +351,6 @@ test.describe('保险箱:我的系列(自建合集)', () => {
     await page.getByLabel('保险箱密码').fill('test-password-123')
     await page.getByRole('button', { name: '解锁' }).click()
     await expect(page.locator('.vrow').first()).toBeVisible()
-
-    await mockSeries(page)
 
     // 默认是目录浏览;切到「全部文件」才有文件与文件夹平铺
     await page.getByTestId('vault-scope-all').click()

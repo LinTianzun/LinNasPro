@@ -45,11 +45,18 @@ export function rankEntries(
   })
   return (vpath: string): number => {
     const key = keyOf(vpath)
+    // 文件夹前缀必须优先于根级文件的精确匹配:合集里同一文件常被双重登记
+    // (文件夹 + 直存各一条),去重后只剩一份,但排序必须仍跟所属文件夹走,
+    // 否则会被冗余根条目的下标抢走(表现为组内 01/02 跳序)。
+    let bestDir: { key: string; idx: number } | null = null
+    for (const d of dirs) {
+      if (key === d.key || key.startsWith(d.key + '/')) {
+        if (!bestDir || d.key.length > bestDir.key.length) bestDir = d
+      }
+    }
+    if (bestDir) return bestDir.idx
     const direct = files.get(key)
     if (direct !== undefined) return direct
-    for (const d of dirs) {
-      if (key === d.key || key.startsWith(d.key + '/')) return d.idx
-    }
     return Number.MAX_SAFE_INTEGER
   }
 }

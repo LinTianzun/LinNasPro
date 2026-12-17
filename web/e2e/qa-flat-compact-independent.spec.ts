@@ -54,6 +54,8 @@ const EP_B10 = `${SEASON_B}/第10集.mp4`
 const EP_B11 = `${SEASON_B}/第11集.mp4`
 const EP_BONUS = '/lib1/合集直存/特典.mp4'
 const EXPECTED_FLAT = ['第01集.mp4', '第02集.mp4', '第10集.mp4', '第11集.mp4', '特典.mp4']
+/** 展平按「合集条目顺序」分组铺开:第二季条目在前,组内自然序,直存垫底(2.5.40 拖拽排序语义)。 */
+const EXPECTED_FLAT_GROUPED = ['第10集.mp4', '第11集.mp4', '第01集.mp4', '第02集.mp4', '特典.mp4']
 
 interface FlatMockOptions {
   /** 合集条目;默认两个文件夹。可传函数以便测试中动态改写条目。 */
@@ -145,8 +147,8 @@ test.describe('QA 独立复验:合集根视图展平与双击播单', () => {
       '第二季',
       '第一季',
     ])
-    // 去重后自然序:01/02/10/11 + 特典
-    expect(await flat.locator('.crow__nm').allTextContents()).toEqual(EXPECTED_FLAT)
+    // 去重后按条目顺序分组:第二季条目在前 → 10/11,再第一季 → 01/02,最后直存特典;组内自然序。
+    expect(await flat.locator('.crow__nm').allTextContents()).toEqual(EXPECTED_FLAT_GROUPED)
     // 视觉顺序:文件夹区在上,展平区在下
     const dirBox = (await page.getByTestId('combo-entry-body').boundingBox())!
     const flatBox = (await page.getByTestId('combo-flat-body').boundingBox())!
@@ -169,11 +171,11 @@ test.describe('QA 独立复验:合集根视图展平与双击播单', () => {
     expect(q.get('play')).toBe(EP_A2)
     const payload = JSON.parse(q.get('list') || '[]') as { path: string; name: string }[]
     expect(payload).toHaveLength(5)
-    expect(payload.map((x) => x.path)).toEqual([EP_A1, EP_A2, EP_B10, EP_B11, EP_BONUS])
+    expect(payload.map((x) => x.path)).toEqual([EP_B10, EP_B11, EP_A1, EP_A2, EP_BONUS])
     await expect(page.getByTestId('media-player-inline-video')).toBeVisible()
     const rows = page.getByTestId('media-playlist').locator('.med__listrow')
     await expect(rows).toHaveCount(5)
-    expect(await rows.locator('.med__listrow-name').allTextContents()).toEqual(EXPECTED_FLAT)
+    expect(await rows.locator('.med__listrow-name').allTextContents()).toEqual(EXPECTED_FLAT_GROUPED)
     const active = page.getByTestId('media-playlist').locator('.med__listrow.on')
     await expect(active).toHaveCount(1)
     await expect(active).toContainText('第02集.mp4')

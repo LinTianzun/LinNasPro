@@ -14,7 +14,13 @@ test.describe('合集空态与回收站筛选', () => {
     await setupMock(page, { scenario: 'normal-user' })
     await setupDataMock(page)
     // 覆盖成「只有一个空合集」:这正是用户报的场景。
-    await page.route('**/api/collections*', (r) => r.fulfill({ json: EMPTY_COLLECTIONS }))
+    // 列表路由必须精确到 /api/collections 本身:glob '**/api/collections*' 会把
+    // /api/collections/entries 一起拦下,空合集详情页拿到列表对象就会报「加载失败」。
+    await page.route(/\/api\/collections(?:\?|$)/, (r) => r.fulfill({ json: EMPTY_COLLECTIONS }))
+    await page.route('**/api/collections/entries*', (r) =>
+      r.fulfill({ json: { id: 'c-empty', name: '空合集', entries: [] } }),
+    )
+    await page.route('**/api/collections/media*', (r) => r.fulfill({ json: [] }))
     await login(page)
   })
 
@@ -22,10 +28,15 @@ test.describe('合集空态与回收站筛选', () => {
     await page.goto('/#/browse?scope=collections')
     const card = page.locator('.aggcard').first()
     await expect(card).toBeVisible()
-    await card.click()
-    await page.getByRole('button', { name: '合集管理' }).first().click()
-    // 关键:进入(面包屑出现合集名),而不是原地弹一句「这个合集还没有内容」
+    // 进入合集 = 双击卡片(单击只开详情;详情里的「合集管理」开管理弹窗)
+    await card.dblclick()
+    await expect(page.getByTestId('combo-root')).toBeVisible()
+    // 关键:进入(面包屑出现合集名),展示空态 CTA,而不是原地弹一句「这个合集还没有内容」
     await expect(page.locator('body')).toContainText(/我的合集\s*›\s*空合集/)
+    await expect(page.locator('body')).toContainText('合集还是空的')
+    // CTA:工具栏「更多」菜单里的「添加内容」入口
+    await page.getByTestId('combo-more').click()
+    await expect(page.getByTestId('combo-add')).toBeVisible()
     await expect(page.locator('body')).not.toContainText('这个合集还没有内容')
   })
 

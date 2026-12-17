@@ -33,6 +33,19 @@ describe('comboOrder.rankEntries', () => {
     expect(rank('/lib1/第一季/E10.mp4')).toBe(3)
     expect(rank('/lib9/未登记.mp4')).toBe(Number.MAX_SAFE_INTEGER)
   })
+  it('文件夹内文件与冗余根文件条目同 key 时,排序跟文件夹走(直存双重登记不跳序)', () => {
+    const entries = [
+      { vpath: '/lib1/第一季', isDir: true },
+      // 直存条目与文件夹里第 01 集是同一个文件(key 相同),只是多登记了一份。
+      { vpath: '/lib1/第一季/E01.mp4' },
+    ]
+    const rank = rankEntries(entries, keyOf)
+    // 文件夹子文件必须拿文件夹的下标 0,而不是冗余根条目的下标 1。
+    expect(rank('/lib1/第一季/E01.mp4')).toBe(0)
+    expect(rank('/lib1/第一季/E02.mp4')).toBe(0)
+    // 真正的独立根文件仍取自身下标。
+    expect(rank('/lib1/花絮.mp4')).toBe(Number.MAX_SAFE_INTEGER)
+  })
 })
 
 describe('comboOrder.sortGrouped', () => {

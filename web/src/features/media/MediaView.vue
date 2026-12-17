@@ -45,7 +45,7 @@ const vidHost = ref<HTMLElement | null>(null)
 const vidStage = ref<HTMLElement | null>(null)
 const player = useMediaPlayer({ vidHost, vidStage })
 const {
-  vidOpen, vidEl, vidCur, vidDur, vidSeek, vidPlaying, vidList, vidIndex,
+  vidOpen, vidEl, vidCur, vidDur, vidSeek, vidPlaying, vidList, vidIndex, vidOrdered,
   vidLoading, vidError, vidPipOn, vidFullOn, vidNextHint, vidMenu, vidRetryTick,
   vidVol, vidMuted, vidRate, vidLoop,
   vidTracks, vidActiveTrack, vidSeekHover, vidPreviewTime, vidPreviewLeft, vidPreviewImg,
@@ -62,7 +62,7 @@ const {
 // 解构到顶层,模板照常绑定。打开入口 openImage() 由 startTypePlayer / openIn 调用。
 const image = useMediaImageViewer()
 const {
-  imgOpen, imgList, imgIndex, imgStage,
+  imgOpen, imgList, imgIndex, imgStage, thumbStrip, imgOrdered,
   imgZoom, imgSlide, imgInfo, imgInfoBusy, imgFailed,
   imgSrc, imgHasFailed,
   imageStage,
@@ -360,10 +360,7 @@ const {
   openDuplicates, infoOpen, infoBusy, infoData, showInfo, disposeDupInfo,
 } = useMediaDupInfo({ lib })
 
-/**
- * 合集 / 收藏夹里双击媒体后的深链:/media?type=video&play=<vpath>&list=<json>。
- * 直接用传入的列表进播放态,不等媒体索引加载,保证「双击即看」。
- */
+/** 合集/收藏夹双击深链 /media?type=video&play=<vpath>&list=<json>:直接用传入列表进播放态,不等索引加载。 */
 function openDeepLink(): void {
   const play = String(route.query.play || '')
   if (!play) return
@@ -381,7 +378,7 @@ function openDeepLink(): void {
   }
   if (!rows.length) rows = [{ path: play, name: play.split('/').pop() || '媒体', size: 0, modTime: 0 }]
   const idx = Math.max(0, rows.findIndex((x) => x.path === play))
-  void nextTick(() => openIn(rows, idx))
+  void nextTick(() => openIn(rows, idx, { preserveOrder: true }))
 }
 
 onMounted(() => {
@@ -440,7 +437,6 @@ const isThumbable = (h: IndexHit) => (type.value === 'image' || type.value === '
 
 
 /** 播放界面的「返回媒体库」:三类统一走同一退出逻辑。 */
-
 /* ---------- 播放界面快捷键(输入框内不拦截) ---------- */
 function onPlayKey(e: KeyboardEvent): void {
   const t = e.target as HTMLElement | null
@@ -593,22 +589,21 @@ watch(imgIndex, () => {
   if (imgOpen.value) void loadImgInfo()
   void nextTick(scrollActiveThumb)
 })
-/** 打开播放/查看界面后把键盘焦点落到舞台,空格/方向键立即可用。 */
-function focusStage(el: HTMLElement | null): void {
-  el?.focus({ preventScroll: true })
-}
-function openIn(list: PlayerRow[], i: number) {
+/** 打开播放/查看界面后把键盘焦点落到舞台;胶片条容器走函数 ref 绑定(follow 自动滚动要用)。 */
+function focusStage(el: HTMLElement | null): void { el?.focus({ preventScroll: true }) }
+function bindThumbStrip(el: unknown): void { thumbStrip.value = el instanceof HTMLElement ? el : null }
+function openIn(list: PlayerRow[], i: number, opts?: { preserveOrder?: boolean }) {
   if (i < 0) return
   // 点卡片打开另一条内容时,先关掉其它两类的播放态,但不能拿它们的列表充数。
   closePlayers(false)
   imgReset()
   if (type.value === 'image') {
-    openImage(list, i)
+    openImage(list, i, opts)
   } else if (type.value === 'audio') {
     // 音乐在当前页展开播放界面(不跳转)。
     openMusicInline(list[i]?.path)
   } else {
-    openVideo(list, i)
+    openVideo(list, i, opts)
   }
 }
 
@@ -694,10 +689,13 @@ const filteredPlayerList = computed(() => {
   if (listChip.value) rows = rows.filter((x) => x.path.split('/').slice(0, -1).join('/') === listChip.value)
   const kw = playerFilter.value.trim().toLowerCase()
   if (kw) rows = rows.filter((x) => x.name.toLowerCase().includes(kw))
-  // 按名称自然序(选集 01/02/10 不跳序),方向由列表头的正序/反序按钮控制。
-  const ordered = [...rows].sort((a, b) =>
-    a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' }),
-  )
+  // 深链分组列表按调用方给的顺序展示;普通列表按名称自然序(选集 01/02/10 不跳序)。
+  const givenOrder = type.value === 'image' ? imgOrdered.value : vidOrdered.value
+  const ordered = givenOrder
+    ? [...rows]
+    : [...rows].sort((a, b) =>
+        a.name.localeCompare(b.name, 'zh-CN', { numeric: true, sensitivity: 'base' }),
+      )
   return listOrder.value === 'desc' ? ordered.reverse() : ordered
 })
 /** 新建播单(合集):把当前列表条目一并加入。 */
@@ -811,7 +809,6 @@ function openFolder(h: { libId?: string; path: string }) {
 
 
 const libName = (id: string) => app.libs.find((l) => l.id === id)?.name ?? id
-
 function download(h: { name: string; path: string }) {
   toast(`已开始下载:${h.name}`, 'info')
   void tasks.downloadRaw(h.path, h.name, rawDownloadUrl(h.path))
@@ -1350,7 +1347,7 @@ const sizeOptions = [
             <div v-else class="med__stage-empty">没有可查看的图片</div>
           </div>
 
-          <div v-if="imgList.length" ref="thumbStrip" class="med__thumbstrip">
+          <div v-if="imgList.length" :ref="bindThumbStrip" class="med__thumbstrip">
             <button
               v-for="(row, i) in imgList"
               :key="row.path"

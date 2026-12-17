@@ -7,7 +7,7 @@ import { trashList, trashRestore } from '@/api/modules/trash'
 import { toast, toastAction } from '@/stores/toast'
 import { askConfirm } from '@/lib/confirm'
 import { fmtSize } from '@/lib/format'
-import { useBrowseBatch } from './useBrowseBatch'
+import type { BrowseBatchApi } from './useBrowseBatch'
 import type { AggRow } from './agg'
 
 export function useBrowseWriteOps(deps: {
@@ -35,8 +35,10 @@ export function useBrowseWriteOps(deps: {
   loadRailLibs: () => Promise<void>
   /** 打开系统文件选择器(mkdir/upload 模式)。 */
   openFilePicker: () => void
+  /** 与视图模板共享同一 batch 状态机(进度条绑定的是视图实例,不能各建一份)。 */
+  batchApi: BrowseBatchApi
 }) {
-  const { withBatchRunning, runPerItem } = useBrowseBatch()
+  const { withBatchRunning, runPerItem } = deps.batchApi
 
   async function doMkdir() {
     const name = deps.dialogs.mkdirName.value.trim()

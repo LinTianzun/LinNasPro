@@ -13,6 +13,8 @@ export function useMediaImageViewer() {
   /** 页内图片查看器状态(点图片在当前页查看,不弹全屏 viewer)。 */
   const imgOpen = ref(false)
   const imgList = ref<{ path: string; name: string; size: number; modTime: number }[]>([])
+  /** true = 当前列表按调用方给的顺序展示(深链分组列表),不按名称自然序重排。 */
+  const imgOrdered = ref(false)
   const imgIndex = ref(0)
   const imgStage = ref<HTMLElement | null>(null)
   const thumbStrip = ref<HTMLElement | null>(null)
@@ -142,8 +144,9 @@ export function useMediaImageViewer() {
   }
 
   /** 打开图片查看界面(openIn 的图片分支;调用方已负责关掉其它两类播放态)。 */
-  function openImage(list: { path: string; name: string; size: number; modTime: number }[], i: number) {
+  function openImage(list: { path: string; name: string; size: number; modTime: number }[], i: number, opts?: { preserveOrder?: boolean }) {
     if (i < 0) return
+    imgOrdered.value = !!opts?.preserveOrder
     imgList.value = list
     imgIndex.value = i
     imgOpen.value = true
@@ -156,7 +159,7 @@ export function useMediaImageViewer() {
   }
 
   return {
-    imgOpen, imgList, imgIndex, imgStage, thumbStrip,
+    imgOpen, imgList, imgIndex, imgStage, thumbStrip, imgOrdered,
     imgZoom, imgRotate, imgSlide, imgInfo, imgInfoBusy, imgFailed, imgRetry,
     currentImg, imgSrc, imgHasFailed,
     imageStage,

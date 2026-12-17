@@ -15,6 +15,8 @@ export function useMediaPlayer(deps: { vidHost: Ref<HTMLElement | null>; vidStag
   const vidSeek = ref(0)
   const vidPlaying = ref(false)
   const vidList = ref<{ path: string; name: string; size: number; modTime: number }[]>([])
+  /** true = 当前列表按调用方给的顺序展示(深链分组播单),不按名称自然序重排。 */
+  const vidOrdered = ref(false)
   const vidIndex = ref(0)
   /** 视频加载 / 失败 / 画中画 / 全屏 / 下一集提示:全部只属于视频态。 */
   const vidLoading = ref(false)
@@ -319,8 +321,9 @@ export function useMediaPlayer(deps: { vidHost: Ref<HTMLElement | null>; vidStag
   }
 
   /** 打开视频播放界面(openIn 的视频分支;调用方已负责关掉其它两类播放态)。 */
-  function openVideo(list: { path: string; name: string; size: number; modTime: number }[], i: number) {
+  function openVideo(list: { path: string; name: string; size: number; modTime: number }[], i: number, opts?: { preserveOrder?: boolean }) {
     if (i < 0) return
+    vidOrdered.value = !!opts?.preserveOrder
     vidList.value = list
     vidIndex.value = i
     vidOpen.value = true
@@ -333,7 +336,7 @@ export function useMediaPlayer(deps: { vidHost: Ref<HTMLElement | null>; vidStag
   }
 
   return {
-    vidOpen, vidEl, vidCur, vidDur, vidSeek, vidPlaying, vidList, vidIndex,
+    vidOpen, vidEl, vidCur, vidDur, vidSeek, vidPlaying, vidList, vidIndex, vidOrdered,
     vidLoading, vidError, vidPipOn, vidFullOn, vidNextHint, vidMenu, vidHost, vidStage,
     vidRetryTick,
     vidVol, vidMuted, vidRate, vidLoop, vidSubOff, vidSubLabel, vidSubDelay,

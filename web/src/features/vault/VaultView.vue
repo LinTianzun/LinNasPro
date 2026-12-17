@@ -243,7 +243,9 @@ function setScope(v: VScope) {
   sel.value = ''
   selection.clear()
   clearSeriesSel()
-  if (v === 'all' || String(v).startsWith('k:')) void loadFlat(true)
+  // 系列是服务端元数据:每次切进「我的系列」都刷新,顺带清掉解锁期可能的加载失败错误。
+  if (v === 'series') void loadSeries()
+  else if (v === 'all' || String(v).startsWith('k:')) void loadFlat(true)
   else if (v !== 'dir' && !flat.value.length) void loadFlat(true)
 }
 

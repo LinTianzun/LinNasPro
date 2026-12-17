@@ -33,7 +33,8 @@ test('总览取数失败时显示错误块,重试后恢复', async ({ page }) =>
 test('断网时顶部出现提示条,恢复后消失', async ({ page, context }) => {
   await login(page)
   await context.setOffline(true)
-  await expect(page.getByText('网络已断开', { exact: false })).toBeVisible()
+  // 横幅文案是「当前离线,正在显示缓存内容…」(离线缓存特性),不是旧的「网络已断开」
+  await expect(page.getByText('当前离线', { exact: false })).toBeVisible()
   await context.setOffline(false)
-  await expect(page.getByText('网络已断开', { exact: false })).toBeHidden()
+  await expect(page.getByText('当前离线', { exact: false })).toBeHidden()
 })

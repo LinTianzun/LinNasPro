@@ -1673,6 +1673,10 @@ async function openInfo(vp: string) {
 
 // 写操作(建目录/重命名/删除/移动/复制/分享目录)与撤销链已抽到 useBrowseWriteOps;
 // 弹窗状态仍在这里持有,与「弹窗状态」段共用同一批 ref。
+// batch 进度条状态机必须与写操作组合式共享同一实例:进度条绑定这里的 batch,
+// 而删除/移动走写组合式——旧拆分时两边各自 useBrowseBatch() 各建一份,
+// runPerItem 写的是另一个 ref,模板进度条永远不亮(批量删除/移动 e2e 红的根因)。
+const batchApi = useBrowseBatch()
 const {
   doMkdir, doRename, doDelete, trashPaths,
   onPickConfirm, onPickOpen,
@@ -1690,15 +1694,17 @@ const {
   doRestoreTrash,
   loadRailLibs,
   openFilePicker: () => fileInput.value?.click(),
+  batchApi,
 })
 
-// batch 进度条仍由父模板引用(batch.label/done/total/failed/indeterminate/retry),
-// 写操作组合式只取 runPerItem/withBatchRunning,这里单独拿 batch。
-const { batch } = useBrowseBatch()
+const { batch } = batchApi
 
-/** 面包屑同级下拉:当前目录的子目录(供 Breadcrumb 的 list-dirs)。 */
-async function listCrumbDirs(): Promise<CrumbDir[]> {
-  return store.entries
+/** 面包屑同级下拉:实时拉取「面包屑父目录」的子目录列表(供 Breadcrumb 的 list-dirs)。
+ *  不能拿 store.entries 充数——那是当前目录的内容,不是面包屑父级的;
+ *  拆分时曾替换成 entries,导致进子目录后同级菜单永远为空(回归)。 */
+async function listCrumbDirs(vpath: string): Promise<CrumbDir[]> {
+  const res = await filesApi.ls(vpath)
+  return res.entries
     .filter((e) => e.isDir)
     .map((e) => ({ name: e.name, active: false, isDir: true }))
 }
