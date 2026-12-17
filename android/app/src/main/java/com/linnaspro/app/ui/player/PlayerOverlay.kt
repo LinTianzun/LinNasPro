@@ -1,5 +1,6 @@
 package com.linnaspro.app.ui.player
 import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.player.PublicProfile
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -82,6 +83,15 @@ class PlayerUiState {
 
     /** 底栏:清晰度文案(自动 / 720P / 1080P / 4K ...)。 */
     var quality by mutableStateOf("自动")
+
+    /** 画质档位(T04):服务端下发的可选档位、默认档位、当前档位与切换状态。 */
+    var qualityProfiles by mutableStateOf<List<PublicProfile>>(emptyList())
+    var qualityDefaultProfile by mutableStateOf("")
+    var qualityProfileId by mutableStateOf("")
+    var qualityLoading by mutableStateOf(false)
+    var qualityError by mutableStateOf("")
+    var qualitySwitchingTo by mutableStateOf("")
+    var qualitySwitchError by mutableStateOf("")
 
     /** 底栏:画面比例文案(适应 / 裁剪 / 拉伸)。 */
     var aspect by mutableStateOf("适应")
@@ -323,6 +333,7 @@ fun PlayerBottomBar(
     ui: PlayerUiState,
     onSeekStart: () -> Unit,
     onSeekCommit: (Float) -> Unit,
+    onQuality: () -> Unit = {},
     onAspect: () -> Unit,
     onSubtitle: () -> Unit,
     onSpeed: () -> Unit,
@@ -386,7 +397,16 @@ fun PlayerBottomBar(
                 .height(40.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = ui.quality, color = Color(0x99FFFFFF), fontSize = LinNasType.CAPTION.sp, maxLines = 1)
+            Text(
+                text = ui.quality,
+                color = Color(0x99FFFFFF),
+                fontSize = LinNasType.CAPTION.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onQuality)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
             Spacer(Modifier.weight(1f))
             PlayerChip(text = ui.aspect, onClick = onAspect)
             Spacer(Modifier.width(4.dp))

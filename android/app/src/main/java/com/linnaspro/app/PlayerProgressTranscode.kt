@@ -62,6 +62,7 @@ import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.player.BackgroundPlaybackControls
 import com.linnaspro.app.player.DetachedPlayer
 import com.linnaspro.app.player.PlaybackService
+import com.linnaspro.app.player.qualityStreamProfileId
 import com.linnaspro.app.ui.player.EPISODE_ORDER_ASC
 import com.linnaspro.app.ui.player.GESTURE_SENS_FACTORS
 import com.linnaspro.app.ui.player.GESTURE_SENS_OPTIONS
@@ -160,6 +161,7 @@ internal fun PlayerController.prepareMedia(
         sub: String?,
         ignoreLocal: Boolean = false,
         force: Boolean = false,
+        autoPlay: Boolean = true,
     ) {
         val p = player ?: return
         // 评审 P2:换视频时清掉音轨覆盖,否则上一集选的音轨会串到本集。
@@ -169,7 +171,8 @@ internal fun PlayerController.prepareMedia(
         transcodeMode = false
         transcodeBaseMs = 0L
         mediaDurationMs = 0L
-        val wantTranscode = force || forceTranscode
+        val qProfile = qualityStreamProfileId()
+        val wantTranscode = force || forceTranscode || qualityProfileTranscode
 
         val direct = vp.startsWith("http://") || vp.startsWith("https://") || vp.startsWith("file://")
         // 保险箱条目用 `vault:相对路径` 作键:既能进选集/续播(键里不含会话串),又能解析成直链。
@@ -182,7 +185,8 @@ internal fun PlayerController.prepareMedia(
         } else {
             val ext = vp.substringAfterLast('.', "").lowercase()
             // B5 补漏:这里是 bind() 的主线程路径(onCreate 里同步调用),只能读内存索引。
-            val local = if (ignoreLocal) null else OfflineStore.localFileCached(context, vp).also {
+            // 选了非原画档位必须走带 profile 的在线流,不能用本地缓存的原文件顶替。
+            val local = if (ignoreLocal || (qProfile.isNotBlank() && qProfile != "original")) null else OfflineStore.localFileCached(context, vp).also {
                 if (it != null) OfflineStore.touchAsync(context, vp)
             }
             when {
@@ -193,15 +197,15 @@ internal fun PlayerController.prepareMedia(
                     transcodeBaseMs = tSec * 1000
                     localSeek = startMs - transcodeBaseMs
                     loadMediaDuration(vp)
-                    client.streamUrl(vp, tSec, forceTranscode = wantTranscode)
+                    client.streamUrl(vp, tSec, forceTranscode = wantTranscode, profileId = qProfile)
                 }
-                else -> client.rawUrl(vp)
+                else -> if (qProfile.isNotBlank()) client.streamUrl(vp, profileId = qProfile) else client.rawUrl(vp)
             }
         }
         p.setMediaItem(buildMediaItem(currentMediaUrl, sub))
         p.prepare()
         if (localSeek > 0) p.seekTo(localSeek)
-        p.playWhenReady = true
+        p.playWhenReady = autoPlay
         updateProgress()
     }
 
@@ -277,7 +281,7 @@ internal fun PlayerController.reloadTranscode(targetMs: Long) {
         val wasPlaying = p.isPlaying
         val tSec = targetMs / 1000
         transcodeBaseMs = tSec * 1000
-        currentMediaUrl = client.streamUrl(vp, tSec, forceTranscode = forceTranscode)
+        currentMediaUrl = client.streamUrl(vp, tSec, forceTranscode = forceTranscode, profileId = qualityStreamProfileId())
         p.setMediaItem(buildMediaItem(currentMediaUrl, currentSubtitleUrl))
         p.prepare()
         val local = targetMs - transcodeBaseMs

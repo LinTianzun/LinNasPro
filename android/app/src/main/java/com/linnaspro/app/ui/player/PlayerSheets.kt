@@ -210,6 +210,7 @@ internal fun ColumnScope.PlayerMoreSections(
         val entries = listOf(
             Triple(R.drawable.ic_player_speed, stringResource(R.string.player_more_speed), PlayerMoreAction.SPEED),
             Triple(R.drawable.ic_player_subtitle, stringResource(R.string.player_subtitle), PlayerMoreAction.SUBTITLE),
+            Triple(R.drawable.ic_player_quality, stringResource(R.string.player_quality_title), PlayerMoreAction.QUALITY),
             Triple(R.drawable.ic_player_audio, stringResource(R.string.player_audio), PlayerMoreAction.AUDIO),
             Triple(R.drawable.ic_player_aspect, stringResource(R.string.player_aspect), PlayerMoreAction.ASPECT),
             Triple(R.drawable.ic_player_pip, stringResource(R.string.player_pip), PlayerMoreAction.PIP),
@@ -227,7 +228,7 @@ internal fun ColumnScope.PlayerMoreSections(
                 row.forEach { (icon, label, action) ->
                     MoreCell(icon, label) { onAction(action) }
                 }
-                // 每行固定四格,补齐空格让图标列对齐(7 个入口 = 4 + 3)
+                // 每行固定四格,补齐空格让图标列对齐
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }

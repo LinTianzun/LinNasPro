@@ -69,6 +69,8 @@ import com.linnaspro.app.ui.player.PlayerContentPane
 import com.linnaspro.app.ui.player.PlayerDetailState
 import com.linnaspro.app.player.BackgroundPlaybackControls
 import com.linnaspro.app.player.DetachedPlayer
+import com.linnaspro.app.player.loadQualityProfiles
+import com.linnaspro.app.player.pickQualityProfile
 import com.linnaspro.app.player.PlaybackService
 import com.linnaspro.app.ui.player.EPISODE_ORDER_ASC
 import com.linnaspro.app.ui.player.PlayerActions
@@ -295,6 +297,9 @@ class PlayerController(internal val host: PlayerHost) {
     // 播放失败自动兜底:0=正常 1=已重试直连 2=已切转码;切集/换片时重置。
     internal var playbackFallbacks = 0
     internal var forceTranscode = false
+    /** 画质档位(T04):当前选中的 profile id 与是否要求转码流;默认显式 original,避免省略 profile 时落到服务端默认档。 */
+    internal var qualityProfileId = "original"
+    internal var qualityProfileTranscode = false
     internal var locked = false
     private var shouldRestorePlay = true
     private var userSeeking = false
@@ -522,6 +527,7 @@ class PlayerController(internal val host: PlayerHost) {
         updateSpeedButton()
         restoreUiPrefs()
         showControls()
+        loadQualityProfiles()
         return true
     }
 
@@ -556,6 +562,9 @@ class PlayerController(internal val host: PlayerHost) {
         speed = { showSpeedPanel() },
         cycleSpeed = { cycleSpeed() },
         subtitle = { showSubtitlePanel() },
+        quality = { showQualitySheet() },
+        pickQuality = { id -> pickQualityProfile(id) },
+        retryQuality = { loadQualityProfiles() },
         aspect = { cycleResize() },
         pip = { enterPictureInPictureIfPossible() },
         episodes = { showEpisodeSheet() },

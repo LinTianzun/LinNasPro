@@ -1,6 +1,9 @@
 # 开发状态（DEVELOPMENT STATUS）
 
-> 快照时间：2026-12-17（Asia/Shanghai）。
+> 快照时间：2026-12-18（Asia/Shanghai）。
+> 最新一轮（2026-12-18，服务端 2.0.1 / Web 2.5.62 / Android 2.4.88 vc299 发版）：视频画质增强 P0 审查收口——服务端滤镜映射与 Web 预览对齐（brightness `(v-1)*0.5`、grayscale `eq=saturation=1-v`、blur `gblur=sigma=v*0.5`、scale `force_divisible_by=2`）、brightness/contrast 域 0–2.0、`qualityMappingVersion=m2` 进 `profileSig`、`profiles.json` 损坏恢复重写、`quality-usage.log` 串行化 + 10MB 轮转、停用默认档位回落 `original`；Web 设置页禁用已停用档位 / direct 模式清空滤镜 / 修 `PlayerModal` CSS；Android 新增 `qualityProfileNeedsPipeline` 判定、显式 `original` 覆盖默认档、换集重置档位、切档保 `playWhenReady`、档位加载去重与 playBackKey 校验；三端版本递增并重新打包 `linNasPro-server-2.0.1-windows-amd64.exe` + `linNasPro-2.4.88-release.apk`。`go test ./...` 全绿、`go vet ./...` 通过；Web Vitest 104 文件 / 773 例；Android 单测 0 失败。
+> 最新一轮（2026-12-18，服务端 2.0.0 发版）：服务端 2.0 门 2 视频画质增强 P0 落地——T02 档位模型/API（`quality_profile.go`、`quality_profile_api.go`、`profiles.json`、种子、旧 preset 迁移、admin 闸门/脱敏/usage log）、T03 转码参数化与 v3/v4 缓存 key 隔离（`quality_transcode_params.go`，`transcode.go`/`media.go` 接线，原画 `handleRaw` 零 ffmpeg）、T04 Web/Android 手动切档（`QualityMenu.vue`/`PlayerModal.vue`；Android `quality/QualityModels.kt`/`QualityMenu.kt`/`ClientFiles.streamUrl(profileId)`）、T05 Web CSS 滤镜预览与设置页（`FilterPanel.vue`/`QualitySettings.vue`/`settingsNav`）；版本升至 **2.0.0**，`npm run build:embed` + `release.ps1 -ServerOnly` 产物 `release/linNasPro-server-2.0.0-windows-amd64.exe`（PE 校验 GUI）与 `.sha256`；`go test ./...` 全绿、`go vet` 通过；Web Vitest 104 文件 / 773 例、`npm run build` 通过；Android `:app:testDebugUnitTest` 971 例 0 失败。剩余：门 1.3.3 Android 真机计数、24.5 万档其余接口补测。
+> 最新一轮（2026-12-18，服务端 2.0 门槛 1.1/1.2/1.3.1/1.3.2；`docs/PERF_BASELINE_2026-12.md` 工作区未提交）：门 1.1 配对码会话硬化（随机会话令牌、sha256 持久化、24h 别名、`pair_code_session_expired` / `X-Session-Upgrade` / `X-Session-Token`、吊销与旧格式迁移，`session_adopted_test.go`）；门 1.2 分享/上传限流 + 空间删除审计（`gate12_ratelimit_audit_test.go`）；门 1.3 性能门禁（`perf_gate_test.go` + CI `perf-gate`，24.5 万档实测回填）。`go test ./...` 全绿、`go vet` 通过；版本号未变。
 > 最新一轮（2026-12-17，工作区未提交，无版本号变化）：Web ComboView 拆出 useComboFlat / useComboDrag / useComboMorePop 组合式（`ComboView.vue` 1674→1444 行，`useComboFlat.ts` 244 行 + `useComboDrag.ts` 84 行 + `useComboMorePop.ts` 78 行 + `comboViewSplitGuard.test.ts` 9 例；被 d7d02e06 回滚的六个拆分至此全部重做完成）；`vue-tsc -b` 干净、Web Vitest 100 文件 / 743 例全绿。
 > 最新一轮（2026-12-17，工作区未提交，无版本号变化）：Web SpaceView 拆出 useSpaceSearch / useSpaceFiles / useSpaceBatch 组合式（`SpaceView.vue` 2027→1774 行，`useSpaceSearch.ts` 139 行 + `useSpaceFiles.ts` 112 行 + `useSpaceBatch.ts` 203 行 + `spaceViewSplitGuard.test.ts` 6 例）；`vue-tsc -b` 干净、Web Vitest 99 文件 / 734 例全绿。
 > 最新一轮（2026-12-17，工作区未提交，无版本号变化）：Web StorageOverviewTab 拆出 useStorageOverviewBreakdown / useStorageOverviewStale 组合式（`StorageOverviewTab.vue` 2215→2090 行，`useStorageOverviewBreakdown.ts` 151 行 + `useStorageOverviewStale.ts` 96 行 + `storageOverviewTabSplitGuard.test.ts` 5 例）；`vue-tsc -b` 干净、Web Vitest 98 文件 / 728 例全绿。
@@ -31,9 +34,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 1.19.0 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.87（versionCode 298，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.61（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 2.0.1 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.88（versionCode 299，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.62（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 

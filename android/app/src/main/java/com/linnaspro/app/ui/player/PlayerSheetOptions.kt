@@ -21,7 +21,7 @@ import kotlin.collections.listOf
 
 /** 「更多」面板第一段的六个入口。 */
 enum class PlayerMoreAction {
-    SPEED, SUBTITLE, AUDIO, ASPECT, PIP, EXTERNAL, ROTATE, SETTINGS
+    SPEED, SUBTITLE, QUALITY, AUDIO, ASPECT, PIP, EXTERNAL, ROTATE, SETTINGS
 }
 
 /** 播放设置:快进 / 快退步长候选(秒),与 uiPrefs 的 `player_seek_step` 同源。 */
@@ -172,4 +172,3 @@ internal val SPEED_CYCLE: List<Float> = listOf(1.0f, 1.25f, 1.5f, 2.0f)
 /** 循环倍速的下一档:非循环值(如 0.5 / 0.75)回到 1.0。 */
 internal fun nextCycleSpeed(current: Float): Float =
     SPEED_CYCLE.firstOrNull { it > current + 0.001f } ?: SPEED_CYCLE.first()
-

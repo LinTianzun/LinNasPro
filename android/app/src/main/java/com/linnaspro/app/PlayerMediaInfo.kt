@@ -40,6 +40,8 @@ internal fun PlayerController.loadIntro() {
 
 /** 用视频分辨率估算清晰度标签(4K/1080P/720P…),拿不到就显示"自动"。 */
 internal fun PlayerController.updateQualityLabel(info: FileInfo?) {
+    // 已选定画质档位时,底栏显示档位名(由 applyQualitySelection 写入),不再用源分辨率覆盖。
+    if (uiState.qualityProfileId.isNotBlank()) return
     val h = info?.height ?: 0
     uiState.quality = when {
         h >= 2000 -> "4K"

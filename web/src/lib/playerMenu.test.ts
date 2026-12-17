@@ -16,4 +16,11 @@ describe('toggleMenu', () => {
   it('关闭入口恒为 null', () => {
     expect(closeMenu()).toBeNull()
   })
+
+  it('画质/滤镜子菜单同样互斥', () => {
+    expect(toggleMenu('more', 'quality')).toBe('quality')
+    expect(toggleMenu('quality', 'filter')).toBe('filter')
+    expect(toggleMenu('filter', 'more')).toBe('more')
+    expect(toggleMenu('quality', 'quality')).toBeNull()
+  })
 })

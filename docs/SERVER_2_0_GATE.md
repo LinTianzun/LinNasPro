@@ -45,15 +45,15 @@
 
 > 遗留可调项：上传控制 60 次/IP/分钟对高频状态轮询偏紧、分享 raw 的 Range 拖动按次计数，阈值集中在 `rate_limit.go` 常量可按真机流量调高。
 
-### 1.3 性能验收门禁（当前最大欠账）
+### 1.3 性能验收门禁（当前最大欠账）—— 1.3.1/1.3.2 已交付（2026-12-18），1.3.3 待 Android 真机
 
 `docs/PROJECT_PERFORMANCE_2026-12-04.md` 与 `docs/PERF_BASELINE_2026-12.md` 反复标注"门禁与真机计数待补，不代表全部验收完成"。前一轮性能优化只有文档数字、没有 CI 守门，2.0 一发就可能被后续提交悄悄回退——`ScreenshotBaselineGuardTest` 的由来（`verify` 一直红着没人发现）就是前车之鉴。
 
 必须交付三件：
 
-1. **CI 阈值断言**：把 `BenchmarkAPISearch` 宽查询 2 万档 P95、`/api/overview` P95 做成 CI 可断言的指标（现有基准已用 `ReportMetric` 上报 P50/P95，缺的是阈值检查）。
-2. **24.5 万档目标机实测**：`PERF_BASELINE_2026-12.md:84-109` 明确"本机未跑完"，需按其中命令在目标机跑完并回填数字（附 `go version`、CPU、磁盘类型、文件系统；NTFS 不可用时注明回退路径）。**不填推算或编造数字**。
-3. **Android 真机计数**：`StartupTrace.kt` / `PlaybackStats.kt` 埋点已交付，但冷启动、首帧、50 任务 inflate 归零都还只是"代码确认"，无真机数字。
+1. **CI 阈值断言** ✅ 已完成（2026-12-18）：`server/perf_gate_test.go` 的 `TestPerfThresholds`（默认 `go test ./...` 自动 Skip，只有 `LINNAS_PERF_GATE=1` 才跑；造 2 万文件库、预热 1 次、50 样本，对 `/api/search?q=IMG_0` 宽查询与 `/api/overview` 断言 P95）+ 纯判定函数单测 `TestPerfGateEvaluation`；`.github/workflows/ci.yml` 新增 `perf-gate` job 显式设置 `LINNAS_PERF_GATE: "1"` 运行。判定线：search 宽查询 P95 **30ms**（高于已接受基线 25.468ms、低于优化前 34.9–37.1ms；25ms 目标线只打印不 fail），overview P95 **3ms**（基线 0.944ms，能挡住缓存失效回退到 4.92ms）。本机实测：search P50 25.516ms / P95 28.164ms，overview P95 1.025ms，均通过；阈值常量集中在 `server/perf_gate_test.go` 顶部。
+2. **24.5 万档目标机实测** ✅ 部分完成（2026-12-18，本机 Ryzen 5 5600X / NVMe SSD / NTFS / go1.27.4）：`BenchmarkReconcile/files=245000 -benchtime=50x` PASS：P50 1853.738ms / P95 2212.835ms（ns/op 1,898,151,466，50 样本，约 9m46s）；`BenchmarkAPIOverview/files=245000 -benchtime=50x` PASS：P50 上报 0µs / P95 1.129ms（ns/op 243,420，50 样本，约 8m28s）；数字与机器信息已回填 `docs/PERF_BASELINE_2026-12.md` §4/§6，硬链接路径生效。`/api/list`、`/api/media` 首屏/深翻页、`/api/search` 的 24.5 万档仍未实测，§4 明确保留「须目标机实跑」，未填推算或编造数字。
+3. **Android 真机计数** ⏳ 未做：`StartupTrace.kt` / `PlaybackStats.kt` 埋点已交付，但冷启动、首帧、50 任务 inflate 归零都还只是"代码确认"，无真机数字。
 
 ## 2. 门 2（够格门槛，让 2.0 名副其实）
 
@@ -84,8 +84,8 @@
 |---|---|---|
 | `/api/search` 宽查询 2 万文件 P95 | ≤ 25ms（25.468ms 按另案接受） | ⚠️ 近似达标，不阻塞 |
 | `/api/overview` P95 增长 | 2 千→2 万文件亚线性 | ✅ 已达标（0.568→0.944ms） |
-| 24.5 万档索引 / 对账实测 | 目标机数字回填基线 | ❌ 待目标机实测 |
-| CI 关键 P95 阈值断言 | 存在且会 fail | ❌ 待建 |
+| 24.5 万档索引 / 对账实测 | 目标机数字回填基线 | ✅ 对账与 `/api/overview` 已回填（2026-12-18），其余接口待补测（见 `PERF_BASELINE_2026-12.md` §4.2） |
+| CI 关键 P95 阈值断言 | 存在且会 fail | ✅ 已建（`server/perf_gate_test.go` + `ci.yml` 的 `perf-gate` job） |
 | Android 冷启动 / 首帧真机计数 | 有真机数字 | ❌ 待补 |
 
 ## 5. 发版前必须对齐的版本记录
@@ -94,27 +94,27 @@
 
 | 位置 | 当前值 | 处理 |
 |---|---|---|
-| `server/config.go:10` | 1.19.0 | 权威源，改为 2.0.0 |
-| `README.md:9` | **1.18.98**（落后） | 同步 |
-| `docs/ARCHITECTURE.md:3` | **1.18.98**（落后） | 同步 |
-| `docs/FEATURE_ROADMAP.md:220` | 1.19.0 | 同步 |
-| `AGENTS.md` 版本表 | 1.19.0 | 同步 |
-| `PLAN.md` / `RELEASING.md` / `CHANGELOG.md` | — | 按 `AGENTS.md` 约定同步更新 |
+| `server/config.go:10` | 2.0.1 | 权威源，2.0.0 发版后因画质审查收口递增为 2.0.1（已完成 2026-12-18） |
+| `README.md:9` | 2.0.1 | 同步为 2.0.1（已完成） |
+| `docs/ARCHITECTURE.md:3` | 2.0.1 | 同步为 2.0.1（已完成） |
+| `docs/FEATURE_ROADMAP.md:220` | 2.0.1 | 同步为 2.0.1（已完成） |
+| `AGENTS.md` 版本表 | 2.0.1 | 同步为 2.0.1（已完成） |
+| `PLAN.md` / `RELEASING.md` / `CHANGELOG.md` | — | 已按 `AGENTS.md` 约定同步（2026-12-18） |
 
 服务端与 Android / Web 版本号互不推算，各自独立演进。
 
 ## 6. 发布检查清单
 
-- [ ] 门 1.1：`AdoptSession` 不再把配对码原文当长期令牌；老客户端兼容 TTL 受限；CHANGELOG 写明破坏性影响
-- [ ] 门 1.2：分享 / 上传专项限速与删除审计复核完成（缺失则补齐，已存在则销账）
-- [ ] 门 1.3.1：CI 关键 P95 阈值断言上线
-- [ ] 门 1.3.2：24.5 万档目标机实测数字回填 `PERF_BASELINE_2026-12.md`
+- [x] 门 1.1：`AdoptSession` 不再把配对码原文当长期令牌；老客户端兼容 TTL 受限；CHANGELOG 写明破坏性影响（2026-12-18 代码/测试/文档已落地，CHANGELOG 2.0 条目见同日「服务端 2.0 门槛准备」）
+- [x] 门 1.2：分享 / 上传专项限速与删除审计复核完成（缺失则补齐，已存在则销账）（2026-12-18）
+- [x] 门 1.3.1：CI 关键 P95 阈值断言上线（2026-12-18，`perf_gate_test.go` + `ci.yml` perf-gate job）
+- [x] 门 1.3.2：24.5 万档目标机实测数字回填 `PERF_BASELINE_2026-12.md`（2026-12-18 已回填 `ReconcileAll` / `/api/overview`；其余接口仍列 §4.2 待补测）
 - [ ] 门 1.3.3：Android 冷启动 / 首帧真机计数入库
-- [ ] 门 2：画质增强 P0 落地，或明确宣告 2.0 = 稳定化版本
-- [ ] 版本记录全表对齐（§5）
-- [ ] `go test ./...` + `go vet ./...` 全绿
-- [ ] 若 UI 有变化：先 `npm run build:embed`（在 `web/` 下），再打包 exe 并落 `release/`；产物校验 PE Subsystem = 2（GUI）
-- [ ] 与上游 LinNAS 共存自检：`scripts/check-coexistence.ps1` 通过（端口 / mDNS / 魔数 / 数据目录 / 图标不得回退）
+- [x] 门 2：画质增强 P0 落地（T02/T03 服务端 + T04 Web/Android 手动切档 + T05 Web 滤镜预览/设置，2026-12-18；T06 服务端滤镜烧录与超分按 Q8 仍为后续/P2）；审查收口：滤镜映射对齐 Web 预览 + `qualityMappingVersion` 缓存失效、损坏 profiles 恢复重写、usage log 串行化 + 轮转、停用默认档回落 `original`、Web 禁用停用档 / direct 清空滤镜、Android 管线判定与切档状态收口（2026-12-18 2.0.1）
+- [x] 版本记录全表对齐（§5）（2026-12-18，服务端 2.0.1 / Web 2.5.62 / Android 2.4.88 vc299）
+- [x] `go test ./...` + `go vet ./...` 全绿（2026-12-18）
+- [x] 若 UI 有变化：先 `npm run build:embed`（在 `web/` 下），再打包 exe 并落 `release/`；产物校验 PE Subsystem = 2（GUI）（2026-12-18 已执行：`release/linNasPro-server-2.0.1-windows-amd64.exe`，PE Subsystem=2；2.0.0 产物保留）
+- [x] 与上游 LinNAS 共存自检：`scripts/check-coexistence.ps1` 通过（端口 / mDNS / 魔数 / 数据目录 / 图标不得回退）（2026-12-18 通过）
 
 ## 7. 验收命令（沿用既有口径，不新造指标）
 

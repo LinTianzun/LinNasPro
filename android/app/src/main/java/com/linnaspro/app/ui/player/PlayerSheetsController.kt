@@ -165,6 +165,12 @@ import com.linnaspro.app.ui.player.PlayerTopBar
 
 import com.linnaspro.app.ui.player.PlayerUiState
 
+import com.linnaspro.app.player.QualitySheet
+
+import com.linnaspro.app.player.loadQualityProfiles
+
+import com.linnaspro.app.player.pickQualityProfile
+
 import com.linnaspro.app.ui.player.SEEK_STEP_SECONDS
 
 import com.linnaspro.app.ui.player.SUBTITLE_SCALE_FRACTIONS
@@ -505,6 +511,7 @@ internal fun PlayerController.onMoreAction(action: PlayerMoreAction) {
         when (action) {
             PlayerMoreAction.SPEED -> showSpeedPanel()
             PlayerMoreAction.SUBTITLE -> showSubtitlePanel()
+            PlayerMoreAction.QUALITY -> showQualitySheet()
             PlayerMoreAction.AUDIO -> showAudioTrackPanel()
             PlayerMoreAction.ASPECT -> cycleResize()
             PlayerMoreAction.PIP -> enterPictureInPictureIfPossible()
@@ -587,6 +594,26 @@ internal fun PlayerController.showSettingsSheet() {
             openLandSheet()
             return
         }
+        showPortraitSettingsOrQuality(quality = false)
+    }
+
+    /** 竖屏玻璃卡 / 横屏右侧面板共用的清晰度档位入口(T04)。 */
+internal fun PlayerController.showQualitySheet() {
+        handler.removeCallbacks(hideControlsRunnable)
+        uiState.qualitySwitchError = ""
+        if (isLandscape()) {
+            uiState.landSheet.showQuality()
+            openLandSheet()
+            return
+        }
+        showPortraitSettingsOrQuality(quality = true)
+    }
+
+    /**
+     * 竖屏「设置 / 清晰度」共用同一个玻璃卡容器(队列里始终只有一个底部弹层,
+     * 也复用共享的 rememberSheetDragState),内容按 [quality] 二选一。
+     */
+    private fun PlayerController.showPortraitSettingsOrQuality(quality: Boolean) {
         // 与倍速 / 字幕面板同一套做法:先收起已开的弹层,再挂 Compose 内容
         moreSheet?.dismiss()
         moreSheet = null
@@ -599,23 +626,34 @@ internal fun PlayerController.showSettingsSheet() {
             setContent {
                 LinNasTheme {
                     val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
-                    PlayerSettingsSheet(
-                        drag = sheetDrag,
-                        seekStepSec = settings.seekStepSec,
-                        gestureSens = settings.gestureSens,
-                        brightSens = settings.brightSens,
-                        longPressIdx = settings.longPressIdx,
-                        subtitleScale = settings.subtitleScale,
-                        subtitleBg = settings.subtitleBg,
-                        onSeekStep = { applyPlayerSetting(0, it) },
-                        onGestureSens = { applyPlayerSetting(1, it) },
-                        onBrightSens = { applyPlayerSetting(4, it) },
-                        onLongPressIdx = { applyPlayerSetting(5, it) },
-                        onSubtitleScale = { applyPlayerSetting(2, it) },
-                        onSubtitleBg = { applyPlayerSetting(3, it) },
-                        onClose = { sheetPanel?.dismiss() },
-                        bottomInsetPx = navPx.value,
-                    )
+                    if (quality) {
+                        QualitySheet(
+                            ui = uiState,
+                            bottomInsetPx = navPx.value,
+                            drag = sheetDrag,
+                            onPick = { id -> pickQualityProfile(id) },
+                            onRetry = { loadQualityProfiles() },
+                            onClose = { sheetPanel?.dismiss() },
+                        )
+                    } else {
+                        PlayerSettingsSheet(
+                            drag = sheetDrag,
+                            seekStepSec = settings.seekStepSec,
+                            gestureSens = settings.gestureSens,
+                            brightSens = settings.brightSens,
+                            longPressIdx = settings.longPressIdx,
+                            subtitleScale = settings.subtitleScale,
+                            subtitleBg = settings.subtitleBg,
+                            onSeekStep = { applyPlayerSetting(0, it) },
+                            onGestureSens = { applyPlayerSetting(1, it) },
+                            onBrightSens = { applyPlayerSetting(4, it) },
+                            onLongPressIdx = { applyPlayerSetting(5, it) },
+                            onSubtitleScale = { applyPlayerSetting(2, it) },
+                            onSubtitleBg = { applyPlayerSetting(3, it) },
+                            onClose = { sheetPanel?.dismiss() },
+                            bottomInsetPx = navPx.value,
+                        )
+                    }
                 }
             }
         }

@@ -120,6 +120,8 @@ var auditActions = []struct{ prefix, action string }{
 	{"/api/trash", "回收站"},
 	{"/api/devices/clear", "清空设备"},
 	{"/api/server/tls/trust", "安装证书信任"},
+	{"/api/quality/superres", "AI 超分"},
+	{"/api/quality", "画质档位"},
 }
 
 func auditAction(p string) string {

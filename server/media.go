@@ -494,11 +494,35 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	}
 	ext := fileExt(abs)
 	force := r.URL.Query().Get("force") == "1"
-	if !force && nativePlayable(ext) {
-		s.handleRaw(w, r)
+	qp, perr := s.resolveStreamProfile(r)
+	if perr != nil {
+		writeProfileErr(w, perr)
 		return
 	}
-	s.streamVideo(w, r, abs, info, r.URL.Query().Get("t"))
+	needsQuality := profileNeedsQualityPipeline(qp)
+	if qp != nil {
+		w.Header().Set("X-Quality-Profile", qp.ID)
+	}
+	if !needsQuality {
+		if !force && nativePlayable(ext) {
+			s.handleRaw(w, r)
+			return
+		}
+		s.streamVideo(w, r, abs, info, r.URL.Query().Get("t"))
+		return
+	}
+	if qp != nil && qp.ID != "original" {
+		cl, ok := normalizeClient(r.URL.Query().Get("client"))
+		if !ok {
+			cl = "pc"
+		}
+		s.appendQualityUsage(qualityUsageEntry{
+			Time: time.Now().Unix(), User: currentUserName(r), IP: clientIP(r),
+			Profile: qp.ID, Client: cl, Kind: "stream", Result: "ok",
+		})
+	}
+	// 画质档位：原生格式也按档位缩放/滤镜，强制走转码流水线。
+	s.streamVideo(w, r, abs, info, r.URL.Query().Get("t"), qp)
 }
 
 type flushWriter struct {

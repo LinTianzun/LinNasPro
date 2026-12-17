@@ -2,6 +2,8 @@
 
 package com.linnaspro.app
 
+import com.linnaspro.app.player.loadQualityProfiles
+import com.linnaspro.app.player.resetQualityForPlayback
 import com.linnaspro.app.ui.player.playerTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -31,6 +33,7 @@ internal fun PlayerController.loadListIndex(i: Int) {
     playbackKey = vp
     playbackFallbacks = 0
     forceTranscode = false
+    resetQualityForPlayback()
     // 切集后"播完本集"睡眠作废
     sleep.onEpisodeChanged()
     updateTitleWithIndex(name)
@@ -42,6 +45,7 @@ internal fun PlayerController.loadListIndex(i: Int) {
         val sub = withContext(Dispatchers.IO) { findSubFor(vp) }
         subTracks.clear()
         prepareMedia(vp, resume, sub)
+        loadQualityProfiles()
         host.scope.launch {
             val remote = withContext(Dispatchers.IO) {
                 runCatching { client.getPlayback(vp) }.getOrNull()

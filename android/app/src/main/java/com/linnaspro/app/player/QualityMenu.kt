@@ -1,0 +1,425 @@
+package com.linnaspro.app.player
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.linnaspro.app.PlayerController
+import com.linnaspro.app.R
+import com.linnaspro.app.LinNasProClient
+import com.linnaspro.app.dismissPlayerSheets
+import com.linnaspro.app.logicalDuration
+import com.linnaspro.app.logicalPosition
+import com.linnaspro.app.prepareMedia
+import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.ui.player.OptionBorder
+import com.linnaspro.app.ui.player.OptionFill
+import com.linnaspro.app.ui.player.PlayerSheetCard
+import com.linnaspro.app.ui.player.PlayerUiState
+import com.linnaspro.app.ui.player.SheetHeader
+import com.linnaspro.app.ui.player.TextDim
+import com.linnaspro.app.ui.player.TextStrong
+import com.linnaspro.app.ui.sheet.SheetDragState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+/** 用户选过的清晰度档位(本机 uiPrefs 记住;按服务端可用列表再校验)。 */
+internal const val PREF_QUALITY_PROFILE = "player_quality_profile"
+
+/**
+ * 档位列表过滤:只展示可用且启用的档位,并去掉重复 id。
+ * 顺序保持服务端下发顺序(与 Web / 服务端配置一致)。
+ */
+internal fun qualityMenuProfiles(profiles: List<PublicProfile>): List<PublicProfile> =
+    profiles.filter { it.id.isNotBlank() && it.id != "null" && it.enabled && it.available }
+        .distinctBy { it.id }
+
+/** 初始 / 回退档位:本机记忆 → 服务端默认 → 第一个可用;都不行返回 empty。 */
+internal fun resolveQualityProfile(
+    profiles: List<PublicProfile>,
+    preferredId: String,
+    defaultId: String,
+): String {
+    val menu = qualityMenuProfiles(profiles)
+    if (menu.isEmpty()) return ""
+    if (preferredId.isNotBlank() && menu.any { it.id == preferredId }) return preferredId
+    if (defaultId.isNotBlank() && menu.any { it.id == defaultId }) return defaultId
+    return menu.first().id
+}
+
+/** 切档时保留播放位置:把当前逻辑位置夹到 [0, duration](时长未知时只做非负保护)。 */
+internal fun qualitySwitchPosition(positionMs: Long, durationMs: Long): Long {
+    val p = positionMs.coerceAtLeast(0L)
+    return if (durationMs > 0) p.coerceAtMost(durationMs) else p
+}
+
+/** 当前选中档位的展示名;未选或列表未加载时回退到给定文案(如「自动」)。 */
+internal fun qualityProfileLabel(
+    profiles: List<PublicProfile>,
+    profileId: String,
+    fallback: String,
+): String = profiles.firstOrNull { it.id == profileId }?.label?.takeIf { it.isNotBlank() } ?: fallback
+
+/** 服务端错误码 → 本地化文案资源。 */
+@StringRes
+internal fun qualityErrorRes(code: String): Int = when (code) {
+    "profile_not_found" -> R.string.player_quality_error_not_found
+    "profile_disabled" -> R.string.player_quality_error_disabled
+    "profile_not_applicable" -> R.string.player_quality_error_not_applicable
+    "superres_disabled", "superres_unavailable" -> R.string.player_quality_error_superres
+    else -> R.string.player_quality_error_generic
+}
+
+/** 服务端 GET /api/quality/available?client=android;失败返回 null(不打扰播放)。 */
+internal fun LinNasProClient.qualityAvailable(): QualityAvailable? = try {
+    QualityAvailable.parse(get("/api/quality/available", mapOf("client" to "android")))
+} catch (_: Exception) {
+    null
+}
+
+/** 激活档位的返回:成功带服务端响应,失败带稳定错误码(profile_not_found 等)。 */
+internal sealed interface QualityActivateResult {
+    data class Ok(val response: ActivateResponse) : QualityActivateResult
+    data class Error(val code: String, val message: String) : QualityActivateResult
+}
+
+/** 激活请求体(纯函数便于单测):只含 vpath/profileId/client,令牌只走 X-Token 头。 */
+internal fun qualityActivateBody(vpath: String, profileId: String): String = JSONObject()
+    .put("vpath", vpath)
+    .put("profileId", profileId)
+    .put("client", "android")
+    .toString()
+
+/**
+ * POST /api/quality/activate(登录态,令牌走 X-Token 头,绝不进 URL/日志)。
+ * 请求体 {vpath, profileId, client:"android"} —— 与服务端契约一致。
+ */
+internal fun LinNasProClient.activateQuality(vpath: String, profileId: String): QualityActivateResult {
+    return try {
+        val body = qualityActivateBody(vpath, profileId)
+            .toRequestBody("application/json; charset=utf-8".toMediaType())
+        val req = Request.Builder()
+            .url(url("/api/quality/activate"))
+            .post(body)
+            .withSession()
+            .build()
+        http.newCall(req).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            if (!resp.isSuccessful) {
+                val o = runCatching { JSONObject(text) }.getOrNull()
+                val code = o?.optString("code").orEmpty()
+                val msg = o?.optString("error").orEmpty().ifBlank { "HTTP ${resp.code}" }
+                QualityActivateResult.Error(code, msg)
+            } else {
+                val parsed = ActivateResponse.parse(text)
+                if (parsed != null) {
+                    QualityActivateResult.Ok(parsed)
+                } else {
+                    QualityActivateResult.Error("", "invalid response")
+                }
+            }
+        }
+    } catch (e: Exception) {
+        QualityActivateResult.Error("", e.message.orEmpty())
+    }
+}
+
+/** 档位是否需要走服务端画质管线(clarity=transcode,或 direct 但带滤镜/锐化);与 server profileNeedsQualityPipeline 一致。 */
+internal fun qualityProfileNeedsPipeline(profile: PublicProfile?): Boolean {
+    if (profile == null || profile.id == "original") return false
+    return profile.clarity.mode == "transcode" ||
+        profile.filters.isNotEmpty() ||
+        profile.superRes.mode == "sharpen"
+}
+
+/** 当前档位 id(包含 original):显式传 profile 才能覆盖服务端默认档;空 = 尚未解析,旧行为。 */
+internal fun PlayerController.qualityStreamProfileId(): String = qualityProfileId
+
+/** 换集 / 非虚拟路径时重置画质档位状态,避免上一集的档位与切换错误串到新集。 */
+internal fun PlayerController.resetQualityForPlayback() {
+    qualityProfileId = "original"
+    qualityProfileTranscode = false
+    uiState.qualityProfiles = emptyList()
+    uiState.qualityDefaultProfile = ""
+    uiState.qualityProfileId = ""
+    uiState.quality = context.getString(R.string.player_quality_auto)
+    uiState.qualityLoading = false
+    uiState.qualityError = ""
+    uiState.qualitySwitchingTo = ""
+    uiState.qualitySwitchError = ""
+}
+
+/** 播放页绑定后异步拉取档位列表;失败时保持旧播放行为,不阻塞起播。 */
+internal fun PlayerController.loadQualityProfiles() {
+    val vp = playbackKey
+    if (!vp.startsWith("/")) {
+        resetQualityForPlayback()
+        return
+    }
+    if (uiState.qualityLoading) return
+    uiState.qualityLoading = true
+    uiState.qualityError = ""
+    host.scope.launch {
+        val available = withContext(Dispatchers.IO) {
+            runCatching { client.qualityAvailable() }.getOrNull()
+        }
+        if (playbackKey != vp) return@launch
+        uiState.qualityLoading = false
+        if (available == null) {
+            uiState.qualityError = context.getString(R.string.player_quality_error_load)
+            return@launch
+        }
+        uiState.qualityProfiles = available.profiles
+        uiState.qualityDefaultProfile = available.defaultProfile
+        val preferred = qualityProfileId.takeIf { it.isNotBlank() && it != "original" }
+            ?: uiPrefs.getString(PREF_QUALITY_PROFILE, "").orEmpty()
+        val initial = resolveQualityProfile(available.profiles, preferred, available.defaultProfile)
+        if (initial.isNotBlank()) {
+            val changed = initial != qualityProfileId
+            val wasPlaying = player?.playWhenReady ?: true
+            applyQualitySelection(initial, available.profiles)
+            // 档位变化(含回退到原画)时按当前逻辑位置重载一次流,不丢进度也不改变播放/暂停状态。
+            if (changed) {
+                val pos = qualitySwitchPosition(logicalPosition(), logicalDuration())
+                prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = initial != "original", autoPlay = wasPlaying)
+            }
+        }
+    }
+}
+
+/** 把选中的档位写入控制器状态、UI 文案与本地偏好。 */
+internal fun PlayerController.applyQualitySelection(profileId: String, profiles: List<PublicProfile>) {
+    val profile = profiles.firstOrNull { it.id == profileId }
+    qualityProfileId = profileId
+    qualityProfileTranscode = qualityProfileNeedsPipeline(profile)
+    uiState.qualityProfileId = profileId
+    uiState.quality = qualityProfileLabel(
+        profiles, profileId, context.getString(R.string.player_quality_auto),
+    )
+}
+
+/**
+ * 用户手动切档:先激活(POST /api/quality/activate),成功后记录当前位置并换流。
+ * 切档过程中忽略重复点击;若期间换集/退出则丢弃结果,避免把新视频顶掉。
+ */
+internal fun PlayerController.pickQualityProfile(profileId: String) {
+    val profiles = uiState.qualityProfiles
+    val profile = qualityMenuProfiles(profiles).firstOrNull { it.id == profileId } ?: return
+    val vp = playbackKey
+    if (!vp.startsWith("/") || uiState.qualitySwitchingTo.isNotBlank()) return
+    if (profileId == qualityProfileId) return
+    val wasPlaying = player?.playWhenReady ?: true
+    uiState.qualitySwitchingTo = profileId
+    uiState.qualitySwitchError = ""
+    host.scope.launch {
+        val result = withContext(Dispatchers.IO) {
+            runCatching { client.activateQuality(vp, profileId) }.getOrNull()
+        }
+        if (playbackKey != vp) {
+            if (uiState.qualitySwitchingTo == profileId) uiState.qualitySwitchingTo = ""
+            return@launch
+        }
+        when (result) {
+            is QualityActivateResult.Ok -> {
+                if (!result.response.available) {
+                    if (uiState.qualitySwitchingTo == profileId) uiState.qualitySwitchingTo = ""
+                    uiState.qualitySwitchError = context.getString(qualityErrorRes("profile_not_applicable"))
+                    return@launch
+                }
+                if (uiState.qualitySwitchingTo == profileId) uiState.qualitySwitchingTo = ""
+                uiPrefs.edit().putString(PREF_QUALITY_PROFILE, profileId).apply()
+                applyQualitySelection(profileId, profiles)
+                dismissPlayerSheets()
+                // 保持进度与播放/暂停状态:激活期间用户 seek 的位置以此刻为准。
+                val pos = qualitySwitchPosition(logicalPosition(), logicalDuration())
+                prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = profileId != "original", autoPlay = wasPlaying)
+                if (result.response.note.isNotBlank() && result.response.note != profile.note) {
+                    toast(result.response.note)
+                }
+            }
+            is QualityActivateResult.Error -> {
+                if (uiState.qualitySwitchingTo == profileId) uiState.qualitySwitchingTo = ""
+                uiState.qualitySwitchError = context.getString(qualityErrorRes(result.code))
+            }
+            null -> {
+                if (uiState.qualitySwitchingTo == profileId) uiState.qualitySwitchingTo = ""
+                uiState.qualitySwitchError = context.getString(R.string.player_quality_switch_failed)
+            }
+        }
+    }
+}
+
+/** 竖屏清晰度底部弹层。 */
+@Composable
+internal fun QualitySheet(
+    ui: PlayerUiState,
+    bottomInsetPx: Int = 0,
+    drag: SheetDragState? = null,
+    onPick: (String) -> Unit,
+    onRetry: () -> Unit,
+    onClose: () -> Unit,
+) {
+    PlayerSheetCard(bottomInsetPx, drag = drag) {
+        SheetHeader(stringResource(R.string.player_quality_title), onClose)
+        QualitySections(ui, onPick, onRetry)
+    }
+}
+
+/** 竖屏玻璃卡与横屏右侧面板共用的清晰度列表内容。 */
+@Composable
+internal fun ColumnScope.QualitySections(
+    ui: PlayerUiState,
+    onPick: (String) -> Unit,
+    onRetry: () -> Unit,
+) {
+    val entries = qualityMenuProfiles(ui.qualityProfiles)
+    val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.62f
+    when {
+        ui.qualityLoading && entries.isEmpty() -> QualityHint(stringResource(R.string.player_quality_loading))
+        ui.qualityError.isNotBlank() && entries.isEmpty() -> {
+            QualityHint(ui.qualityError)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.player_quality_retry),
+                color = TextStrong,
+                fontSize = LinNasType.BODY.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, OptionBorder, RoundedCornerShape(12.dp))
+                    .clickable(onClick = onRetry)
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+            )
+        }
+        entries.isEmpty() -> QualityHint(stringResource(R.string.player_quality_empty))
+        else -> Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(top = 4.dp, bottom = 8.dp),
+        ) {
+            entries.forEach { profile ->
+                QualityOptionRow(
+                    profile = profile,
+                    selected = profile.id == ui.qualityProfileId,
+                    switching = profile.id == ui.qualitySwitchingTo,
+                    enabled = ui.qualitySwitchingTo.isBlank(),
+                    onClick = { onPick(profile.id) },
+                )
+            }
+        }
+    }
+    if (ui.qualitySwitchError.isNotBlank()) {
+        Text(
+            text = ui.qualitySwitchError,
+            color = TextDim,
+            fontSize = LinNasType.CAPTION.sp,
+            modifier = Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun QualityHint(text: String) {
+    Text(
+        text = text,
+        color = TextDim,
+        fontSize = LinNasType.BODY_SMALL.sp,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+    )
+}
+
+/** 单选档位行:名称 + 服务端 note(两行截断);选中态沿用播放器玻璃样式。 */
+@Composable
+private fun QualityOptionRow(
+    profile: PublicProfile,
+    selected: Boolean,
+    switching: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    val tags = buildList {
+        if (profile.superRes.mode == "sharpen") add(stringResource(R.string.player_quality_tag_sharpen))
+        if (profile.burnEnabled) add(stringResource(R.string.player_quality_tag_burn))
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, top = 4.dp, end = 12.dp)
+            .clip(shape)
+            .background(if (selected) OptionFill else androidx.compose.ui.graphics.Color.Transparent)
+            .then(if (selected) Modifier.border(1.dp, OptionBorder, shape) else Modifier)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = profile.label,
+                color = TextStrong,
+                fontSize = LinNasType.BODY.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (switching) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.player_quality_switching),
+                    color = TextDim,
+                    fontSize = LinNasType.CAPTION.sp,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (tags.isNotEmpty()) {
+            Text(
+                text = tags.joinToString(" · "),
+                color = TextDim,
+                fontSize = LinNasType.CAPTION.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
+        if (profile.note.isNotBlank()) {
+            Text(
+                text = profile.note,
+                color = TextDim,
+                fontSize = LinNasType.CAPTION.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
+    }
+}

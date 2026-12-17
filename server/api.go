@@ -101,6 +101,9 @@ type Server struct {
 	// 惰性初始化,见 pairCodeStoreOf。
 	pairCodes *pairCodeStore
 	pairMu    sync.Mutex
+	// profiles 是视频画质档位注册表(门 2,DataDir/profiles.json)。
+	profiles    *ProfileRegistry
+	profileOnce sync.Once
 	// rateLimiter 是登录外接口的速率限制(T-11),同样惰性初始化,见 rateLimiterOf。
 	rateLimiter *rateLimiter
 	rlOnce      sync.Once
@@ -158,6 +161,7 @@ func NewServer(cfg *Config) *Server {
 		setup:          newSetupStore(cfg.DataDir),
 		inbox:          newInboxStore(cfg.DataDir),
 		net:            newNetMeter(),
+		profiles:       newProfileRegistry(cfg.DataDir),
 		upFlow:         &flowLimiter{},
 		downFlow:       &flowLimiter{},
 		upGate:         newDynGate(),
@@ -486,6 +490,8 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/app/version": true, "/api/app/apk": true, "/api/wol": true,
 	"/api/hotspot": true, "/api/qr": true, "/api/shares": true, "/api/shares/qr": true, "/api/shares/access": true, "/api/shares/update": true,
 	"/api/inbox": true, "/api/tasks": true, "/api/favorites": true, "/api/favfolders": true,
+	"/api/quality/profiles": true, "/api/quality/settings": true,
+	"/api/quality/available": true, "/api/quality/superres/status": true,
 }
 
 var nonAdminReadPrefixes = []string{
@@ -502,6 +508,7 @@ var nonAdminWritePaths = map[string]bool{
 	"/api/notifications/ack": true,
 	"/api/inbox":             true, "/api/inbox/archive": true, "/api/inbox/discard": true,
 	"/api/zip/extract": true, "/api/zip/extract/cancel": true,
+	"/api/quality/activate": true, "/api/quality/superres/generate": true,
 }
 
 var nonAdminWritePrefixes = []string{

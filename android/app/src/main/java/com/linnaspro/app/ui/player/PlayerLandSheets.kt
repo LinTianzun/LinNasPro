@@ -66,6 +66,7 @@ import com.linnaspro.app.R
 import android.widget.ImageView
 import coil.load
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.player.QualitySections
 import java.util.Locale
 sealed interface LandContent {
     /** 面板已收起(内容同时清空,下次打开重建)。 */
@@ -78,6 +79,8 @@ sealed interface LandContent {
     data class Message(val title: String, val message: String, val actions: List<String>) : LandContent
     /** 播放设置:数值直接读 [PlayerUiState],点分段回写到控制器。 */
     object Settings : LandContent
+    /** 画质档位(T04):内容与竖屏清晰度卡片共用 [QualitySections]。 */
+    object Quality : LandContent
 }
 
 /** 横屏「更多 / 二级面板」的内容状态;控制器只写这里,Compose 负责渲染。 */
@@ -112,6 +115,10 @@ class LandSheetState {
     fun showSettings(onSetting: (Int, Int) -> Unit) {
         this.onSetting = onSetting
         content = LandContent.Settings
+    }
+
+    fun showQuality() {
+        content = LandContent.Quality
     }
 
     fun clear() {
@@ -154,6 +161,8 @@ fun PlayerLandSheet(
     onLoop: (String) -> Unit,
     onMirror: (Boolean) -> Unit,
     onSetting: (Int, Int) -> Unit,
+    onQualityPick: (String) -> Unit = {},
+    onQualityRetry: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
@@ -225,6 +234,14 @@ fun PlayerLandSheet(
                         onSubtitleBg = { onSetting(3, it) },
                     )
                 }
+            }
+            is LandContent.Quality -> {
+                LandHeader(stringResource(R.string.player_quality_title), onClose)
+                QualitySections(
+                    ui = ui,
+                    onPick = onQualityPick,
+                    onRetry = onQualityRetry,
+                )
             }
         }
     }

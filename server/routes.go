@@ -346,4 +346,17 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/space/downloads", accessUser, (*Server).handleSpaceDownloads},
 	{http.MethodPost, "/api/space/messages/forward", accessUser, (*Server).handleSpaceForward},
 	{http.MethodPost, "/api/space/attachments/zip", accessUser, (*Server).handleSpaceAttachmentsZip},
+
+	// 视频画质增强（门 2）：档位可用性与切换所有登录角色可用；管理操作仅管理员。
+	{http.MethodGet, "/api/quality/profiles", accessUser, (*Server).handleQualityProfiles},
+	{http.MethodPost, "/api/quality/profiles", accessAdmin, (*Server).handleQualityProfileCreate},
+	{http.MethodPost, "/api/quality/profiles/update", accessAdmin, (*Server).handleQualityProfileUpdate},
+	{http.MethodPost, "/api/quality/profiles/delete", accessAdmin, (*Server).handleQualityProfileDelete},
+	{http.MethodPost, "/api/quality/profiles/toggle", accessAdmin, (*Server).handleQualityProfileToggle},
+	{http.MethodGet, "/api/quality/settings", accessUser, (*Server).handleQualitySettingsGet},
+	{http.MethodPost, "/api/quality/settings", accessAdmin, (*Server).handleQualitySettingsUpdate},
+	{http.MethodGet, "/api/quality/available", accessUser, (*Server).handleQualityAvailable},
+	{http.MethodPost, "/api/quality/activate", accessUser, (*Server).handleQualityActivate},
+	{http.MethodGet, "/api/quality/superres/status", accessUser, (*Server).handleSuperResStatus},
+	{http.MethodPost, "/api/quality/superres/generate", accessUser, (*Server).handleSuperResGenerate},
 }

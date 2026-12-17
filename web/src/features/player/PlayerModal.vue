@@ -7,16 +7,19 @@ import { usePlayerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { frameUrl, rawUrl, thumbUrl } from '@/api/modules/files'
 import { subtitleList, playbackGet, playbackSet, type SubTrack } from '@/api/modules/media'
-import { streamUrl } from '@/api/client'
 import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from '@/lib/playerKit'
 import { clampRate, SPEEDS, stepRate } from '@/lib/playerRate'
 import { seekPreviewRatio, seekPreviewTime } from '@/lib/seekPreview'
 import { closeMenu, toggleMenu, type PlayerMenu } from '@/lib/playerMenu'
 import { useMusicStore } from '@/stores/music'
+import { useQualityStore } from '@/stores/quality'
 import * as engine from '@/lib/audioEngine'
+import QualityMenu from './QualityMenu.vue'
+import FilterPanel from './FilterPanel.vue'
 
 const player = usePlayerStore()
 const music = useMusicStore()
+const quality = useQualityStore()
 
 // R23:循环三态改用内联 SVG(LnIcon),图标名须在 lib/icons.ts 注册。
 const LOOP_META: Record<string, { icon: string; label: string }> = {
@@ -158,10 +161,22 @@ watch(
   },
   { immediate: true },
 )
+// ---------- 画质(T04/T05)状态 ----------
+// 切档只换 <video src>,在 loadedmetadata 后 seek 回原位置;不触碰进度保存/清除与播放列表序号。
+const streamOverride = ref('')
+const switchingQuality = ref(false)
+let pendingQualitySeek: { time: number; play: boolean; rate: number; from: string; fallback?: boolean } | null = null
+// 当前 <video> 实际在播的档位(与 store.currentProfileId 可能短暂不同:切档中/刷新列表回退时)。
+let playingProfileId = 'original'
+
+/** CSS 滤镜预览(§5.3):仅在浏览器本地叠在 <video> 上,不发出任何请求。 */
+const videoFilterStyle = computed(() => (quality.previewCss ? { filter: quality.previewCss } : undefined))
+
 const src = computed(() => {
   if (!cur.value) return ''
   if (cur.value.src) return cur.value.src
-  if (isVideo.value) return streamUrl(`/api/stream?vpath=${encodeURIComponent(cur.value.path)}`)
+  // 画质档位(T04):普通视频按当前档位拼流地址(original 不带 profile,与老地址一致)。
+  if (isVideo.value) return streamOverride.value || quality.streamSrc(cur.value.path)
   return rawUrl(cur.value.path)
 })
 
@@ -253,7 +268,23 @@ let saveTimer: number | null = null
 watch(
   () => [player.open, player.index, player.mode] as const,
   async ([open]) => {
-    if (!open || !cur.value) return
+    if (!open) {
+      // 关窗:清掉切档次态与滤镜预览,避免下次打开残留(也避免关窗时 <video> 卸载触发误报错)。
+      streamOverride.value = ''
+      pendingQualitySeek = null
+      switchingQuality.value = false
+      playingProfileId = 'original'
+      quality.resetForNewVideo()
+      clearSeekPreview()
+      return
+    }
+    if (!cur.value) return
+    // 新视频/换集:画质回到原画、清空滤镜预览与切档次态;可用档位异步拉取(失败不阻断原画起播)。
+    streamOverride.value = ''
+    pendingQualitySeek = null
+    switchingQuality.value = false
+    playingProfileId = 'original'
+    quality.resetForNewVideo()
     clearSeekPreview()
     tracks.value = []
     activeTrack.value = 0
@@ -263,16 +294,20 @@ watch(
       // 音频换源/续播由 audioController 统一驱动 audioEngine,这里不重复加载。
       return
     }
+    void quality.ensureLoaded('pc')
     if (cur.value.src) {
       // 直链来源(保险箱):不查字幕/服务端进度,直接播放。
       await nextTick()
+      if (switchingQuality.value) return
       const el = videoEl.value
       if (el) {
         el.playbackRate = rate.value
         const onMeta = () => {
+          el.removeEventListener('loadedmetadata', onMeta)
+          // 切档换源中由 onVideoLoadedMetadata 负责 seek 恢复,这里不能再按断点逻辑改写位置。
+          if (switchingQuality.value) return
           duration.value = el.duration || 0
           void el.play().catch(() => {})
-          el.removeEventListener('loadedmetadata', onMeta)
         }
         if (el.readyState >= 1) onMeta()
         else el.addEventListener('loadedmetadata', onMeta)
@@ -296,10 +331,13 @@ watch(
         remote = null
       }
       await nextTick()
+      if (switchingQuality.value) return
       const el = videoEl.value
       if (el) {
         el.playbackRate = rate.value
         const onMeta = () => {
+          el.removeEventListener('loadedmetadata', onMeta)
+          if (switchingQuality.value) return
           duration.value = el.duration || 0
           const pos = resumePosition(local, remote, el.duration || 0)
           if (pos > 0) {
@@ -307,7 +345,6 @@ watch(
             toast(`已恢复到 ${fmtClock(pos)}`, 'info')
           }
           void el.play().catch(() => {})
-          el.removeEventListener('loadedmetadata', onMeta)
         }
         if (el.readyState >= 1) onMeta()
         else el.addEventListener('loadedmetadata', onMeta)
@@ -317,11 +354,99 @@ watch(
   { immediate: true },
 )
 
+// ---------- 画质切档(T04) ----------
+/** 发起一次保进度的档位切换;切档中/直链/无视频元素时返回 false。 */
+function startQualitySwitch(targetId: string, src?: string): boolean {
+  const el = videoEl.value
+  if (!el || !cur.value || cur.value.src || switchingQuality.value) return false
+  const from = playingProfileId || quality.currentProfileId
+  // 先置 switchingQuality 再 setProfile:避免下面的 currentProfileId watcher 重入。
+  pendingQualitySeek = { time: el.currentTime, play: !el.paused, rate: el.playbackRate, from }
+  switchingQuality.value = true
+  if (!quality.setProfile(targetId)) {
+    switchingQuality.value = false
+    pendingQualitySeek = null
+    void quality.load()
+    return false
+  }
+  // 转码从当前进度附近起播(t 为整数秒,向下取整);服务端返回的 url 已带 profile。
+  let next = src || quality.streamSrc(cur.value.path, targetId)
+  const t = Math.floor(el.currentTime)
+  if (t > 0 && !/[?&]t=/.test(next)) next += `&t=${t}`
+  streamOverride.value = next
+  dismissMenu()
+  return true
+}
+
+function onQualitySelect(payload: { profileId: string; src: string }): void {
+  startQualitySwitch(payload.profileId, payload.src)
+}
+
+// 档位列表刷新后 store 可能把失效的 currentProfileId 回退到别的档位:
+// 正在播放旧档位流时同步把 <video> 切到新档位(保进度),避免菜单高亮与实际流脱节。
+watch(
+  () => quality.currentProfileId,
+  (id) => {
+    if (!cur.value || cur.value.src || !isVideo.value) return
+    if (switchingQuality.value || !id || id === playingProfileId) return
+    if (!videoEl.value) return
+    startQualitySwitch(id)
+  },
+)
+
+function onVideoLoadedMetadata(): void {
+  const p = pendingQualitySeek
+  const el = videoEl.value
+  if (!p || !el) return
+  pendingQualitySeek = null
+  const d = el.duration || 0
+  const limit = Number.isFinite(d) && d > 0 ? Math.max(0, d - 0.05) : Infinity
+  const target = Math.min(Math.max(0, p.time), limit)
+  el.playbackRate = clampRate(p.rate || 1)
+  if (target > 0) el.currentTime = target
+  currentTime.value = target
+  duration.value = d
+  if (p.play) void el.play().catch(() => {})
+  else el.pause()
+  playingProfileId = quality.currentProfileId
+  switchingQuality.value = false
+}
+
+function onVideoError(): void {
+  const p = pendingQualitySeek
+  if (!switchingQuality.value || !p) return
+  // 新档流加载失败:尽量回退到切档前档位,并保留待恢复位置等回退源的 metadata 再 seek。
+  if (!p.fallback) {
+    p.fallback = true
+    if (p.from && p.from !== quality.currentProfileId && quality.setProfile(p.from)) {
+      streamOverride.value = ''
+      toast('该清晰度流加载失败,已切回原清晰度', 'err')
+      return
+    }
+    // 切档前档位也已不可用(被管理员停用/删除):强制回原画并保持待恢复位置。
+    quality.resetForNewVideo()
+    streamOverride.value = ''
+    toast('该清晰度流加载失败,已切回原画', 'err')
+    return
+  }
+  // 回退源也失败(或无法回退):停止卡在切换态,保留播放器可手动重选。
+  switchingQuality.value = false
+  pendingQualitySeek = null
+  streamOverride.value = ''
+  playingProfileId = quality.currentProfileId
+  toast('视频源加载失败', 'err')
+}
+
 // ---------- 进度保存 ----------
 function persistProgress(force = false) {
   const item = cur.value
   if (!item) return
   if (item.src) return // 保险箱等直链来源不写服务端播放进度
+  if (switchingQuality.value) {
+    // 切档换源期间 <video> 的进度事件不可信:定时保存直接丢弃;关窗强制保存用切档前位置。
+    if (!force || !pendingQualitySeek) return
+    currentTime.value = pendingQualitySeek.time
+  }
   const pos = currentTime.value
   const dur = duration.value || 0
   if (shouldClear(pos, dur)) {
@@ -339,6 +464,7 @@ function onTimeUpdate() {
   if (!isVideo.value) return
   const el = videoEl.value
   if (!el) return
+  if (switchingQuality.value) return
   currentTime.value = el.currentTime
   duration.value = el.duration || duration.value
   if (saveTimer === null) {
@@ -433,11 +559,17 @@ function onPrev(): boolean {
 function close() {
   clearSeekPreview()
   persistProgress(true)
+  streamOverride.value = ''
+  pendingQualitySeek = null
+  switchingQuality.value = false
+  playingProfileId = 'original'
+  quality.resetForNewVideo()
   player.close()
 }
 function onEnded() {
   // 音频结束由 audioEngine 的 endedHook(audioController)统一处理,这里只处理视频。
   if (!isVideo.value) return
+  if (switchingQuality.value) return
   persistProgress(true)
   const r = player.advance()
   if (r === 'replay') {
@@ -642,8 +774,11 @@ onBeforeUnmount(() => {
             ref="videoEl"
             class="pl__video"
             :src="src"
+            :style="videoFilterStyle"
             autoplay
             playsinline
+            @loadedmetadata="onVideoLoadedMetadata"
+            @error="onVideoError"
             @play="playing = true; bumpPlaying()"
             @pause="playing = false; bumpPlaying()"
             @timeupdate="onTimeUpdate"
@@ -783,6 +918,25 @@ onBeforeUnmount(() => {
           <button v-if="player.list.length > 1" class="pl__menu-item" type="button" data-testid="pl-more-ep" @click="setMenu('ep')">
             <LnIcon name="list" :size="15" /><span>选集</span>
           </button>
+          <LnBtn
+            v-if="!cur?.src"
+            variant="ghost"
+            size="sm"
+            block
+            icon="video"
+            class="pl__menu-ln"
+            data-testid="pl-more-quality"
+            @click="setMenu('quality')"
+          >清晰度</LnBtn>
+          <LnBtn
+            variant="ghost"
+            size="sm"
+            block
+            icon="film"
+            class="pl__menu-ln"
+            data-testid="pl-more-filter"
+            @click="setMenu('filter')"
+          >画面滤镜</LnBtn>
           <button class="pl__menu-item" type="button" :disabled="!player.hasPrev" @click="onPrev(); dismissMenu()">
             <LnIcon name="prev" :size="15" /><span>上一个 (P)</span>
           </button>
@@ -809,6 +963,17 @@ onBeforeUnmount(() => {
             <kbd>{{ s.key }}</kbd><span>{{ s.label }}</span>
           </div>
         </div>
+
+        <!-- T04 清晰度菜单:仅普通视频(直链/保险箱来源不走 /api/stream,不给切档入口) -->
+        <QualityMenu
+          v-if="menuOpen === 'quality' && isVideo && !cur?.src"
+          :vpath="cur?.path ?? ''"
+          :switching="switchingQuality"
+          @select="onQualitySelect"
+          @close="dismissMenu"
+        />
+        <!-- T05 CSS 滤镜预览:任何视频形态都可本地叠 CSS,不写服务端 -->
+        <FilterPanel v-if="menuOpen === 'filter' && isVideo" />
       </div>
     </Transition>
   </Teleport>
@@ -1083,6 +1248,24 @@ onBeforeUnmount(() => {
 .pl__menu-item:hover { background: rgba(255, 255, 255, 0.12); }
 .pl__menu-item:disabled { opacity: 0.35; }
 .pl__menu-item--on { color: #6ea8fe; }
+/* LnBtn 版菜单项:外形与 .pl__menu-item 对齐,深色浮层内覆盖 ghost 的悬停/扫光 */
+.pl__menu .pl__menu-ln {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: var(--icon-hit-sm);
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-sm);
+  color: #ddd;
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+.pl__menu .pl__menu-ln:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.12);
+  filter: none;
+  transform: none;
+  box-shadow: none;
+}
+.pl__menu .pl__menu-ln::after { display: none; }
 .pl__help-row {
   display: flex;
   align-items: baseline;
@@ -1097,7 +1280,7 @@ onBeforeUnmount(() => {
   padding: 2px 5px;
   border: 1px solid #2a323e;
   border-radius: var(--radius-xs);
-  font-family: ui-monospace, monospace);
+  font-family: ui-monospace, monospace;
   color: #9ecbff;
   text-align: center;
 }

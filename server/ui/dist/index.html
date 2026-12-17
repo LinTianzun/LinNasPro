@@ -8,7 +8,24 @@
 <!-- 品牌图标:与托盘图标同源的 PNG(源自 assets/app-icon.png,居中裁剪等比缩放)。 -->
 <link rel="icon" type="image/png" href="favicon.png?v=3">
 <link rel="alternate icon" href="favicon.png?v=3">
-  <script type="module" crossorigin src="/ui/assets/index-DB4o3ur_.js"></script>
+<script>
+// 首帧主题预置(N-W-3):JS bundle 加载前同步写 data-theme / data-ui-size,
+// 浅色主题用户不再「先深后浅」闪烁,移动端地址栏色也不再跳变。
+// 与 stores/ui.ts 的 LS_KEY / LS_SIZE / 兜底逻辑保持一致;失败静默走默认深色。
+  (function () {
+    var theme = null, size = null
+    try { theme = localStorage.getItem('linnas_theme') } catch (e) {}
+    try { size = localStorage.getItem('linnas_ui_size') } catch (e) {}
+    var dark = ['blue', 'green', 'amber', 'rose', 'teal']
+    var id
+    if (theme && theme !== 'system' && dark.indexOf(theme) >= 0) id = theme
+    else if (theme && theme !== 'system') id = theme
+    else id = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'blue' : 'cloud'
+    document.documentElement.dataset.theme = id
+    if (size === 'compact' || size === 'large') document.documentElement.dataset.uiSize = size
+  })()
+</script>
+  <script type="module" crossorigin src="/ui/assets/index-CO-6tykX.js"></script>
   <link rel="stylesheet" crossorigin href="/ui/assets/index-V1OfInxQ.css">
 </head>
 <body>

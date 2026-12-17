@@ -64,6 +64,14 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         icon: 'film',
         keywords: ['缩略图', '转码', '缓存', 'ffmpeg', 'transcode'],
       },
+      {
+        key: 'quality',
+        label: '画质增强',
+        desc: '清晰度档位、滤镜白名单与超分开关',
+        icon: 'video',
+        keywords: ['画质', '清晰度', '档位', '滤镜', '锐化', '超分', 'quality', 'profile', '码率'],
+        adminOnly: true,
+      },
     ],
   },
   {

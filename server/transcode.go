@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/sha1"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -436,26 +434,24 @@ func transcodeSourceDuration(abs string) float64 {
 // served with full Range/seek support (http.ServeContent) instead of
 // re-transcoding. Seek requests (?t=) are cached under a t-specific key, so
 // dragging back to the same time point is instant on the second visit.
-func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string, info os.FileInfo, t string) {
+func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string, info os.FileInfo, t string, profiles ...*QualityProfile) {
 	ff := findFFmpeg()
 	if ff == "" {
 		writeErr(w, 503, "未安装 ffmpeg,无法转码该格式")
 		return
+	}
+	var profile *QualityProfile
+	if len(profiles) > 0 {
+		profile = profiles[0]
 	}
 	cacheAllowed := true
 	var final, part string
 	var pf *os.File
 	var cacheKey string
 	if cacheAllowed {
-		// v3:转码输出自本版起改为显式映射流(视频用 0:V:0 排除封面)、强制
-		// yuv420p 8-bit,并只带可转 mov_text 的文本字幕。旧 v1/v2 缓存
-		// (可能没有画面、或是 10-bit 不可解码)不能沿用,升版让它们自然失效。
-		keyRaw := fmt.Sprintf("%s|%d|%d|v3", strings.ToLower(abs), info.ModTime().UnixNano(), info.Size())
-		if t != "" && t != "0" {
-			keyRaw += "|t=" + t
-		}
-		sum := sha1.Sum([]byte(keyRaw))
-		cacheKey = hex.EncodeToString(sum[:])
+		// v4:在 v3 基础上把画质档位参数签名（profileSig）并入 key，
+		// 档位变化生成独立缓存；v3 旧缓存随 LRU 自然淘汰。
+		cacheKey = buildCacheKeyV4(abs, info.ModTime().UnixNano(), info.Size(), t, profile)
 		dir := filepath.Join(s.cfg.DataDir, "transcode")
 		if err := os.MkdirAll(dir, 0o755); err == nil {
 			final = filepath.Join(dir, cacheKey+".mp4")
@@ -527,12 +523,15 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 		enc = softwareVideoEncoder()
 	}
 	args = append(args, enc.args...)
+	// 画质档位：清晰度缩放 + 基础滤镜（-vf）+ 视频码率；音频码率随之调整。
+	videoArgs, audioBps := qualityTranscodeArgs(profile)
+	args = append(args, videoArgs...)
 	// 统一输出 8-bit 4:2:0(yuv420p):源若是 10-bit(AV1/HEVC 常见 yuv420p10le),
 	// libx264 会照搬 High 10 profile,大量 Android 设备与浏览器解不了;
 	// 显式指定 pix_fmt 才能让输出退回通用的 Baseline/Main 8-bit。
 	args = append(args, "-pix_fmt", "yuv420p")
 	args = append(args,
-		"-c:a", "aac", "-b:a", "160k", "-ac", "2",
+		"-c:a", "aac", "-b:a", audioBps, "-ac", "2",
 	)
 	// 显式指定要映射的流:视频用大写 V 排除封面,音频全带(支持切音轨),
 	// 字幕按源编码挑能转 mov_text 的(见 transcodeMapArgs)。

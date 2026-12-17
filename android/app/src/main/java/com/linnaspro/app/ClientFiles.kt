@@ -70,12 +70,23 @@ internal fun LinNasProClient.downloadTicketUrl(vpath: String): String? = try {
 
 /** 转码流地址(avi/rmvb 等):服务端 ffmpeg 边转边发。 */
 /** 转码流地址(avi/rmvb 等):服务端 ffmpeg 边转边发。 */
-internal fun LinNasProClient.streamUrl(vpath: String, startSec: Long = 0, forceTranscode: Boolean = false): String =
+internal fun LinNasProClient.streamUrl(
+    vpath: String,
+    startSec: Long = 0,
+    forceTranscode: Boolean = false,
+    profileId: String = "",
+): String =
     url("/api/stream", buildMap {
         put("vpath", vpath)
         if (startSec > 0) put("t", startSec.toString())
         // force=1 让服务端对能直接播放的格式也走转码,用于解码失败后的兜底。
         if (forceTranscode) put("force", "1")
+        // 画质档位(T04):profile 选档;/api/stream 需要显式 client=android,
+        // 否则服务端会按 pc 校验,android 专属档位会被判 profile_not_applicable。
+        if (profileId.isNotBlank()) {
+            put("profile", profileId)
+            put("client", "android")
+        }
     })
 
 /** 磁盘/存储库剩余空间。 */

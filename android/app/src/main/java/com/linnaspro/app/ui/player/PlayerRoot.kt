@@ -122,6 +122,7 @@ private fun PortraitRoot(
             onSeekCommit = actions.seekCommit,
             onSpeed = actions.speed,
             onSubtitle = actions.subtitle,
+            onQuality = actions.quality,
             onPip = actions.pip,
             onMore = actions.more,
             onPrev = actions.prev,
@@ -216,6 +217,8 @@ private fun LandscapeRoot(
                 onLoop = actions.loop,
                 onMirror = actions.mirror,
                 onSetting = actions.setting,
+                onQualityPick = actions.pickQuality,
+                onQualityRetry = actions.retryQuality,
             )
         }
     }
@@ -280,6 +283,7 @@ private fun LandControls(ui: PlayerUiState, actions: PlayerActions) {
             ui = ui,
             onSeekStart = actions.seekStart,
             onSeekCommit = actions.seekCommit,
+            onQuality = actions.quality,
             onAspect = actions.aspect,
             onSubtitle = actions.subtitle,
             onSpeed = actions.speed,
@@ -455,6 +459,10 @@ class PlayerActions(
     /** 顶栏倍速 chip:在 1.0 / 1.25 / 1.5 / 2.0 间循环。 */
     val cycleSpeed: () -> Unit,
     val subtitle: () -> Unit,
+    /** 清晰度档位(T04):打开清晰度选择面板。 */
+    val quality: () -> Unit,
+    val pickQuality: (String) -> Unit,
+    val retryQuality: () -> Unit,
     val aspect: () -> Unit,
     val pip: () -> Unit,
     val episodes: () -> Unit,
@@ -521,4 +529,3 @@ internal fun playerPaletteFor(lin: com.linnaspro.app.compose.LinNasColors): Play
             )
         }
     }
-

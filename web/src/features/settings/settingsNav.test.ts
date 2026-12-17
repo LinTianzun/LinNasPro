@@ -10,17 +10,18 @@ import {
 const KEYS = SETTINGS_NAV.flatMap((g) => g.items.map((it) => it.key))
 
 describe('settingsNav', () => {
-  it('分组与条目不重复,且覆盖 4 个分组 / 15 项', () => {
-    expect(KEYS).toHaveLength(15)
-    expect(new Set(KEYS).size).toBe(15)
+  it('分组与条目不重复,且覆盖 4 个分组 / 16 项', () => {
+    expect(KEYS).toHaveLength(16)
+    expect(new Set(KEYS).size).toBe(16)
     expect(SETTINGS_NAV.map((g) => g.title)).toEqual(['通用', '存储', '访问', '系统'])
   })
 
-  it('管理员看到全部 15 项,普通用户看不到「用户与权限」', () => {
-    expect(visibleSettingsNav(true).flatMap((g) => g.items)).toHaveLength(15)
+  it('管理员看到全部 16 项,普通用户看不到「用户与权限」与「画质增强」', () => {
+    expect(visibleSettingsNav(true).flatMap((g) => g.items)).toHaveLength(16)
     const viewer = visibleSettingsNav(false).flatMap((g) => g.items)
     expect(viewer).toHaveLength(14)
     expect(viewer.some((it) => it.key === 'users')).toBe(false)
+    expect(viewer.some((it) => it.key === 'quality')).toBe(false)
   })
 
   it('每项都有标签、说明与图标(左侧导航 1:1 渲染的必备字段)', () => {
@@ -42,13 +43,21 @@ describe('settingsNav', () => {
     expect(searchSettingsNav('WOL', true).map((it) => it.key)).toEqual(['wol'])
     expect(searchSettingsNav('指纹', true).map((it) => it.key)).toEqual(['tls'])
     expect(searchSettingsNav('外观', true).map((it) => it.key)).toEqual(['appearance'])
-    expect(searchSettingsNav('   ', true)).toHaveLength(15)
+    expect(searchSettingsNav('   ', true)).toHaveLength(16)
     expect(searchSettingsNav('不存在的词', true)).toHaveLength(0)
   })
 
   it('非管理员搜索也搜不到「用户」分组', () => {
     expect(searchSettingsNav('用户', false)).toHaveLength(0)
     expect(searchSettingsNav('用户', true).map((it) => it.key)).toEqual(['users'])
+  })
+
+  it('画质增强仅管理员可见,可按画质关键词搜到', () => {
+    expect(findSettingsNavItem('quality', true)?.adminOnly).toBe(true)
+    expect(findSettingsNavItem('quality', false)).toBeNull()
+    expect(searchSettingsNav('画质', true).map((it) => it.key)).toEqual(['quality'])
+    expect(searchSettingsNav('画质', false)).toHaveLength(0)
+    expect(settingsNavGroupOf('quality', true)).toBe('存储')
   })
 
   it('findSettingsNavItem 能按 key 取到条目,非管理员取管理项为 null', () => {

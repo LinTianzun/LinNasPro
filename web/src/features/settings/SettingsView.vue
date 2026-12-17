@@ -8,6 +8,7 @@ import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import SettingsPanel from '@/components/settings/SettingsPanel.vue'
+import QualitySettings from '@/components/settings/QualitySettings.vue'
 import SettingsNav from './SettingsNav.vue'
 import { findSettingsNavItem, settingsNavGroupOf, type SettingsNavItem } from './settingsNav'
 import { useAuthStore } from '@/stores/auth'
@@ -30,6 +31,9 @@ async function pick(item: SettingsNavItem) {
   const changed = item.key !== activeKey.value
   activeKey.value = item.key
   if (!changed) return
+  // 换页即离开上一页的未保存草稿:清掉旧页留下的保存条状态,避免在新页误显示「保存」。
+  dirty.value = false
+  saving.value = false
   // 换页后回到页面顶部:标题、面包屑和正文一起进视口,不会只剩半截内容。
   await nextTick()
   document.querySelector('.settings-page__head')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
@@ -87,11 +91,14 @@ watch(
       <!-- 面板不再套一层卡片:分节卡片本身就是容器,少一层描边更干净 -->
       <div class="settings-page__main">
         <SettingsPanel
+          v-if="activeKey !== 'quality'"
           ref="panel"
           :view="activeKey"
           @dirty="dirty = $event"
           @saving="saving = $event"
         />
+        <!-- 画质增强是管理端专属即时保存页(CRUD/toggle/settings),不接入底部草稿式保存条 -->
+        <QualitySettings v-else />
       </div>
     </div>
 
