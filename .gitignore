@@ -119,3 +119,8 @@ web/_serve.cjs
 qa-fix/
 qa-data*/
 qa-*/
+
+# Web test artifacts
+web/test-results.json/
+web/vitest.log
+

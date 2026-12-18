@@ -21,6 +21,7 @@ import com.linnaspro.app.ui.common.SubLoading
 import com.linnaspro.app.ui.common.SubRow
 import com.linnaspro.app.ui.common.SubSection
 import com.linnaspro.app.ui.common.SubStats
+import com.linnaspro.app.ui.errtext.ErrorText
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -55,7 +56,8 @@ class AuditActivity : ScreenScaffold() {
             val list = try {
                 withContext(Dispatchers.IO) { client.audit(200) }
             } catch (e: Exception) {
-                errorState.value = e.message ?: getString(R.string.audit_read_failed_body)
+                ErrorText.logError(e)
+                errorState.value = ErrorText.friendlyText(this@AuditActivity, e, R.string.audit_read_failed_body)
                 loadingState.value = false
                 return@launch
             }

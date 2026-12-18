@@ -202,14 +202,14 @@ fun FilesHeaderBar(
                 painter = painterResource(if (state.gridMode) R.drawable.ic_list else R.drawable.ic_grid),
                 contentDescription = stringResource(R.string.files_toggle_view),
                 tint = colors.textDim,
-                // 点击区 40dp(原 32dp 过小),内边距同步放大保持图标视觉尺寸
+                // 命中区 48dp(触控目标),内边距同步放大保持图标视觉尺寸
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable { onViewToggle() }
-                    .padding(12.dp),
+                    .padding(16.dp),
             )
-            IconButton(onClick = onMore, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onMore, modifier = Modifier.size(48.dp)) {
                 Icon(
                     painterResource(R.drawable.ic_more),
                     contentDescription = stringResource(R.string.action_more),
@@ -287,7 +287,7 @@ private fun SearchEntry(
             modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = hint, color = colors.textDim, fontSize = LinNasType.BODY.sp, maxLines = 1)
+        Text(text = hint, color = colors.textDim, fontSize = LinNasType.BODY.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

@@ -17,6 +17,8 @@ const openMobile = ref(false)
 const activeItem = computed(
   () => visibleSettingsNav(props.isAdmin).flatMap((g) => g.items).find((it) => it.key === props.active) ?? null,
 )
+/** 当前激活项所属分组(移动端折叠时,顶部显示「分组名 · 项数」)。 */
+const activeGroup = computed(() => visibleSettingsNav(props.isAdmin).find((g) => g.items.some((it) => it.key === props.active)) ?? null)
 watch(
   () => props.active,
   () => {
@@ -66,7 +68,10 @@ const groups = computed(() =>
     >
       <span class="settings-nav__toggle-in">
         <LnIcon v-if="activeItem" :name="activeItem.icon" :size="16" />
-        {{ activeItem?.label ?? '选择分组' }}
+        <span v-if="activeGroup" class="settings-nav__toggle-label">
+          {{ activeGroup.title }}<small class="settings-nav__toggle-count"> · {{ activeGroup.items.length }} 项</small>
+        </span>
+        <span v-else>{{ activeItem?.label ?? '选择分组' }}</span>
       </span>
       <LnIcon name="chevron-down" :size="14" class="settings-nav__chev" :class="{ 'settings-nav__chev--open': openMobile }" />
     </button>
@@ -225,6 +230,8 @@ const groups = computed(() =>
     font-weight: 600;
   }
   .settings-nav__toggle-in { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+  .settings-nav__toggle-label { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+  .settings-nav__toggle-count { font-weight: 500; color: var(--l-text-dim); white-space: nowrap; }
   .settings-nav__chev { color: var(--l-text); }
   .settings-nav__chev--open { transform: rotate(180deg); color: var(--l-primary); }
   .settings-nav__list { display: none; }

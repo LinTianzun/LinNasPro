@@ -279,7 +279,7 @@ private fun DetailActionButton(
     val colors = LocalLinNasColors.current
     Box(
         modifier = modifier
-            .height(44.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (filled) colors.primary else colors.surfaceHigh)
             .then(

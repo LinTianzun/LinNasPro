@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -273,6 +274,8 @@ internal class StoragePage(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onClick)
+                // 触控命中区 ≥48dp
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         )
     }
@@ -373,6 +376,8 @@ internal class StoragePage(
                             .clip(RoundedCornerShape(9.dp))
                             .background(colors.danger.copy(alpha = 0.14f))
                             .clickable { onClean() }
+                            // 触控命中区 ≥48dp
+                            .heightIn(min = 48.dp)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     ) {
                         Text(
@@ -669,7 +674,7 @@ internal class StoragePage(
                 title = stringResource(R.string.storage_cleanup_large),
                 sub = largeSub,
                 badge = null,
-                onClick = {},
+                onClick = { first?.let(onShowFile) },
             )
             CleanupRow(
                 icon = R.drawable.ic_trash_bin,

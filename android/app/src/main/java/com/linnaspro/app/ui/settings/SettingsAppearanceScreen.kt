@@ -274,7 +274,7 @@ private fun ThemeCell(theme: ThemeStore.T, selected: Boolean, onClick: () -> Uni
             }
         }
         Text(
-            text = theme.label,
+            text = stringResource(theme.labelRes),
             fontSize = LinNasType.BODY.sp,
             color = if (selected) colors.primary else colors.textDim,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,

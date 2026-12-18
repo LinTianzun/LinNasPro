@@ -16,7 +16,8 @@
     <string name="player_intro">Synopsis</string>
     <string name="player_intro_toggle">Expand or collapse synopsis</string>
     <string name="player_more">More</string>
-    <string name="player_pip">Picture in picture</string>
+    <string name="player_pip">PiP</string>
+    <string name="player_pip_desc">Picture-in-picture playback</string>
     <string name="player_speed">Speed</string>
     <string name="player_speed_toast">Speed %1$s</string>
     <string name="player_audio">Audio track</string>
@@ -2274,4 +2275,10 @@
     <string name="login_fingerprint_user">Fingerprint sign-in · %1$s</string>
     <string name="login_saved_user">Sign in with saved credentials · %1$s</string>
     <string name="login_servers_found">Found %1$d servers</string>
+    <string name="player_exit_fullscreen">Exit fullscreen</string>
+    <string name="wol_delete_confirm">Delete wake host \"%1$s\"?</string>
+    <string name="wol_sent">Wake packet sent to %1$s</string>
+    <string name="wol_send_failed">Failed to send wake: %1$s</string>
+    <string name="wol_host_count">%1$d wake hosts</string>
+    <string name="wol_mac_badge">MAC</string>
 </resources>

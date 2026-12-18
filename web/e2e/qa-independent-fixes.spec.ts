@@ -167,7 +167,8 @@ test.describe('QA 独立复验:四个高风险点', () => {
     expect(titleSize).toBeLessThanOrEqual(20)
     const bar = page.getByTestId('media-video-controls')
     await expect(bar).toBeVisible()
-    await expect(bar.locator('button')).toHaveCount(9)
+    // 只数核心传输按钮(.med__ctl):画质/滤镜(LnBtn)不算入;菜单收起时正好 9 个。
+    await expect(bar.locator('.med__ctl')).toHaveCount(9)
     await expect(page.locator('.med__controls')).toHaveCount(1)
     await expect(page.locator('.med__volume')).toHaveCount(0)
     const ys = await bar.locator('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().y))

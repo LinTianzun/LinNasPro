@@ -132,7 +132,7 @@ private fun SettingsSpaceBadge(text: String) {
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, fontSize = LinNasType.OVERLINE.sp, fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White)
+        Text(text = text, fontSize = LinNasType.OVERLINE.sp, fontWeight = FontWeight.Bold, color = colors.onPrimary)
     }
 }
 

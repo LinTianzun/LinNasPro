@@ -16,6 +16,7 @@ import com.linnaspro.app.ui.common.SubLoading
 import com.linnaspro.app.ui.common.SubRow
 import com.linnaspro.app.ui.common.SubSection
 import com.linnaspro.app.ui.common.SubStats
+import com.linnaspro.app.ui.errtext.ErrorText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -23,10 +24,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 告警中心:空间/健康告警列表 + 单条 / 全部标记已读。
- * 数据来自 /api/alerts(与总览页同源);已恢复的告警仍保留展示,标「已恢复」。
- * v6 重绘:正文改为 Compose(材质卡 + 概览统计),数据/交互口径不变。
- */
+ * 告警中心:空间/健康告警列表 + 单条 / 全部标记已读。 * 数据来自 /api/alerts(与总览页同源);已恢复的告警仍保留展示,标「已恢复」。 * v6 重绘:正文改为 Compose(材质卡 + 概览统计),数据/交互口径不变。 */
 class AlertsActivity : ScreenScaffold() {
     /** A-18:告警详情走 Compose 详情弹层。 */
     private val sheets = SheetHost(this)
@@ -52,7 +50,8 @@ class AlertsActivity : ScreenScaffold() {
             val resp = try {
                 withContext(Dispatchers.IO) { client.alerts() }
             } catch (e: Exception) {
-                errorState.value = e.message ?: getString(R.string.alerts_read_failed_body)
+                ErrorText.logError(e)
+                errorState.value = ErrorText.friendlyText(this@AlertsActivity, e, R.string.alerts_read_failed_body)
                 loadingState.value = false
                 return@launch
             }
@@ -127,7 +126,8 @@ class AlertsActivity : ScreenScaffold() {
                     withContext(Dispatchers.IO) { client.ackAlerts(listOf(id)) }
                     load()
                 } catch (e: Exception) {
-                    toast(getString(R.string.alerts_mark_failed, e.message ?: ""))
+                    ErrorText.logError(e)
+                    toast(ErrorText.friendlyText(this@AlertsActivity, e, R.string.err_generic))
                 }
             }
             return
@@ -162,7 +162,8 @@ class AlertsActivity : ScreenScaffold() {
                 toast(getString(R.string.alerts_all_acked))
                 load()
             } catch (e: Exception) {
-                toast(getString(R.string.alerts_mark_failed, e.message ?: ""))
+                ErrorText.logError(e)
+                toast(ErrorText.friendlyText(this@AlertsActivity, e, R.string.err_generic))
             }
         }
     }

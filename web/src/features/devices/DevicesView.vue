@@ -487,6 +487,10 @@ async function clearAll() {
 .drow__btn { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); color: var(--l-text-dim); }
 .drow__btn:hover { background: var(--l-outline); color: var(--l-text); }
 .drow__btn--danger:hover { color: var(--l-danger, #e5484d); }
+/* 命中区扩展(不改视觉):伪元素把可点区撑到 ≥36 桌面 / ≥44 移动 */
+.dv__vtbtn, .drow__btn, .pbrow { position: relative; }
+.dv__vtbtn::after, .drow__btn::after, .pbrow::after { content: ''; position: absolute; inset: -7px; border-radius: inherit; }
+
 @media (max-width: 900px) {
   .dv__stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dv__search { width: 100%; }

@@ -3009,7 +3009,10 @@ useHotkeys(
   margin-top: 16px; padding-top: 14px; border-top: var(--stroke) solid var(--l-outline);
   font-size: var(--fs-xs); color: var(--l-text-dim);
 }
-.vl__muted { font-size: var(--fs-xs); color: var(--l-text-dim); text-align: right; }
+.vl__muted {
+  font-size: var(--fs-xs); color: var(--l-text-dim); text-align: right;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none;
+}
 .vl__tips {
   display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px;
   margin: 16px auto 0; padding-top: 14px;

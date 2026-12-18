@@ -17,6 +17,7 @@
     <string name="player_intro_toggle">展开或收起简介</string>
     <string name="player_more">更多</string>
     <string name="player_pip">画中画</string>
+    <string name="player_pip_desc">画中画播放</string>
     <string name="player_speed">倍速</string>
     <string name="player_speed_toast">当前倍速 %1$s</string>
     <string name="player_audio">音轨</string>
@@ -2274,4 +2275,10 @@
     <string name="login_fingerprint_user">指纹登录 · %1$s</string>
     <string name="login_saved_user">使用已保存的登录信息进入 · %1$s</string>
     <string name="login_servers_found">找到 %1$d 台服务器</string>
+    <string name="player_exit_fullscreen">退出全屏</string>
+    <string name="wol_delete_confirm">删除唤醒主机「%1$s」？</string>
+    <string name="wol_sent">已发送唤醒包到 %1$s</string>
+    <string name="wol_send_failed">发送唤醒失败：%1$s</string>
+    <string name="wol_host_count">共 %1$d 台唤醒主机</string>
+    <string name="wol_mac_badge">MAC</string>
 </resources>

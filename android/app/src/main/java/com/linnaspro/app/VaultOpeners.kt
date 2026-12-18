@@ -193,13 +193,13 @@ import java.io.File
             if (favs.isNotEmpty()) {
                 sections += ListSheetSection(getString(R.string.action_favorite))
                 favs.forEach { r ->
-                    rows += ListSheetRow(r.name, iconRes = R.drawable.ic_star) { openRef(r) }
+                    rows += ListSheetRow(r.name, iconRes = R.drawable.ic_star, onClick = { openRef(r) })
                 }
             }
             if (recents.isNotEmpty()) {
                 sections += ListSheetSection(getString(R.string.vault_recent))
                 recents.forEach { r ->
-                    rows += ListSheetRow(r.name, iconRes = R.drawable.ic_history) { openRef(r) }
+                    rows += ListSheetRow(r.name, iconRes = R.drawable.ic_history, onClick = { openRef(r) })
                 }
             }
             val clearable = recents.isNotEmpty()

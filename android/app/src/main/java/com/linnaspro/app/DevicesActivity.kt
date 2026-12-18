@@ -15,6 +15,7 @@ import com.linnaspro.app.ui.common.SubStats
 import com.linnaspro.app.domain.SettingsState
 import com.linnaspro.app.ui.sheet.ConfirmSheet
 import com.linnaspro.app.ui.sheet.ConfirmSheetState
+import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.ui.sheet.FormAction
 import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.FormField
@@ -59,7 +60,8 @@ class DevicesActivity : ScreenScaffold() {
             val devices = try {
                 withContext(Dispatchers.IO) { client.devices() }
             } catch (e: Exception) {
-                errorState.value = e.message ?: getString(R.string.devices_read_failed_body)
+                ErrorText.logError(e)
+                errorState.value = ErrorText.friendlyText(this@DevicesActivity, e, R.string.devices_read_failed_body)
                 loadingState.value = false
                 return@launch
             }
@@ -119,8 +121,8 @@ class DevicesActivity : ScreenScaffold() {
                                 d.online -> lin.success
                                 else -> lin.textDim
                             }
-                            // 在线设备:标题旁加实心绿点(1.9.71 反馈「在线点是灰色的不明显」),
-                            // blocked 用红点,离线不加点。
+                            // 在线设备:标题旁加实心绿点(1.9.71 反讽「在线点是灰色的不明显」),
+                            // blocked 用红点;离线不加点。
                             val dotColor = when {
                                 d.blocked -> lin.danger
                                 d.online -> lin.success
@@ -199,8 +201,8 @@ class DevicesActivity : ScreenScaffold() {
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) { client.updateDevice(id, alias, blocked) }
-                // 改的是本机自己:立刻同步本地别名,首页「照片备份」与备份设置页才能马上显示新名字
-                // (否则要等下一轮备份任务上报后才更新,两处显示不一致)。
+                // 改的是本机自己,立刻同步本地别名,首页「照片备份」与备份设置页才能马上显示新名字
+                // (否则要等下一轮备份任务上报后才更新;两处显示不一致)。
                 if (id == com.linnaspro.app.backup.BackupConfig.expectedServerDeviceId(
                         com.linnaspro.app.Prefs.deviceId(),
                     )
@@ -210,7 +212,8 @@ class DevicesActivity : ScreenScaffold() {
                 toast(okText)
                 load()
             } catch (e: Exception) {
-                toast(getString(R.string.devices_action_failed, e.message ?: ""))
+                ErrorText.logError(e)
+                toast(ErrorText.friendlyText(this@DevicesActivity, e, R.string.err_generic))
             }
         }
     }
@@ -247,7 +250,8 @@ class DevicesActivity : ScreenScaffold() {
                                 toast(getString(R.string.devices_kicked, n))
                                 load()
                             } catch (e: Exception) {
-                                toast(getString(R.string.devices_kick_failed, e.message ?: ""))
+                                ErrorText.logError(e)
+                                toast(ErrorText.friendlyText(this@DevicesActivity, e, R.string.err_generic))
                             }
                         }
                     },
@@ -273,7 +277,8 @@ class DevicesActivity : ScreenScaffold() {
                                 toast(getString(R.string.devices_cleared))
                                 load()
                             } catch (e: Exception) {
-                                toast(getString(R.string.devices_clear_failed, e.message ?: ""))
+                                ErrorText.logError(e)
+                                toast(ErrorText.friendlyText(this@DevicesActivity, e, R.string.err_generic))
                             }
                         }
                     },
@@ -283,7 +288,7 @@ class DevicesActivity : ScreenScaffold() {
         }
     }
 
-    /** 本机局域网 IPv4(用于标「本机」);取不到返回 null。 */
+    /** 本机局域网 IPv4(用于标「本机」;取不到返回 null。 */
     private fun localIpv4(): String? = try {
         java.net.NetworkInterface.getNetworkInterfaces().toList()
             .flatMap { it.inetAddresses.toList() }
@@ -294,9 +299,7 @@ class DevicesActivity : ScreenScaffold() {
     }
 
     /**
-     * 按 UA 猜平台(仅展示用):Android 系 / 命令行脚本 / 桌面系统 / 未知。
-     * 口径与旧版设置页设备弹窗一致。
-     */
+     * 按 UA 猜平台(仅展示用):Android 系 / 命令行脚本 / 桌面系统 / 未知。     * 口径与旧版设置页设备对话框一致。     */
     private fun devicePlatform(ua: String): Pair<Int, String> {
         val s = ua.trim().lowercase()
         if (s.isEmpty()) return Pair(R.drawable.ic_device_unknown, getString(R.string.devices_unknown))

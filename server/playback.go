@@ -240,16 +240,19 @@ func (s *Server) handlePlaybackRecent(w http.ResponseWriter, r *http.Request) {
 	if v, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && v > 0 && v <= 200 {
 		limit = v
 	}
-	items := s.playback.recent(playbackUserKey(r), limit)
-	// 完全隐藏的视频/音频不出现在「继续观看」与最近播放里。
-	if hidden := s.hiddenPrefixes(); len(hidden) > 0 && len(items) > 0 {
-		kept := items[:0]
-		for _, it := range items {
-			if !vpathMediaHidden(hidden, it.VPath) {
-				kept = append(kept, it)
-			}
+	// 先过滤隐藏路径再按 limit 截断:反过来时隐藏条目会占满配额,
+	// 「继续观看」可能只剩一两条甚至为空(Web 与 Android 都受影响)。
+	all := s.playback.recent(playbackUserKey(r), 0)
+	hidden := s.hiddenPrefixes()
+	items := make([]playbackEntry, 0, min(limit, len(all)))
+	for _, it := range all {
+		if len(hidden) > 0 && vpathMediaHidden(hidden, it.VPath) {
+			continue
 		}
-		items = kept
+		items = append(items, it)
+		if len(items) >= limit {
+			break
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

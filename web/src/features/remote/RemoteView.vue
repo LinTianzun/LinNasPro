@@ -244,7 +244,8 @@ const stateText = (s: string) =>
           <div class="rm__setting rm__setting--port">
             <div class="rm__setting-text">
               <b>服务端口</b>
-              <span>当前 {{ info.port ?? '' }}{{ info.port == null ? '（未配置）' : '' }}，修改后需重启服务生效。</span>
+              <span v-if="info.port != null">当前 {{ info.port }}，修改后需重启服务生效。</span>
+              <span v-else>尚未配置端口。请在下方输入端口并保存，或在手机端「扫码配对」自动填入。</span>
             </div>
             <div class="rm__port">
               <LnInput v-model="portDraft" inputmode="numeric" class="rm__port-input" />

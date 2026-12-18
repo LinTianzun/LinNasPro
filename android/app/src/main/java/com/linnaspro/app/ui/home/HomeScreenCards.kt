@@ -140,7 +140,7 @@ internal fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () ->
                         Text("v" + state.serverVersion, color = heroFg.copy(alpha = .7f), fontSize = LinNasType.OVERLINE.sp)
                     }
                 }
-                IconButton(onClick = onSearch, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
                     Icon(
                         painterResource(R.drawable.ic_search),
                         contentDescription = stringResource(R.string.action_search),
@@ -151,18 +151,20 @@ internal fun HeroCard(state: HomeUiState, onRefresh: () -> Unit, onSearch: () ->
                     Text(
                         stringResource(R.string.me_profile_role_admin),
                         color = heroFg, fontSize = LinNasType.OVERLINE.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(7.dp))
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
                             .background(heroFg.copy(alpha = .16f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                     )
-                } else {
-                    IconButton(onClick = onRefresh, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_refresh),
-                            contentDescription = stringResource(R.string.action_refresh),
-                            tint = heroFg.copy(alpha = .85f), modifier = Modifier.size(17.dp),
-                        )
-                    }
+                    Spacer(Modifier.width(4.dp))
+                }
+                IconButton(onClick = onRefresh, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_refresh),
+                        contentDescription = stringResource(R.string.action_refresh),
+                        tint = heroFg.copy(alpha = .85f), modifier = Modifier.size(17.dp),
+                    )
                 }
             }
             Text(

@@ -50,6 +50,13 @@ const packRows = computed(() =>
 
 const copiedSha = ref('')
 
+/** 悬浮动作按钮:仅有进行中任务时出现,点击回到任务列表(把首个进行中任务滚进视野)。 */
+function focusActiveTask(): void {
+  document.querySelector<HTMLElement>('.tk__body')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const first = document.querySelector<HTMLElement>('.tctask[data-state="running"], .tctask[data-state="pending"], .tctask[data-state="paused"]')
+  first?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
 /** 复制 SHA-256:navigator.clipboard 不可用(非安全上下文)时退回 textarea + execCommand。 */
 async function copySha(id: string, sha: string) {
   if (!sha) return
@@ -192,6 +199,17 @@ async function run(key: string) {
         </article>
       </div>
     </section>
+
+    <!-- 悬浮动作按钮:仅有进行中任务时出现,点击聚焦任务列表 -->
+    <LnBtn
+      v-if="tasks.activeCount > 0"
+      class="tkfab"
+      variant="primary"
+      icon="list"
+      data-testid="tasks-fab"
+      aria-label="回到进行中的任务"
+      @click="focusActiveTask"
+    />
   </div>
 </template>
 
@@ -443,6 +461,19 @@ async function run(key: string) {
   .tk__acts { grid-template-columns: 1fr; }
 }
 
+/* 悬浮动作按钮:仅在有进行中任务时出现(见模板 v-if),圆角主色按钮。 */
+.tkfab {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: var(--sp-4);
+  z-index: 600;
+  width: 52px;
+  height: 52px;
+  min-height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  box-shadow: var(--sh-ink-3);
+}
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
 @media (max-width: 720px) {
   .tk__h1 { font-size: var(--fs-xl); }

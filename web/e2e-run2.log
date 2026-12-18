@@ -1,0 +1,339 @@
+[WebServer] (node:14748) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:37064) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 60 tests using 1 worker
+
+(node:29928) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok  1 [edge] › e2e\overview.spec.ts:13:3 › 总览 hero › 标题显示实例名,而不是写死的品牌名 (1.7s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok  2 [edge] › e2e\overview.spec.ts:18:3 › 总览 hero › 服务端 / Web 端 / Android 端版本各自可辨 (579ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok  3 [edge] › e2e\overview.spec.ts:35:3 › 总览:卡片位置 › 左栏是 存储摘要 + 最近活动,右栏是 继续观看 + 快捷入口 (576ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok  4 [edge] › e2e\overview.spec.ts:73:3 › 总览:继续观看 › 按更新时间列出记录,并显示剩余时长与百分比 (576ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+[mock] 未拦截的 API:GET http://localhost:5173/api/subtitle?vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4&embedded=1
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=480&vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/stream?vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback?vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+  ok  5 [edge] › e2e\overview.spec.ts:84:3 › 总览:继续观看 › 点击记录会在播放器中打开该文件 (1.4s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=160&vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+  ok  6 [edge] › e2e\search.spec.ts:14:3 › 全局搜索 › 输入关键字搜索,出现文件结果分区与命中行 (837ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=160&vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+  ok  7 [edge] › e2e\search.spec.ts:25:3 › 全局搜索 › 切换搜索范围后仍能出结果 (813ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok  8 [edge] › e2e\search.spec.ts:33:3 › 全局搜索 › 空关键字时不请求、不显示结果分区 (719ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=160&vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+  ok  9 [edge] › e2e\search.spec.ts:38:3 › 全局搜索 › 最近搜索回填输入框并可再次搜索 (788ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=160&vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+  ok 10 [edge] › e2e\search.spec.ts:51:3 › 全局搜索 › 空关键词显示最近搜索与热门占位,点热门即回填并出结果 (723ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=160&vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+  ok 11 [edge] › e2e\search.spec.ts:71:3 › 全局搜索:视觉与双栏 › 地址栏带关键词进入时显示「搜索「关键词」」页头,并默认双栏展示 (689ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=160&vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+  ok 12 [edge] › e2e\search.spec.ts:80:3 › 全局搜索:视觉与双栏 › 命中关键词在结果里高亮,图标底板按类型着色 (775ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+  ok 13 [edge] › e2e\settings.spec.ts:118:3 › 系统设置(方案 A 骨架) › 移动端首张分节保持展开,其余收起 (747ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+  ok 14 [edge] › e2e\settings.spec.ts:133:3 › 系统设置(方案 A 骨架) › 左侧分组导航存在,点击切换面板页 (817ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+  ok 15 [edge] › e2e\settings.spec.ts:150:3 › 系统设置(方案 A 骨架) › 搜索按设置项命中,并能跳到对应小节 (781ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+  ok 16 [edge] › e2e\settings.spec.ts:169:3 › 系统设置(方案 A 骨架) › 改动后出现保存条,保存后消失且提交了改动 (1.1s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+  ok 17 [edge] › e2e\settings.spec.ts:191:3 › 系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 移动端) › 分节卡片可折叠,危险分组单独描边 (783ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+  ok 18 [edge] › e2e\settings.spec.ts:218:3 › 系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 移动端) › 窄屏为手风琴:首张展开、备份开关是 switch 语义 (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+  ok 19 [edge] › e2e\settings.spec.ts:302:3 › 系统设置(存储库与隐藏规则) › 每个存储库一张卡,已有规则以标签展示 (1.1s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+  ok 20 [edge] › e2e\settings.spec.ts:322:3 › 系统设置(存储库与隐藏规则) › 添加与删除规则,保存时整体回传且不丢只读标记 (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+  ok 21 [edge] › e2e\settings.spec.ts:349:3 › 系统设置(存储库与隐藏规则) › 非法路径给出提示且不会加入列表 (1.3s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 22 [edge] › e2e\storage.spec.ts:16:3 › 存储空间 › 默认停在概览，hero 与统计卡渲染 (846ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/storage/patrol/status
+[mock] 未拦截的 API:GET http://localhost:5173/api/storage/patrol/last?limit=20
+  ok 23 [edge] › e2e\storage.spec.ts:23:3 › 存储空间 › 七个页签齐全且可切换不报错 (1.1s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 24 [edge] › e2e\storage.spec.ts:33:3 › 存储空间 › 采样不足时趋势图显示占位,而不是空白框 (759ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 25 [edge] › e2e\storage.spec.ts:40:3 › 存储空间 › 概览汇总卡只放不重复的指标(容量明细留在 hero 面板) (749ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 26 [edge] › e2e\storage.spec.ts:48:3 › 存储空间 › 页面无 serious 级可访问性问题 (926ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/favorites
+[mock] 未拦截的 API:GET http://localhost:5173/api/counts
+  ok 27 [edge] › e2e\tasks.spec.ts:22:3 › 统一任务中心 › 悬浮球是唯一任务入口,点开显示过滤 Tab 与三类任务 (1.1s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/favorites
+[mock] 未拦截的 API:GET http://localhost:5173/api/counts
+  ok 28 [edge] › e2e\tasks.spec.ts:56:3 › 统一任务中心 › 任务行信息完整:类型图标 / 进度 / 速度 / 剩余时间 / 常显操作 (825ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/favorites
+[mock] 未拦截的 API:GET http://localhost:5173/api/counts
+  ok 29 [edge] › e2e\tasks.spec.ts:91:3 › 统一任务中心 › 暂停运行中任务 → 行状态变已暂停;恢复 → 回到等待/进行中 (1.4s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/favorites
+[mock] 未拦截的 API:GET http://localhost:5173/api/counts
+  ok 30 [edge] › e2e\tasks.spec.ts:105:3 › 统一任务中心 › 移除已结束任务 → 列表清空 (1.1s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/favorites
+[mock] 未拦截的 API:GET http://localhost:5173/api/counts
+  ok 31 [edge] › e2e\tasks.spec.ts:116:3 › 统一任务中心 › 文件夹下载:创建下载任务 → 完成后自动触发浏览器下载 (891ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=c.jpg&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=a.mp4&vt=vt-e2e-fixture-token
+  ok 32 [edge] › e2e\vault-batch.spec.ts:49:3 › 保险箱:全量清单与批量操作 › flat 接口驱动类型筛选,Ctrl 多选后出现批量工具条 (1.1s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=other.mp4&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+  ok 33 [edge] › e2e\vault-dupes-layout.spec.ts:62:3 › 保险箱:重复文件扫描位置 › 入口在详情栏靠下,展开后列出重复组,不挤占文件列表 (714ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=other.mp4&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+  ok 34 [edge] › e2e\vault-dupes-layout.spec.ts:81:5 › 保险箱:重复文件扫描位置 › 宽度 768:展开扫描不出横向滚动 (681ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=other.mp4&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+  ok 35 [edge] › e2e\vault-dupes-layout.spec.ts:81:5 › 保险箱:重复文件扫描位置 › 宽度 1366:展开扫描不出横向滚动 (694ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=other.mp4&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+  ok 36 [edge] › e2e\vault-dupes-layout.spec.ts:81:5 › 保险箱:重复文件扫描位置 › 宽度 2560:展开扫描不出横向滚动 (675ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=lib%3Alib1%2F%E5%8A%A0%E5%AF%86%E8%A7%86%E9%A2%91.mp4&vt=vt-e2e-fixture-token
+  ok 37 [edge] › e2e\vault-roots.spec.ts:50:3 › 保险箱存储库总览 › 单击选中看详情、双击进入该库保险箱 (1.4s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=lib%3Alib1%2F%E5%8A%A0%E5%AF%86%E8%A7%86%E9%A2%91.mp4&vt=vt-e2e-fixture-token
+  ok 38 [edge] › e2e\vault-roots.spec.ts:129:3 › 保险箱存储库总览:键盘导航 › ↑↓ 移动选中并同步右侧详情,Enter 进入 (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=lib%3Alib1%2F%E5%8A%A0%E5%AF%86%E8%A7%86%E9%A2%91.mp4&vt=vt-e2e-fixture-token
+  ok 39 [edge] › e2e\vault-roots.spec.ts:163:3 › 保险箱存储库总览:触摸单击即进入 › 触摸屏上单击存储库卡直接进入(无双击手势) (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%B8%80%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%BA%8C%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+  ok 40 [edge] › e2e\vault-series-drill.spec.ts:61:3 › 保险箱:系列内下钻 › 系列里的文件夹点开后能看到里面的文件 (1.5s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%B8%80%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%BA%8C%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+  ok 41 [edge] › e2e\vault-series-drill.spec.ts:87:3 › 保险箱:系列内下钻 › 重复进入同一个文件夹,文件仍在(对象引用不变也要重新加载) (1.3s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%B8%80%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%BA%8C%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+  ok 42 [edge] › e2e\vault-series-drill.spec.ts:113:3 › 保险箱:系列内下钻 › 快速连点:进文件夹 → 立刻返回 → 再进,最终文件仍可见 (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%B8%80%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%BA%8C%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+  ok 43 [edge] › e2e\vault-series-drill.spec.ts:133:3 › 保险箱:系列内下钻 › 系列内所有文件平铺区:根视图与下钻目录都在,分组计数正确 (1.4s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%B8%80%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%BA%8C%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+  ok 44 [edge] › e2e\vault-series-drill.spec.ts:165:3 › 保险箱:系列内下钻 › 系列内单击文件不弹批量条,勾选框才弹 (1.3s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%B8%80%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%BD%B1%E7%89%87%2F%E7%AC%AC%E4%BA%8C%E9%9B%86.mp4&vt=vt-e2e-fixture-token
+  ok 45 [edge] › e2e\vault-series-drill.spec.ts:186:3 › 保险箱:系列内下钻 › 系列内容分类按钮在工具栏里 (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+  ok 46 [edge] › e2e\vault-series-layout.spec.ts:68:3 › 保险箱:我的系列 › 解锁后系列列表直接可见,网格/列表列数确实不同 (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+  ok 47 [edge] › e2e\vault-series-layout.spec.ts:110:3 › 保险箱:我的系列 › 系列内的文件夹可以移出系列,其余条目保留 (761ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+  ok 48 [edge] › e2e\vault-series-layout.spec.ts:125:3 › 保险箱:我的系列 › 删除文件后列表立即刷新,同一条系列记录一起摘掉 (890ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+  ok 49 [edge] › e2e\vault-series-layout.spec.ts:143:3 › 保险箱:我的系列 › 系列卡片有勾选框:勾选才出现系列批量条,点卡片本体仍进入系列;面包屑能退回目录浏览 (839ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+  ok 50 [edge] › e2e\vault-series-layout.spec.ts:180:3 › 保险箱:我的系列 › 侧栏折叠后仍可见存储占用,悬浮有完整提示 (1.0s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+  ok 51 [edge] › e2e\vault.spec.ts:9:3 › 保险箱 › 解锁密码门 → 进入保险箱看到加密文件 (1.1s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+  ok 52 [edge] › e2e\vault.spec.ts:32:3 › 保险箱 › 密码错误时显示错误提示 (1.1s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%90%88%E5%BD%B1.jpg&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%AE%B6%E5%BA%AD%2F%E6%98%A5%E8%8A%82.jpg&vt=vt-e2e-fixture-token
+  ok 53 [edge] › e2e\vault.spec.ts:98:3 › 保险箱:目录浏览与网格 › 解锁后默认目录浏览,网格规格与我的文件一致,面板撑满高度 (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%90%88%E5%BD%B1.jpg&vt=vt-e2e-fixture-token
+  ok 54 [edge] › e2e\vault.spec.ts:137:3 › 保险箱:右侧详情面板 › 面板常驻:未选中显示范围摘要,选中条目显示详情,动作齐全 (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%90%88%E5%BD%B1.jpg&vt=vt-e2e-fixture-token
+  ok 55 [edge] › e2e\vault.spec.ts:182:3 › 保险箱:窄屏详情常驻 › 窄屏下详情仍在右侧列内,不遮挡内容 (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%90%88%E5%BD%B1.jpg&vt=vt-e2e-fixture-token
+  ok 56 [edge] › e2e\vault.spec.ts:211:3 › 保险箱:单击选中 / 双击打开 › 单击文件夹只在右侧显示详情、不进入目录,双击才进入 (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/series
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%90%88%E5%BD%B1.jpg&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%AE%B6%E5%BA%AD%2F%E6%98%A5%E8%8A%82.jpg&vt=vt-e2e-fixture-token
+  ok 57 [edge] › e2e\vault.spec.ts:243:3 › 保险箱:触摸设备单击打开 › 触摸屏上单击文件夹直接进入(无双击手势) (1.2s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%90%88%E5%BD%B1.jpg&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%AE%B6%E5%BA%AD%2F%E6%98%A5%E8%8A%82.jpg&vt=vt-e2e-fixture-token
+  ok 58 [edge] › e2e\vault.spec.ts:339:3 › 保险箱:我的系列(自建合集) › 新建系列、打开、移出条目、重命名、删除 (1.8s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%90%88%E5%BD%B1.jpg&vt=vt-e2e-fixture-token
+  ok 59 [edge] › e2e\vault.spec.ts:404:3 › 保险箱:我的系列(自建合集) › 系列封面:纯色 / 恢复自动,卡片渲染对应封面 (1.3s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/vault/thumb?w=320&path=%E5%90%88%E5%BD%B1.jpg&vt=vt-e2e-fixture-token
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+  ok 60 [edge] › e2e\vault.spec.ts:437:3 › 保险箱:我的系列(自建合集) › 系列内:上移下移改顺序、搜索过滤、工具栏无新建按钮 (1.1s)
+
+  60 passed (1.1m)

@@ -42,9 +42,11 @@ onMounted(() => {
 // 二维码里带的是「短时效配对码」(2 分钟有效、单次使用),不再是全局访问令牌。
 // 过期后点「刷新二维码」重新签发——nonce 变化才会让浏览器重新请求这张图。
 const qrNonce = ref(Date.now())
+const qrFailed = ref(false)
 const qrUrl = () => (info.value ? `/api/pair/qr/connect?t=${qrNonce.value}` : '')
 function refreshQr() {
   qrNonce.value = Date.now()
+  qrFailed.value = false
   toast('二维码已刷新，2 分钟内有效', 'ok')
 }
 
@@ -164,7 +166,11 @@ const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : '
           <h3 class="pair__title"><LnIcon name="smartphone" :size="16" />扫码配对</h3>
           <div class="pair__qr">
             <template v-if="info.urls?.length">
-              <img decoding="async" :src="qrUrl()" alt="配对二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
+              <img decoding="async" :src="qrUrl()" alt="配对二维码" @error="qrFailed = true">
+              <div v-if="qrFailed" class="pair__qr-empty" data-testid="pair-qr-empty">
+                <LnIcon name="smartphone" :size="28" />
+                <span>二维码生成中…加载失败，请点「刷新二维码」重试。</span>
+              </div>
             </template>
             <div v-else class="pair__qr-empty" data-testid="pair-qr-empty">
               <LnIcon name="smartphone" :size="28" />
@@ -369,6 +375,10 @@ const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : '
   border-radius: 50%;
   background: var(--l-primary);
 }
+
+/* 命中区扩展(不改视觉):伪元素把可点区撑到 ≥36 桌面 / ≥44 移动 */
+.pair__refresh, .pair__url .ln-btn { position: relative; }
+.pair__refresh::after, .pair__url .ln-btn::after { content: ''; position: absolute; inset: -7px; border-radius: inherit; }
 
 @media (max-width: 900px) {
   .pair__grid { grid-template-columns: minmax(0, 1fr); }

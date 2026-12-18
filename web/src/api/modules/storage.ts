@@ -222,6 +222,12 @@ export function overview(): Promise<OverviewResp> {
   return cached('overview', 5000, () => api<OverviewResp>('/api/overview').then(normalizeOverview))
 }
 
+/** 跳过 5 秒 TTL 缓存强制拉一次(总览页系统监控轮询用:网络速率是最近 5 秒均值,不能复用旧值)。 */
+export function overviewFresh(): Promise<OverviewResp> {
+  invalidate('overview')
+  return overview()
+}
+
 export interface BreakdownItem {
   key: string
   name: string

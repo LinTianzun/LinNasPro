@@ -21,6 +21,7 @@ import StorageSuggestTab from './StorageSuggestTab.vue'
 import StoragePatrolTab from './StoragePatrolTab.vue'
 import StorageTidyTab from './StorageTidyTab.vue'
 import { patchPrefs, readPrefs, TABS } from './storageShared'
+import { friendlyError } from './storageUiHelpers'
 import type { LargePreset, StorageTabApi, StorageTotals, TabName } from './storageShared'
 
 const app = useAppStore()
@@ -70,7 +71,10 @@ async function loadTab(t: TabName, preset?: LargePreset) {
     if (!apis.has(t)) await nextTick()
     await apis.get(t)?.load(preset)
   } catch (e) {
-    tabError.value = e instanceof Error ? e.message : '加载失败'
+    // 原始异常细节不直接上屏,转成简短中文友好文案(审核 §三,错误条文案友好化)
+    const detail = e instanceof Error ? e.message : String(e)
+    console.debug('[storage] 页签加载失败:', detail)
+    tabError.value = friendlyError(e, '数据加载失败，请稍后重试')
   } finally {
     refreshing.value = false
   }
@@ -151,7 +155,10 @@ async function runCleanup() {
       ok++
     } catch (e) {
       fail++
-      if (!firstErr) firstErr = e instanceof Error ? e.message : String(e)
+      // 原始异常细节不直接上屏,转成简短中文友好文案(审核 §三,错误条文案友好化)
+      const detail = e instanceof Error ? e.message : String(e)
+      console.debug('[storage] 批量清理失败:', detail)
+      if (!firstErr) firstErr = friendlyError(e, '部分文件移入回收站失败')
     } finally {
       cleanupDone.value++
     }

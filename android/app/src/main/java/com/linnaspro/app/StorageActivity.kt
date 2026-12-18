@@ -215,10 +215,15 @@ class StorageActivity : ScreenScaffold() {
                 title = getString(R.string.storage_dup_row, files.length(), FileFormat.size(g.optLong("size"))),
                 subtitle = names.joinToString(getString(R.string.list_separator)),
                 onClick = {},
+                enabled = false,
             )
         }.toMutableList()
         if (groups.length() > limit) {
-            rows += ListSheetRow(title = getString(R.string.storage_dup_limit, limit), onClick = {})
+            rows += ListSheetRow(
+                title = getString(R.string.storage_dup_limit, limit),
+                onClick = {},
+                enabled = false,
+            )
         }
         sheets.show {
             ListSheet(

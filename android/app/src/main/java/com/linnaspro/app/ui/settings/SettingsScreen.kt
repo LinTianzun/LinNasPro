@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -262,30 +266,52 @@ private fun SectionChipRow(
     onSelect: (SettingsSection) -> Unit,
 ) {
     val colors = LocalLinNasColors.current
-    Row(
-        modifier = Modifier
+    Box(
+        Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        SettingsSection.forUser(canAdmin).forEach { section ->
-            val on = section == selected
-            val shape = RoundedCornerShape(50)
-            Box(
-                modifier = Modifier
-                    .clip(shape)
-                    .background(if (on) colors.primary else colors.surfaceHigh)
-                    .border(1.dp, if (on) colors.primary else colors.outline, shape)
-                    .clickable { onSelect(section) }
-                    .padding(horizontal = 16.dp, vertical = 7.dp),
-            ) {
-                Text(
-                    text = stringResource(section.titleRes),
-                    fontSize = LinNasType.BODY_SMALL.sp,
-                    color = if (on) colors.onPrimary else colors.textDim,
-                    fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+            // P2-7:横向胶囊列表右侧被裁,两端加渐隐遮罩(左/右各 24dp)。
+            .drawWithContent {
+                drawContent()
+                val edge = 24.dp.toPx()
+                val mask = Brush.horizontalGradient(
+                    listOf(colors.ink.copy(alpha = 1f), Color.Transparent),
+                    startX = 0f, endX = edge,
                 )
+                drawRect(brush = mask)
+                val maskEnd = Brush.horizontalGradient(
+                    listOf(Color.Transparent, colors.ink.copy(alpha = 1f)),
+                    startX = size.width - edge, endX = size.width,
+                )
+                drawRect(brush = maskEnd)
+            },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SettingsSection.forUser(canAdmin).forEach { section ->
+                val on = section == selected
+                val shape = RoundedCornerShape(50)
+                Box(
+                    modifier = Modifier
+                        // P2-7:胶囊触控命中区提到 48dp(视觉高度不变,靠上下 padding 撑大)。
+                        .heightIn(min = 48.dp)
+                        .clip(shape)
+                        .background(if (on) colors.primary else colors.surfaceHigh)
+                        .border(1.dp, if (on) colors.primary else colors.outline, shape)
+                        .clickable { onSelect(section) }
+                        .padding(horizontal = 16.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        text = stringResource(section.titleRes),
+                        fontSize = LinNasType.BODY_SMALL.sp,
+                        color = if (on) colors.onPrimary else colors.textDim,
+                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                    )
+                }
             }
         }
     }

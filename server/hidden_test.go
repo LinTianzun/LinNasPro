@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -110,6 +111,42 @@ func TestHiddenExcludedFromPlaybackRecent(t *testing.T) {
 	}
 	if len(body.Items) != 1 || body.Items[0].VPath != "/lib1/视频/旅行.mp4" {
 		t.Fatalf("最近播放应只剩可见文件,得到 %+v", body.Items)
+	}
+}
+
+// 隐藏条目不得占用 limit 配额:最新 3 条全在隐藏目录、只有最旧一条可见时,
+// limit=2 仍应返回那条可见的(否则 Web 端只请求 4 条会「只剩 1 个」)。
+func TestHiddenDoesNotConsumePlaybackLimit(t *testing.T) {
+	s := newHiddenTestServer(t)
+	s.playback.set("guest", "/lib1/视频/旅行.mp4", 10, 100)
+	for i, vp := range []string{
+		"/lib2/私有/秘密A.mp4", "/lib2/私有/秘密B.mp4", "/lib2/私有/秘密C.mp4",
+	} {
+		s.playback.set("guest", vp, float64(20+i), 100)
+	}
+	// 同秒写入的 Updated 相同,排序不稳定;这里显式把可见那条调旧、隐藏三条调新。
+	s.playback.mu.Lock()
+	for i := range s.playback.users["guest"] {
+		e := &s.playback.users["guest"][i]
+		if strings.Contains(e.VPath, "旅行") {
+			e.Updated = 1000
+		} else {
+			e.Updated = int64(2000 + i)
+		}
+	}
+	s.playback.mu.Unlock()
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/playback/recent?limit=2", nil)
+	s.handlePlaybackRecent(rec, req)
+	var body struct {
+		Items []playbackEntry `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(body.Items) != 1 || body.Items[0].VPath != "/lib1/视频/旅行.mp4" {
+		t.Fatalf("隐藏条目不应挤掉可见条目,得到 %+v", body.Items)
 	}
 }
 

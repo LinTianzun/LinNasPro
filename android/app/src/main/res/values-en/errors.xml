@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Unified error text layer (friendly copy; raw e.message is not shown directly on screen). Names share the err_ prefix. -->
+<resources>
+    <string name="err_network_timeout">Network connection timed out</string>
+    <string name="err_connect_failed">Cannot connect to the server</string>
+    <string name="err_server_unavailable">Server temporarily unavailable (HTTP 5xx)</string>
+    <string name="err_rate_limited">Too many requests, please try again later</string>
+    <string name="err_generic">Operation failed, please retry</string>
+</resources>

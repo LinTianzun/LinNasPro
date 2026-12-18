@@ -6,13 +6,15 @@
 // 数据全部来自真实接口:GET /api/overview、/api/backup/devices、/api/playback/recent、/api/app/version。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { indexRefresh, overview, type OverviewResp } from '@/api/modules/storage'
+import { indexRefresh, overview, overviewFresh, type OverviewResp } from '@/api/modules/storage'
 import { appVersion } from '@/api/modules/system'
 import { getPhotoBackupDevices, type PhotoBackupDevice } from '@/api/modules/backup'
 import { playbackRecent, type PlaybackInfo } from '@/api/modules/media'
 import { toast } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
-import { fmtSize, fmtTime, fmtInt, fileKind } from '@/lib/format'
+import { fmtSize, fmtTime, fmtInt } from '@/lib/format'
+import { fmtSpeed } from '@/lib/speedmeter'
+import { resumeRowsOf } from './overviewResume'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
@@ -58,7 +60,9 @@ async function loadExtras() {
     getPhotoBackupDevices()
       .then((v) => (devices.value = v.devices ?? []))
       .catch(() => (devices.value = [])),
-    playbackRecent(4)
+    // 取 20 条再在本地筛(与 Android playbackRecent(20) 同量):只取 4 条时,
+    // 隐藏目录里的条目会占满配额,过滤后常常只剩一两条,和手机端对不上。
+    playbackRecent(20)
       .then((v) => (resumed.value = (v.items ?? []).filter((i) => i.duration > 0 && i.position > 0)))
       .catch(() => (resumed.value = [])),
     appVersion()
@@ -89,8 +93,6 @@ async function refreshIndexNow() {
   }
 }
 
-onBeforeUnmount(() => window.clearTimeout(indexRefreshTimer))
-
 function go(to: string) {
   void router.push(to)
 }
@@ -102,9 +104,52 @@ function openResume(item: PlaybackInfo) {
   void router.push({ path: '/browse', query: { lib, path: dir, play: item.vpath } })
 }
 
+// ---- 系统监控:5 秒轮询(服务端网络速率本身就是最近 5 秒均值,节奏对齐) ----
+const SYS_POLL_MS = 5000
+let sysTimer = 0
+
+async function pollSystem() {
+  if (document.visibilityState !== 'visible') return
+  try {
+    // 绕过 5 秒 TTL 缓存,否则网络速率可能拿到上一轮的值。
+    data.value = await overviewFresh()
+  } catch {
+    /* 单次采样失败忽略,下一轮继续 */
+  }
+}
+
+// ---- 回到页面时刷新续播与监控 ----
+// 在另一个标签页 / 浏览器窗口看完视频再切回来时,页面不会重新挂载,
+// 之前只在 onMounted 拉一次,表现为「继续观看没更新」。
+let lastResumeSync = 0
+function syncResume(force = false) {
+  const now = Date.now()
+  if (!force && now - lastResumeSync < 2000) return
+  lastResumeSync = now
+  void loadExtras()
+  void pollSystem()
+}
+function onVisible() {
+  if (document.visibilityState === 'visible') syncResume()
+}
+function onFocus() {
+  syncResume()
+}
+
 onMounted(() => {
+  lastResumeSync = Date.now()
   void load()
   void loadExtras()
+  sysTimer = window.setInterval(() => void pollSystem(), SYS_POLL_MS)
+  document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('focus', onFocus)
+})
+
+onBeforeUnmount(() => {
+  window.clearTimeout(indexRefreshTimer)
+  window.clearInterval(sysTimer)
+  document.removeEventListener('visibilitychange', onVisible)
+  window.removeEventListener('focus', onFocus)
 })
 
 // ---- hero ----
@@ -255,40 +300,48 @@ const quickTiles = computed(() => {
 })
 
 // ---- 继续观看 ----
-/** 剩余时长文案:不足 1 分钟按秒,否则「N 分钟」。 */
-function fmtRemain(sec: number): string {
-  const s = Math.max(0, Math.round(sec))
-  if (s < 60) return s + ' 秒'
-  const m = Math.round(s / 60)
-  if (m < 60) return m + ' 分钟'
-  return Math.floor(m / 60) + ' 小时 ' + (m % 60) + ' 分'
-}
-const RESUME_ICON: Record<string, string> = { video: 'play', audio: 'music', image: 'image' }
+// 筛选/排序/格式化都在 overviewResume.ts(纯函数,单测覆盖),这里只喂数据。
+const resumeRows = computed(() => resumeRowsOf(resumed.value, 3))
 
-const resumeRows = computed(() =>
-  resumed.value
-    .slice()
-    .sort((a, b) => b.updated - a.updated)
-    .slice(0, 3)
-    .map((i) => {
-      const name = i.vpath.split('/').filter(Boolean).pop() ?? i.vpath
-      const kind = fileKind(name)
-      const pct = i.duration > 0 ? Math.min(100, Math.round((i.position / i.duration) * 100)) : 0
-      return {
-        vpath: i.vpath,
-        name,
-        kind,
-        icon: RESUME_ICON[kind] ?? 'file',
-        pct,
-        left: fmtRemain(i.duration - i.position),
-        sub: '已看 ' + pct + '% · 还剩 ' + fmtRemain(i.duration - i.position) + ' · ' + fmtTime(i.updated),
-        item: i,
-      }
-    }),
-)
+// ---- 系统监控 ----
+// 口径说明:cpuPct 是服务端按 goroutine 调度密度估算的活跃度(不是整机 CPU),
+// memPct 是 Go 堆 Alloc/HeapSys 占比(不是整机内存),网络是进程实际收发的最近 5 秒均值。
+// 硬盘温度 / 转速 / SMART 服务端没有数据源,不在这里编造。
+const sys = computed(() => data.value?.system ?? null)
+const monBars = computed(() => {
+  const s = sys.value
+  const cpu = Math.max(0, Math.min(100, s?.cpuPct ?? 0))
+  const mem = Math.max(0, Math.min(100, s?.memPct ?? 0))
+  return [
+    {
+      key: 'cpu',
+      label: '服务进程负载',
+      value: s ? Math.round(cpu) + '%' : '—',
+      pct: cpu,
+      high: cpu >= 85,
+      sub: s ? (s.numCpu > 0 ? s.numCpu + ' 核 · 调度密度估算' : '调度密度估算') : '等待采样',
+    },
+    {
+      key: 'mem',
+      label: '服务进程内存',
+      value: s ? Math.round(mem) + '%' : '—',
+      pct: mem,
+      high: mem >= 85,
+      sub: s ? fmtSize(s.memAlloc) + ' / ' + fmtSize(s.memHeapSys) + ' 堆' : '等待采样',
+    },
+  ]
+})
+const netUp = computed(() => fmtSpeed(sys.value?.upBps ?? 0))
+const netDown = computed(() => fmtSpeed(sys.value?.downBps ?? 0))
+const monFoot = computed(() => {
+  const s = sys.value
+  if (!s) return '等待服务端采样'
+  return 'goroutine ' + fmtInt(s.goroutine) + ' · 每 5 秒刷新'
+})
 
 // ---- 最近活动 ----
-const activities = computed(() => (data.value?.recent ?? []).slice(0, 6))
+// 接口最多给 12 条;超出卡片高度时在卡片内部滚动(不再截到 6 条丢掉新记录)。
+const activities = computed(() => (data.value?.recent ?? []).slice(0, 12))
 const ACT_TONE_CLS = ['tone-blue', 'tone-green', 'tone-amber', 'tone-rose', 'tone-teal']
 function actToneCls(index: number): string {
   return ACT_TONE_CLS[index % ACT_TONE_CLS.length] ?? 'tone-blue'
@@ -316,6 +369,17 @@ function actAgo(sec: number): string {
   if (d < 86400) return `${Math.floor(d / 3600)} 小时前`
   return fmtTime(sec)
 }
+
+/** 最近活动目标:把虚拟路径 /libN/... 或 /api/... 原始串转成人类可读文案。 */
+function actTargetText(target: string): string {
+  if (!target) return ''
+  // 虚拟路径:/lib2/xxx/yyy → 去库前缀,保留相对路径
+  const lib = target.match(/^\/lib\d+\/(.+)$/)
+  if (lib) return lib[1]
+  // 其它 /api/... 等原始接口串:只留末段,避免一长串路径刷屏
+  const parts = target.split('/').filter(Boolean)
+  return parts.length ? parts[parts.length - 1] : target
+}
 </script>
 
 <template>
@@ -334,7 +398,7 @@ function actAgo(sec: number): string {
     <!-- hero -->
     <section class="ovhero">
       <div class="ovhero__main">
-        <div class="ovhero__led"><i class="ovhero__dot" />家庭云盘 · 运行中</div>
+        <div class="ovhero__led"><i class="ovhero__dot ln-breathe" />家庭云盘 · 运行中</div>
         <h2 class="ovhero__title" data-testid="hero-title">{{ app.serverName }}</h2>
         <p class="ovhero__sub">所有文件都保存在你自己的硬盘上，局域网内随时访问。</p>
         <p class="ovhero__verline">
@@ -384,8 +448,8 @@ function actAgo(sec: number): string {
     <!-- 4 张 KPI -->
     <section class="ovk4">
       <article class="ovk">
-        <header class="ovk__hd"><span class="ovk__dot" /><span class="ovk__lbl">NAS 服务端</span></header>
-        <div class="ovk__val">运行中 <small>· {{ uptimeText }}</small></div>
+        <header class="ovk__hd"><span class="ovk__dot ln-breathe" /><span class="ovk__lbl">NAS 服务端</span></header>
+        <div class="ovk__val ovk__val--ok">运行中 <small>· {{ uptimeText }}</small></div>
         <div class="ovk__foot">{{ hostText }} · 局域网</div>
         <div class="ovk__foot ovk__foot--ok">
           <LnIcon name="check" :size="12" /> 索引正常 · {{ indexScanText }}
@@ -394,7 +458,7 @@ function actAgo(sec: number): string {
 
       <article class="ovk">
         <header class="ovk__hd"><span class="ovk__lbl">存储空间</span></header>
-        <div class="ovk__val">{{ usedText }} <small>/ {{ totalText }}</small></div>
+        <div class="ovk__val ovk__val--accent">{{ usedText }} <small>/ {{ totalText }}</small></div>
         <div class="ovk__bar">
           <i v-for="(s, i) in barSegments" :key="i" class="ovk__bar-seg" :class="`ovk__bar-seg--${i}`" :style="{ width: s.w + '%' }" />
         </div>
@@ -403,7 +467,7 @@ function actAgo(sec: number): string {
 
       <article class="ovk">
         <header class="ovk__hd"><span class="ovk__lbl">文件索引</span></header>
-        <div class="ovk__val"><LnCountUp :value="data?.index?.fileCount ?? 0" /></div>
+        <div class="ovk__val ovk__val--amber"><LnCountUp :value="data?.index?.fileCount ?? 0" /></div>
         <div class="ovk__kinds">
           <span v-for="k in kindRows" :key="k.key" class="ovk__kind">
             <LnIcon :name="k.icon" :size="12" /> {{ k.value }}
@@ -414,7 +478,7 @@ function actAgo(sec: number): string {
 
       <article class="ovk">
         <header class="ovk__hd"><span class="ovk__lbl">照片备份</span></header>
-        <div class="ovk__val">
+        <div class="ovk__val" :class="backupStat.staleText ? 'ovk__val--danger' : ''">
           <template v-if="backupStat.total">{{ backupStat.ok }} <small>/ {{ backupStat.total }} 台正常</small></template>
           <template v-else>未启用</template>
         </div>
@@ -466,20 +530,55 @@ function actAgo(sec: number): string {
           </div>
         </article>
 
-        <article class="ovpanel" data-testid="ov-card-activity">
+        <article class="ovpanel" data-testid="ov-card-monitor">
+          <header class="ovpanel__hd">
+            <span class="ovpanel__ic"><LnIcon name="monitor" :size="15" /></span>
+            <h3>系统监控</h3>
+            <span class="ovpanel__meta">每 5 秒刷新</span>
+          </header>
+          <div class="ovpanel__bd ovpanel__bd--monitor">
+            <div class="ovmon">
+              <div v-for="m in monBars" :key="m.key" class="ovmon__cell">
+                <div class="ovmon__top">
+                  <span class="ovmon__lbl">{{ m.label }}</span>
+                  <span class="ovmon__val" :class="[`ovmon__val--${m.key}`, { 'ovmon__val--high': m.high }]">{{ m.value }}</span>
+                </div>
+                <div class="ovmon__bar"><i :class="[`ovmon__bar--${m.key}`, { 'ovmon__bar--high': m.high }]" :style="{ width: m.pct + '%' }" /></div>
+                <div class="ovmon__sub">{{ m.sub }}</div>
+              </div>
+              <div class="ovmon__cell ovmon__cell--net">
+                <div class="ovmon__top">
+                  <span class="ovmon__lbl">实时网络</span>
+                </div>
+                <div class="ovmon__net">
+                  <span class="ovmon__net-item ovmon__net-item--up">
+                    <LnIcon name="upload" :size="12" />{{ netUp }}
+                  </span>
+                  <span class="ovmon__net-item ovmon__net-item--down">
+                    <LnIcon name="download" :size="12" />{{ netDown }}
+                  </span>
+                </div>
+                <div class="ovmon__sub">最近 5 秒平均</div>
+              </div>
+            </div>
+            <div class="ovmon__foot">{{ monFoot }}</div>
+          </div>
+        </article>
+
+        <article class="ovpanel ovpanel--activity" data-testid="ov-card-activity">
           <header class="ovpanel__hd">
             <span class="ovpanel__ic"><LnIcon name="list" :size="15" /></span>
             <h3>最近活动</h3>
             <LnBtn variant="ghost" size="sm" class="ovpanel__link" @click="go('/audit')">审计日志 →</LnBtn>
           </header>
-          <div class="ovpanel__bd">
+          <div class="ovpanel__bd ovpanel__bd--scroll">
             <div v-for="(a, i) in activities" :key="a.time + a.action" class="ovact">
               <span class="ovact__ic" :class="actToneCls(i)">
                 <LnIcon :name="actIcon(a.action)" :size="14" />
               </span>
               <span class="ovact__body">
                 <span class="ovact__txt">
-                  <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target && !a.target.startsWith('/api/')"> · <code class="ovact__tg">{{ a.target }}</code></template>
+                  <b>{{ a.user }}</b> {{ a.action }}<template v-if="a.target"> · <code class="ovact__tg" :title="a.target">{{ actTargetText(a.target) }}</code></template>
                 </span>
               </span>
               <span class="ovact__time" :title="fmtTime(a.time)">{{ actAgo(a.time) }}</span>
@@ -525,6 +624,22 @@ function actAgo(sec: number): string {
           </div>
         </article>
 
+        <article class="ovpanel" data-testid="ov-card-quick">
+          <header class="ovpanel__hd">
+            <span class="ovpanel__ic"><LnIcon name="grid" :size="15" /></span>
+            <h3>快捷入口</h3>
+          </header>
+          <div class="ovpanel__bd">
+            <div class="ovquick">
+              <button v-for="q in quickTiles" :key="q.to" class="ovquick__t" type="button" @click="go(q.to)">
+                <span class="ovquick__ic"><LnIcon :name="q.icon" :size="15" /></span>
+                <span class="ovquick__l">{{ q.label }}</span>
+                <span class="ovquick__s">{{ q.sub }}</span>
+              </button>
+            </div>
+          </div>
+        </article>
+
         <article class="ovpanel">
           <header class="ovpanel__hd">
             <span class="ovpanel__ic"><LnIcon name="image" :size="15" /></span>
@@ -549,22 +664,6 @@ function actAgo(sec: number): string {
               <LnIcon name="refresh" :size="13" />
               {{ refreshingIndex ? '刷新中…' : '立即刷新索引' }}
             </button>
-          </div>
-        </article>
-
-        <article class="ovpanel" data-testid="ov-card-quick">
-          <header class="ovpanel__hd">
-            <span class="ovpanel__ic"><LnIcon name="grid" :size="15" /></span>
-            <h3>快捷入口</h3>
-          </header>
-          <div class="ovpanel__bd">
-            <div class="ovquick">
-              <button v-for="q in quickTiles" :key="q.to" class="ovquick__t" type="button" @click="go(q.to)">
-                <span class="ovquick__ic"><LnIcon :name="q.icon" :size="15" /></span>
-                <span class="ovquick__l">{{ q.label }}</span>
-                <span class="ovquick__s">{{ q.sub }}</span>
-              </button>
-            </div>
           </div>
         </article>
       </div>
@@ -814,6 +913,14 @@ function actAgo(sec: number): string {
   background: var(--l-surface);
   box-shadow: var(--card-shadow);
   min-width: 0;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+/* 卡片悬停统一:描边变主色 + 底色轻微提亮 + 上浮 2px(不加发光阴影,见 AGENTS 悬停约定) */
+.ovk:hover {
+  border-color: var(--l-outline);
+  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
+  transform: translateY(-2px);
 }
 .ovk__hd {
   display: flex;
@@ -843,6 +950,13 @@ function actAgo(sec: number): string {
   font-weight: 500;
   color: var(--l-text-dim);
 }
+/* KPI 数值语义色(全部走主题 token,跟随 10 套主题):
+   运行中=绿(success)、存储用量=主色(primary)、索引数=琥珀(amber)、备份过期=红(danger)。
+   注意 --l-mint 在默认深色主题与 --l-success 同值(#79E2B6),所以不拿它当第四种颜色。 */
+.ovk__val--ok { color: var(--l-success); }
+.ovk__val--accent { color: var(--l-primary); }
+.ovk__val--amber { color: var(--l-amber); }
+.ovk__val--danger { color: var(--l-danger); }
 .ovk__bar {
   display: flex;
   height: 6px;
@@ -927,6 +1041,23 @@ function actAgo(sec: number): string {
 .ovcol > .ovpanel:last-child {
   flex: 1;
 }
+/* 支持 subgrid 时:两列共享 3 条行轨,同排卡片顶部对齐且等高(底部自然也对齐)。
+   不支持时退回上面的 flex 方案:两列总高一致、底部对齐。 */
+@supports (grid-template-rows: subgrid) {
+  .ovcol {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+  }
+  .ovcol > .ovpanel:last-child {
+    flex: none;
+  }
+  /* 最近活动:行高由同排的「媒体与内容统计」决定,自身不参与行高计算(contain:size),
+     再靠网格拉伸吃满该行、列表在卡片内部滚动 —— 不把整行撑高,也不留空白。 */
+  .ovpanel--activity {
+    contain: size;
+  }
+}
 .ovpanel {
   display: flex;
   flex-direction: column;
@@ -936,6 +1067,15 @@ function actAgo(sec: number): string {
   box-shadow: var(--card-shadow);
   overflow: hidden;
   min-width: 0;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.ovpanel:hover {
+  border-color: var(--l-outline);
+  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 3%, var(--l-surface));
+  transform: translateY(-2px);
 }
 .ovpanel__hd {
   display: flex;
@@ -967,6 +1107,127 @@ function actAgo(sec: number): string {
 .ovpanel__link { margin-left: auto; }
 .ovpanel__bd {
   padding: var(--sp-3) var(--sp-4) var(--sp-4);
+}
+/* 最近活动:列表区撑满卡片剩余高度(与右列末卡等高),条数多时在卡片内部滚动。
+   之前写死 max-height 会把卡片撑开却留下大片空白 —— 用 flex:1 + min-height:0 让
+   滚动区跟着卡片高度走,条数少时也不会空出一截。 */
+.ovpanel__bd--scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--l-outline) transparent;
+  scrollbar-color: color-mix(in srgb, var(--l-text-dim) 42%, transparent) transparent;
+}
+.ovpanel__bd--scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.ovpanel__bd--scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ovpanel__bd--scroll::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-pill);
+  background: var(--l-outline);
+  background: color-mix(in srgb, var(--l-text-dim) 34%, transparent);
+}
+.ovpanel__bd--scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--l-text-dim);
+  background: color-mix(in srgb, var(--l-text-dim) 55%, transparent);
+}
+
+/* 系统监控 */
+/* 监控卡被同行卡片拉高时:三格跟着撑满、内容垂直居中,不留半截空白 */
+.ovpanel__bd--monitor {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.ovmon {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+  flex: 1;
+}
+.ovmon__cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-surface-high) 62%, var(--l-surface));
+  min-width: 0;
+}
+.ovmon__top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.ovmon__lbl {
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ovmon__val {
+  flex: none;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ovmon__val--cpu { color: var(--l-primary); }
+.ovmon__val--mem { color: var(--l-mint); }
+.ovmon__val--high { color: var(--l-danger); }
+.ovmon__bar {
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--l-text-dim);
+  background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
+  overflow: hidden;
+}
+.ovmon__bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.4s var(--ease);
+}
+.ovmon__bar--cpu { background: var(--l-primary); }
+.ovmon__bar--mem { background: var(--l-mint); }
+.ovmon__bar--high { background: var(--l-danger); }
+.ovmon__sub {
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ovmon__net {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ovmon__net-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.ovmon__net-item--up { color: var(--l-amber); }
+.ovmon__net-item--down { color: var(--l-primary); }
+.ovmon__foot {
+  margin-top: var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
 }
 
 /* 存储摘要 */
@@ -1086,16 +1347,15 @@ function actAgo(sec: number): string {
   background: color-mix(in srgb, var(--l-surface) 94%, var(--l-ink));
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease),
+  transition: border-color var(--dur-fast) var(--ease),
     background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
 .ovquick__t:hover {
   border-color: var(--l-primary);
-  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
+  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
+  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
   transform: translateY(-2px);
-  box-shadow: var(--sh-glow-soft);
 }
 .ovquick__t:active { transform: translateY(0); }
 .ovquick__ic {
@@ -1265,17 +1525,28 @@ function actAgo(sec: number): string {
 
 /* 最近活动 */
 .ovact {
+  position: relative;
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
   padding: 8px;
   border-radius: var(--radius-sm);
-  transition: background-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease);
 }
 .ovact:hover {
   background: var(--l-surface-high);
-  box-shadow: inset 2px 0 0 var(--l-primary);
+}
+/* 悬停左侧强调条:用伪元素代替 inset box-shadow,与卡片悬停口径一致 */
+.ovact:hover::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--l-primary);
 }
 .ovact + .ovact { border-top: 1px solid var(--l-outline); }
 .ovact__ic {
@@ -1323,16 +1594,28 @@ function actAgo(sec: number): string {
   .ovcols {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* 单列:活动卡恢复自身高度并限高滚动(双栏时它靠 contain:size + 网格拉伸吃满行高) */
+  .ovpanel--activity {
+    contain: none;
+    max-height: 420px;
+  }
 }
 
 @media (max-width: 720px) {
   .ovk4 {
     grid-template-columns: minmax(0, 1fr);
   }
+  .ovmon {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .ovhero {
     flex-direction: column;
     align-items: flex-start;
     padding: var(--sp-5);
+    /* 移动端 hero 压到 250px 内,避免大色块占据首屏 */
+    min-height: 0;
+    max-height: 250px;
+    overflow: hidden;
   }
   .ovhero__title { font-size: var(--fs-2xl); }
   .ovring { width: 88px; height: 88px; }

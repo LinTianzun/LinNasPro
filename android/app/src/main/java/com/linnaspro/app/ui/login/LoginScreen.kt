@@ -153,6 +153,7 @@ fun LoginScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onSwitchServer() }
+                        .heightIn(min = 48.dp)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
             }
@@ -220,7 +221,7 @@ fun LoginScreen(
             }
 
             Box(
-                Modifier.fillMaxWidth().clickable { onSkip() }.padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onSkip() },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(stringResource(R.string.login_skip), fontSize = LinNasType.BODY_SMALL.sp, color = c.textDim)

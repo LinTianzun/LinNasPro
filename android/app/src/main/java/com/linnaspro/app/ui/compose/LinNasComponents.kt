@@ -22,9 +22,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.common.EmptyKind
 import com.linnaspro.app.ui.common.EmptyStateView
@@ -84,7 +86,7 @@ fun ConfirmDialog(
                 Text(confirmText, color = if (destructive) lin.danger else lin.primary)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = lin.primary) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = lin.primary) } },
     )
 }
 
@@ -101,7 +103,7 @@ fun ScreenTopBar(
             modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onBack) { Text("返回", color = lin.primary, fontSize = LinNasType.BODY_SMALL.sp) }
+            TextButton(onClick = onBack) { Text(stringResource(R.string.action_back), color = lin.primary, fontSize = LinNasType.BODY_SMALL.sp) }
             Text(
                 title,
                 modifier = Modifier.weight(1f),

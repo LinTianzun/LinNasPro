@@ -149,8 +149,8 @@ private fun SubRowBody(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                // 1.3× 字号下双行标题 + 副标题仍要保证行高不重叠。
-                .heightIn(min = 44.dp)
+                // 触控目标 ≥48dp(审核要求);1.3× 字号下双行标题 + 副标题仍要保证行高不重叠。
+                .heightIn(min = 48.dp)
                 // 按压缩放前先按行内圆角裁剪,避免行四角的透明区一起缩放造成"椭圆"观感
                 .clip(RoundedCornerShape(11.dp))
                 // P2:可点击行给按压反馈(缩放+压暗),不可点击行不加,避免"点了没反应"的错觉
@@ -299,7 +299,7 @@ fun SubKV(label: String, value: String, onClick: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

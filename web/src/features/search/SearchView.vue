@@ -25,6 +25,7 @@ import {
   pushRecentSearch,
   type SearchViewMode,
 } from '@/lib/searchView'
+import { searchHotWords, searchHotTestId } from './searchHotWords'
 
 const app = useAppStore()
 const tasks = useTaskStore()
@@ -66,7 +67,7 @@ const pdfOnly = ref(false)
 /** 最近搜索(最多 8 条,仅搜索成功后写入) */
 const recent = ref<string[]>(parseRecentSearches(localStorage.getItem(RECENT_SEARCH_KEY)))
 /** 热门搜索:空关键词时的静态推荐(无需后端;点击即回填并搜索)。 */
-const HOT_SEARCHES = ['照片', '文档', '视频', '音乐', 'PDF']
+const hotSearches = searchHotWords()
 /** 展开显示片段的正文命中 */
 const expanded = ref(new Set<string>())
 
@@ -346,12 +347,12 @@ onMounted(() => {
       <div v-if="!q" class="search__hot" data-testid="search-hot">
         <span class="search__hot-label">热门</span>
         <LnBtn
-          v-for="h in HOT_SEARCHES"
+          v-for="h in hotSearches"
           :key="h"
           class="search__hot-item"
           size="sm"
           variant="ghost"
-          :data-testid="`search-hot-${h}`"
+          :data-testid="searchHotTestId(h)"
           @click="runRecent(h)"
         >{{ h }}</LnBtn>
       </div>
@@ -883,6 +884,10 @@ mark.search__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 2
 mark.scard__hit { padding: 0 1px; border-radius: 3px; background: rgb(250 204 21 / 30%); color: var(--l-text); font-weight: 600; }
 .scard__dots { color: var(--l-text-dim); }
 .scard__more { margin: 0 12px 10px; color: var(--l-primary); font-size: var(--fs-caption); }
+
+/* 命中区扩展(不改视觉):伪元素把可点区撑到 ≥36 桌面 / ≥44 移动 */
+.src-scope, .src-chip, .search__order, .search__vt, .srow__dl, .src-bar__clear { position: relative; }
+.src-scope::after, .src-chip::after, .search__order::after, .search__vt::after, .srow__dl::after, .src-bar__clear::after { content: ''; position: absolute; inset: -7px; border-radius: inherit; }
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
 @media (max-width: 720px) {

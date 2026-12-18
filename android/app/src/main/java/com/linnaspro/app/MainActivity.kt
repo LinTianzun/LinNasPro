@@ -55,6 +55,7 @@ import com.linnaspro.app.ui.sheet.FormAction
 import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
+import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.upload.UploadService
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
@@ -264,7 +265,8 @@ class MainActivity : AppCompatActivity(), TabHost {
                 transferTab.refreshDownloadDir()
                 toast("下载将保存到「$name」")
             } catch (e: Exception) {
-                toast("无法使用该文件夹:${e.message ?: "权限被拒绝"}")
+                ErrorText.logError(e)
+                toast(ErrorText.friendlyText(this@MainActivity, e, R.string.err_generic))
             }
         }
 
@@ -307,7 +309,8 @@ class MainActivity : AppCompatActivity(), TabHost {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                toast("检查离线下载状态失败:${e.message ?: "未知错误"}")
+                ErrorText.logError(e)
+                toast(ErrorText.friendlyText(this@MainActivity, e, R.string.err_generic))
             }
         }
         binding = ActivityMainBinding.inflate(layoutInflater)

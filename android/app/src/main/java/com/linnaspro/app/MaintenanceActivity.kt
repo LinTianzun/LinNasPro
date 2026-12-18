@@ -5,6 +5,7 @@ import com.linnaspro.app.ui.sheet.FormField
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
 import com.linnaspro.app.ui.sheet.SheetHost
+import com.linnaspro.app.ui.errtext.ErrorText
 
 import android.content.Intent
 import android.widget.EditText
@@ -53,7 +54,8 @@ class MaintenanceActivity : ScreenScaffold() {
                 withContext(Dispatchers.IO) { client.settingsInfo() }
             } catch (e: Exception) {
                 loadingState.value = false
-                errorState.value = e.message ?: getString(R.string.maint_read_failed_body)
+                ErrorText.logError(e)
+                errorState.value = ErrorText.friendlyText(this@MaintenanceActivity, e, R.string.maint_read_failed_body)
                 return@launch
             }
             settings = info
@@ -208,7 +210,8 @@ class MaintenanceActivity : ScreenScaffold() {
                                     toast(getString(R.string.state_saved))
                                     load()
                                 } catch (e: Exception) {
-                                    toast(getString(R.string.save_failed, e.message ?: ""))
+                                    ErrorText.logError(e)
+                                    toast(ErrorText.friendlyText(this@MaintenanceActivity, e, R.string.err_generic))
                                 }
                             }
                         },
@@ -236,7 +239,8 @@ class MaintenanceActivity : ScreenScaffold() {
                 )
                 load()
             } catch (e: Exception) {
-                toast(getString(R.string.maint_cleanup_failed, e.message ?: ""))
+                ErrorText.logError(e)
+                toast(ErrorText.friendlyText(this@MaintenanceActivity, e, R.string.err_generic))
             }
         }
     }
@@ -248,7 +252,8 @@ class MaintenanceActivity : ScreenScaffold() {
                 toast(getString(R.string.maint_reindex_started))
                 load()
             } catch (e: Exception) {
-                toast(getString(R.string.maint_reindex_failed, e.message ?: ""))
+                ErrorText.logError(e)
+                toast(ErrorText.friendlyText(this@MaintenanceActivity, e, R.string.err_generic))
             }
         }
     }

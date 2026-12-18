@@ -245,13 +245,22 @@ data class ChoiceSheetState(
     val closeLabel: String,
 )
 
-/** 列表型弹层的一行:图标 + 标题 + 可选副标题 + 可选右值。 */
+/**
+ * 列表型弹层的一行:图标 + 标题 + 可选副标题 + 可选右值。
+ *
+ * `enabled = false` 表示**纯信息行**(只展示内容,没有动作)。这类行过去靠 `onClick = {}`
+ * 表达,组件仍给整行挂了 `.clickable`,于是出现「按压有水波纹、点了什么也不发生」的
+ * 死点击(Android UI 审核 P3-13)。现在由组件自己决定要不要挂点击:
+ * - `enabled = true`(默认):行为旧一样,点击 → 触感 + 关闭弹层 + `onClick()`;
+ * - `enabled = false`:不挂 `.clickable`、不响应点击,标题降为次级色以示不可操作。
+ */
 data class ListSheetRow(
     val title: String,
     val subtitle: String? = null,
     val value: String? = null,
     val iconRes: Int? = null,
     val onClick: () -> Unit,
+    val enabled: Boolean = true,
 )
 
 /** 列表型弹层的分组标题(收藏 / 最近 / 继续观看 这类多段列表用)。 */
@@ -458,15 +467,21 @@ fun ListSheet(state: ListSheetState, onDismiss: () -> Unit) {
                     }
                     state.rows.forEach { row ->
                         val rowShape = RoundedCornerShape(LinNasRadius.ROW.dp)
+                        // 纯信息行(enabled = false)不挂 .clickable:否则会有按压水波纹却什么都不发生。
+                        val clickModifier = if (row.enabled) {
+                            Modifier.clickable {
+                                Haptics.tap(view)
+                                onDismiss()
+                                row.onClick()
+                            }
+                        } else {
+                            Modifier
+                        }
                         Row(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(rowShape)
-                                .clickable {
-                                    Haptics.tap(view)
-                                    onDismiss()
-                                    row.onClick()
-                                }
+                                .then(clickModifier)
                                 .padding(horizontal = LinNasSpace.rowInner, vertical = LinNasSpace.rowInner),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -480,7 +495,7 @@ fun ListSheet(state: ListSheetState, onDismiss: () -> Unit) {
                                 Spacer(Modifier.width(12.dp))
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(row.title, color = lin.text)
+                                Text(row.title, color = if (row.enabled) lin.text else lin.textDim)
                                 row.subtitle?.let { Text(it, color = lin.textDim) }
                             }
                             row.value?.let {

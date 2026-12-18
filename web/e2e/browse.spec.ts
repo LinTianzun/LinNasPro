@@ -107,15 +107,14 @@ test.describe('我的文件', () => {
     await expect(page.getByTestId('detail-empty')).toBeVisible()
   })
 
-  test('详情空态:展示当前目录的文件夹数、文件数与合计大小', async ({ page }) => {
+  test('详情空态:展示当前范围与位置(文件夹/文件/合计已下沉到头与左栏)', async ({ page }) => {
     await page.getByTestId('lib-card-lib1').dblclick()
     const stats = page.getByTestId('detail-idle-stats')
     await expect(stats).toBeVisible()
-    await expect(stats).toContainText('文件夹')
-    await expect(stats).toContainText('文件')
-    await expect(stats).toContainText('合计')
-    // mock 目录是 1 个文件夹 + 2 个文件,合计里带视频的体积
-    await expect(stats).toContainText('GB')
+    // 12-04 #6:闲置详情不再重复统计,只保留「范围」与「位置」,数字交给页头与左栏。
+    await expect(stats).toContainText('范围')
+    await expect(stats).toContainText('家庭影音')
+    await expect(stats).toContainText('位置')
   })
 
   test('详情预览:图片/视频出真实缩略图,文档回退图标', async ({ page }) => {

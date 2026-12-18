@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.linnaspro.app.ui.notify.NotifyFilter
+import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.ui.notify.NotifyItem
 import com.linnaspro.app.ui.notify.NotifyLinkTarget
 import com.linnaspro.app.ui.notify.NotificationPage
@@ -59,7 +60,8 @@ class NotificationCenterActivity : ScreenScaffold() {
                 unread = page.unread
                 loading = false
             }.onFailure { e ->
-                error = e.message
+                ErrorText.logError(e)
+                error = ErrorText.friendlyText(this@NotificationCenterActivity, e, R.string.notify_read_failed_body)
                 loading = false
             }
         }

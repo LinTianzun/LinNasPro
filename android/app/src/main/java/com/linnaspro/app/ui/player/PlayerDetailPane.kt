@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LocalLinNasColors
-import androidx.compose.ui.res.stringResource
 
 /**
  * 竖屏详情区的状态(C1b 阶段5)。
@@ -297,26 +296,33 @@ private fun DetailItems(
         ActionCell(R.drawable.ic_player_quality, stringResource(R.string.player_quality_title), Modifier.weight(1f).padding(start = 8.dp), onQuality)
         ActionCell(R.drawable.ic_player_subtitle, stringResource(R.string.player_subtitle), Modifier.weight(1f).padding(start = 8.dp), onSubtitle)
         if (detail.showPip) {
-            ActionCell(R.drawable.ic_player_pip, stringResource(R.string.player_pip), Modifier.weight(1f).padding(start = 8.dp), onPip)
+            ActionCell(
+                R.drawable.ic_player_pip,
+                stringResource(R.string.player_pip),
+                Modifier.weight(1f).padding(start = 8.dp),
+                onPip,
+                contentDescription = stringResource(R.string.player_pip_desc),
+            )
         }
         ActionCell(R.drawable.ic_more, stringResource(R.string.player_more), Modifier.weight(1f).padding(start = 8.dp), onMore)
     }
 }
 
 @Composable
-private fun ActionCell(iconRes: Int, label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun ActionCell(iconRes: Int, label: String, modifier: Modifier, onClick: () -> Unit, contentDescription: String = label) {
     val colors = LocalLinNasColors.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(colors.surfaceHigh)
             .clickable(onClick = onClick)
+            .heightIn(min = 64.dp)
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(
             painter = painterResource(iconRes),
-            contentDescription = label,
+            contentDescription = contentDescription,
             colorFilter = ColorFilter.tint(colors.primary),
             modifier = Modifier.size(22.dp),
         )
@@ -324,6 +330,8 @@ private fun ActionCell(iconRes: Int, label: String, modifier: Modifier, onClick:
             text = label,
             color = colors.textDim,
             fontSize = LinNasType.CAPTION.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
     }

@@ -47,7 +47,8 @@ test.describe('总览:卡片位置', () => {
   })
 })
 
-// 总览:继续观看(接口没有 found 字段,旧代码用 i.found 过滤导致永远为空)
+// 总览:继续观看(接口没有 found 字段,旧代码用 i.found 过滤导致永远为空;
+// 现在只列视频条目,与 Android 媒体页 MediaWatchCard 口径一致)
 test.describe('总览:继续观看', () => {
   const NOW = Math.floor(Date.now() / 1000)
 
@@ -61,7 +62,7 @@ test.describe('总览:继续观看', () => {
         body: JSON.stringify({
           items: [
             { vpath: '/lib1/2024年春节.mp4', position: 120, duration: 600, updated: NOW - 60 },
-            { vpath: '/lib1/家庭照片/合影.jpg', position: 30, duration: 120, updated: NOW - 7200 },
+            { vpath: '/lib1/家庭录像/第二段.mp4', position: 30, duration: 120, updated: NOW - 7200 },
           ],
         }),
       }),

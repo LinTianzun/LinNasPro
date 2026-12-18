@@ -1353,14 +1353,16 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   height: 44px;
 }
 .stv__chart-wait-bar {
-  height: 6px;
+  width: 100%;
+  height: 12px;
 }
 .stv__chart-wait-bar--short {
   width: 62%;
+  height: 10px;
 }
 .stv__chart-wait-tip {
   font-size: var(--fs-xs);
@@ -1663,6 +1665,9 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
     background var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease);
 }
+/* 命中区:透明覆盖层,扩大可点击范围(审核 §三.6 桌面 ≥36 / 移动 ≥44),不改变视觉布局 */
+.stv__op, .stv__switch, .stv__kexp { position: relative; }
+.stv__op::after, .stv__switch::after, .stv__kexp::after { content: ''; position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: 36px; height: 36px; }
 .stv__switch:disabled {
   opacity: 0.45;
 }
@@ -2077,6 +2082,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
     height: 36px;
   }
 }
+@media (max-width: 900px) { .stv__op::after, .stv__switch::after, .stv__kexp::after { width: 44px; height: 44px; } }
 @keyframes stvSkeleton {
   from {
     background-position: 200% 0;

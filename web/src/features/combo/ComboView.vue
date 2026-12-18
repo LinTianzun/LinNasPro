@@ -14,6 +14,7 @@ import LnModal from '@/components/ui/LnModal.vue'
 import LnField from '@/components/ui/LnField.vue'
 import { collectionAddEntries, collectionDelete, collectionEntries, collectionRename, collectionRemoveEntries } from '@/api/modules/collection'
 import ComboAddModal from './ComboAddModal.vue'
+import ComboNoId from './ComboNoId.vue'
 import { comboStats, rankEntries, sortGrouped } from './comboOrder'
 import { useComboDrag } from './useComboDrag'
 import { useComboFlat } from './useComboFlat'
@@ -23,6 +24,7 @@ import type { ComboKind } from './comboTypes'
 import { ls, rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import type { FolderEntryMeta } from '@/api/modules/favorites'
 import { useFavFolderStore } from '@/stores/favfolder'
+import { useCollectionStore } from '@/stores/collection'
 import { useBrowseStore } from '@/stores/browse'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
 import { useAppStore } from '@/stores/app'
@@ -73,6 +75,7 @@ const emit = defineEmits<{
 const route = useRoute()
 const router = useRouter()
 const favStore = useFavFolderStore()
+const collStore = useCollectionStore()
 const browse = useBrowseStore()
 const player = usePlayerStore()
 const viewer = useImageViewerStore()
@@ -151,6 +154,9 @@ const {
 
 const isGrid = computed(() => browse.mode === 'grid')
 const existingPaths = computed(() => entries.value.map((e) => e.vpath))
+const openNoIdOption = (item: { id: string; name: string }) =>
+  router.push({ path: '/combo', query: { kind: kind.value, id: item.id, name: item.name } })
+const goScope = () => router.push({ path: '/browse', query: { scope: scopeKey.value } })
 const scopeKey = computed(() => (kind.value === 'favfolder' ? 'favorites' : 'collections'))
 const kindLabel = computed(() => (kind.value === 'favfolder' ? '收藏夹' : '合集'))
 /** 面包屑第 1 段:图标与文案和侧栏/页头的范围一致(我的收藏=star,我的合集=film)。 */
@@ -225,7 +231,12 @@ function openFlat(f: ComboFlatFile): void {
 
 async function load(force = false) {
   if (!id.value) {
-    error.value = '缺少 id'
+    error.value = ''
+    loading.value = false
+    entries.value = []
+    clearFlat()
+    const s = kind.value === 'favfolder' ? favStore : collStore
+    if (!s.items.length) void s.load()
     return
   }
   loading.value = true
@@ -836,7 +847,12 @@ async function deleteCombo() {
       </div>
     </template>
     <template v-else>
-      <LnSpinner v-if="loading && entries.length === 0" class="combo__loading" />
+      <ComboNoId
+        v-if="!id" :kind-label="kindLabel" :scope-label="scopeLabel" :icon="scopeIcon"
+        :fav-items="favStore.items" :coll-items="collStore.items"
+        @open="openNoIdOption" @goscope="goScope"
+      />
+      <LnSpinner v-else-if="loading && entries.length === 0" class="combo__loading" />
       <LnErrorState v-else-if="error" :hint="error" :busy="loading" @retry="load" />
       <template v-else>
       <LnEmptyState
@@ -1107,9 +1123,9 @@ async function deleteCombo() {
 /* 第 2 行收紧内边距腾宽度:按钮 8px、分类胶囊 6px、视图切换 28px。 */
 .combo__bar-l2 .combo__filter { width: 160px; flex: 0 0 160px; }
 .combo__bar-l2 .ln-btn { padding-left: 8px; padding-right: 8px; }
-.combo__bar-l2 .combo__cat { padding: 0 4px; }
+.combo__bar-l2 .combo__cat { padding: 0 4px; height: 30px; }
 .combo__bar-l2 .combo__cats { gap: 2px; flex: 0 0 auto; }
-.combo__bar-l2 .combo__seg button { width: 24px; }
+.combo__bar-l2 .combo__seg button { width: 24px; height: 30px; }
 /* 「最近」与上级页 browse__recent--tool 同形态:图标 + 文字,固定高度不压缩。 */
 .combo__recent {
   display: inline-flex;
@@ -1444,6 +1460,9 @@ async function deleteCombo() {
 }
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
+.combo__back, .combo__more, .combo__seg button, .combo__cat, .combo__recent, .crow__rm { position: relative; }
+.combo__back::after, .combo__more::after, .combo__seg button::after, .combo__cat::after, .combo__recent::after, .crow__rm::after { content: ''; position: absolute; inset: -3px -8px; border-radius: inherit; }
+
 @media (max-width: 720px) {
   .combo__title { font-size: var(--fs-xl); }
 }

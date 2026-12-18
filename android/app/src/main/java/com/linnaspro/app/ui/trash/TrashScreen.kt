@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -187,10 +188,10 @@ fun TrashScreen(
                     )
                 }
             }
-            if (!state.readOnly) {
+            if (!state.readOnly && !state.empty) {
                 item(key = "actions") {
                     FooterActions(
-                        enabled = !state.empty,
+                        enabled = true,
                         onRestoreAll = onRestoreAll,
                         onEmpty = onEmpty,
                     )
@@ -220,7 +221,7 @@ private fun TopBar(onBack: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
@@ -403,9 +404,9 @@ private fun TrashRowItem(
                 RestorePill(onClick = { onRestore(row.item) })
             }
             Box(
-                // 「更多」点击区补到 40dp(原 32dp)
+                // 「更多」点击区补到 48dp(原 32dp)
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable { onMore(row.item) },
                 contentAlignment = Alignment.Center,
@@ -450,6 +451,8 @@ private fun RestorePill(onClick: () -> Unit) {
             .clip(shape)
             .border(1.dp, colors.primary.copy(alpha = 0.55f), shape)
             .clickable(onClick = onClick)
+            // 触控命中区 ≥48dp(视觉胶囊高度不变,靠上下 padding 撑大)
+            .heightIn(min = 48.dp)
             .padding(horizontal = 12.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -476,7 +479,7 @@ private fun FooterActions(enabled: Boolean, onRestoreAll: () -> Unit, onEmpty: (
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(44.dp)
+                .height(48.dp)
                 .clip(outlineShape)
                 .border(1.dp, colors.outline.copy(alpha = 0.9f * alpha), outlineShape)
                 .clickable(enabled = enabled, onClick = onRestoreAll),
@@ -493,7 +496,7 @@ private fun FooterActions(enabled: Boolean, onRestoreAll: () -> Unit, onEmpty: (
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(44.dp)
+                .height(48.dp)
                 .clip(dangerShape)
                 .background(colors.danger.copy(alpha = alpha))
                 .clickable(enabled = enabled, onClick = onEmpty),

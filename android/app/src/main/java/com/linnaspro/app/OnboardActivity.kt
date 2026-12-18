@@ -15,6 +15,7 @@ import com.linnaspro.app.ui.onboard.onboardLibrariesFromJson
 import com.linnaspro.app.ui.onboard.onboardNext
 import com.linnaspro.app.ui.onboard.onboardPairContent
 import com.linnaspro.app.ui.backup.BackupActivity
+import com.linnaspro.app.ui.errtext.ErrorText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,7 +71,10 @@ class OnboardActivity : ScreenScaffold() {
                 runCatching { onboardLibrariesFromJson(client.get("/api/libs")) }
             }
             result.onSuccess { libraries = it }
-                .onFailure { error = it.message }
+                .onFailure { e ->
+                    ErrorText.logError(e)
+                    error = ErrorText.friendlyText(this@OnboardActivity, e, R.string.lib_read_failed_body)
+                }
             loading = false
         }
     }

@@ -223,4 +223,26 @@ class SheetDialogsTest {
         val btnCalls = Regex("onClick\\s*=\\s*\\{\\s*confirm\\(\\)\\s*\\}").findAll(source).count()
         assertTrue("确认按钮没有走 confirm()", btnCalls >= 1)
     }
+
+    /**
+     * 列表弹层的纯信息行必须**不可点**(Android UI 审核 P3-13)。
+     *
+     * 根因:重复文件分组这类信息行过去用 `onClick = {}` 表达「没有动作」,但 `ListSheet`
+     * 给每一行都挂了 `.clickable`——于是按压有水波纹、点了什么也不发生,用户以为是坏掉。
+     * 现在 `ListSheetRow.enabled = false` 表示纯信息行:组件不挂 `.clickable`、标题降为次级色。
+     */
+    @Test
+    fun `列表弹层支持不可点的信息行`() {
+        val source = mainFile("ui/sheet/SheetDialogs.kt").readText()
+        assertTrue("ListSheetRow 应支持 enabled 开关", source.contains("val enabled: Boolean = true"))
+        assertTrue(
+            "不可点行不应挂 .clickable(否则又是死点击)",
+            source.contains("val clickModifier = if (row.enabled)"),
+        )
+        assertTrue("不可点行标题应降为次级色", source.contains("if (row.enabled) lin.text else lin.textDim"))
+        // 调用点:存储页重复文件分组与「仅显示前 N 组」提示都是纯信息行。
+        val storage = mainFile("StorageActivity.kt").readText()
+        val infoRows = Regex("enabled\\s*=\\s*false").findAll(storage).count()
+        assertTrue("存储页重复文件分组行应标为不可点(实际 $infoRows 处)", infoRows >= 2)
+    }
 }

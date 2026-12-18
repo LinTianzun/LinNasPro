@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -267,7 +268,8 @@ internal fun SettingsChevronRow(
 private fun SettingsChipButton(label: String, color: Color, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .height(36.dp)
+            // 触控命中区 ≥48dp(视觉胶囊不变,靠上下 padding 撑大)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),

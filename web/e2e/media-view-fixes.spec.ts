@@ -84,7 +84,8 @@ test.describe('截图问题回归:查看器 / 合集 / 媒体库文件夹视图'
     const bar = page.getByTestId('media-video-controls')
     await expect(bar).toBeVisible()
     // 9 = 循环/上一个/播放/下一个/倍速/字幕/静音/画中画/全屏(字幕入口为页内能力对齐新增)
-    await expect(bar.locator('button')).toHaveCount(9)
+    // 只数核心传输按钮(.med__ctl):画质/滤镜(LnBtn)不算入;菜单收起时正好 9 个。
+    await expect(bar.locator('.med__ctl')).toHaveCount(9)
     await expect(page.locator('.med__controls')).toHaveCount(1)
     await expect(page.locator('.med__volume')).toHaveCount(0)
     await expect(bar.locator('input[type=range]')).toHaveCount(1)

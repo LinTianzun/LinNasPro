@@ -298,10 +298,10 @@ internal fun FileListRowItem(
                 contentDescription = stringResource(R.string.action_more),
                 tint = colors.textDim,
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(48.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .clickable { onMore(row, view) }
-                    .padding(12.dp),
+                    .padding(15.dp),
             )
         }
     }

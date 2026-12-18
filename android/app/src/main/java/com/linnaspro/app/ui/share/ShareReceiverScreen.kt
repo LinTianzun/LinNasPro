@@ -265,7 +265,7 @@ private fun TargetRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
             .padding(vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -309,7 +309,7 @@ private fun TargetRow(
 private fun FileRow(file: ShareFileUi, onRemove: () -> Unit) {
     val c = LocalLinNasColors.current
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Brick(drawableOf(file.kind), c.primary)
@@ -333,7 +333,7 @@ private fun FileRow(file: ShareFileUi, onRemove: () -> Unit) {
         Spacer(Modifier.width(6.dp))
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onRemove),
             contentAlignment = Alignment.Center,

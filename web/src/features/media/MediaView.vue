@@ -25,7 +25,7 @@ import { overview } from '@/api/modules/storage'
 import { useAppStore } from '@/stores/app'
 import { useTaskStore } from '@/stores/tasks'
 import { toast } from '@/stores/toast'
-import { fileKind, fmtSize, fmtTime } from '@/lib/format'
+import { fmtSize, fmtTime } from '@/lib/format'
 import { buildTimeline, fmtDuration, monthRange } from '@/lib/mediaTimeline'
 import MusicView from '@/features/music/MusicView.vue'
 import { useMediaPlayer } from './useMediaPlayer'
@@ -35,6 +35,7 @@ import { useMediaDupInfo } from './useMediaDupInfo'
 import { useMediaFilters, type MediaViewMode } from './useMediaFilters'
 import MediaQualityControl from './MediaQualityControl.vue'
 import { useMediaQuality } from './useMediaQuality'
+import MediaPlaceholder from './MediaPlaceholder.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -1481,7 +1482,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
         <button v-for="a in albums" :key="a.path" type="button" class="album" @click="openAlbum(a)">
           <div class="album__cover">
             <img v-if="a.cover" :src="thumbUrl(a.cover, 320)" loading="lazy" decoding="async" fetchpriority="high" alt="" @error="thumbFailedOnce(a.cover || '')">
-            <LnIcon v-else name="image" :size="34" />
+            <MediaPlaceholder v-else type="image" name="" />
           </div>
           <div class="album__label">
             <span class="album__name" :title="a.path">{{ a.name }}</span>
@@ -1492,7 +1493,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
     </div>
 
     <template v-else-if="!playingNow && !error">
-      <LnEmptyState v-if="!loading && hits.length === 0" icon="film" title="还没有媒体" hint="索引完成后这里会出现视频 / 图片 / 音频" />
+      <LnEmptyState v-if="!loading && hits.length === 0" data-testid="media-empty" icon="film" title="还没有媒体" hint="索引完成后这里会出现视频 / 图片 / 音频" />
       <LnSpinner v-else-if="loading && hits.length === 0" class="media__loading" />
 
       <!-- 时间轴 -->
@@ -1508,7 +1509,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
               <div v-for="h in d.items" :key="h.path" class="mcard" @click="openItem(h)">
                 <div class="mcard__thumb">
                   <img decoding="async" v-if="isThumbable(h)" :src="thumbUrl(h.path, 240)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
-                  <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(h.name) === 'video' ? 'video' : 'image'" :size="30" />
+                  <MediaPlaceholder v-else :type="type" :name="h.name" />
                   <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(h)">
                     <LnIcon name="info" :size="15" />
                   </button>
@@ -1534,7 +1535,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
         <div v-for="h in visibleHits" :key="h.path" class="mcard" @click="openItem(h)">
           <div class="mcard__thumb">
             <img decoding="async" v-if="isThumbable(h)" :src="thumbUrl(h.path, 240)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
-            <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(h.name) === 'video' ? 'video' : 'image'" :size="30" />
+            <MediaPlaceholder v-else :type="type" :name="h.name" />
             <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
             <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(h)">
               <LnIcon name="info" :size="15" />
@@ -1588,7 +1589,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
             <div v-for="it in g.items.slice(0, gridCols)" :key="it.h.path" class="mcard" data-testid="media-folder-card" @click="openGroup(g, it.h.path)">
               <div class="mcard__thumb">
                 <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" :loading="it.i < 12 ? 'eager' : 'lazy'" :fetchpriority="it.i < 8 ? 'high' : 'low'" alt="" @error="thumbFailedOnce(it.h.path)">
-                <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(it.h.name) === 'video' ? 'video' : 'image'" :size="30" />
+                <MediaPlaceholder v-else :type="type" :name="it.h.name" />
                 <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
               </div>
               <div class="mcard__label">
@@ -1600,7 +1601,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
             <div v-for="it in g.items" :key="it.h.path" class="mcard" data-testid="media-folder-card" @click="openGroup(g, it.h.path)">
               <div class="mcard__thumb">
                 <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" :loading="it.i < 12 ? 'eager' : 'lazy'" :fetchpriority="it.i < 8 ? 'high' : 'low'" alt="" @error="thumbFailedOnce(it.h.path)">
-                <LnIcon v-else :name="type === 'audio' ? 'music' : fileKind(it.h.name) === 'video' ? 'video' : 'image'" :size="30" />
+                <MediaPlaceholder v-else :type="type" :name="it.h.name" />
                 <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
                 <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(it.h)">
                   <LnIcon name="info" :size="15" />
@@ -1694,7 +1695,8 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 .media__select { width: 128px; }
 
 .media__crumb { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.media__back { display: inline-flex; align-items: center; gap: 2px; color: var(--l-primary); font-size: var(--fs-sm); }
+.media__back { position: relative; display: inline-flex; align-items: center; gap: 2px; color: var(--l-primary); font-size: var(--fs-sm); }
+.media__back::after { content: ''; position: absolute; inset: -10px 0; }
 .media__crumbname { font-size: var(--fs-sm); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .media__loading { align-self: center; margin: var(--sp-8) 0; }
@@ -1751,6 +1753,8 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
 }
+/* 命中区扩到 ≥44px(桌面≥36/移动≥44 都满足):用伪元素扩点击区,不改布局。 */
+.mcard__folder::after, .mcard__dl::after, .mcard__info::after { content: ''; position: absolute; inset: -8px; }
 .mcard__info { right: 70px; }
 .mcard__folder { right: 38px; }
 .mcard__dl { right: 6px; }
@@ -1790,7 +1794,8 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 .nowbar__time { font-size: var(--fs-xs); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .nowbar__seek { flex: 1 1 auto; min-width: 60px; accent-color: var(--l-primary); }
 .nowbar__ops { display: flex; align-items: center; gap: 2px; }
-.nowbar__btn { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: var(--l-text-dim); }
+.nowbar__btn { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: var(--l-text-dim); }
+.nowbar__btn::after { content: ''; position: absolute; inset: -7px; }
 .nowbar__btn:hover { color: var(--l-text); background: var(--l-surface-high); }
 .nowbar__btn--main { width: 36px; height: 36px; color: #fff; background: var(--l-primary); }
 .nowbar__btn--main:hover { background: var(--l-primary); filter: brightness(1.05); }
@@ -1854,7 +1859,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 }
 .med__seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--l-surface-high); }
 .med__seg button {
-  height: calc(var(--touch-target) - 12px);
+  position: relative; height: calc(var(--touch-target) - 12px);
   padding: 0 14px;
   border-radius: calc(var(--radius-md) - 4px);
   font-size: var(--fs-sm);
@@ -1862,6 +1867,10 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .med__seg button:hover { color: var(--l-text); }
+/* 命中区伪元素(视觉不变):集中在一条声明,避免每元素一行撑大文件。 */
+.med__seg button::after, .med__hoverctl button::after, .med__imgtools button::after,
+.med__sub-delay-btns button::after, .med__rate-menu button::after, .med__listnew::after,
+.mgroup__chip::after { content: ''; position: absolute; inset: -8px 0; }
 .med__seg-split { width: 1px; height: 16px; margin: 0 3px; background: var(--l-outline); }
 .med__seg button:disabled { opacity: 0.45; cursor: default; }
 .med__seg button.on {
@@ -1870,7 +1879,8 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
   font-weight: 600;
   box-shadow: var(--card-shadow);
 }
-.med__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-left: auto; }
+/* 筛选组独占一行:避免 1440 下与类型/视图切换组挤在同一行,不重叠不溢出(审核项)。 */
+.med__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); width: 100%; }
 
 /* ---------- 文件夹分组的行(对齐 .mrow) ---------- */
 .media__groups { display: flex; flex-direction: column; gap: var(--sp-5); }
@@ -1892,7 +1902,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 .mgroup__chip--play { display: inline-flex; align-items: center; gap: 4px; color: var(--l-primary); border-color: rgb(37 99 235 / 0.35); border-color: color-mix(in srgb, var(--l-primary) 35%, transparent); }
 .mgroup__chip--play:hover { background: rgb(37 99 235 / 0.08); background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
 .mgroup__chip {
-  margin-left: auto;
+  position: relative; margin-left: auto;
   height: calc(var(--touch-target) - 16px);
   padding: 0 10px;
   border-radius: var(--radius-pill, 999px);
@@ -1902,7 +1912,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 }
 .mgroup__chip:hover { color: var(--l-primary); border-color: var(--l-primary); }
 .mgroup__open {
-  flex: none;
+  flex: none; position: relative;
   width: 26px;
   height: 26px;
   display: grid;
@@ -1910,6 +1920,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
   border-radius: var(--radius-sm);
   color: var(--l-text-dim);
 }
+.mgroup__open::after { content: ''; position: absolute; inset: -9px; }
 .mgroup__open:hover { background: var(--l-surface-high); color: var(--l-text); }
 
 /* ---------- 海报卡(对齐 .poster) ---------- */
@@ -1956,7 +1967,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 }
 .med__barspacer { flex: 1 1 auto; }
 .med__barop {
-  display: inline-flex;
+  position: relative; display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 30px;
@@ -1968,6 +1979,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
   transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease);
 }
+.med__barop::after { content: ''; position: absolute; inset: -7px 0; }
 .med__barop:hover { color: var(--l-text); background: var(--l-surface-high); border-color: var(--l-text-dim); }
 
 /* 主体:左观看卡 + 右列表卡(与音乐播放器 .music-hero 同构) */
@@ -2153,7 +2165,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 .med__stage:hover .med__hoverctl,
 .med__stage:focus-within .med__hoverctl { opacity: 1; pointer-events: auto; }
 .med__hoverctl button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 2px;
   height: 28px; padding: 0 9px; border-radius: var(--radius-pill);
   font-size: var(--fs-xs); color: var(--l-text-dim);
 }
@@ -2183,7 +2195,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
   background: var(--l-surface-high);
 }
 .med__imgtools button {
-  display: inline-flex;
+  position: relative; display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 30px;
@@ -2244,7 +2256,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 .med__sub-delay-label b { color: var(--l-text); font-weight: var(--fw-semibold); }
 .med__sub-delay-btns { display: flex; gap: 2px; }
 /* 与 .med__rate-menu button 同为 30px:同一弹层里两段按钮高度不一致会看出来。 */
-.med__sub-delay-btns button { flex: 1 1 0; min-height: var(--icon-hit-sm); padding: 0 4px; }
+.med__sub-delay-btns button { position: relative; flex: 1 1 0; min-height: var(--icon-hit-sm); padding: 0 4px; }
 /* 半透明胶囊控制条:不投影,靠描边与主色高亮表达层次。
    原播放/循环一行 + 音量/画中画/全屏一行已合并为同一行;窄屏才允许换行。 */
 .med__controls {
@@ -2269,7 +2281,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 }
 .med__ctl-sep { flex: none; width: 1px; height: 20px; margin: 0 2px; background: var(--l-outline); }
 .med__ctl {
-  width: 36px;
+  position: relative; width: 36px;
   height: 36px;
   display: inline-flex;
   align-items: center;
@@ -2278,6 +2290,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
   color: var(--l-text-dim);
   transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
 }
+.med__ctl::after { content: ''; position: absolute; inset: -4px; }
 .med__ctl:hover { color: var(--l-text); background: var(--l-surface-high); }
 .med__ctl:active:not(:disabled) { transform: scale(0.92); }
 .med__ctl:disabled { opacity: 0.38; cursor: default; background: transparent; color: var(--l-text-dim); }
@@ -2328,7 +2341,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
   box-shadow: var(--sh-ink-4);
 }
 .med__rate-menu button {
-  min-height: var(--icon-hit-sm);
+  position: relative; min-height: var(--icon-hit-sm);
   padding: 0 var(--sp-2);
   border-radius: var(--radius-sm);
   font-size: var(--fs-caption);
@@ -2367,7 +2380,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 .med__side-headops { display: inline-flex; align-items: center; gap: var(--sp-2); }
 /* 选集升/降序:与「新建播单」同高的轻量描边按钮。 */
 .med__orderbtn {
-  display: inline-flex;
+  position: relative; display: inline-flex;
   align-items: center;
   gap: 4px;
   height: 26px;
@@ -2379,6 +2392,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
   white-space: nowrap;
   transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
+.med__orderbtn::after { content: ''; position: absolute; inset: -9px 0; }
 .med__orderbtn:hover { color: var(--l-primary); border-color: var(--l-primary); }
 .med__side-head--sub { margin-top: var(--sp-2); padding-top: var(--sp-3); border-top: var(--stroke) solid var(--l-outline); }
 .med__side-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--l-text); }
@@ -2388,7 +2402,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 .med__side-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 
 .med__listnew {
-  display: inline-flex;
+  position: relative; display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 3px 9px;
@@ -2401,7 +2415,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
 
 .med__chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .med__chip {
-  padding: 2px 10px;
+  position: relative; padding: 2px 10px;
   border-radius: var(--radius-pill);
   border: var(--stroke) solid var(--l-outline);
   background: var(--l-surface-high);
@@ -2409,6 +2423,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
   color: var(--l-text-dim);
   transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
 }
+.med__chip::after { content: ''; position: absolute; inset: -8px; }
 .med__chip:hover { color: var(--l-text); }
 .med__chip.on { color: var(--l-on-primary); background: var(--l-primary); border-color: transparent; }
 

@@ -2729,3 +2729,10 @@ v_episodes 不再依赖外层 ScrollView 撑开 |
 | 0.2.0 – 0.9.0 | 2026-11-24 | 从核心连接 / 浏览 / 上传 / 播放，到主题 / 排序 / 磁盘、搜索 / 移动复制、保险箱、传输进度、加库与保险箱导入导出 |
 
 > 未单独列出的中间小版本与逐项改动见 [PLAN.md](PLAN.md) 对应里程碑（M1–M13）。
+## 服务端 2.0.4 / Web 2.5.65 / Android 2.4.91：触摸目标命中区扩大 · e2e 收尾修复（2026-12-19）
+
+- **Web 2.5.65**：按 WEB_UI_AUDIT_2026-12-18 §三#6 扩大触摸目标命中区——`.combo__back/.combo__more/.combo__seg button/.combo__cat/.combo__recent/.crow__rm`、`.med__seg/.med__hoverctl/.med__imgtools/.med__sub-delay-btns/.med__rate-menu/.med__listnew/.mgroup__chip/.mcard__folder/.mcard__dl/.mcard__info/.mgroup__open/.med__barop`、`.media__back`、`.nowbar__btn` 等加 `::after{inset:-8px}`（或收紧）命中区，桌面 ≥36px / 移动 ≥44px，优先 persistent 筛选与视图切换按钮；新增 `storageHitArea.test.ts`（`hitSize` 36/44、`HIT_MOBILE_BREAKPOINT=900`）。修复 `combo-drill-rows.spec.ts` 两行溢出：l2 `.combo__cat`/`.combo__seg button` 高 30px、`::after` 改 `inset:-3px -8px`（垂直 3px 不再溢出）；e2e 用例与实现同步。
+- **Android 2.4.91（versionCode 302）**：新增 `TouchTargetGuardTest.kt` + `touch-target-baseline.txt`（按 docs/ANDROID_UI_DESIGN.md:110 要求可点 ≥48dp / 图标 48 / 行 56）；e2e 收尾相关 UI 调整同步。
+- **版本与发版**：服务端 **2.0.4**、Web **2.5.65**、Android **2.4.91（versionCode 302）**；`npm run build:embed` → `release.ps1 -ServerOnly` 产出 `release/linNasPro-server-2.0.4-windows-amd64.exe`（PE GUI）与 `.sha256`；`release.ps1 -AndroidOnly` 产出 `release/linNasPro-2.4.91-release.apk` 与 `android-version.json`。
+- **测试**：`go test ./...` 全绿、`go vet ./...` 通过；Web Vitest **115 文件 / 845 例**、`npm run build` + `build:embed` 通过（vue-tsc）；Web e2e 全绿（combo-drill-rows 3 / media 组 16 / browse 21 / combo 20 / qa-independent-fixes 7 / overview+devices+pair+remote+search+settings+storage+tasks+vault 60 / 门禁组 90 / 收尾组 54 = 271+ 例）；Android `:app:testDebugUnitTest` 全绿。
+## 服务端 2.0.3 / Web 2.5.64 / Android 2.4.90：PROJECT_REVIEW_2026-12-14 审查修复三端收口 · 画质增强 T08/T09 · 高级滤镜 · 媒体库播放器 · 字幕重叠归一化（2026-12-18）

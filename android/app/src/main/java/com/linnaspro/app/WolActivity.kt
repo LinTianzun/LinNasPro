@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,19 +95,19 @@ class WolActivity : ComponentActivity() {
                         try {
                             repo.wolAdd(name, mac)
                             showAdd = false
-                            toast("已保存")
+                            toast(getString(R.string.state_saved))
                             load()
                         } catch (e: Exception) {
-                            toast("保存失败: ${e.message}")
+                            toast(getString(R.string.save_failed, e.message))
                         }
                     }
                 },
             )
             deleteTarget?.let { h ->
                 ConfirmDialog(
-                    title = "删除主机",
-                    text = "删除「${h.name}」?",
-                    confirmText = "删除",
+                    title = getString(R.string.ui_delete_host),
+                    text = getString(R.string.wol_delete_confirm, h.name),
+                    confirmText = getString(R.string.action_delete),
                     destructive = true,
                     onDismiss = { deleteTarget = null },
                     onConfirm = {
@@ -114,10 +115,10 @@ class WolActivity : ComponentActivity() {
                             try {
                                 repo.wolDelete(h.id)
                                 deleteTarget = null
-                                toast("已删除")
+                                toast(getString(R.string.state_deleted))
                                 load()
                             } catch (e: Exception) {
-                                toast("删除失败: ${e.message}")
+                                toast(getString(R.string.delete_failed, e.message))
                             }
                         }
                     },
@@ -137,7 +138,7 @@ class WolActivity : ComponentActivity() {
                 hosts = repo.wolList()
             } catch (e: Exception) {
                 hosts = emptyList()
-                error = e.message ?: "无法获取唤醒主机列表"
+                error = e.message ?: getString(R.string.ui_couldn_t_load_the_wake)
             } finally {
                 loading = false
             }
@@ -148,9 +149,9 @@ class WolActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 repo.wolSend(h.mac)
-                toast("已向 ${h.mac} 发送唤醒包")
+                toast(getString(R.string.wol_sent, h.mac))
             } catch (e: Exception) {
-                toast("发送失败: ${e.message}")
+                toast(getString(R.string.wol_send_failed, e.message))
             }
         }
     }
@@ -171,23 +172,23 @@ private fun WolScreen(
     Surface(color = lin.ink, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             // 顶栏(对应旧 PageHeader)
-            ScreenTopBar("网络唤醒", onBack, actions = listOf("添加" to onAdd, "刷新" to onRefresh))
+            ScreenTopBar(stringResource(R.string.settings_wol), onBack, actions = listOf(stringResource(R.string.action_add) to onAdd, stringResource(R.string.action_refresh) to onRefresh))
 
             when {
                 loading && hosts.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     CircularProgressIndicator(color = lin.primary)
                 }
-                error != null && hosts.isEmpty() -> EmptyState("读取失败", error!!)
-                hosts.isEmpty() -> EmptyState("还没有保存的唤醒主机", "点右上角「添加」,保存名称与 MAC 地址")
+                error != null && hosts.isEmpty() -> EmptyState(stringResource(R.string.read_failed_title), error!!)
+                hosts.isEmpty() -> EmptyState(stringResource(R.string.ui_no_wake_hosts_saved_yet), stringResource(R.string.ui_tap_add_at_the_top))
                 else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                    item { SectionHeader("唤醒主机") }
+                    item { SectionHeader(stringResource(R.string.ui_wake_host)) }
                     items(hosts, key = { it.id }) { h ->
                         HostRow(h, lin, onClick = { onClick(h) }, onLongClick = { onLongClick(h) })
                         HorizontalDivider(color = lin.outline)
                     }
                     item {
                         Text(
-                            "共 ${hosts.size} 台 · 点按发送唤醒包,长按删除",
+                            stringResource(R.string.wol_host_count, hosts.size),
                             color = lin.textDim, fontSize = 12.sp,
                             modifier = Modifier.padding(vertical = 12.dp),
                         )
@@ -212,12 +213,12 @@ private fun HostRow(h: WolHost, lin: LinNasColors, onClick: () -> Unit, onLongCl
             modifier = Modifier.size(42.dp).background(lin.surfaceHigh, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text("MAC", color = lin.primary, fontSize = 11.sp)
+            Text(stringResource(R.string.wol_mac_badge), color = lin.primary, fontSize = 11.sp)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(h.name.ifBlank { h.mac }, color = lin.text, fontSize = 15.sp)
-            Text("MAC 地址", color = lin.textDim, fontSize = 12.sp)
+            Text(stringResource(R.string.ui_mac_address), color = lin.textDim, fontSize = 12.sp)
         }
         Text(h.mac, color = lin.textDim, fontSize = 12.sp)
     }
@@ -229,22 +230,23 @@ private fun AddHostDialog(onToast: (String) -> Unit, onDismiss: () -> Unit, onSa
     var mac by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("添加唤醒主机") },
+        title = { Text(stringResource(R.string.ui_add_wake_host)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("名称(如 客厅电脑)") }, singleLine = true)
-                OutlinedTextField(value = mac, onValueChange = { mac = it }, label = { Text("MAC(如 AA:BB:CC:DD:EE:FF)") }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(stringResource(R.string.ui_name_e_g_living_room)) }, singleLine = true)
+                OutlinedTextField(value = mac, onValueChange = { mac = it }, label = { Text(stringResource(R.string.ui_mac_e_g_aa_bb)) }, singleLine = true)
             }
         },
         confirmButton = {
+            val macRequired = stringResource(R.string.ui_enter_the_mac_address)
             TextButton(onClick = {
                 if (mac.isBlank()) {
-                    onToast("请填写 MAC")
+                    onToast(macRequired)
                     return@TextButton
                 }
                 onSave(name, mac)
-            }) { Text("保存") }
+            }) { Text(stringResource(R.string.action_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }

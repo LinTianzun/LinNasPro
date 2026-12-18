@@ -339,6 +339,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
   gap: var(--sp-1);
 }
 .stv__ops :deep(.ln-btn) {
+  position: relative;
   width: 26px;
   height: 26px;
   min-height: var(--icon-hit-sm);
@@ -348,6 +349,23 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
   padding: 0;
   border-radius: var(--radius-sm);
   color: var(--l-text-dim);
+  /* 命中区伪元素会超出按钮盒;LnBtn 默认 overflow:hidden 会裁掉它,这里放开 */
+  overflow: visible;
+}
+/* 命中区:透明覆盖层,扩大可点击范围(审核 §三.6 桌面 ≥36 / 移动 ≥44),不改变视觉布局 */
+.stv__ops :deep(.ln-btn::before) {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 36px;
+  height: 36px;
+}
+@media (max-width: 900px) {
+  .stv__ops :deep(.ln-btn::before) {
+    width: 44px;
+    height: 44px;
+  }
 }
 .stv__ops :deep(.ln-btn:hover) {
   color: var(--l-text);

@@ -19,6 +19,7 @@ import com.linnaspro.app.ui.sheet.ListSheet
 import com.linnaspro.app.ui.sheet.ListSheetRow
 import com.linnaspro.app.ui.sheet.ListSheetState
 import com.linnaspro.app.ui.sheet.SheetHost
+import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.space.SpaceNotifyConfig
 import com.linnaspro.app.space.SpaceNotifyScheduler
 import com.linnaspro.app.space.spaceNotifyAccountKey
@@ -184,7 +185,8 @@ class LoginActivity : AppCompatActivity() {
                 state.error = getString(R.string.ui_you_can_sign_in_again)
             } catch (e: Exception) {
                 state.loginEnabled = true
-                state.error = getString(R.string.login_failed_msg, e.message ?: "")
+                ErrorText.logError(e)
+                state.error = ErrorText.friendlyText(this@LoginActivity, e, R.string.err_generic)
             }
         }
     }

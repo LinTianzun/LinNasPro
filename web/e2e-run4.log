@@ -1,0 +1,326 @@
+[WebServer] (node:29272) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (node:31120) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 54 tests using 1 worker
+
+(node:20168) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok  1 [edge] › e2e\audit.spec.ts:40:3 › 操作日志 › 目标列显示具体路径,空目标用「—」占位并可看请求详情 (2.0s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+  ok  2 [edge] › e2e\audit.spec.ts:52:3 › 操作日志 › 写请求带上 X-Audit-Target 头(中文路径百分号编码) (1.6s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok  3 [edge] › e2e\browse-sync.spec.ts:23:1 › 静默同步失败保留列表并给轻提示,恢复后提示消失 (923ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok  4 [edge] › e2e\errors.spec.ts:10:1 › 总览取数失败时显示错误块,重试后恢复 (543ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok  5 [edge] › e2e\errors.spec.ts:33:1 › 断网时顶部出现提示条,恢复后消失 (505ms)
+  ok  6 [edge] › e2e\login.spec.ts:10:3 › 登录链路 › 首次启动显示默认 admin/admin 提示 (334ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok  7 [edge] › e2e\login.spec.ts:18:3 › 登录链路 › 正常登录 → 首次启动向导 (498ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+  ok  8 [edge] › e2e\login.spec.ts:33:3 › 正常状态登录 › 登录后直接进概览页 (505ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/favorites
+[mock] 未拦截的 API:GET http://localhost:5173/api/counts
+  ok  9 [edge] › e2e\login.spec.ts:43:3 › 正常状态登录 › 菜单里能看到核心功能入口 (839ms)
+  ok 10 [edge] › e2e\login.spec.ts:60:3 › 登录失败 › 错误密码显示错误提示 (338ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+[mock] 未拦截的 API:GET http://localhost:5173/api/subtitle?vpath=%2Flib1%2Fbackup%2F%E7%AC%AC10%E9%9B%86.mp4&embedded=1
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback?vpath=%2Flib1%2Fbackup%2F%E7%AC%AC10%E9%9B%86.mp4
+  ok 11 [edge] › e2e\media-order-fit.spec.ts:61:3 › 选集排序 / 图片适应宽度 / 播放页视图段 › 视频选集默认正序自然序,点按钮切反序,播单顺序随之翻转 (1.0s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+[mock] 未拦截的 API:GET http://localhost:5173/api/subtitle?vpath=%2Flib1%2Fbackup%2F%E7%AC%AC10%E9%9B%86.mp4&embedded=1
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback?vpath=%2Flib1%2Fbackup%2F%E7%AC%AC10%E9%9B%86.mp4
+  ok 12 [edge] › e2e\media-order-fit.spec.ts:82:3 › 选集排序 / 图片适应宽度 / 播放页视图段 › 播放页不显示视图选项,只有类型段一处 .med__seg (819ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/media/stats?type=image
+  ok 13 [edge] › e2e\media-order-fit.spec.ts:91:3 › 选集排序 / 图片适应宽度 / 播放页视图段 › 媒体库空列表显示占位引导,而不是空白 (793ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/media/stats?type=image
+[mock] 未拦截的 API:GET http://localhost:5173/api/info?vpath=%2Flib1%2Fbackup%2FScreenshot_010.jpg
+  ok 14 [edge] › e2e\media-order-fit.spec.ts:101:3 › 选集排序 / 图片适应宽度 / 播放页视图段 › 图片列表像视频一样有「全部/文件夹」分类,胶片条滚动条不压住小图下缘 (886ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/media/stats?type=image
+[mock] 未拦截的 API:GET http://localhost:5173/api/info?vpath=%2Flib1%2Fbackup%2FScreenshot_010.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/info?vpath=%2Flib1%2Fbackup%2FScreenshot_001.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/info?vpath=%2Flib1%2Fbackup%2FScreenshot_002.jpg
+[stage] vh=720 portrait=607.6875x360 wide=607.6875x360
+[mock] 未拦截的 API:GET http://localhost:5173/api/info?vpath=%2Flib1%2Fbackup%2FScreenshot_001.jpg
+  ok 15 [edge] › e2e\media-order-fit.spec.ts:122:3 › 选集排序 / 图片适应宽度 / 播放页视图段 › 查看区固定大舞台:横图/竖图舞台尺寸一致且吃满下方留白,适应宽度仍可用 (989ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+  ok 16 [edge] › e2e\media-playback-enhancements.spec.ts:52:3 › 媒体库页内播放界面能力对齐 › 视频:字幕入口 + 断点续播请求 + 悬停预览浮层 (1.3s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/media/stats?type=image
+  ok 17 [edge] › e2e\media-playback-enhancements.spec.ts:120:3 › 媒体库页内播放界面能力对齐 › 图片:滚轮缩放改变 transform,相邻图预取 (840ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+  ok 18 [edge] › e2e\media-playback-enhancements.spec.ts:145:3 › 媒体库页内播放界面能力对齐 › 质感与性能:辉光呼吸动效 + 长队列 content-visibility 渲染优化 (802ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+  ok 19 [edge] › e2e\media-playback-enhancements.spec.ts:185:3 › 媒体库页内播放界面能力对齐 › 滚动还原:从列表中段打开视频,返回后回到原位置 (1.0s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/media/stats?type=image
+  ok 20 [edge] › e2e\media-playback-enhancements.spec.ts:218:3 › 媒体库页内播放界面能力对齐 › 图片胶片条:切换到大序号图片时自动滚到当前小图 (1.3s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback?vpath=%2Flib1%2Fmusic%2F%E6%B3%A1%E6%B2%AB.mp3
+[mock] 未拦截的 API:GET http://localhost:5173/api/raw?vpath=%2Flib1%2Fmusic%2F%E6%B3%A1%E6%B2%AB.mp3
+  ok 21 [edge] › e2e\media-playback-enhancements.spec.ts:243:3 › 媒体库页内播放界面能力对齐 › 音乐:当前曲目加载同目录真实封面 (892ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+  ok 22 [edge] › e2e\media-playback-enhancements.spec.ts:276:3 › 媒体库页内播放界面能力对齐 › 键盘导航:n/p 上下一条,Home/End 首尾 (810ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+  ok 23 [edge] › e2e\media-playback-enhancements.spec.ts:300:3 › 媒体库页内播放界面能力对齐 › 浏览器后退先退出播放界面,不离开媒体库 (809ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 24 [edge] › e2e\media-player-exit.spec.ts:79:3 › 媒体库播放界面:互斥与退出 › 音乐:再点「播放」退出播放界面,回到浏览列表 (845ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/media/stats?type=image
+  ok 25 [edge] › e2e\media-player-exit.spec.ts:98:3 › 媒体库播放界面:互斥与退出 › 音乐播放中切到图片:只剩图片查看器,音乐界面不叠加 (832ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+  ok 26 [edge] › e2e\media-player-exit.spec.ts:111:3 › 媒体库播放界面:互斥与退出 › 音乐播放中切到视频:只剩视频播放器,音乐界面不叠加 (839ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 27 [edge] › e2e\media-player-exit.spec.ts:123:3 › 媒体库播放界面:互斥与退出 › 音乐播放中点「返回媒体库」生效 (808ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/media/stats?type=image
+  ok 28 [edge] › e2e\media-player-exit.spec.ts:137:3 › 媒体库播放界面:互斥与退出 › 图片播放中切到音乐:只剩音乐播放界面,图片查看器不叠加 (824ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+  ok 29 [edge] › e2e\profile.spec.ts:54:1 › 个人中心:显示资料,改显示名后顶栏同步 (745ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+  ok 30 [edge] › e2e\profile.spec.ts:70:1 › 个人中心:从存储库选图、裁剪上传、恢复默认 (1.7s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/settings
+[mock] 未拦截的 API:GET http://localhost:5173/api/server/tls
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/sessions
+  ok 31 [edge] › e2e\profile.spec.ts:94:1 › 用户管理:停用按钮把 disabled 提交到后端 (879ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+  ok 32 [edge] › e2e\profile.spec.ts:123:1 › 个人中心:本地图片上传走裁剪链路 (1.1s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/favorites
+[mock] 未拦截的 API:GET http://localhost:5173/api/counts
+  ok 33 [edge] › e2e\profile.spec.ts:141:1 › 顶栏头像菜单:个人中心与其他项左对齐 (836ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 34 [edge] › e2e\qa-coll-empty-entry.spec.ts:27:3 › 合集空态与回收站筛选 › 空合集也能进入,展示空态 CTA 而不是一句提示 (946ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2Fdocs%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+  ok 35 [edge] › e2e\qa-coll-empty-entry.spec.ts:43:3 › 合集空态与回收站筛选 › 「加入合集」弹窗打开时立刻拉取已有合集 (889ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 36 [edge] › e2e\qa-coll-empty-entry.spec.ts:54:3 › 合集空态与回收站筛选 › 回收站筛选是可主题化的自定义下拉 (848ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=480&vpath=%2F%E7%AC%AC02%E9%9B%86.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+[mock] 未拦截的 API:GET http://localhost:5173/api/subtitle?vpath=%2Flib1%2F%E7%AC%AC%E4%B8%80%E5%AD%A3%2F%E7%AC%AC02%E9%9B%86.mp4&embedded=1
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback?vpath=%2Flib1%2F%E7%AC%AC%E4%B8%80%E5%AD%A3%2F%E7%AC%AC02%E9%9B%86.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/subtitle?vpath=%2Flib1%2F%E7%AC%AC%E4%B8%80%E5%AD%A3%2F%E7%AC%AC02%E9%9B%86.mp4&embedded=1
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback?vpath=%2Flib1%2F%E7%AC%AC%E4%B8%80%E5%AD%A3%2F%E7%AC%AC02%E9%9B%86.mp4
+  ok 37 [edge] › e2e\qa-flat-compact-independent.spec.ts:137:3 › QA 独立复验:合集根视图展平与双击播单 › 两文件夹+乱序剧集+直存+重复路径:展平 5 集自然序,3 media/0 ls,双击播单恰好 5 条 (1.4s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 38 [edge] › e2e\qa-flat-compact-independent.spec.ts:185:3 › QA 独立复验:合集根视图展平与双击播单 › 直存文件条目与 media 命中跨源去重:反斜杠变体不产生第六条 (930ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 39 [edge] › e2e\qa-flat-compact-independent.spec.ts:201:3 › QA 独立复验:合集根视图展平与双击播单 › 空合集与失效目录:不渲染展平空壳,失效条目被跳过 (1.0s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 40 [edge] › e2e\qa-flat-compact-independent.spec.ts:228:3 › QA 独立复验:合集根视图展平与双击播单 › 收藏夹不展平文件夹内容 (947ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 41 [edge] › e2e\qa-flat-compact-independent.spec.ts:249:3 › QA 独立复验:合集根视图展平与双击播单 › 刷新使展平缓存失效:重新发出 3 个 media 请求 (1.1s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 42 [edge] › e2e\qa-flat-compact-independent.spec.ts:264:3 › QA 独立复验:合集根视图展平与双击播单 › 索引未覆盖时降级按文件夹 ls,不出现每文件夹多次的 N+1 (1.0s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=240&vpath=%2Flib1%2Fbackup%2F%E7%AC%AC01%E9%9B%86.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=240&vpath=%2Flib1%2Fbackup%2F%E7%AC%AC02%E9%9B%86.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=240&vpath=%2Flib1%2Fbackup%2F%E7%AC%AC03%E9%9B%86.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=240&vpath=%2Flib1%2Fbackup%2F%E7%AC%AC04%E9%9B%86.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=240&vpath=%2Flib1%2Fbackup%2F%E7%AC%AC05%E9%9B%86.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+[mock] 未拦截的 API:GET http://localhost:5173/api/subtitle?vpath=%2Flib1%2Fbackup%2F%E7%AC%AC01%E9%9B%86.mp4&embedded=1
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback?vpath=%2Flib1%2Fbackup%2F%E7%AC%AC01%E9%9B%86.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+[mock] 未拦截的 API:GET http://localhost:5173/api/subtitle?vpath=%2Flib1%2Fbackup%2F%E7%AC%AC60%E9%9B%86.mp4&embedded=1
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback?vpath=%2Flib1%2Fbackup%2F%E7%AC%AC60%E9%9B%86.mp4
+  ok 43 [edge] › e2e\qa-flat-compact-independent.spec.ts:307:3 › QA 独立复验:播放列表紧凑化与图片留白 › 60 项视频:行高 ≤36、文件与父目录同行、容器内部滚动、整页不被拉长 (906ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/media/stats?type=image
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=240&vpath=%2Flib1%2Fbackup%2FIMG_01.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=240&vpath=%2Flib1%2Fbackup%2FIMG_02.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=240&vpath=%2Flib1%2Fbackup%2FIMG_03.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=240&vpath=%2Flib1%2Fbackup%2FIMG_04.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=240&vpath=%2Flib1%2Fbackup%2FIMG_05.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/info?vpath=%2Flib1%2Fbackup%2FIMG_01.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/raw?vpath=%2Flib1%2Fbackup%2FIMG_02.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/raw?vpath=%2Flib1%2Fbackup%2FIMG_03.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/raw?vpath=%2Flib1%2Fbackup%2FIMG_01.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_01.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_02.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_03.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_04.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_05.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_06.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_07.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_08.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_09.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_10.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_11.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_12.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_13.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_14.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_15.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_16.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_17.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_18.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_19.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_20.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_21.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2Fbackup%2FIMG_22.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/info?vpath=%2Flib1%2Fbackup%2FIMG_60.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/raw?vpath=%2Flib1%2Fbackup%2FIMG_59.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/raw?vpath=%2Flib1%2Fbackup%2FIMG_58.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/raw?vpath=%2Flib1%2Fbackup%2FIMG_60.jpg
+  ok 44 [edge] › e2e\qa-flat-compact-independent.spec.ts:346:3 › QA 独立复验:播放列表紧凑化与图片留白 › 图片查看器:无 short 空壳、行高 ≤36、列表贴侧卡底部、高亮与自动滚动仍在 (826ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=240&vpath=%2Flib1%2FQA%E7%8B%AC%E7%AB%8B%E8%A7%86%E9%A2%91.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+[mock] 未拦截的 API:GET http://localhost:5173/api/subtitle?vpath=%2Flib1%2FQA%E7%8B%AC%E7%AB%8B%E8%A7%86%E9%A2%91.mp4&embedded=1
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback?vpath=%2Flib1%2FQA%E7%8B%AC%E7%AB%8B%E8%A7%86%E9%A2%91.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/stream?vpath=%2Flib1%2FQA%E7%8B%AC%E7%AB%8B%E8%A7%86%E9%A2%91.mp4&retry=0
+[mock] 未拦截的 API:GET http://localhost:5173/api/media/stats?type=image
+[mock] 未拦截的 API:GET http://localhost:5173/api/info?vpath=%2Flib1%2FQA%E7%8B%AC%E7%AB%8B%E5%9B%BE%E7%89%87.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/raw?vpath=%2Flib1%2FQA%E7%8B%AC%E7%AB%8B%E5%9B%BE%E7%89%87.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=120&vpath=%2Flib1%2FQA%E7%8B%AC%E7%AB%8B%E5%9B%BE%E7%89%87.jpg
+  ok 45 [edge] › e2e\qa-flat-compact-independent.spec.ts:375:3 › QA 独立复验:播放列表紧凑化与图片留白 › 三态隔离:视频→图片→音乐,每屏只显示本类型内容 (870ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/favfolders
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=320&vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+[mock] 未拦截的 API:GET http://localhost:5173/api/subtitle?vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4&embedded=1
+[mock] 未拦截的 API:GET http://localhost:5173/api/stream?vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback?vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+  ok 46 [edge] › e2e\qa-seek-preview.spec.ts:46:3 › QA 独立验证: R20 悬停预览 › 抽帧失败(503/404)时静默降级:只有 mm:ss 文字,不弹错 (884ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/favfolders
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=320&vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/quality/available?client=pc
+[mock] 未拦截的 API:GET http://localhost:5173/api/subtitle?vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4&embedded=1
+[mock] 未拦截的 API:GET http://localhost:5173/api/stream?vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback?vpath=%2Flib1%2F2024%E5%B9%B4%E6%98%A5%E8%8A%82.mp4
+  ok 47 [edge] › e2e\qa-seek-preview.spec.ts:59:3 › QA 独立验证: R20 悬停预览 › 抽帧成功叠加画面;150ms 防抖使连续移动只发一次请求 (1.6s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_001.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_002.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_003.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_004.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_005.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_006.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_007.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_008.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_009.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_010.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_011.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_012.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_013.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_014.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_015.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_016.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_017.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_018.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_019.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_020.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_021.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_022.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_023.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_024.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_025.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_026.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_027.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_028.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_029.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_030.jpg
+  ok 48 [edge] › e2e\qa-selbar-scroll.spec.ts:31:1 › 多选操作栏:六个操作保持一行,不被挤到第二行 (924ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_001.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_002.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_003.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_004.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_005.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_006.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_007.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_008.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_009.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_010.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_011.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_012.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_013.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_014.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_015.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_016.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_017.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_018.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_019.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_020.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_021.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_022.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_023.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_024.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_025.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_026.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_027.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_028.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_029.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_030.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_031.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_032.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_033.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_034.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_035.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_036.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_037.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_038.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_039.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_040.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_041.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_042.jpg
+[mock] 未拦截的 API:GET http://localhost:5173/api/thumb?w=80&vpath=%2Flib1%2F%E5%9B%BE%E7%89%87_043.jpg
+  ok 49 [edge] › e2e\qa-selbar-scroll.spec.ts:46:1 › 我的文件:静默同步刷新条数不把滚动位置冲回顶部 (3.7s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 50 [edge] › e2e\theme.spec.ts:13:3 › 顶栏主题 › 展开为自绘面板,选项带预览与勾选,切换后主题生效 (608ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+  ok 51 [edge] › e2e\theme.spec.ts:33:3 › 顶栏主题 › 点面板外部关闭,不改变当前主题 (554ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/backup/devices
+[mock] 未拦截的 API:GET http://localhost:5173/api/playback/recent?limit=20
+[mock] 未拦截的 API:GET http://localhost:5173/api/app/version
+[mock] 未拦截的 API:GET http://localhost:5173/api/favorites
+[mock] 未拦截的 API:GET http://localhost:5173/api/counts
+  ok 52 [edge] › e2e\upload.spec.ts:11:3 › 文件上传 › 登录后进浏览页能看到"上传"按钮 (768ms)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/favorites
+[mock] 未拦截的 API:GET http://localhost:5173/api/counts
+  ok 53 [edge] › e2e\upload.spec.ts:27:3 › 文件上传 › 选择文件上传 → 上传面板出现 → 任务完成 (4.0s)
+[mock] 未拦截的 API:GET http://localhost:5173/api/auth/profile
+[mock] 未拦截的 API:GET http://localhost:5173/api/favorites
+[mock] 未拦截的 API:GET http://localhost:5173/api/counts
+  ok 54 [edge] › e2e\upload.spec.ts:54:3 › 文件上传 › 上传过程点暂停 → 已暂停 (4.1s)
+
+  54 passed (1.0m)

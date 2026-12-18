@@ -9,6 +9,7 @@ import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.ConfirmSheet
 import com.linnaspro.app.ui.sheet.ConfirmSheetState
 import com.linnaspro.app.ui.space.SwitchRow
+import com.linnaspro.app.ui.errtext.ErrorText
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,7 +82,8 @@ class LibraryAdminActivity : ScreenScaffold() {
             val libs = try {
                 withContext(Dispatchers.IO) { client.libs() }
             } catch (e: Exception) {
-                errorState.value = e.message ?: getString(R.string.lib_read_failed_body)
+                ErrorText.logError(e)
+                errorState.value = ErrorText.friendlyText(this@LibraryAdminActivity, e, R.string.lib_read_failed_body)
                 loadingState.value = false
                 return@launch
             }
@@ -295,7 +297,8 @@ class LibraryAdminActivity : ScreenScaffold() {
                 load()
                 load()
             } catch (e: Exception) {
-                toast(getString(R.string.save_failed, e.message ?: ""))
+                ErrorText.logError(e)
+                toast(ErrorText.friendlyText(this@LibraryAdminActivity, e, R.string.err_generic))
             }
         }
     }
@@ -320,7 +323,8 @@ class LibraryAdminActivity : ScreenScaffold() {
                 withContext(Dispatchers.IO) { client.reindex() }
                 toast(getString(R.string.lib_reindex_started))
             } catch (e: Exception) {
-                toast(getString(R.string.save_failed, e.message ?: ""))
+                ErrorText.logError(e)
+                toast(ErrorText.friendlyText(this@LibraryAdminActivity, e, R.string.err_generic))
             }
         }
     }
@@ -387,7 +391,8 @@ class LibraryAdminActivity : ScreenScaffold() {
                                     toast(getString(R.string.state_saved))
                                     load()
                                 } catch (e: Exception) {
-                                    toast(getString(R.string.save_failed, e.message ?: ""))
+                                    ErrorText.logError(e)
+                                    toast(ErrorText.friendlyText(this@LibraryAdminActivity, e, R.string.err_generic))
                                 }
                             }
                         },
@@ -415,7 +420,8 @@ class LibraryAdminActivity : ScreenScaffold() {
                                 toast(getString(R.string.state_deleted))
                                 load()
                             } catch (e: Exception) {
-                                toast(getString(R.string.delete_failed, e.message ?: ""))
+                                ErrorText.logError(e)
+                                toast(ErrorText.friendlyText(this@LibraryAdminActivity, e, R.string.err_generic))
                             }
                         }
                     },

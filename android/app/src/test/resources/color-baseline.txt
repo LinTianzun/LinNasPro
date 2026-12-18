@@ -20,7 +20,6 @@
 15	com/linnaspro/app/ui/player/PlayerSheets.kt
 1	com/linnaspro/app/ui/player/PlayerDetailPane.kt
 1	com/linnaspro/app/ui/settings/SettingsAppearanceScreen.kt
-1	com/linnaspro/app/ui/settings/SettingsContentScreen.kt
 1	com/linnaspro/app/ui/vault/SeriesCover.kt
 3	com/linnaspro/app/ui/vault/VaultPanels.kt
 4	com/linnaspro/app/ui/vault/VaultSeriesScreens.kt

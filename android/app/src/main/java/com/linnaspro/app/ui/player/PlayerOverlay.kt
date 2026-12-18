@@ -228,7 +228,7 @@ fun PlayerTopBar(
             .padding(start = 6.dp, top = 6.dp, end = 6.dp, bottom = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlayerIconButton(R.drawable.ic_back, "返回", onBack)
+        PlayerIconButton(R.drawable.ic_back, stringResource(R.string.action_back), onBack)
         MiddleEllipsisText(
             text = title,
             color = Color.White,
@@ -242,8 +242,8 @@ fun PlayerTopBar(
             onClick = onSpeed,
             modifier = Modifier.padding(end = 6.dp),
         )
-        PlayerIconButton(R.drawable.ic_more, "更多", onMore)
-        PlayerIconButton(R.drawable.ic_player_portrait, "退出全屏", onExitFullscreen)
+        PlayerIconButton(R.drawable.ic_more, stringResource(R.string.player_more), onMore)
+        PlayerIconButton(R.drawable.ic_player_portrait, stringResource(R.string.player_exit_fullscreen), onExitFullscreen)
     }
 }
 
@@ -419,12 +419,12 @@ fun PlayerBottomBar(
             Spacer(Modifier.weight(1f))
             PlayerChip(text = ui.aspect, onClick = onAspect)
             Spacer(Modifier.width(4.dp))
-            PlayerChip(text = "字幕", onClick = onSubtitle)
+            PlayerChip(text = stringResource(R.string.player_subtitle), onClick = onSubtitle)
             Spacer(Modifier.width(4.dp))
             PlayerChip(text = ui.speed, onClick = onSpeed)
             if (ui.showEpisodes) {
                 Spacer(Modifier.width(4.dp))
-                PlayerChip(text = "选集", onClick = onEpisodes)
+                PlayerChip(text = stringResource(R.string.player_episodes), onClick = onEpisodes)
             }
         }
     }

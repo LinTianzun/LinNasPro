@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 统一错误文案层(友好文案,原始 e.message 不直接上屏)。词条名统一 err_ 前缀。 -->
+<resources>
+    <string name="err_network_timeout">网络连接超时</string>
+    <string name="err_connect_failed">无法连接到服务器</string>
+    <string name="err_server_unavailable">服务器暂时不可用(HTTP 5xx)</string>
+    <string name="err_rate_limited">请求过于频繁,请稍后再试</string>
+    <string name="err_generic">操作失败,请重试</string>
+</resources>
