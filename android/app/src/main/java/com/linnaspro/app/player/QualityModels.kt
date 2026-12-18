@@ -191,14 +191,16 @@ internal data class ActivateResponse(
  * 与服务端 quality_profile.go 的 FilterKind / SuperResMode / clarity.mode 对齐。
  */
 internal object QualityWhitelist {
-    /** 滤镜 kind → 允许的区间(可选校验;[QualityFilter] 的 value 必须在区间内)。 */
+    /** 滤镜 kind → 允许的区间(可选校验;[QualityFilter] 的 value 必须在区间内);与 Web / 服务端白名单一致。 */
     val filterRanges: Map<String, ClosedFloatingPointRange<Double>> = mapOf(
-        "brightness" to 0.2..2.0,
-        "contrast" to 0.2..2.0,
+        "brightness" to 0.0..2.0,
+        "contrast" to 0.0..2.0,
         "saturate" to 0.0..2.0,
         "grayscale" to 0.0..1.0,
         "sepia" to 0.0..1.0,
+        "hue" to -180.0..180.0,
         "blur" to 0.0..20.0,
+        "vignette" to 0.0..1.0,
         "sharpen" to 0.0..2.0,
     )
 

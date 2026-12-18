@@ -88,6 +88,16 @@ test.describe('选集排序 / 图片适应宽度 / 播放页视图段', () => {
     await expect(page.locator('.med__seg')).toHaveCount(1) // 播放后:只剩类型
   })
 
+  test('媒体库空列表显示占位引导,而不是空白', async ({ page }) => {
+    // mock 无任何命中:媒体库显示「还没有媒体」占位
+    await page.route(/\/api\/media\?/, (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) }),
+    )
+    await page.goto('/#/media')
+    await expect(page.getByTestId('media-empty')).toBeVisible()
+    await expect(page.getByTestId('media-empty')).toContainText('还没有媒体')
+  })
+
   test('图片列表像视频一样有「全部/文件夹」分类,胶片条滚动条不压住小图下缘', async ({ page }) => {
     await mockMedia(page)
     await page.goto('/#/media?type=image')

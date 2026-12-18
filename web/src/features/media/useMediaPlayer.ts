@@ -105,6 +105,16 @@ export function useMediaPlayer(deps: { vidHost: Ref<HTMLElement | null>; vidStag
 
   const currentVid = computed(() => vidList.value[vidIndex.value] ?? null)
 
+  /**
+   * 当前视频流时间轴 0 对应的整片绝对秒。
+   * 原画直出(支持 Range)为 0;非原画转码流带 `t=<base>` 从断点续转时由画质层设置,
+   * onVidTime 把 <video> 的相对时间换算成绝对时间,进度条/断点续播/字幕 shift 都按绝对时间。
+   */
+  const vidBase = ref(0)
+  function setVidBase(base: number): void {
+    vidBase.value = Math.max(0, Number.isFinite(base) ? base : 0)
+  }
+
   /** 视频增强:断点续播 / 外挂字幕 / 进度悬停预览(与全屏版 PlayerModal 同源语义)。 */
   const videoExtras = useVideoExtras({
     videoEl: vidEl,
@@ -155,12 +165,16 @@ export function useMediaPlayer(deps: { vidHost: Ref<HTMLElement | null>; vidStag
   function onVidTime() {
     const v = vidEl.value
     if (!v) return
-    vidCur.value = v.currentTime
-    vidDur.value = v.duration || 0
-    vidSeek.value = v.currentTime
+    const base = vidBase.value
+    const absCur = base + v.currentTime
+    const d = v.duration
+    const absDur = Number.isFinite(d) && d > 0 ? base + d : d === Infinity ? Infinity : 0
+    vidCur.value = absCur
+    vidDur.value = absDur
+    vidSeek.value = absCur
     vidPlaying.value = !v.paused
     // 断点续播:节流写入本地 + 服务端进度(直链来源由 composable 内部跳过)。
-    videoExtras.onTimeUpdate(v.currentTime, v.duration || 0)
+    videoExtras.onTimeUpdate(absCur, absDur)
   }
 
   function vidSeekInput(e: Event) {
@@ -168,8 +182,10 @@ export function useMediaPlayer(deps: { vidHost: Ref<HTMLElement | null>; vidStag
     if (!v) return
     // 点击/拖动跳转即结束悬停,避免旧帧覆盖新位置。
     videoExtras.clearSeekPreview()
-    v.currentTime = Number((e.target as HTMLInputElement).value)
-    vidCur.value = v.currentTime
+    const abs = Number((e.target as HTMLInputElement).value)
+    v.currentTime = Math.max(0, abs - vidBase.value)
+    vidCur.value = abs
+    vidSeek.value = abs
   }
   /** 键盘操作进度条:左右 5s,Home/End 到头尾(输入框内不全局拦截,见 onPlayKey)。 */
   function vidSeekKey(e: KeyboardEvent): void {
@@ -338,7 +354,7 @@ export function useMediaPlayer(deps: { vidHost: Ref<HTMLElement | null>; vidStag
   return {
     vidOpen, vidEl, vidCur, vidDur, vidSeek, vidPlaying, vidList, vidIndex, vidOrdered,
     vidLoading, vidError, vidPipOn, vidFullOn, vidNextHint, vidMenu, vidHost, vidStage,
-    vidRetryTick,
+    vidRetryTick, vidBase, setVidBase,
     vidVol, vidMuted, vidRate, vidLoop, vidSubOff, vidSubLabel, vidSubDelay,
     vidTracks, vidActiveTrack, vidSeekHover, vidPreviewTime, vidPreviewLeft, vidPreviewImg,
     vidOnSeekHover, vidClearSeekPreview, vidDelayLabel, vidAdjustDelay, vidResetDelay,

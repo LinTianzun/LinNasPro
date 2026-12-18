@@ -34,7 +34,9 @@ const (
 	FilterSaturate   FilterKind = "saturate"
 	FilterGrayscale  FilterKind = "grayscale"
 	FilterSepia      FilterKind = "sepia"
+	FilterHue        FilterKind = "hue"
 	FilterBlur       FilterKind = "blur"
+	FilterVignette   FilterKind = "vignette"
 	FilterSharpen    FilterKind = "sharpen"
 )
 
@@ -94,15 +96,15 @@ type QualityProfile struct {
 
 // PublicProfile 是脱敏后的客户端视图。
 type PublicProfile struct {
-	ID          string        `json:"id"`
-	Label       string        `json:"label"`
-	Clarity     ClaritySpec   `json:"clarity"`
-	Filters     []FilterSpec  `json:"filters,omitempty"`
-	SuperRes    SuperResSpec  `json:"superRes"`
-	BurnEnabled bool          `json:"burnEnabled"`
-	Note        string        `json:"note"`
-	Available   bool          `json:"available"`
-	Reason      string        `json:"reason,omitempty"`
+	ID          string       `json:"id"`
+	Label       string       `json:"label"`
+	Clarity     ClaritySpec  `json:"clarity"`
+	Filters     []FilterSpec `json:"filters,omitempty"`
+	SuperRes    SuperResSpec `json:"superRes"`
+	BurnEnabled bool         `json:"burnEnabled"`
+	Note        string       `json:"note"`
+	Available   bool         `json:"available"`
+	Reason      string       `json:"reason,omitempty"`
 }
 
 // QualitySettings 是画质增强的全局开关（存在 profiles.json 内）。
@@ -114,7 +116,7 @@ type QualitySettings struct {
 
 const (
 	qualityProfilesFileName = "profiles.json"
-	qualityProfileVersion   = 2
+	qualityProfileVersion   = 3
 
 	qualityMaxWidth      = 3840
 	qualityMinVideoBps   = 200000
@@ -169,38 +171,38 @@ func qualitySeedProfiles() []QualityProfile {
 	return []QualityProfile{
 		{
 			ID: "original", Label: "原画", Enabled: true, UserUsable: true,
-			Clients: []ClientScope{ScopeAnyPC, ScopeAndroid},
-			Clarity: ClaritySpec{Mode: ClarityDirect},
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityDirect},
 			SuperRes: SuperResSpec{Mode: SRModeOff},
-			Note: "原画：不转码，保持源文件画质", Origin: "seed", Revision: 1,
+			Note:     "原画：不转码，保持源文件画质", Origin: "seed", Revision: 1,
 		},
 		{
 			ID: "720p", Label: "720p", Enabled: true, UserUsable: true,
-			Clients: []ClientScope{ScopeAnyPC, ScopeAndroid},
-			Clarity: ClaritySpec{Mode: ClarityTranscode, MaxWidth: 1280, MaxHeight: 720, VideoBps: 1500000, AudioBps: 160000, Container: "frag-mp4"},
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, MaxWidth: 1280, MaxHeight: 720, VideoBps: 1500000, AudioBps: 160000, Container: "frag-mp4"},
 			SuperRes: SuperResSpec{Mode: SRModeOff},
-			Note: "720p：降低码率，省流、解码更流畅；画质略降", Origin: "seed", Revision: 1,
+			Note:     "720p：降低码率，省流、解码更流畅；画质略降", Origin: "seed", Revision: 1,
 		},
 		{
 			ID: "480p", Label: "480p", Enabled: true, UserUsable: true,
-			Clients: []ClientScope{ScopeAnyPC, ScopeAndroid},
-			Clarity: ClaritySpec{Mode: ClarityTranscode, MaxWidth: 854, MaxHeight: 480, VideoBps: 800000, AudioBps: 128000, Container: "frag-mp4"},
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, MaxWidth: 854, MaxHeight: 480, VideoBps: 800000, AudioBps: 128000, Container: "frag-mp4"},
 			SuperRes: SuperResSpec{Mode: SRModeOff},
-			Note: "480p：弱网省流，画质进一步降低", Origin: "seed", Revision: 1,
+			Note:     "480p：弱网省流，画质进一步降低", Origin: "seed", Revision: 1,
 		},
 		{
 			ID: "mobile-lite", Label: "流畅", Enabled: true, UserUsable: true,
-			Clients: []ClientScope{ScopeAnyPC, ScopeAndroid},
-			Clarity: ClaritySpec{Mode: ClarityTranscode, MaxWidth: 1280, MaxHeight: 720, VideoBps: 1500000, AudioBps: 160000, Container: "frag-mp4"},
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, MaxWidth: 1280, MaxHeight: 720, VideoBps: 1500000, AudioBps: 160000, Container: "frag-mp4"},
 			SuperRes: SuperResSpec{Mode: SRModeOff},
-			Note: "更流畅、非插帧", Origin: "seed", Revision: 1,
+			Note:     "更流畅、非插帧", Origin: "seed", Revision: 1,
 		},
 		{
 			ID: "mobile-data", Label: "省流", Enabled: true, UserUsable: true,
-			Clients: []ClientScope{ScopeAnyPC, ScopeAndroid},
-			Clarity: ClaritySpec{Mode: ClarityTranscode, MaxWidth: 854, MaxHeight: 480, VideoBps: 800000, AudioBps: 128000, Container: "frag-mp4"},
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, MaxWidth: 854, MaxHeight: 480, VideoBps: 800000, AudioBps: 128000, Container: "frag-mp4"},
 			SuperRes: SuperResSpec{Mode: SRModeOff},
-			Note: "更省流、非插帧", Origin: "seed", Revision: 1,
+			Note:     "更省流、非插帧", Origin: "seed", Revision: 1,
 		},
 		// ---- 增强档位（传统插值放大 + 锐化 + 色彩增强，非 AI 超分）----
 		{
@@ -283,6 +285,52 @@ func qualitySeedProfiles() []QualityProfile {
 			Filters:  []FilterSpec{{Kind: FilterSharpen, Value: 0.8}, {Kind: FilterContrast, Value: 1.08}, {Kind: FilterSaturate, Value: 1.05}},
 			SuperRes: SuperResSpec{Mode: SRModeOff},
 			Note:     "清晰锐利滤镜：提高锐化与对比；保留源分辨率转码烧录，全端生效",
+			Origin:   "seed", Revision: 1,
+		},
+		// ---- 高级滤镜预设（T09：色相 + 暗角组合）----
+		{
+			ID: "preset-cool", Label: "冷调", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterHue, Value: -10}, {Kind: FilterBrightness, Value: 1.03}, {Kind: FilterContrast, Value: 1.06}, {Kind: FilterSaturate, Value: 1.1}},
+			SuperRes: SuperResSpec{Mode: SRModeOff},
+			Note:     "冷调滤镜：色相偏冷、清爽通透；保留源分辨率转码烧录，全端生效",
+			Origin:   "seed", Revision: 1,
+		},
+		{
+			ID: "preset-sunset", Label: "落日", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterBrightness, Value: 1.04}, {Kind: FilterContrast, Value: 1.1}, {Kind: FilterSaturate, Value: 1.22}, {Kind: FilterHue, Value: -8}, {Kind: FilterSepia, Value: 0.12}, {Kind: FilterVignette, Value: 0.25}},
+			SuperRes: SuperResSpec{Mode: SRModeOff},
+			Note:     "落日滤镜：暖橙色调 + 轻微暗角；保留源分辨率转码烧录，全端生效",
+			Origin:   "seed", Revision: 1,
+		},
+		{
+			ID: "preset-dream", Label: "梦幻", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterBrightness, Value: 1.06}, {Kind: FilterSaturate, Value: 1.15}, {Kind: FilterBlur, Value: 0.5}, {Kind: FilterHue, Value: 6}, {Kind: FilterVignette, Value: 0.15}},
+			SuperRes: SuperResSpec{Mode: SRModeOff},
+			Note:     "梦幻滤镜：柔焦微光 + 淡雅暗角；保留源分辨率转码烧录，全端生效",
+			Origin:   "seed", Revision: 1,
+		},
+		{
+			ID: "preset-noir", Label: "暗夜", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterBrightness, Value: 0.95}, {Kind: FilterContrast, Value: 1.2}, {Kind: FilterSaturate, Value: 0.9}, {Kind: FilterSharpen, Value: 0.3}, {Kind: FilterVignette, Value: 0.5}},
+			SuperRes: SuperResSpec{Mode: SRModeOff},
+			Note:     "暗夜滤镜：低明度高对比 + 明显暗角；保留源分辨率转码烧录，全端生效",
+			Origin:   "seed", Revision: 1,
+		},
+		{
+			ID: "preset-vintage", Label: "复古", Enabled: true, UserUsable: true,
+			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
+			Clarity:  ClaritySpec{Mode: ClarityTranscode, VideoBps: 8000000, AudioBps: 160000, Container: "frag-mp4"},
+			Filters:  []FilterSpec{{Kind: FilterSepia, Value: 0.35}, {Kind: FilterSaturate, Value: 0.85}, {Kind: FilterContrast, Value: 1.05}, {Kind: FilterHue, Value: -5}, {Kind: FilterVignette, Value: 0.3}},
+			SuperRes: SuperResSpec{Mode: SRModeOff},
+			Note:     "复古滤镜：怀旧色调 + 暗角；保留源分辨率转码烧录，全端生效",
 			Origin:   "seed", Revision: 1,
 		},
 	}

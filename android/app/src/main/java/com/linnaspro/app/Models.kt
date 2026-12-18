@@ -1,6 +1,38 @@
 package com.linnaspro.app
 
+import java.security.MessageDigest
+
 // ---------- 数据模型 ----------
+
+// ---------- 缓存作用域(N-A-3) ----------
+
+/**
+ * 从 baseUrl + sessionUser 派生稳定缓存作用域键。
+ *
+ * N-A-3:本地缓存(离线文件 / 播放进度 / 收藏 / 最近)若只按 vpath 缓存,切换服务器或
+ * 多用户服务器切换账号后会用错缓存,造成跨服务器 / 跨用户数据泄漏。
+ * 这里用服务器地址 + 用户名派生一个稳定短哈希作为作用域前缀,让不同作用域的缓存互不碰撞。
+ *
+ * @return baseUrl 为空(未登录 / 单机本地)返回 "local";否则返回 SHA-256 前 16 位十六进制。
+ */
+fun scopeKeyOf(baseUrl: String, sessionUser: String): String {
+    val server = baseUrl.trim().trimEnd('/')
+    if (server.isEmpty()) return "local"
+    val raw = "server:$server|user:$sessionUser"
+    val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+    val hex = StringBuilder(32)
+    for (b in digest) hex.append("%02x".format(b))
+    return hex.substring(0, 16)
+}
+
+/** 作用域键 + 用户 vpath → 存储层使用的带作用域 vpath(用于 Room 主键 / 缓存键)。 */
+fun scopedVpathOf(scope: String, vpath: String): String = "$scope|$vpath"
+
+/** 带作用域 vpath → 还原用户 vpath(作用域前缀后第一个 '|' 之后的部分)。 */
+fun unscopedVpathOf(scoped: String): String = scoped.substringAfter('|')
+
+/** 当前作用域下的用户 vpath(Offline / Playback Store 存储键)。 */
+fun scopedVpath(vpath: String): String = scopedVpathOf(ServerConfig.scopeKey(), vpath)
 
 data class Library(
     val id: String,
@@ -486,6 +518,18 @@ object ServerConfig {
     /** baseUrl 去掉协议与结尾斜杠后的 host(:port),用于展示;地址为空返回 ""。 */
     fun host(): String = baseUrl.trim()
         .removePrefix("https://").removePrefix("http://").trimEnd('/')
+
+    /**
+     * 当前作用域键(N-A-3):由 baseUrl + sessionUser 派生,用于隔离本地缓存。
+     *
+     * 用 runCatching 兜底:单元测试里 Prefs 可能尚未 init,此时 baseUrl/sessionUser 读取会抛
+     * UninitializedPropertyAccessException,统一按「本地」处理,避免测试崩溃。
+     */
+    fun scopeKey(): String {
+        val server = runCatching { baseUrl }.getOrDefault("")
+        val user = runCatching { sessionUser }.getOrDefault("")
+        return scopeKeyOf(server, user)
+    }
 
     /**
      * 界面展示用服务器名:优先服务端自定义显示名(如「客厅NAS」),再拼 host;

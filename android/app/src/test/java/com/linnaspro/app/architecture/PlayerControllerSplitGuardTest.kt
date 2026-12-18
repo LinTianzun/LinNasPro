@@ -64,5 +64,16 @@ class PlayerControllerSplitGuardTest {
         }
         assertFalse("播放列表块不得被复制回主文件", main.readText().contains("fun PlayerController.loadListIndex("))
         assertFalse("媒体信息块不得被复制回主文件", main.readText().contains("fun PlayerController.loadIntro("))
+
+        // 第五批：媒体装载域（媒体项 / 字幕 / 磁盘缓存 / 播放列表解析 / 播放策略纯函数）
+        val mediaItem = File(root, "PlayerMediaItem.kt").readText()
+        for (fn in listOf("updateProgress", "buildMediaItem", "applySubtitle")) {
+            assertTrue("PlayerMediaItem.kt 必须保留 PlayerController.$fn", mediaItem.contains("fun PlayerController.$fn("))
+        }
+        assertTrue("PlayerMediaItem.kt 必须保留 parsePlaylist", mediaItem.contains("fun parsePlaylist("))
+        assertTrue("PlayerMediaItem.kt 必须保留 VAULT_PREFIX", mediaItem.contains("const val VAULT_PREFIX"))
+        assertTrue("PlayerMediaItem.kt 必须保留 VideoCacheStore", mediaItem.contains("object VideoCacheStore"))
+        assertFalse("媒体装载块不得被复制回主文件", main.readText().contains("fun PlayerController.buildMediaItem("))
+        assertFalse("媒体装载块不得被复制回主文件", main.readText().contains("fun PlayerController.applySubtitle("))
     }
 }

@@ -84,9 +84,10 @@ object OfflineStore {
         val result = HashMap<String, File>(wanted.size)
         try {
             for (e in runBlocking { dao(ctx).allOrdered() }) {
-                if (e.status != ST_DONE || e.vpath !in wanted) continue
-                val f = fileFor(ctx, e.vpath)
-                if (f.isFile && f.length() == e.size) result[e.vpath] = f
+                val uv = unscopedVpathOf(e.vpath)
+                if (e.status != ST_DONE || uv !in wanted) continue
+                val f = fileFor(ctx, uv)
+                if (f.isFile && f.length() == e.size) result[uv] = f
             }
         } catch (_: Exception) {
             return emptyMap()
@@ -97,7 +98,7 @@ object OfflineStore {
     /** 刷新最近访问时间(离线播放 / 打开缓存文件),供容量超限时的 LRU 清理使用。 */
     fun touch(ctx: Context, vpath: String?) {
         if (vpath.isNullOrBlank()) return
-        synchronized(lock) { runBlocking { dao(ctx).touch(vpath, System.currentTimeMillis()) } }
+        synchronized(lock) { runBlocking { dao(ctx).touch(scopedVpath(vpath), System.currentTimeMillis()) } }
     }
 
     fun fileFor(ctx: Context, vpath: String): File = File(dir(ctx), fileName(vpath))
@@ -110,10 +111,17 @@ object OfflineStore {
         return stableId(vpath) + "_" + base
     }
 
-    internal fun stableId(value: String): String =
+    /** 纯函数:带作用域值的稳定哈希(供 [stableId] 与测试使用)。 */
+    internal fun stableIdOf(scope: String, value: String): String =
         MessageDigest.getInstance("SHA-256")
-            .digest(value.toByteArray(Charsets.UTF_8))
+            .digest("$scope|$value".toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
+
+    /**
+     * N-A-3:离线缓存文件名哈希必须带作用域(server+user),否则切换服务器 / 账号后
+     * 相同 vpath 会命中另一台服务器(或另一个用户)的缓存文件。
+     */
+    internal fun stableId(value: String): String = stableIdOf(ServerConfig.scopeKey(), value)
 
     private fun dao(ctx: Context) = AppDatabase.get(ctx).offlineDao()
 
@@ -138,10 +146,13 @@ object OfflineStore {
 
     private fun indexPut(item: Item) {
         val cur = doneIndex
-        doneIndex = if (item.status == ST_DONE) cur + (item.vpath to item.size) else cur - item.vpath
+        // N-A-3:内存索引键必须与 Room / 文件系统一致(带作用域),否则主线程热路径会跨服务器命中。
+        val key = scopedVpath(item.vpath)
+        doneIndex = if (item.status == ST_DONE) cur + (key to item.size) else cur - key
     }
 
     private fun indexDrop(vpath: String) {
+        // vpath 已是存储键(带作用域)。
         val cur = doneIndex
         if (cur.containsKey(vpath)) doneIndex = cur - vpath
     }
@@ -154,7 +165,7 @@ object OfflineStore {
      */
     fun localFileCached(ctx: Context, vpath: String?): File? {
         if (vpath.isNullOrBlank()) return null
-        val size = doneIndex[vpath] ?: return null
+        val size = doneIndex[scopedVpath(vpath)] ?: return null
         val f = runCatching { fileFor(ctx, vpath).takeIf { it.isFile } }.getOrNull() ?: return null
         if (f.length() != size) {
             touchScope.launch {
@@ -187,17 +198,19 @@ object OfflineStore {
     }
 
     /** 主线程安全的已完成条目大小(播放器简介兜底用);未知返回 0。 */
-    fun cachedSize(vpath: String?): Long = if (vpath.isNullOrBlank()) 0L else doneIndex[vpath] ?: 0L
+    fun cachedSize(vpath: String?): Long =
+        if (vpath.isNullOrBlank()) 0L else doneIndex[scopedVpath(vpath)] ?: 0L
 
     private fun toEntity(item: Item) = OfflineEntity(
-        vpath = item.vpath, name = item.name, size = item.size, bytes = item.bytes,
+        // N-A-3:Room 主键(vpath)存带作用域的键,隔离不同 server+user 的同名文件。
+        vpath = scopedVpath(item.vpath), name = item.name, size = item.size, bytes = item.bytes,
         status = item.status, msg = item.msg, taskId = item.taskId,
         speedBps = item.speedBps, savedUri = item.savedUri,
         addedAt = item.addedAt, lastAccess = item.lastAccess,
     )
 
     private fun toItem(e: OfflineEntity) = Item(
-        vpath = e.vpath, name = e.name, size = e.size, bytes = e.bytes,
+        vpath = unscopedVpathOf(e.vpath), name = e.name, size = e.size, bytes = e.bytes,
         status = e.status, msg = e.msg, taskId = e.taskId,
         speedBps = e.speedBps, savedUri = e.savedUri,
         addedAt = e.addedAt, lastAccess = e.lastAccess,
@@ -214,7 +227,7 @@ object OfflineStore {
     fun put(ctx: Context, item: Item) {
         synchronized(lock) {
             runBlocking {
-                val current = dao(ctx).get(item.vpath)
+                val current = dao(ctx).get(scopedVpath(item.vpath))
                 val merged = stamp(item, current)
                 dao(ctx).upsert(toEntity(merged))
                 indexPut(merged)
@@ -226,7 +239,7 @@ object OfflineStore {
         synchronized(lock) {
             // Room 写入本身即同步落盘(事务提交即持久),无需 commit 区分。
             runBlocking {
-                val current = dao(ctx).get(item.vpath)
+                val current = dao(ctx).get(scopedVpath(item.vpath))
                 val merged = stamp(item, current)
                 dao(ctx).upsert(toEntity(merged))
                 indexPut(merged)
@@ -241,7 +254,7 @@ object OfflineStore {
         expectedTaskId: String? = null,
     ): Boolean =
         synchronized(lock) {
-            val current = runBlocking { dao(ctx).get(item.vpath) } ?: return@synchronized false
+            val current = runBlocking { dao(ctx).get(scopedVpath(item.vpath)) } ?: return@synchronized false
             if (current.status != expectedStatus) return@synchronized false
             if (expectedTaskId != null && current.taskId != expectedTaskId) return@synchronized false
             runBlocking {
@@ -253,10 +266,10 @@ object OfflineStore {
         }
 
     fun isStatus(ctx: Context, vpath: String, status: String): Boolean =
-        synchronized(lock) { runBlocking { dao(ctx).get(vpath) }?.status == status }
+        synchronized(lock) { runBlocking { dao(ctx).get(scopedVpath(vpath)) }?.status == status }
 
     fun get(ctx: Context, vpath: String): Item? =
-        synchronized(lock) { runBlocking { dao(ctx).get(vpath) }?.let(::toItem) }
+        synchronized(lock) { runBlocking { dao(ctx).get(scopedVpath(vpath)) }?.let(::toItem) }
 
     /** 全部缓存记录,按入队时间排序(下载队列顺序)。 */
     fun all(ctx: Context): List<Item> =
@@ -265,8 +278,8 @@ object OfflineStore {
     /** 删除记录与文件。 */
     fun remove(ctx: Context, vpath: String) {
         synchronized(lock) {
-            runBlocking { dao(ctx).delete(vpath) }
-            indexDrop(vpath)
+            runBlocking { dao(ctx).delete(scopedVpath(vpath)) }
+            indexDrop(scopedVpath(vpath))
             fileFor(ctx, vpath).delete()
             partFor(ctx, vpath).delete()
         }
@@ -304,7 +317,7 @@ object OfflineStore {
             var removed = 0
             for (e in runBlocking { dao(ctx).doneByLastAccess() }) {
                 if (used <= target) break
-                runCatching { fileFor(ctx, e.vpath).delete() }
+                runCatching { fileFor(ctx, unscopedVpathOf(e.vpath)).delete() }
                 runBlocking { dao(ctx).delete(e.vpath) }
                 indexDrop(e.vpath)
                 used -= e.size.coerceAtLeast(0L)

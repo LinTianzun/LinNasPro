@@ -21,8 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.core.app.ApplicationProvider
@@ -68,6 +70,7 @@ import com.linnaspro.app.ui.media.MediaLibRow
 import com.linnaspro.app.ui.me.MeDiskRow
 import com.linnaspro.app.ui.me.MeProfile
 import com.linnaspro.app.ui.me.MeScreen
+import com.linnaspro.app.ui.testkit.setContentThemed
 import com.linnaspro.app.ui.trash.TrashScreen
 import com.linnaspro.app.ui.trash.TrashUiState
 import com.linnaspro.app.ui.transfers.RowAction
@@ -109,11 +112,7 @@ class SnapshotTest {
 
     /** 统一外壳:铺满屏幕并垫上当前主题底色,避免快照背景随宿主窗口变化。 */
     private fun capture(name: String, content: @Composable () -> Unit) {
-        compose.setContent {
-            Box(Modifier.fillMaxSize().background(LocalLinNasColors.current.ink)) {
-                content()
-            }
-        }
+        compose.setContentThemed { content() }
         compose.onRoot().captureRoboImage("src/test/snapshots/$name.png")
     }
 
@@ -215,6 +214,29 @@ class SnapshotTest {
     @Test
     fun filesScreen() {
         capture("files") { FilesPageSample() }
+    }
+
+    /**
+     * A-P2-6：200% 大字体基线（fontScale = 2.0）。
+     *
+     * 文件页网格在大字体下应减少列数、卡片变宽，放大后的文字不被挤爆。
+     * 通过覆盖 [LocalDensity] 的 fontScale 模拟系统 200% 字体缩放（sp 换算随之放大），
+     * 网格规格读同一 fontScale，从而触发 [GridSpec] 的降列分支。
+     */
+    @Test
+    fun filesScreenLargeFont() {
+        val base = compose.density
+        compose.setContentThemed {
+            // 保持设备密度，只把字体缩放提到 2.0（200%），sp 换算与网格规格同源。
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = base.density, fontScale = 2.0f),
+            ) {
+                Box(Modifier.fillMaxSize().background(LocalLinNasColors.current.ink)) {
+                    FilesPageSample()
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("src/test/snapshots/files_large_font.png")
     }
 
     /** 文件页代表样本(页头 + 列表);主题快照也复用这一页。 */

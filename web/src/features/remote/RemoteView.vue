@@ -25,7 +25,7 @@ async function load() {
   loading.value = true
   try {
     info.value = await remoteInfo()
-    portDraft.value = String(info.value.port)
+    portDraft.value = String(info.value.port ?? '')
     loadError.value = ''
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : '读取远程访问信息失败'
@@ -244,7 +244,7 @@ const stateText = (s: string) =>
           <div class="rm__setting rm__setting--port">
             <div class="rm__setting-text">
               <b>服务端口</b>
-              <span>当前 {{ info.port }}，修改后需重启服务生效。</span>
+              <span>当前 {{ info.port ?? '' }}{{ info.port == null ? '（未配置）' : '' }}，修改后需重启服务生效。</span>
             </div>
             <div class="rm__port">
               <LnInput v-model="portDraft" inputmode="numeric" class="rm__port-input" />

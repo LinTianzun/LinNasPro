@@ -189,7 +189,9 @@ const filterOn = reactive<Record<FilterKind, boolean>>({
   saturate: false,
   grayscale: false,
   sepia: false,
+  hue: false,
   blur: false,
+  vignette: false,
   sharpen: false,
 })
 const filterVals = reactive<Record<FilterKind, number>>({ ...FILTER_DEFAULTS })

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -204,39 +205,70 @@ func subShiftFromQuery(r *http.Request) float64 {
 	return v
 }
 
-// parseVTTTime 解析 WebVTT 时间戳(HH:MM:SS.mmm 或 MM:SS.mmm)，返回秒。
-func parseVTTTime(s string) (float64, bool) {
+// parseVTTTimeMs 解析 WebVTT 时间戳(HH:MM:SS.mmm 或 MM:SS.mmm)，返回毫秒。
+// 用整数毫秒计算，避免浮点误差在切分/平移时把 .001 之类的边界算偏。
+func parseVTTTimeMs(s string) (int64, bool) {
 	s = strings.TrimSpace(strings.ReplaceAll(s, ",", "."))
+	if s == "" {
+		return 0, false
+	}
 	parts := strings.Split(s, ":")
 	if len(parts) < 2 || len(parts) > 3 {
 		return 0, false
 	}
-	var sec float64
-	last, err := strconv.ParseFloat(parts[len(parts)-1], 64)
-	if err != nil {
+	last := parts[len(parts)-1]
+	secPart := last
+	fracPart := ""
+	if i := strings.IndexByte(last, '.'); i >= 0 {
+		secPart = last[:i]
+		fracPart = last[i+1:]
+	}
+	sec, err := strconv.ParseInt(secPart, 10, 64)
+	if err != nil || sec < 0 {
 		return 0, false
 	}
-	sec = last
-	if len(parts) == 3 {
-		h, err1 := strconv.Atoi(parts[0])
-		m, err2 := strconv.Atoi(parts[1])
-		if err1 != nil || err2 != nil {
+	ms := int64(0)
+	if fracPart != "" {
+		if len(fracPart) > 3 {
+			fracPart = fracPart[:3]
+		}
+		for len(fracPart) < 3 {
+			fracPart += "0"
+		}
+		f, err := strconv.ParseInt(fracPart, 10, 64)
+		if err != nil || f < 0 {
 			return 0, false
 		}
-		return float64(h)*3600 + float64(m)*60 + sec, true
+		ms = f
 	}
-	m, err := strconv.Atoi(parts[0])
-	if err != nil {
+	if len(parts) == 3 {
+		h, err1 := strconv.ParseInt(parts[0], 10, 64)
+		m, err2 := strconv.ParseInt(parts[1], 10, 64)
+		if err1 != nil || err2 != nil || h < 0 || m < 0 {
+			return 0, false
+		}
+		return h*3600000 + m*60000 + sec*1000 + ms, true
+	}
+	m, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil || m < 0 {
 		return 0, false
 	}
-	return float64(m)*60 + sec, true
+	return m*60000 + sec*1000 + ms, true
 }
 
-func formatVTTTime(sec float64) string {
-	if sec < 0 {
-		sec = 0
+// parseVTTTime 解析 WebVTT 时间戳(HH:MM:SS.mmm 或 MM:SS.mmm)，返回秒。
+func parseVTTTime(s string) (float64, bool) {
+	ms, ok := parseVTTTimeMs(s)
+	if !ok {
+		return 0, false
 	}
-	ms := int64(sec*1000 + 0.5)
+	return float64(ms) / 1000, true
+}
+
+func formatVTTTimeMs(ms int64) string {
+	if ms < 0 {
+		ms = 0
+	}
 	h := ms / 3600000
 	ms %= 3600000
 	m := ms / 60000
@@ -246,12 +278,180 @@ func formatVTTTime(sec float64) string {
 	return fmt.Sprintf("%02d:%02d:%02d.%03d", h, m, s, ms)
 }
 
+func formatVTTTime(sec float64) string {
+	if sec < 0 {
+		sec = 0
+	}
+	return formatVTTTimeMs(int64(sec*1000 + 0.5))
+}
+
+// subCue 是归一化过程中解析出的一条 WebVTT cue(时间用毫秒整数)。
+type subCue struct {
+	start, end int64
+	settings   string
+	lines      []string
+	order      int
+}
+
+// normalizeVTT 把同一条字幕轨上时间重叠的 cue 归一化为互不重叠的时间段：
+// 在所有 cue 的开始/结束时刻切分时间轴，每个有活动 cue 的时间段输出一条 cue，
+// 文本为所有活动 cue 的文本按原开始时间/原顺序去重后以换行合并。
+// 因此起止相同的双语 cue 会合并成一条多行 cue，部分重叠的 cue 会被切开。
+// 输入输出都是 WebVTT(保留 WEBVTT 头，cue id 不保留)。
+func normalizeVTT(vtt string) string {
+	text := strings.TrimPrefix(vtt, "\ufeff")
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+
+	// 按空行(含只含空白的行)切块，兼容连续空行。
+	var blocks [][]string
+	var cur []string
+	for _, ln := range strings.Split(text, "\n") {
+		if strings.TrimSpace(ln) == "" {
+			if len(cur) > 0 {
+				blocks = append(blocks, cur)
+				cur = nil
+			}
+			continue
+		}
+		cur = append(cur, ln)
+	}
+	if len(cur) > 0 {
+		blocks = append(blocks, cur)
+	}
+
+	header := "WEBVTT"
+	var passthrough []string
+	var cues []subCue
+	order := 0
+	for _, block := range blocks {
+		first := strings.TrimSpace(block[0])
+		if strings.HasPrefix(first, "WEBVTT") {
+			// 保留整个头部块(含 Kind/Language 等元数据)。
+			header = strings.Join(block, "\n")
+			continue
+		}
+		if strings.HasPrefix(first, "NOTE") || strings.HasPrefix(first, "STYLE") || strings.HasPrefix(first, "REGION") {
+			passthrough = append(passthrough, strings.Join(block, "\n"))
+			continue
+		}
+		tsIdx := -1
+		for i, ln := range block {
+			if strings.Contains(ln, "-->") {
+				tsIdx = i
+				break
+			}
+		}
+		if tsIdx < 0 {
+			continue
+		}
+		tsLine := block[tsIdx]
+		arrow := strings.Index(tsLine, "-->")
+		left := strings.TrimSpace(tsLine[:arrow])
+		right := strings.TrimSpace(tsLine[arrow+3:])
+		fields := strings.Fields(right)
+		if len(fields) == 0 {
+			continue
+		}
+		start, ok1 := parseVTTTimeMs(left)
+		end, ok2 := parseVTTTimeMs(fields[0])
+		if !ok1 || !ok2 || end <= start {
+			continue
+		}
+		settings := ""
+		if len(fields) > 1 {
+			settings = strings.Join(fields[1:], " ")
+		}
+		var cueLines []string
+		for _, ln := range block[tsIdx+1:] {
+			ln = strings.TrimRight(ln, " \t")
+			if strings.TrimSpace(ln) == "" {
+				continue
+			}
+			cueLines = append(cueLines, ln)
+		}
+		if len(cueLines) == 0 {
+			// 空文本 cue 不参与合并，也不作为时间切分边界。
+			continue
+		}
+		cues = append(cues, subCue{start: start, end: end, settings: settings, lines: cueLines, order: order})
+		order++
+	}
+
+	sort.SliceStable(cues, func(i, j int) bool {
+		if cues[i].start != cues[j].start {
+			return cues[i].start < cues[j].start
+		}
+		return cues[i].order < cues[j].order
+	})
+
+	points := make([]int64, 0, len(cues)*2)
+	for _, c := range cues {
+		points = append(points, c.start, c.end)
+	}
+	sort.Slice(points, func(i, j int) bool { return points[i] < points[j] })
+	uniq := points[:0]
+	for _, p := range points {
+		if len(uniq) == 0 || uniq[len(uniq)-1] != p {
+			uniq = append(uniq, p)
+		}
+	}
+	points = uniq
+
+	outBlocks := make([]string, 0, 1+len(passthrough)+len(cues))
+	outBlocks = append(outBlocks, header)
+	outBlocks = append(outBlocks, passthrough...)
+
+	// 扫描线：在相邻边界 [a,b) 上维护活动 cue(按开始时间/原顺序排列)。
+	active := make([]subCue, 0, len(cues))
+	ptr := 0
+	for i := 0; i+1 < len(points); i++ {
+		a, b := points[i], points[i+1]
+		for ptr < len(cues) && cues[ptr].start <= a {
+			active = append(active, cues[ptr])
+			ptr++
+		}
+		kept := active[:0]
+		for _, c := range active {
+			if c.end > a {
+				kept = append(kept, c)
+			}
+		}
+		active = kept
+		if len(active) == 0 {
+			continue
+		}
+		var merged []string
+		seen := make(map[string]bool, len(active))
+		for _, c := range active {
+			for _, ln := range c.lines {
+				if seen[ln] {
+					continue
+				}
+				seen[ln] = true
+				merged = append(merged, ln)
+			}
+		}
+		if len(merged) == 0 {
+			// 空文本 cue 不产生空字幕。
+			continue
+		}
+		head := formatVTTTimeMs(a) + " --> " + formatVTTTimeMs(b)
+		if active[0].settings != "" {
+			head += " " + active[0].settings
+		}
+		outBlocks = append(outBlocks, head+"\n"+strings.Join(merged, "\n"))
+	}
+	return strings.Join(outBlocks, "\n\n") + "\n"
+}
+
 // applyVTTShift 把 WebVTT 的所有 cue 时间整体减 shiftSec 秒，丢弃结束时间
 // 已经落到 shiftSec 之前的 cue（转码从 t 秒开始，这些 cue 已在起点之前）。
 func applyVTTShift(vtt string, shiftSec float64) string {
 	if shiftSec <= 0 {
 		return vtt
 	}
+	shiftMs := int64(shiftSec*1000 + 0.5)
 	norm := strings.ReplaceAll(vtt, "\r\n", "\n")
 	norm = strings.ReplaceAll(norm, "\r", "\n")
 	blocks := strings.Split(norm, "\n\n")
@@ -280,25 +480,25 @@ func applyVTTShift(vtt string, shiftSec float64) string {
 			out = append(out, block)
 			continue
 		}
-		start, ok1 := parseVTTTime(left)
-		end, ok2 := parseVTTTime(fields[0])
+		start, ok1 := parseVTTTimeMs(left)
+		end, ok2 := parseVTTTimeMs(fields[0])
 		if !ok1 || !ok2 {
 			out = append(out, block)
 			continue
 		}
-		if end <= shiftSec {
+		if end <= shiftMs {
 			continue
 		}
 		settings := ""
 		if len(fields) > 1 {
 			settings = " " + strings.Join(fields[1:], " ")
 		}
-		start -= shiftSec
-		end -= shiftSec
+		start -= shiftMs
+		end -= shiftMs
 		if start < 0 {
 			start = 0
 		}
-		lines[tsIdx] = formatVTTTime(start) + " --> " + formatVTTTime(end) + settings
+		lines[tsIdx] = formatVTTTimeMs(start) + " --> " + formatVTTTimeMs(end) + settings
 		out = append(out, strings.Join(lines, "\n"))
 	}
 	res := strings.Join(out, "\n\n")
@@ -311,6 +511,7 @@ func applyVTTShift(vtt string, shiftSec float64) string {
 // handleSubtitleContent serves one subtitle track as WebVTT:
 //   - 外部字幕文件(?vpath=xxx.srt):转换同目录文件(既有行为);
 //   - 内嵌字幕轨(?vpath=xxx.mkv&track=0):ffmpeg 从容器里抽出该轨。
+//
 // 抽取结果按「文件身份 + 轨道序号」缓存到数据目录,重复播放不再跑 ffmpeg。
 // GET /api/subtitle/content?vpath=/lib1/movie.mkv&track=0
 func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
@@ -338,14 +539,15 @@ func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	if ext == "vtt" {
-		if !bytes.HasPrefix(raw, []byte("WEBVTT")) {
-			raw = []byte("WEBVTT\n\n" + string(raw))
+		txt := strings.TrimPrefix(string(raw), "\ufeff")
+		if !strings.HasPrefix(txt, "WEBVTT") {
+			txt = "WEBVTT\n\n" + txt
 		}
-		w.Write([]byte(applyVTTShift(string(raw), shift)))
+		w.Write([]byte(applyVTTShift(normalizeVTT(txt), shift)))
 		return
 	}
 	if ext == "srt" || ext == "sub" {
-		w.Write([]byte(applyVTTShift(srtToVTT(string(raw)), shift)))
+		w.Write([]byte(applyVTTShift(normalizeVTT(srtToVTT(string(raw))), shift)))
 		return
 	}
 	// ass/ssa:ask ffmpeg to convert to WebVTT
@@ -363,7 +565,7 @@ func (s *Server) handleSubtitleContent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "字幕转换失败: "+strings.TrimSpace(errb.String()))
 		return
 	}
-	w.Write([]byte(applyVTTShift(out.String(), shift)))
+	w.Write([]byte(applyVTTShift(normalizeVTT(out.String()), shift)))
 }
 
 // serveEmbeddedSub 从容器视频里抽出第 idx 条内嵌字幕轨,转成 WebVTT 输出。
@@ -388,7 +590,9 @@ func (s *Server) serveEmbeddedSub(w http.ResponseWriter, r *http.Request, vp, ab
 	if cached, rerr := os.ReadFile(final); rerr == nil {
 		w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
 		w.Header().Set("Cache-Control", "public, max-age=86400")
-		w.Write([]byte(applyVTTShift(string(cached), shift)))
+		// 缓存可能来自旧版本(未归一化)，读出时再归一化一次(幂等)，
+		// 新写入的缓存本身已经是归一化结果。
+		w.Write([]byte(applyVTTShift(normalizeVTT(string(cached)), shift)))
 		return
 	}
 	ff := findFFmpeg()
@@ -407,7 +611,7 @@ func (s *Server) serveEmbeddedSub(w http.ResponseWriter, r *http.Request, vp, ab
 		writeErr(w, 500, "抽取内嵌字幕失败: "+strings.TrimSpace(errb.String()))
 		return
 	}
-	vtt := srtToVTT(out.String())
+	vtt := normalizeVTT(srtToVTT(out.String()))
 	if err := os.MkdirAll(dir, 0o755); err == nil {
 		_ = os.WriteFile(final, []byte(vtt), 0o644)
 	}

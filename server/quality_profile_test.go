@@ -51,8 +51,8 @@ func TestProfileRegistrySeedAndPersistence(t *testing.T) {
 	dir := t.TempDir()
 	reg := newProfileRegistry(dir)
 	list, st := reg.List()
-	if len(list) != 14 {
-		t.Fatalf("种子档位应为 14 个（含增强档与滤镜预设）, got %d", len(list))
+	if len(list) != 19 {
+		t.Fatalf("种子档位应为 19 个（含增强档、滤镜预设与高级滤镜预设）, got %d", len(list))
 	}
 	ids := map[string]bool{}
 	for _, p := range list {
@@ -62,6 +62,7 @@ func TestProfileRegistrySeedAndPersistence(t *testing.T) {
 		"original", "720p", "480p", "mobile-lite", "mobile-data",
 		"enhance-1080p", "enhance-2k", "enhance-4k",
 		"preset-vivid", "preset-warm", "preset-film", "preset-mono", "preset-soft", "preset-sharp",
+		"preset-cool", "preset-sunset", "preset-dream", "preset-noir", "preset-vintage",
 	} {
 		if !ids[want] {
 			t.Fatalf("缺少种子档位 %s", want)
@@ -182,8 +183,8 @@ func TestQualityProfilesAPIRoles(t *testing.T) {
 		t.Fatalf("admin GET profiles: %d %s", code, raw)
 	}
 	profs, _ := out["profiles"].([]any)
-	if len(profs) != 14 {
-		t.Fatalf("admin 应看到 14 个档位, got %d", len(profs))
+	if len(profs) != 19 {
+		t.Fatalf("admin 应看到 19 个档位, got %d", len(profs))
 	}
 	first, _ := profs[0].(map[string]any)
 	if first["enabled"] == nil || first["userUsable"] == nil {
@@ -195,8 +196,8 @@ func TestQualityProfilesAPIRoles(t *testing.T) {
 		t.Fatalf("user GET profiles: %d %s", code, raw)
 	}
 	profs, _ = out["profiles"].([]any)
-	if len(profs) != 14 {
-		t.Fatalf("user 应看到 14 个档位, got %d", len(profs))
+	if len(profs) != 19 {
+		t.Fatalf("user 应看到 19 个档位, got %d", len(profs))
 	}
 	first, _ = profs[0].(map[string]any)
 	if _, has := first["enabled"]; has {
@@ -477,5 +478,60 @@ func TestQualityAuthorizationEndToEnd(t *testing.T) {
 	}
 	if rec := do("", http.MethodGet, "/api/quality/available?client=pc", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("未登录 GET available 应 401, got %d", rec.Code)
+	}
+}
+
+// T09：高级滤镜预设种子（色相 / 暗角）参数与白名单校验。
+func TestAdvancedFilterSeedProfiles(t *testing.T) {
+	reg := newProfileRegistry(t.TempDir())
+	cases := map[string]map[FilterKind]float64{
+		"preset-cool":    {FilterHue: -10, FilterBrightness: 1.03, FilterContrast: 1.06, FilterSaturate: 1.1},
+		"preset-sunset":  {FilterBrightness: 1.04, FilterContrast: 1.1, FilterSaturate: 1.22, FilterHue: -8, FilterSepia: 0.12, FilterVignette: 0.25},
+		"preset-dream":   {FilterBrightness: 1.06, FilterSaturate: 1.15, FilterBlur: 0.5, FilterHue: 6, FilterVignette: 0.15},
+		"preset-noir":    {FilterBrightness: 0.95, FilterContrast: 1.2, FilterSaturate: 0.9, FilterSharpen: 0.3, FilterVignette: 0.5},
+		"preset-vintage": {FilterSepia: 0.35, FilterSaturate: 0.85, FilterContrast: 1.05, FilterHue: -5, FilterVignette: 0.3},
+	}
+	for id, want := range cases {
+		p, err := reg.Resolve(id)
+		if err != nil {
+			t.Fatalf("Resolve(%s): %v", id, err)
+		}
+		if len(p.Filters) != len(want) {
+			t.Fatalf("%s 滤镜数量 = %d want %d", id, len(p.Filters), len(want))
+		}
+		got := map[FilterKind]float64{}
+		for _, f := range p.Filters {
+			got[f.Kind] = f.Value
+		}
+		for kind, v := range want {
+			if got[kind] != v {
+				t.Errorf("%s filter %s = %v want %v", id, kind, got[kind], v)
+			}
+			lo, hi, ok := filterRange(kind)
+			if !ok || v < lo || v > hi {
+				t.Errorf("%s filter %s=%v 超出白名单区间 [%v,%v]", id, kind, v, lo, hi)
+			}
+		}
+		if p.Clarity.Mode != ClarityTranscode || !profileNeedsQualityPipeline(p) {
+			t.Errorf("%s 应走转码滤镜烧录管线", id)
+		}
+	}
+}
+
+// T08：深链 profile 查询参数归一化（trim/小写/auto、default 走默认解析）。
+func TestNormalizeProfileQueryParam(t *testing.T) {
+	cases := map[string]string{
+		"":               "",
+		"   ":            "",
+		"auto":           "",
+		" DEFAULT ":      "",
+		"720p":           "720p",
+		"  Preset-Noir ": "preset-noir",
+		"MOBILE-LITE":    "mobile-lite",
+	}
+	for in, want := range cases {
+		if got := normalizeProfileQueryParam(in); got != want {
+			t.Errorf("normalizeProfileQueryParam(%q) = %q want %q", in, got, want)
+		}
 	}
 }

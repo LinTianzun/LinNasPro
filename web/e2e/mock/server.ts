@@ -177,7 +177,8 @@ export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> 
   })
 
   // 2. 然后注册具体 handler(后注册 → 覆盖 catch-all)
-  await mock(page, '/api/health', () => ({ status: 200, body: { name: 'LinNasPro 测试机', version: '1.15.7' } }))
+  // 用与真实服务端一致的版本号,避免登录页脚显示旧版 mock 值(曾把真实版本 1.19.0 误判成"硬编码")。
+  await mock(page, '/api/health', () => ({ status: 200, body: { name: 'LinNasPro 测试机', version: '1.19.0' } }))
   await mock(page, '/api/auth/status', () => ({ status: 200, body: { multiUser: true, idleLockMinutes: 10080 } }))
   await mock(page, '/api/auth/logout', () => ({ status: 200, body: { ok: true } }))
   await mock(page, '/api/setup/complete', () => ({ status: 200, body: { ok: true, status: { needsSetup: false } } }))
@@ -242,6 +243,16 @@ export async function setupMock(page: Page, opts: MockOpts = {}): Promise<void> 
   // 登录后概览页/首页需要的补充端点
   await mock(page, '/api/space/status', () => ({
     status: 200, body: { enabled: true, sessions: 2, totalMessages: 156 },
+  }))
+  // 对话空间:默认无会话无消息(空间页显示「还没有会话」引导态,而非报错/转圈)。
+  await mock(page, '/api/space/conversations*', () => ({
+    status: 200, body: { items: [], total: 0 },
+  }))
+  await mock(page, '/api/space/messages*', () => ({
+    status: 200, body: { messages: [], latest: 0, serverTime: Math.floor(Date.now() / 1000) },
+  }))
+  await mockRaw(page, '/api/space/events*', () => ({
+    status: 200, raw: { contentType: 'text/event-stream', body: '' },
   }))
   await mock(page, '/api/storage/trend*', () => ({
     status: 200, body: { days: [

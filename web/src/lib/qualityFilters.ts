@@ -5,7 +5,16 @@
 //   - 真正烧录由服务端 ffmpeg 按同一张白名单 + clamp 执行,视觉近似但非像素级相同;
 //   - 白名单之外的 kind 一律忽略,数值一律夹到区间内,绝不让任意 CSS / 任意值进 style。
 /** 服务端白名单内的滤镜种类(§7.1)。 */
-export type FilterKind = 'brightness' | 'contrast' | 'saturate' | 'grayscale' | 'sepia' | 'blur' | 'sharpen'
+export type FilterKind =
+  | 'brightness'
+  | 'contrast'
+  | 'saturate'
+  | 'grayscale'
+  | 'sepia'
+  | 'hue'
+  | 'blur'
+  | 'vignette'
+  | 'sharpen'
 
 /** 白名单有序列表(预览 CSS 的输出顺序也按它)。 */
 export const FILTER_KINDS: readonly FilterKind[] = [
@@ -14,7 +23,9 @@ export const FILTER_KINDS: readonly FilterKind[] = [
   'saturate',
   'grayscale',
   'sepia',
+  'hue',
   'blur',
+  'vignette',
   'sharpen',
 ] as const
 
@@ -29,8 +40,8 @@ export interface FilterRule {
   unit: string
   /** 中性值:等于它时预览 CSS 里省略,画面不变。 */
   neutral: number
-  /** CSS filter 函数名;sharpen 没有 CSS 等价函数,只在服务端烧录生效。 */
-  cssFn?: 'brightness' | 'contrast' | 'saturate' | 'grayscale' | 'sepia' | 'blur'
+  /** CSS filter 函数名;sharpen 没有 CSS 等价函数,只在服务端烧录生效;vignette 预览用遮罩层。 */
+  cssFn?: 'brightness' | 'contrast' | 'saturate' | 'grayscale' | 'sepia' | 'hue' | 'blur'
   /** 服务端 ffmpeg 映射(仅用于设置页展示与单测核对)。 */
   ffmpeg: string
 }
@@ -91,6 +102,17 @@ export const FILTER_RULES: Record<FilterKind, FilterRule> = {
     cssFn: 'sepia',
     ffmpeg: 'colorchannelmixer(怀旧色调)',
   },
+  hue: {
+    kind: 'hue',
+    label: '色相',
+    min: -180,
+    max: 180,
+    step: 5,
+    unit: '°',
+    neutral: 0,
+    cssFn: 'hue',
+    ffmpeg: 'hue=h=v',
+  },
   blur: {
     kind: 'blur',
     label: '模糊',
@@ -101,6 +123,16 @@ export const FILTER_RULES: Record<FilterKind, FilterRule> = {
     neutral: 0,
     cssFn: 'blur',
     ffmpeg: 'gblur=sigma=v*0.5',
+  },
+  vignette: {
+    kind: 'vignette',
+    label: '暗角',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    unit: '',
+    neutral: 0,
+    ffmpeg: 'vignette=angle=v*PI/2',
   },
   sharpen: {
     kind: 'sharpen',
@@ -169,6 +201,36 @@ export const FILTER_PRESETS: readonly FilterPreset[] = [
     desc: '加强锐化与对比,画面更通透',
     params: { sharpen: 0.8, contrast: 1.08, saturate: 1.05 },
   },
+  {
+    id: 'cool',
+    label: '冷调',
+    desc: '色相偏冷,清爽通透',
+    params: { hue: -10, brightness: 1.03, contrast: 1.06, saturate: 1.1 },
+  },
+  {
+    id: 'sunset',
+    label: '落日',
+    desc: '暖橙色调、高饱和并压暗四角',
+    params: { brightness: 1.04, contrast: 1.1, saturate: 1.22, hue: -8, sepia: 0.12, vignette: 0.25 },
+  },
+  {
+    id: 'dream',
+    label: '梦幻',
+    desc: '柔焦微光与淡雅暗角',
+    params: { brightness: 1.06, saturate: 1.15, blur: 0.5, hue: 6, vignette: 0.15 },
+  },
+  {
+    id: 'noir',
+    label: '暗夜',
+    desc: '低明度高对比与明显暗角',
+    params: { brightness: 0.95, contrast: 1.2, saturate: 0.9, sharpen: 0.3, vignette: 0.5 },
+  },
+  {
+    id: 'vintage',
+    label: '复古',
+    desc: '怀旧色调、低饱和与暗角',
+    params: { sepia: 0.35, saturate: 0.85, contrast: 1.05, hue: -5, vignette: 0.3 },
+  },
 ]
 
 /** 全部滤镜的中性值表:预览面板初始状态。 */
@@ -223,9 +285,18 @@ export function paramsToCss(params: FilterParams | null | undefined): string {
     if (!rule.cssFn) continue
     const v = p[rule.kind]
     if (v === rule.neutral) continue
-    parts.push(rule.kind === 'blur' ? `blur(${fmt(v)}px)` : `${rule.cssFn}(${fmt(v)})`)
+    if (rule.cssFn === 'hue') parts.push(`hue-rotate(${fmt(v)}deg)`)
+    else parts.push(rule.kind === 'blur' ? `blur(${fmt(v)}px)` : `${rule.cssFn}(${fmt(v)})`)
   }
   return parts.join(' ')
+}
+
+/**
+ * 取预览参数里的暗角强度(已 clamp 到 [0, 1])。
+ * 暗角没有 CSS filter 等价函数,由播放器叠加径向渐变遮罩层,opacity 用这个值。
+ */
+export function paramsToVignette(params: FilterParams | null | undefined): number {
+  return clampFilterParams(params).vignette
 }
 
 /**

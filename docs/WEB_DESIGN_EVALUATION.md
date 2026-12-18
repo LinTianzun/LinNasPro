@@ -13,6 +13,7 @@
 1. **骨架是稳的，问题不在结构而在“同一套骨架被写了好几遍”。** `AppLayout.vue` 只有一套 236px 侧栏 + 56px 顶栏 + 内容区实现，20 个页面在 1440/430/1920 三档宽度下**全部无横向溢出**；但“页面头”存在三套写法（`LnPageHead` 82 行组件 / 各页手写 `h1` / 带图标 chip 的 `settings-page__title`），“卡片”同样三套（`LnCard` / `base.css` 的 `.pgcard` / 各页自绘 `.browse__wrap`、`.stv__hero`），直接导致标题 20/24px、字重 650/700/760、圆角 9/14/16px 的漂移（见 §三·A/B）。
 
 2. **视觉节奏被“离格值”打散，且最该生效的栅格令牌没人用。** 页面级字号直方图最多出现 **11 档**（`overview`：24/23/20/15/14/13/12/11.5/11/10.5/10px），而 `tokens.css` 只有 7 档；`--page-max:1280` 在 `web/src` 里**只有定义、零引用**，实测 1920×1080 下内容区宽 **1620px**、hero 宽 1620px（1440 下为 1141px），即宽屏上内容随窗口无限拉宽（见 §三·E）。
+> **2026-12-14 更新**：宽屏内容宽度已改为**有意 fluid** —— `--page-max-fluid: clamp(1280px, 96vw, 2560px)`（`tokens.css:101`），`AppLayout.vue:253-258` 有注释说明旧 1600px 上限会在 2K/4K 屏两侧各留两三百像素空白，故放宽让正文几乎铺满可用宽度（行宽由各页栅格/换行控制）。`layout.spec.ts:19-21` e2e 已钉住「1920 下内容 >1280 且 ≤1921、2560 下两侧留白 ≤40px」。**因此 W-08 属文档基线未更新而非代码缺陷**：本段「实测 1620px」为旧版基线，现行为以 `--page-max-fluid` 为准。
 
 3. **组件一致性是最大欠债，且集中在“三态”上。** `LnEmptyState` 有 21 个文件在用，但至少 6 处仍是裸文字空态（收藏/合集/分享/回收站的空态与加载态是**同一行 13px 灰字**，`BrowseView.vue:2521`）；骨架屏只在 `storage/` 7 个 tab 里存在，其余 17 个文件用 `LnSpinner`，另有纯文字「加载中…」；`LnErrorState` **只有 2 个文件使用**（`overview`、`browse`）。按钮层面 297 个原生 `<button>` vs 198 个 `<LnBtn>`，顶栏按钮 34×34 低于 `--touch-target:44`（见 §三·C/F）。
 
@@ -109,6 +110,7 @@
 | # | 文件:行 | 改法 | 预期收益 | 优先级 |
 |---|---|---|---|---|
 | 1 | `components/layout/AppLayout.vue` `.shell__main:114` 附近 | 加 `.shell__main > * { width:100%; max-width: var(--page-max); margin-inline:auto }`（宽屏 1920 下内容从 1620 → ≤1280） | 宽屏可读性/行长，`--page-max` 令牌真正生效 | **P0** |
+> **2026-12-14 更新**：该条已由后续实现**有意放宽**取代 —— `.shell__main > *` 现为 `max-width: var(--page-max-fluid)`（clamp 1280–2560），见 §一·2 更新说明与 `layout.spec.ts`。此条作为「≤1280 目标」的旧基线作废；如需严格行长控制应另行讨论，当前行为以 fluid 为准。
 | 2 | `BrowseView.vue:3216/3218` | `.browse__head` 85 → **76px**：l1 `min-height:42→38`，l2 `padding:4px 12px 8px → 2px 12px 6px` | 首屏多出 9px 列表空间，头部更紧凑 | **P0** |
 | 3 | `BrowseView.vue:2521` | 裸文字空态/加载态 → `LnEmptyState` + 骨架 | 收敛第一处“看起来坏了”的空页 | **P0** |
 | 4 | `BrowseView.vue:3497`（radius 在 `:3507`）/ `:3581-3582` | `border-radius:14px → var(--radius-lg)`；删除重复的 `box-shadow` 声明 | 圆角归位、去重 | P1 |

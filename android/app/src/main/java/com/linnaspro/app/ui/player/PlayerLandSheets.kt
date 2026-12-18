@@ -65,6 +65,7 @@ import com.linnaspro.app.R
 import android.widget.ImageView
 import coil.load
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.player.FilterKind
 import com.linnaspro.app.player.QualitySections
 import java.util.Locale
 sealed interface LandContent {
@@ -80,6 +81,8 @@ sealed interface LandContent {
     object Settings : LandContent
     /** 画质档位(T04):内容与竖屏清晰度卡片共用 [QualitySections]。 */
     object Quality : LandContent
+    /** 滤镜(T08):内容与竖屏滤镜卡片共用 [FilterSections]。 */
+    object Filters : LandContent
 }
 
 /** 横屏「更多 / 二级面板」的内容状态;控制器只写这里,Compose 负责渲染。 */
@@ -118,6 +121,10 @@ class LandSheetState {
 
     fun showQuality() {
         content = LandContent.Quality
+    }
+
+    fun showFilters() {
+        content = LandContent.Filters
     }
 
     fun clear() {
@@ -162,6 +169,10 @@ fun PlayerLandSheet(
     onSetting: (Int, Int) -> Unit,
     onQualityPick: (String) -> Unit = {},
     onQualityRetry: () -> Unit = {},
+    onFilterPreset: (String) -> Unit = {},
+    onFilterValue: (FilterKind, Double) -> Unit = { _, _ -> },
+    onFilterApply: () -> Unit = {},
+    onFilterReset: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
@@ -240,6 +251,17 @@ fun PlayerLandSheet(
                     ui = ui,
                     onPick = onQualityPick,
                     onRetry = onQualityRetry,
+                )
+            }
+            is LandContent.Filters -> {
+                LandHeader(stringResource(R.string.player_filter_title), onClose)
+                FilterSections(
+                    ui = ui,
+                    onPickPreset = onFilterPreset,
+                    onValue = onFilterValue,
+                    onApply = onFilterApply,
+                    onReset = onFilterReset,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

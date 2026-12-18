@@ -43,7 +43,6 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.core.view.WindowCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
@@ -73,6 +72,11 @@ import com.linnaspro.app.player.DetachedPlayer
 import com.linnaspro.app.player.loadQualityProfiles
 import com.linnaspro.app.player.pickQualityProfile
 import com.linnaspro.app.player.PlaybackService
+import com.linnaspro.app.player.applyFilterPreset
+import com.linnaspro.app.player.applyPlayerFilter
+import com.linnaspro.app.player.resetPlayerFilters
+import com.linnaspro.app.player.resetQualityForPlayback
+import com.linnaspro.app.player.setFilterValue
 import com.linnaspro.app.ui.player.EPISODE_ORDER_ASC
 import com.linnaspro.app.ui.player.PlayerActions
 import com.linnaspro.app.ui.player.nextEpisodeOrder
@@ -115,38 +119,6 @@ import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-
-/**
- * 播放器磁盘缓存(512MB):复用已缓冲片段,局域网切集/回退少走网络。
- * 原为 PlayerActivity 顶层私有对象,随 C1a 抽取迁至控制器侧(行为 1:1)。
- */
-private object VideoCacheStore {
-    private const val MAX_BYTES = 512L * 1024 * 1024
-
-    @Volatile
-    private var cache: androidx.media3.datasource.cache.SimpleCache? = null
-
-    @Synchronized
-    fun get(context: Context): androidx.media3.datasource.cache.SimpleCache {
-        cache?.let { return it }
-        val dir = java.io.File(context.cacheDir, "media_cache")
-        val c = androidx.media3.datasource.cache.SimpleCache(
-            dir,
-            androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor(MAX_BYTES),
-            androidx.media3.database.StandaloneDatabaseProvider(context),
-        )
-        cache = c
-        return c
-    }
-
-    fun keyFactory(): androidx.media3.datasource.cache.CacheKeyFactory =
-        androidx.media3.datasource.cache.CacheKeyFactory { spec ->
-            // 同一 URL 但带不同 ?t=(转码起点)必须视为不同条目,否则转码跳转会串片。
-            spec.uri.toString()
-        }
-}
 
 /**
  * Phase C1a:播放器控制器 —— 从 [PlayerActivity] 原样搬出(行为 1:1)。
@@ -194,25 +166,6 @@ class PlayerController(internal val host: PlayerHost) {
         internal const val PREF_AUTOPLAY_NEXT_LEGACY = "player_autonext"
         internal const val PREF_BACKGROUND_LEGACY = "player_bg_audio"
 
-        /**
-         * 解析 EXTRA_PLAYLIST JSON:[{"name":..,"vpath":..}]。
-         * 纯逻辑放 companion(internal):单测直接覆盖,历史上「坏 JSON 崩播放页」
-         * 就出在这里,实例方法测不到。
-         */
-        internal fun parsePlaylist(json: String?): List<Pair<String, String>> {
-            if (json.isNullOrBlank() || json == "[]") return emptyList()
-            return try {
-                val arr = JSONArray(json)
-                (0 until arr.length()).mapNotNull { i ->
-                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                    // vpath 必须是非空字符串:null / 空白 / 缺键一律跳过,
-                    // 不能把 "null" 字面量当成路径混进播放列表。
-                    val raw = o.opt("vpath")
-                    val vp = if (raw == null || raw == JSONObject.NULL) "" else raw.toString()
-                    if (vp.isBlank()) null else vp to o.optString("name", vp)
-                }
-            } catch (_: Exception) { emptyList() }
-        }
     }
 
     // ---------- 播放器与视图 ----------
@@ -294,7 +247,7 @@ class PlayerController(internal val host: PlayerHost) {
     // task-30:首帧耗时 = 准备时(playStartUptime) → onRenderedFirstFrame;换字幕重建不重记。
     internal var firstFrameStartUptime = 0L
     internal var firstFrameKind = ""
-    private var suppressFirstFrameStart = false
+    internal var suppressFirstFrameStart = false
     // 播放失败自动兜底:0=正常 1=已重试直连 2=已切转码;切集/换片时重置。
     internal var playbackFallbacks = 0
     internal var forceTranscode = false
@@ -338,7 +291,6 @@ class PlayerController(internal val host: PlayerHost) {
     // ---------- 进度与界面刷新 ----------
 
     internal var lastServerSave = 0L
-
 
     // ---------- 绑定 ----------
 
@@ -572,6 +524,11 @@ class PlayerController(internal val host: PlayerHost) {
         quality = { showQualitySheet() },
         pickQuality = { id -> pickQualityProfile(id) },
         retryQuality = { loadQualityProfiles() },
+        filter = { showFilterSheet() },
+        pickFilterPreset = { id -> applyFilterPreset(id) },
+        setFilter = { kind, value -> setFilterValue(kind, value) },
+        applyFilter = { applyPlayerFilter() },
+        resetFilter = { resetPlayerFilters() },
         aspect = { cycleResize() },
         pip = { enterPictureInPictureIfPossible() },
         episodes = { showEpisodeSheet() },
@@ -779,101 +736,12 @@ class PlayerController(internal val host: PlayerHost) {
         uiState.playing = player?.isPlaying == true
     }
 
-    internal fun updateProgress() {
-        val p = player ?: return
-        val dur = logicalDuration()
-        val pos = logicalPosition()
-        uiState.positionMs = pos
-        uiState.durationMs = dur
-        // 竖屏详情区的进度条同样读状态;拖动期间不覆盖,免得指针被拉回
-        detailState.positionMs = pos
-        detailState.durationMs = dur
-    }
-
-    // ---------- 媒体装载 ----------
-
-    internal fun buildMediaItem(url: String, sub: String?): MediaItem {
-        // task-30:换片/重试时记录首帧起点;换字幕走 applySubtitle 会临时抑制,避免误记。
-        if (!suppressFirstFrameStart) {
-            firstFrameStartUptime = SystemClock.uptimeMillis()
-            firstFrameKind = playbackKindOf(url)
-        }
-        val builder = MediaItem.Builder().setUri(url)
-        sub?.let {
-            try {
-                // 整片绝对时间轴的字幕:转码流从 t 秒起播(播放器时间轴从 0 开始)时,
-                // 给字幕 URL 带 shift=<秒> 让服务端把 cue 前移;切档/换位置重建 MediaItem 时按新 URL 重算。
-                val subUrl = shiftedSubtitleUrl(it, url)
-                builder.setSubtitleConfigurations(
-                    listOf(
-                        MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(subUrl))
-                            // 侧载字幕轨用固定 Format.id,onTracksChanged 据此认出来并钉住轨道选择
-                            .setId(EXTERNAL_SUBTITLE_TRACK_ID)
-                            // 服务端 /api/subtitle/content 统一输出 WebVTT;file:// 本地字幕按扩展名判断
-                            .setMimeType(
-                                if (subUrl.startsWith("file:")) when (subUrl.substringAfterLast('.', "").lowercase()) {
-                                    "vtt" -> "text/vtt"
-                                    "ass", "ssa" -> "text/x-ssa"
-                                    else -> "application/x-subrip"
-                                } else "text/vtt"
-                            )
-                            .setLanguage("zh")
-                            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                            .build()
-                    )
-                )
-            } catch (_: Exception) { }
-        }
-        return builder.build()
-    }
-
-    // ---------- 面板 ----------
-
-    internal fun applySubtitle(sub: String?) {
-        val p = player ?: return
-        currentSubtitleUrl = sub
-        val pos = p.currentPosition.coerceAtLeast(0)
-        // 评审 P1:prepare() 之后 isPlaying 恒为 false,以前直接读它会让「换字幕」把正在播的视频暂停。
-        // 必须先记住播放意图,再重建 MediaItem。
-        val wasPlaying = p.isPlaying
-        suppressFirstFrameStart = true
-        p.setMediaItem(buildMediaItem(currentMediaUrl, sub), pos)
-        suppressFirstFrameStart = false
-        p.prepare()
-        p.playWhenReady = wasPlaying
-    }
-
-
-
-
-
-
-
-
-
-
-
     /** 二级单选面板(倍速 / 字幕):竖屏 Compose 玻璃弹层,横屏仍走右侧面板 + XML 行。 */
     // ---------- 播放设置(1.8.65) ----------
 
-
-
-
-
-
-
-
-
-
     // ---------- 更多面板开关的持久化与竖屏详情折叠 ----------
 
-
-
-
     // ---------- 按钮 ----------
-
-
-
 
     internal fun showHint(text: String) {
         uiState.hint = text
@@ -883,9 +751,7 @@ class PlayerController(internal val host: PlayerHost) {
 
     private val hideHint = Runnable { uiState.hint = null }
 
-
     internal fun toast(msg: String) = host.toast(msg)
-
 
     // ---------- 画中画 ----------
 
@@ -953,11 +819,14 @@ class PlayerController(internal val host: PlayerHost) {
         startPosition = intent.getLongExtra(EXTRA_START, 0L)
         if (startPosition <= 0) startPosition = PlaybackStore.positionCached(vpath)
         updateTitleWithIndex(title)
+        // 单实例切新片:档位状态按新片重置,再按新 intent 的深链 / 本机记忆重新解析(T08)。
+        resetQualityForPlayback()
         prepareMedia(vpath, startPosition, subtitleUrl)
         refreshEpisodes()
         updateVideoSize()
         updateSpeedButton()
         showControls()
+        loadQualityProfiles()
     }
 
     // ---------- 生命周期 ----------
@@ -1091,15 +960,6 @@ class PlayerController(internal val host: PlayerHost) {
 
     // ---------- 进度与转码 ----------
 
-
-
-
-
-
-
-
-
-
     private val saveProgressRunnable = object : Runnable {
         override fun run() {
             val p = player ?: return
@@ -1129,17 +989,3 @@ class PlayerController(internal val host: PlayerHost) {
 
     // deviceHeaders():同包顶层函数(LinNasClient.kt)读取共享设备身份头,直接调用,无需私有包装。
 }
-
-/**
- * 切后台时是否保持播放:仅当「后台播放」开启、播放器仍要播、且不在画中画时。
- * 画中画有自己的保活路径(onStop 里单独处理),抽成纯函数便于单测。
- */
-/** 小窗被关掉(而非还原为全屏)后是否该停播:不在小窗、页面不再前台、且没有正在结束。 */
-/** 保险箱条目的播放键前缀:后面拼保险箱内相对路径(不含会话串,可安全持久化)。 */
-internal const val VAULT_PREFIX = "vault:"
-
-internal fun shouldPauseAfterPipDismiss(inPip: Boolean, pageResumed: Boolean, finishing: Boolean): Boolean =
-    !inPip && !pageResumed && !finishing
-
-internal fun bgShouldKeepPlaying(bgAudio: Boolean, inPip: Boolean, playWhenReady: Boolean): Boolean =
-    bgAudio && !inPip && playWhenReady

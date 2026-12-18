@@ -630,6 +630,7 @@ async function deleteCombo() {
             type="button"
             data-testid="combo-back"
             :title="inDir ? '返回上级目录' : `返回我的${scopeKey === 'favorites' ? '收藏' : '合集'}`"
+            :aria-label="inDir ? '返回上级目录' : `返回我的${scopeKey === 'favorites' ? '收藏' : '合集'}`"
             @click="goBack"
           >
             <LnIcon name="chevron-left" :size="16" />
@@ -1165,14 +1166,18 @@ async function deleteCombo() {
 .combo__toolbar--embedded .combo__title--leaf { font-weight: 500; color: var(--l-text-dim); }
 .combo__toolbar--embedded .combo__sub { margin-top: 0; white-space: nowrap; }
 .combo__back {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   flex: none;
   display: inline-grid;
   place-items: center;
   border-radius: var(--radius-sm);
   color: var(--l-text-dim);
   transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.combo__back:focus-visible {
+  outline: 2px solid var(--l-primary);
+  outline-offset: 2px;
 }
 .combo__back:hover { color: var(--l-text); background: var(--l-surface-high); }
 .combo__txt { min-width: 0; }

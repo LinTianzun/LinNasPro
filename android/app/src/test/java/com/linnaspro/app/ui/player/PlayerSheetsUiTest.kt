@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.linnaspro.app.ui.testkit.setContentThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -31,7 +32,7 @@ class PlayerSheetsUiTest {
         onBackground: (Boolean) -> Unit = {},
         onSleepSeg: (Int) -> Unit = {},
     ) {
-        compose.setContent {
+        compose.setContentThemed {
             PlayerMoreSheet(
                 ui = ui,
                 onAction = onAction,
@@ -81,7 +82,7 @@ class PlayerSheetsUiTest {
 
     @Test
     fun settingsSheetShowsAllGroups() {
-        compose.setContent {
+        compose.setContentThemed {
             PlayerSettingsSheet(
                 seekStepSec = 10,
                 gestureSens = 1,

@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.linnaspro.app.R
+import com.linnaspro.app.player.FilterKind
 import androidx.compose.ui.res.stringResource
 
 /**
@@ -219,6 +220,10 @@ private fun LandscapeRoot(
                 onSetting = actions.setting,
                 onQualityPick = actions.pickQuality,
                 onQualityRetry = actions.retryQuality,
+                onFilterPreset = actions.pickFilterPreset,
+                onFilterValue = actions.setFilter,
+                onFilterApply = actions.applyFilter,
+                onFilterReset = actions.resetFilter,
             )
         }
     }
@@ -463,6 +468,12 @@ class PlayerActions(
     val quality: () -> Unit,
     val pickQuality: (String) -> Unit,
     val retryQuality: () -> Unit,
+    /** 滤镜(T08):打开面板 / 选预设 / 拖滑杆 / 应用 / 重置。 */
+    val filter: () -> Unit,
+    val pickFilterPreset: (String) -> Unit,
+    val setFilter: (FilterKind, Double) -> Unit,
+    val applyFilter: () -> Unit,
+    val resetFilter: () -> Unit,
     val aspect: () -> Unit,
     val pip: () -> Unit,
     val episodes: () -> Unit,

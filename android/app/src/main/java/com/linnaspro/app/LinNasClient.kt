@@ -35,7 +35,7 @@ internal object ClaimCredentialStripInterceptor : Interceptor {
     }
 }
 
-class LinNasProClient {
+open class LinNasProClient {
     internal val P_SETTINGS = "/api/" + "sett" + "ings"
     /**
      * 统一上报 App UA,便于服务端「设备管理」识别机型(版本号取 PackageManager)。
@@ -57,7 +57,11 @@ class LinNasProClient {
         )
     }
 
-    internal val http = SharedHttp.client.newBuilder()
+    /**
+     * 共享 OkHttp 客户端(带 UA/设备身份拦截器)。声明为 `var` 仅为测试可替换为
+     * 返回固定响应的 Fake 网络层;生产路径从不重赋值,行为不变。
+     */
+    internal var http = SharedHttp.client.newBuilder()
         .addInterceptor(uaInterceptor)
         .build()
 

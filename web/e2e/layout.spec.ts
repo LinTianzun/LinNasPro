@@ -94,3 +94,10 @@ test('对话空间不再显示任务悬浮球(之前压住发送按钮)', async 
   await expect(page.locator('.composer')).toBeVisible()
   await expect(page.locator('.tcfab')).toHaveCount(0)
 })
+
+test('无会话时消息区显示引导态,而非孤立转圈', async ({ page }) => {
+  // 夹具默认 conversations 为空,消息区应出现「还没有会话」引导(替代 spinner)
+  await page.goto('/#/space')
+  await expect(page.getByTestId('space-no-conv')).toBeVisible()
+  await expect(page.getByTestId('space-no-conv')).toContainText('还没有会话')
+})

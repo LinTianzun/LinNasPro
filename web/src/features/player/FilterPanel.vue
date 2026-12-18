@@ -29,8 +29,12 @@ const emit = defineEmits<{
 const quality = useQualityStore()
 const busy = ref(false)
 
-/** 只有存在 CSS 等价函数的项才给滑杆(目前 6 项;sharpen 无 CSS 等价)。 */
-const cssRules = computed(() => FILTER_WHITELIST.filter((r) => !!r.cssFn))
+/**
+ * 滑杆覆盖除 sharpen 外的全部规则(hue 与 vignette 都显示):
+ * vignette 没有 CSS filter 等价物,预览靠播放器叠加的遮罩层(previewVignette),
+ * 仍然参与「应用到播放」的服务端烧录。
+ */
+const panelRules = computed(() => FILTER_WHITELIST.filter((r) => r.kind !== 'sharpen'))
 
 const hasSharpen = computed(() => FILTER_WHITELIST.some((r) => r.kind === 'sharpen'))
 
@@ -143,7 +147,7 @@ async function applyBurn() {
       效果接近预览、非像素级一致,首次转码稍慢。
     </div>
 
-    <div v-for="rule in cssRules" :key="rule.kind" class="fp__row">
+    <div v-for="rule in panelRules" :key="rule.kind" class="fp__row">
       <div class="fp__row-head">
         <span class="fp__label">{{ rule.label }}</span>
         <span class="fp__value">{{ display(rule.kind) }}</span>
@@ -161,7 +165,7 @@ async function applyBurn() {
       />
     </div>
     <div v-if="hasSharpen" class="fp__hint">
-      锐化没有 CSS 等价,仅在本网页外(转码烧录)生效。
+      锐化没有 CSS 等价,仅在本网页外(转码烧录)生效;暗角在预览时由遮罩层叠加,烧录后写入成片。
     </div>
 
     <div class="fp__actions">

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.linnaspro.app.Entry
 import com.linnaspro.app.ListRow
+import com.linnaspro.app.ui.testkit.setContentThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -41,7 +42,7 @@ class FilesUiTest {
         onOpen: (ListRow) -> Unit = {},
         onLongPress: (ListRow) -> Unit = {},
     ) {
-        compose.setContent {
+        compose.setContentThemed {
             FilesList(
                 state = state,
                 thumbUrlOf = { "" },
@@ -106,7 +107,7 @@ class FilesUiTest {
     @Test
     fun failedUploadsCollapseIntoOneRetryBanner() {
         var retried = 0
-        compose.setContent {
+        compose.setContentThemed {
             FilesList(
                 state = state(),
                 thumbUrlOf = { "" },
@@ -126,7 +127,7 @@ class FilesUiTest {
 
     @Test
     fun noFailedUploadsHidesRetryBanner() {
-        compose.setContent {
+        compose.setContentThemed {
             FilesList(
                 state = state(),
                 thumbUrlOf = { "" },
@@ -141,7 +142,7 @@ class FilesUiTest {
     @Test
     fun emptyStateRendersWithoutCrash() {
         // 回归:v1.8.80 空目录进入即崩(painterResource 不支持 layer-list),见 FilesHeader.kt FilesEmptyState
-        compose.setContent { FilesEmptyState() }
+        compose.setContentThemed { FilesEmptyState() }
         compose.onNodeWithText("这里还没有文件").assertIsDisplayed()
     }
 
@@ -155,7 +156,7 @@ class FilesUiTest {
     @Test
     fun rootExtrasIncludeVaultBetweenCollectionsAndShares() {
         var chosen: FilesExtra? = null
-        compose.setContent {
+        compose.setContentThemed {
             FilesList(
                 state = FilesListState(),
                 thumbUrlOf = { "" },

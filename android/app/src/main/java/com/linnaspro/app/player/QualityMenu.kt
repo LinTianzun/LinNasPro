@@ -1,3 +1,8 @@
+// media3 的 @UnstableApi 是 Java 的 @RequiresOptIn:编译期由下面的 @file:OptIn 约束,
+// 而 lint 的 UnsafeOptInUsageError 只认 Java 注解,故在同一文件显式抑制,避免假错误。
+@file:OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:Suppress("UnsafeOptInUsageError")
+
 package com.linnaspro.app.player
 
 import androidx.annotation.StringRes
@@ -175,6 +180,12 @@ internal fun PlayerController.resetQualityForPlayback() {
     uiState.qualityError = ""
     uiState.qualitySwitchingTo = ""
     uiState.qualitySwitchError = ""
+    // T08:换集时清掉上一集的滤镜参数、应用状态与弱网提示标记。
+    uiState.filterParams = defaultFilterParams()
+    uiState.filterApplying = false
+    uiState.filterError = ""
+    uiState.filterRequestId += 1
+    uiState.lowDataHintShown = false
 }
 
 /** 播放页绑定后异步拉取档位列表;失败时保持旧播放行为,不阻塞起播。 */
@@ -199,13 +210,19 @@ internal fun PlayerController.loadQualityProfiles() {
         }
         uiState.qualityProfiles = available.profiles
         uiState.qualityDefaultProfile = available.defaultProfile
-        val preferred = qualityProfileId.takeIf { it.isNotBlank() && it != "original" }
+        // T08:深链 EXTRA_URL 的 profile 参数优先(仅当该档位在可用列表里);否则沿用记住的档位。
+        val deepLink = deepLinkProfileId(activity.intent.getStringExtra(PlayerController.EXTRA_URL))
+        val deepPreferred = qualityMenuProfiles(available.profiles)
+            .firstOrNull { it.id == deepLink }?.id
+        val preferred = deepPreferred
+            ?: qualityProfileId.takeIf { it.isNotBlank() && it != "original" }
             ?: uiPrefs.getString(PREF_QUALITY_PROFILE, "").orEmpty()
         val initial = resolveQualityProfile(available.profiles, preferred, available.defaultProfile)
         if (initial.isNotBlank()) {
             val changed = initial != qualityProfileId
             val wasPlaying = player?.playWhenReady ?: true
             applyQualitySelection(initial, available.profiles)
+            maybeSuggestLowData(initial, available.profiles)
             // 档位变化(含回退到原画)时按当前逻辑位置重载一次流,不丢进度也不改变播放/暂停状态。
             if (changed) {
                 val pos = qualitySwitchPosition(logicalPosition(), logicalDuration())
@@ -234,7 +251,7 @@ internal fun PlayerController.pickQualityProfile(profileId: String) {
     val profiles = uiState.qualityProfiles
     val profile = qualityMenuProfiles(profiles).firstOrNull { it.id == profileId } ?: return
     val vp = playbackKey
-    if (!vp.startsWith("/") || uiState.qualitySwitchingTo.isNotBlank()) return
+    if (!vp.startsWith("/") || uiState.qualitySwitchingTo.isNotBlank() || uiState.filterApplying) return
     if (profileId == qualityProfileId) return
     val wasPlaying = player?.playWhenReady ?: true
     uiState.qualitySwitchingTo = profileId
@@ -257,6 +274,7 @@ internal fun PlayerController.pickQualityProfile(profileId: String) {
                 if (uiState.qualitySwitchingTo == profileId) uiState.qualitySwitchingTo = ""
                 uiPrefs.edit().putString(PREF_QUALITY_PROFILE, profileId).apply()
                 applyQualitySelection(profileId, profiles)
+                maybeSuggestLowData(profileId, profiles)
                 dismissPlayerSheets()
                 // 保持进度与播放/暂停状态:激活期间用户 seek 的位置以此刻为准。
                 val pos = qualitySwitchPosition(logicalPosition(), logicalDuration())

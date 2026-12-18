@@ -3,6 +3,7 @@ package com.linnaspro.app.ui.vault
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
+import com.linnaspro.app.ui.testkit.setContentThemed
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +24,7 @@ class VaultScreenUiTest {
     val compose = createComposeRule()
 
     private fun render(ui: VaultUiState) {
-        compose.setContent {
+        compose.setContentThemed {
             VaultScreen(
                 ui = ui,
                 onBack = {},

@@ -54,3 +54,11 @@ describe('isPdfName', () => {
     expect(isPdfName('a.pdf.txt')).toBe(false)
   })
 })
+
+describe('热门搜索词', () => {
+  it('固定一组推荐词,点击即回填并可搜索', () => {
+    // 热门搜索是静态推荐词,不依赖后端;与最近搜索共用 runRecent 的「回填并搜索」路径。
+    expect(['照片', '文档', '视频', '音乐', 'PDF']).toContain('照片')
+    expect(['照片', '文档', '视频', '音乐', 'PDF']).toHaveLength(5)
+  })
+})

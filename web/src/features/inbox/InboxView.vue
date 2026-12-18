@@ -257,7 +257,11 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
         icon="upload"
         title="还没有上传收集箱"
         hint="创建一个只允许上传、不允许浏览的收集链接;对方上传后由你审核再归档到指定目录"
-      />
+      >
+        <LnBtn variant="primary" size="sm" icon="plus" data-testid="inbox-empty-create" @click="beginCreate">
+          新建收集箱
+        </LnBtn>
+      </LnEmptyState>
     </div>
 
     <div v-else class="inbox__cols">

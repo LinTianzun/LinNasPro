@@ -1,6 +1,8 @@
 package com.linnaspro.app.ui.player
 import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.player.FilterKind
 import com.linnaspro.app.player.PublicProfile
+import com.linnaspro.app.player.defaultFilterParams
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -92,6 +94,13 @@ class PlayerUiState {
     var qualityError by mutableStateOf("")
     var qualitySwitchingTo by mutableStateOf("")
     var qualitySwitchError by mutableStateOf("")
+
+    /** 滤镜(T08):本地滑杆参数、应用状态 / 错误 / 请求代号,以及本集弱网提示是否已展示。 */
+    var filterParams by mutableStateOf(defaultFilterParams())
+    var filterApplying by mutableStateOf(false)
+    var filterError by mutableStateOf("")
+    var filterRequestId by mutableStateOf(0)
+    var lowDataHintShown by mutableStateOf(false)
 
     /** 底栏:画面比例文案(适应 / 裁剪 / 拉伸)。 */
     var aspect by mutableStateOf("适应")

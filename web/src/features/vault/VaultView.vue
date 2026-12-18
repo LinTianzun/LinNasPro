@@ -1895,7 +1895,12 @@ useHotkeys(
         <button class="vl__submit" type="button" :disabled="busy" @click="doUnlock">
           <LnIcon name="unlock" :size="16" />{{ busy ? '解锁中…' : '解锁保险箱' }}
         </button>
-        <div class="vl__foot"><span>忘记口令？</span><span class="vl__muted">无法找回，请联系管理员重置（会清空保险箱内容，请先备份）</span></div>
+        <div class="vl__foot">
+          <span>忘记口令？</span>
+          <span class="vl__muted" title="无法找回，请联系管理员重置（会清空保险箱内容，请先备份）">
+            联系管理员重置
+          </span>
+        </div>
         <div class="vl__tips">
           <span><LnIcon name="shield" :size="13" />连续 5 次失败锁定 10 分钟</span>
           <span><LnIcon name="users" :size="13" />当前登录：{{ auth.username || '本机账号' }}</span>

@@ -1,9 +1,14 @@
-// 「视频画质增强」前端状态:可用档位 / 当前档位 / 滤镜预览参数 / loading。
+// 「视频画质增强」前端状态:可用档位 / 当前档位 / 滤镜预览参数 / loading / 弱网建议。
 //
 // 说明:
 //   - 播放器打开视频时默认从 original(原画直出、不带 profile)起播,不自动套用 defaultProfile(见 §5.1);
 //     管理员把 defaultProfile 改成别的档位只影响「未显式指定档位」的客户端(如 Android 首查)。
-//   - 滤镜预览参数只存在于内存,不改档位、不写服务端、不落盘(纯 CSS 预览,§5.3)。
+//   - 用户在本机记住上次选过的档位(task-6):setProfile 成功即持久化,
+//     新视频(resetForNewVideo)与首次 load 在仍是原画时回退用记忆档位;
+//     服务端已不再提供该档位时静默回到原画。
+//   - 弱网只做「建议」:lowProfileSuggestion 供播放器展示 NetworkSuggestBanner,绝不自动切档。
+//   - 滤镜预览参数只存在于内存,不改档位、不写服务端、不落盘(纯 CSS 预览,§5.3);
+//     暗角没有 CSS filter 等价物,由 previewVignette 单独给遮罩层用。
 //   - 档位加载失败不阻断播放:profiles 为空时播放器仍按 original 直出。
 import { defineStore } from 'pinia'
 import { qualityAvailable, type PublicQualityProfile, type QualityClient } from '@/api/modules/quality'
@@ -12,11 +17,17 @@ import {
   buildStreamSrc,
   clampFilterValue,
   paramsToCss,
+  paramsToVignette,
   type FilterKind,
   type FilterParams,
 } from '@/lib/qualityFilters'
+import { isWeakNetworkConnection, pickLowProfile, LOW_DATA_PROFILE_IDS } from '@/lib/networkQuality'
+import { lsGet, lsSet } from '@/lib/safeStorage'
 
 export const ORIGINAL_PROFILE_ID = 'original'
+
+/** 本机记忆的上次档位的 localStorage 键。 */
+export const PROFILE_MEMORY_KEY = 'linnas.quality.lastProfile'
 
 /** 同一时刻只允许一个在途加载:PlayerModal 与筛选面板可能同时触发。 */
 let pendingLoad: Promise<void> | null = null
@@ -27,13 +38,24 @@ function freshFilters(): Record<FilterKind, number> {
   return { ...FILTER_DEFAULTS }
 }
 
+/** 读取本机记忆的档位;不存在或存储不可用时返回空串。 */
+function readRememberedProfile(): string {
+  return lsGet(PROFILE_MEMORY_KEY, '').trim()
+}
+
+/** 写本机记忆;失败静默(存储不可用时只是不记忆)。 */
+function rememberProfile(id: string): void {
+  if (!id) return
+  lsSet(PROFILE_MEMORY_KEY, id)
+}
+
 export const useQualityStore = defineStore('quality', {
   state: () => ({
     /** 服务端返回的可用档位(已按角色/clients/启用/依赖过滤)。 */
     profiles: [] as PublicQualityProfile[],
     /** 服务端下发的默认档位(种子为 original)。 */
     defaultProfile: ORIGINAL_PROFILE_ID,
-    /** 当前播放档位;打开新视频时复位为 original。 */
+    /** 当前播放档位;打开新视频时复位为记忆档位(无记忆则 original)。 */
     currentProfileId: ORIGINAL_PROFILE_ID,
     /** 滤镜预览参数(仅本网页 CSS 预览,不写服务端)。 */
     previewFilters: freshFilters() as Record<FilterKind, number>,
@@ -60,11 +82,27 @@ export const useQualityStore = defineStore('quality', {
     previewCss(state): string {
       return paramsToCss(state.previewFilters)
     },
+    /** 预览参数里的暗角强度(0–1),给播放器的径向渐变遮罩层用。 */
+    previewVignette(state): number {
+      return paramsToVignette(state.previewFilters)
+    },
     /** 是否有任何非中性预览参数(「重置」按钮置灰判断)。 */
     hasPreview(state): boolean {
       return (Object.keys(FILTER_DEFAULTS) as FilterKind[]).some(
         (k) => state.previewFilters[k] !== FILTER_DEFAULTS[k],
       )
+    },
+    /**
+     * 弱网建议切换的低流量档;不满足条件(未加载/非弱网/已是低流量档/没有可用候选)时为 null。
+     * 只用于展示提示,是否切换由用户决定。
+     */
+    lowProfileSuggestion(state): PublicQualityProfile | null {
+      if (!state.loaded) return null
+      if (!isWeakNetworkConnection()) return null
+      if (LOW_DATA_PROFILE_IDS.includes(state.currentProfileId)) return null
+      const usable = state.profiles.filter((p) => p.available !== false)
+      const id = pickLowProfile(usable, state.currentProfileId)
+      return id ? (usable.find((p) => p.id === id) ?? null) : null
     },
   },
   actions: {
@@ -86,20 +124,29 @@ export const useQualityStore = defineStore('quality', {
           this.superResAvailable = this.profiles.some(
             (p) => p.superRes?.mode === 'ai' && p.available !== false,
           )
-          // 当前档位失效(被禁用/删除/不适用)时回退:优先原画,其次第一个可用档。
-          const stillOk = this.profiles.some((p) => p.id === this.currentProfileId && p.available !== false)
+          // 当前档位失效(被禁用/删除/不适用)时回退:
+          // 优先本机记忆且仍可用的档位,其次原画,最后第一个可用档。
+          const usable = this.profiles.filter((p) => p.available !== false)
+          const remembered = readRememberedProfile()
+          const rememberedOk = remembered !== '' && usable.some((p) => p.id === remembered)
+          const stillOk = usable.some((p) => p.id === this.currentProfileId)
           if (!stillOk) {
             const fallback =
-              this.profiles.find((p) => p.id === ORIGINAL_PROFILE_ID && p.available !== false) ??
-              this.profiles.find((p) => p.available !== false)
+              (rememberedOk ? usable.find((p) => p.id === remembered) : undefined) ??
+              usable.find((p) => p.id === ORIGINAL_PROFILE_ID) ??
+              usable[0]
             this.currentProfileId = fallback?.id ?? ORIGINAL_PROFILE_ID
+          } else if (this.currentProfileId === ORIGINAL_PROFILE_ID && rememberedOk && remembered !== ORIGINAL_PROFILE_ID) {
+            // 仍是原画(首次加载)时采用本机记忆的档位;用户已显式选过的档位不覆盖。
+            this.currentProfileId = remembered
           }
         } catch (e) {
           this.error = e instanceof Error ? e.message : '读取画质档位失败'
         } finally {
-          if (seq !== loadSeq) return
-          this.loading = false
-          pendingLoad = null
+          if (seq === loadSeq) {
+            this.loading = false
+            pendingLoad = null
+          }
         }
       })()
       pendingLoad = p
@@ -112,17 +159,33 @@ export const useQualityStore = defineStore('quality', {
       await this.load(client)
     },
 
-    /** 切档:只允许切到服务端声明可用的档位;不存在/不可用返回 false 且不改状态。 */
+    /** 切档:只允许切到服务端声明可用的档位;不存在/不可用返回 false 且不改状态。成功即持久化。 */
     setProfile(id: string): boolean {
       const p = this.profiles.find((it) => it.id === id)
       if (!p || p.available === false) return false
       this.currentProfileId = id
+      rememberProfile(id)
       return true
     },
 
-    /** 新视频/关窗时复位:回到原画,清空 CSS 预览参数。 */
+    /**
+     * 深链/分享链接里带入的档位:校验白名单与可用性后切档并持久化。
+     * 不存在、不可用或空值时返回 false 且不改状态(调用方应静默回退原画)。
+     */
+    applyDeepLinkProfile(id: string): boolean {
+      const target = (id || '').trim()
+      if (!target) return false
+      return this.setProfile(target)
+    },
+
+    /** 新视频/关窗时复位:回到本机记忆的可用档位(无记忆/不可用则原画),清空 CSS 预览参数。 */
     resetForNewVideo(): void {
-      this.currentProfileId = ORIGINAL_PROFILE_ID
+      const remembered = readRememberedProfile()
+      const hit =
+        remembered !== ''
+          ? this.profiles.find((p) => p.id === remembered && p.available !== false)
+          : undefined
+      this.currentProfileId = hit?.id ?? ORIGINAL_PROFILE_ID
       this.previewFilters = freshFilters()
     },
 

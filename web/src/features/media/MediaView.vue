@@ -21,7 +21,6 @@ import {
 } from '@/api/modules/media'
 import { collectionAddEntries, collectionCreate } from '@/api/modules/collection'
 import { rawDownloadUrl, thumbUrl } from '@/api/modules/files'
-import { streamUrl } from '@/api/client'
 import { overview } from '@/api/modules/storage'
 import { useAppStore } from '@/stores/app'
 import { useTaskStore } from '@/stores/tasks'
@@ -33,6 +32,9 @@ import { useMediaPlayer } from './useMediaPlayer'
 import { useMediaImageViewer } from './useMediaImageViewer'
 import { useMediaPlayback } from './useMediaPlayback'
 import { useMediaDupInfo } from './useMediaDupInfo'
+import { useMediaFilters, type MediaViewMode } from './useMediaFilters'
+import MediaQualityControl from './MediaQualityControl.vue'
+import { useMediaQuality } from './useMediaQuality'
 
 const router = useRouter()
 const route = useRoute()
@@ -52,12 +54,20 @@ const {
   vidOnSeekHover, vidClearSeekPreview, vidDelayLabel, vidAdjustDelay, vidResetDelay,
   RATES, currentVid, videoExtras,
   fmtClock, extOf,
-  onVidTime, vidSeekInput, vidSeekKey, onVidWaiting, onVidReady, onVidError, vidRetry,
+  onVidTime, vidSeekInput, vidSeekKey, onVidWaiting, onVidReady, onVidError, vidRetry, setVidBase,
   vidSkip, cancelVidNextHint, onVidEnded, vidPlayNext, syncVidPip, syncVidFull,
   vidToggle, applyVidPrefs, vidSetRate, vidCycleLoop, vidToggleMute, vidVolume,
   vidPickTrack, vidPrev, vidPip, vidFull,
   openVideo, pickVidRow,
 } = player
+// 页内播放器画质 / 滤镜接线(切档保进度 + 断点/字幕按绝对时间轴):逻辑在 useMediaQuality。
+const {
+  vidSrc, vidFilterStyle, vignetteOpacity, trackSrc, switchingQuality,
+  onQualityPick, onQLoadedMetadata, onQError, onQRetry, applyDeepLinkProfile,
+} = useMediaQuality({
+  vidOpen, vidEl, currentVid, vidPlaying, vidRetryTick, onVidTime,
+  onVideoExtrasMetadata: videoExtras.onLoadedMetadata, onVidError, vidRetry, setVidBase,
+})
 // 页内图片查看器(状态/查看增强/幻灯片/胶片条)已抽到 useMediaImageViewer;refs 与函数
 // 解构到顶层,模板照常绑定。打开入口 openImage() 由 startTypePlayer / openIn 调用。
 const image = useMediaImageViewer()
@@ -89,26 +99,15 @@ const TYPES: { key: MediaType; label: string; icon: string }[] = [
   { key: 'image', label: '图片', icon: 'image' },
   { key: 'audio', label: '音频', icon: 'music' },
 ]
-type ViewMode = 'timeline' | 'grid' | 'folder' | 'albums'
-const VIEWS: { key: ViewMode; label: string }[] = [
-  { key: 'timeline', label: '时间轴' },
-  { key: 'grid', label: '网格' },
-  { key: 'folder', label: '文件夹' },
-  { key: 'albums', label: '相册' },
-]
-
 const type = ref<MediaType>('image')
 /** 三类媒体的总量(来自 /api/overview 的 kinds),只用于页头副标题。 */
 const counts = ref({ video: 0, image: 0, audio: 0 })
-const visibleViews = computed(() =>
-  type.value === 'image' ? VIEWS : VIEWS.filter((v) => v.key === 'folder' || v.key === 'grid'),
-)
 function visibilityRules() {
   toast('Exclude 完全隐藏并跳过索引；MediaHide 仍索引、可在文件浏览与搜索访问，只是不出现在媒体库', 'ok')
 }
 const lib = ref('')
 const sort = ref<'taken' | 'name' | 'size'>('taken')
-const view = ref<ViewMode>('folder')
+const view = ref<MediaViewMode>('folder')
 const year = ref('')
 const month = ref('')
 const minSizeMB = ref(0)
@@ -378,7 +377,10 @@ function openDeepLink(): void {
   }
   if (!rows.length) rows = [{ path: play, name: play.split('/').pop() || '媒体', size: 0, modTime: 0 }]
   const idx = Math.max(0, rows.findIndex((x) => x.path === play))
-  void nextTick(() => openIn(rows, idx, { preserveOrder: true }))
+  void nextTick(() => {
+    openIn(rows, idx, { preserveOrder: true })
+    if (type.value === 'video') void applyDeepLinkProfile(route.query.profile)
+  })
 }
 
 onMounted(() => {
@@ -624,7 +626,7 @@ function pickType(t: MediaType) {
   autoPlayType.value = keepPlaying ? t : null
   type.value = t
 }
-function pickView(v: ViewMode) {
+function pickView(v: MediaViewMode) {
   // 切视图等于离开当前播放界面:统一走 closePlayers(false)(保留列表),
   // 而不是手写三个 ref 复位——否则滚动还原、视频进度保存、图片幻灯片停止
   // 与播放态历史记录(playerHistoryPushed)都会漏清理,下次「后退」多退一页。
@@ -881,31 +883,8 @@ function exitAlbum() {
   albumName.value = ''
 }
 
-const libOptions = computed(() => [
-  { value: '', label: '全部存储库' },
-  ...app.enabledLibs.map((l) => ({ value: l.id, label: l.name })),
-])
-const sortOptions = [
-  { value: 'taken', label: '最新' },
-  { value: 'name', label: '名称' },
-  { value: 'size', label: '大小' },
-]
-const yearOptions = computed(() => [
-  { value: '', label: '全部年份' },
-  ...(stats.value?.years ?? []).map((y) => ({ value: y.year, label: `${y.year} (${y.count})` })),
-])
-const monthOptions = computed(() => {
-  const all = [{ value: '', label: '全部月份' }]
-  if (!year.value) return all
-  const months = (stats.value?.months ?? []).filter((m) => m.year === year.value)
-  return all.concat(months.map((m) => ({ value: String(m.month), label: `${m.month}月 (${m.count})` })))
-})
-const sizeOptions = [
-  { value: 0, label: '全部大小' },
-  { value: 2, label: '大于 2MB' },
-  { value: 10, label: '大于 10MB' },
-  { value: 50, label: '大于 50MB' },
-]
+// 筛选/视图选项(W-06)抽到 useMediaFilters;type/stats/year/app 以引用传入。
+const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOptions } = useMediaFilters({ type, year, stats, app })
 </script>
 
 <template>
@@ -1027,15 +1006,16 @@ const sizeOptions = [
             <video
               v-if="currentVid"
               ref="vidEl"
-              :src="streamUrl('/api/stream?vpath=' + encodeURIComponent(currentVid.path) + '&retry=' + vidRetryTick)"
+              :src="vidSrc"
+              :style="vidFilterStyle"
               autoplay
               playsinline
               @timeupdate="onVidTime"
-              @loadedmetadata="onVidTime(); videoExtras.onLoadedMetadata()"
+              @loadedmetadata="onQLoadedMetadata"
               @canplay="onVidReady"
               @playing="onVidReady"
               @waiting="onVidWaiting"
-              @error="onVidError"
+              @error="onQError"
               @ended="onVidEnded"
               @play="onVidTime"
               @pause="onVidTime"
@@ -1045,21 +1025,22 @@ const sizeOptions = [
             >
               <track
                 v-for="(t, i) in vidTracks"
-                :key="t.url"
+                :key="t.url + '|' + vidSrc"
                 kind="subtitles"
                 :label="t.label"
                 :srclang="t.lang || 'zh'"
-                :src="t.url"
+                :src="trackSrc(t.url)"
                 :default="i === vidActiveTrack"
               >
             </video>
             <div v-else class="med__stage-empty">没有可播放的视频</div>
+            <div v-if="currentVid && vignetteOpacity > 0" class="med__vignette" :style="{ opacity: vignetteOpacity }" aria-hidden="true" data-testid="media-vignette"></div>
             <div v-if="vidLoading && !vidError && currentVid" class="med__stagebusy" data-testid="media-video-loading">
               <LnSpinner />
             </div>
             <div v-if="vidError" class="med__stageerror" data-testid="media-video-error">
               <span>{{ vidError }}</span>
-              <LnBtn variant="tonal" size="sm" @click="vidRetry">重新加载</LnBtn>
+              <LnBtn variant="tonal" size="sm" @click="onQRetry">重新加载</LnBtn>
             </div>
             <!-- 悬停简易控制条:不用离开画面即可快退/播放/快进/全屏。 -->
             <div v-if="currentVid" class="med__hoverctl" data-testid="media-hover-controls">
@@ -1139,6 +1120,7 @@ const sizeOptions = [
             <button class="med__ctl" type="button" data-testid="media-vid-next" :disabled="vidIndex >= vidList.length - 1" title="下一个 (N)" @click="vidPlayNext">
               <LnIcon name="next" :size="20" />
             </button>
+            <MediaQualityControl :vpath="currentVid?.path || ''" :switching="switchingQuality" @pick="onQualityPick" />
             <div class="med__rate">
               <button class="med__ctl med__ctl--text" type="button" title="倍速" @click.stop="vidMenu = vidMenu ? null : 'rate'">{{ vidRate }}×</button>
               <div v-if="vidMenu === 'rate'" class="med__rate-menu" @click.stop>
@@ -2088,6 +2070,10 @@ const sizeOptions = [
   border-radius: var(--radius-md);
   background: var(--l-ink);
   cursor: pointer;
+}
+.med__vignette {
+  position: absolute; z-index: 2; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.9) 100%);
 }
 .med__stage--img {
   /* basis 固定为 0: flex 基准不再来自图片固有尺寸,横图/竖图拿到完全相同的舞台高度。 */

@@ -97,10 +97,10 @@ func TestEnhanceSeedsAndLegacyProfilesMigration(t *testing.T) {
 	}
 	reg := newProfileRegistry(dir)
 	list, _ := reg.List()
-	if len(list) != 14 {
-		t.Fatalf("旧 profiles.json 应补齐到 14 个种子, got %d", len(list))
+	if len(list) != 19 {
+		t.Fatalf("旧 profiles.json 应补齐到 19 个种子, got %d", len(list))
 	}
-	// 补齐后版本号写回 2，之后管理员删掉的种子不再被补回来。
+	// 补齐后版本号写回当前种子版本，之后管理员删掉的种子不再被补回来。
 	if err := reg.Delete("preset-soft"); err != nil {
 		t.Fatalf("delete preset-soft: %v", err)
 	}

@@ -6,13 +6,14 @@ import * as authApi from '@/api/modules/auth'
 import * as adminApi from '@/api/modules/admin'
 import * as profileApi from '@/api/modules/profile'
 import { useAppStore } from './app'
+import { lsGet, lsSet, lsRemove } from '@/lib/safeStorage'
 
 const LS_TOKEN = 'linnas_token'
 const LS_USER = 'linnas_user'
 const LS_ROLE = 'linnas_role'
 
 function readToken(): string {
-  return localStorage.getItem(LS_TOKEN) ?? ''
+  return lsGet(LS_TOKEN)
 }
 
 let initOnce: Promise<void> | null = null
@@ -20,8 +21,8 @@ let initOnce: Promise<void> | null = null
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     token: readToken(),
-    username: localStorage.getItem(LS_USER) ?? '',
-    role: localStorage.getItem(LS_ROLE) ?? '',
+    username: lsGet(LS_USER),
+    role: lsGet(LS_ROLE),
     /** 是否处于手动锁定屏 */
     locked: false,
     ready: false,
@@ -54,9 +55,9 @@ export const useAuthStore = defineStore('auth', {
       this.token = token
       this.username = username
       this.role = role
-      localStorage.setItem(LS_TOKEN, token)
-      localStorage.setItem(LS_USER, username)
-      localStorage.setItem(LS_ROLE, role)
+      lsSet(LS_TOKEN, token)
+      lsSet(LS_USER, username)
+      lsSet(LS_ROLE, role)
     },
 
     clearSession() {
@@ -67,9 +68,9 @@ export const useAuthStore = defineStore('auth', {
       this.displayName = ''
       this.avatarUrl = ''
       this.avatarVersion = 0
-      localStorage.removeItem(LS_TOKEN)
-      localStorage.removeItem(LS_USER)
-      localStorage.removeItem(LS_ROLE)
+      lsRemove(LS_TOKEN)
+      lsRemove(LS_USER)
+      lsRemove(LS_ROLE)
     },
 
     /** 应用启动时校验已存令牌(幂等,路由守卫里调用)。 */
@@ -88,8 +89,8 @@ export const useAuthStore = defineStore('auth', {
               this.displayName = me.displayName ?? ''
               this.avatarUrl = me.avatarUrl ?? ''
               this.avatarVersion = me.avatarVersion ?? 0
-              localStorage.setItem(LS_USER, this.username)
-              localStorage.setItem(LS_ROLE, this.role)
+              lsSet(LS_USER, this.username)
+              lsSet(LS_ROLE, this.role)
             } catch (err) {
               // 只有确认凭据失效(401)才清会话。网络抖动 / 超时 / 服务 5xx 时
               // token 依然有效,清掉会把在线用户误踢到登录页;这里只把连接标记为 down,
@@ -188,7 +189,7 @@ export const useAuthStore = defineStore('auth', {
     lock() {
       this.locked = true
       this.token = ''
-      localStorage.removeItem(LS_TOKEN)
+      lsRemove(LS_TOKEN)
     },
     async unlock(password: string): Promise<void> {
       if (this.multiUser) {

@@ -34,6 +34,30 @@ test.describe('全局搜索', () => {
     await page.getByTestId('search-submit').click()
     await expect(page.getByTestId('search-section-files')).toHaveCount(0)
   })
+
+  test('最近搜索回填输入框并可再次搜索', async ({ page }) => {
+    // 先搜一次,最近搜索里应有「mp4」
+    await page.getByTestId('search-input').fill('mp4')
+    await page.getByTestId('search-submit').click()
+    await expect(page.getByTestId('search-row').first()).toBeVisible()
+    // 清空后出现最近搜索,点它即回填并触发搜索
+    await page.getByTestId('search-input').fill('')
+    await expect(page.getByTestId('search-recent')).toBeVisible()
+    await page.getByTestId('search-recent-item').first().click()
+    await expect(page.getByTestId('search-input')).toHaveValue('mp4')
+    await expect(page.getByTestId('search-section-files')).toBeVisible()
+  })
+
+  test('空关键词显示最近搜索与热门占位,点热门即回填并出结果', async ({ page }) => {
+    // 热门词占位(静态推荐,不依赖后端)
+    await expect(page.getByTestId('search-hot')).toBeVisible()
+    await expect(page.getByTestId('search-hot-照片')).toBeVisible()
+    // 点热门词 → 回填输入框并触发搜索
+    await page.getByTestId('search-hot-文档').click()
+    await expect(page.getByTestId('search-input')).toHaveValue('文档')
+    // 热门词是静态推荐,点击后走搜索;mock 对任意 q 返回命中行
+    await expect(page.getByTestId('search-section-files')).toBeVisible()
+  })
 })
 
 // 2026-12 视觉重做:页头 + 搜索卡分段控件 + 双栏结果卡(参考图)

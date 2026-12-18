@@ -1207,7 +1207,8 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   mask-image: linear-gradient(to bottom, #000 0%, transparent 85%);
   pointer-events: none;
 }
-.stv__hero-cards {
+.stv__hero-cards,
+.stv__hero-charts {
   position: relative;
   z-index: 2;
   display: grid;
@@ -1215,12 +1216,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   gap: var(--sp-4);
 }
 .stv__hero-charts {
-  position: relative;
-  z-index: 2;
   margin-top: var(--sp-4);
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-4);
 }
 .stv__hero-rows {
   display: flex;
@@ -1385,10 +1381,6 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
 }
-.stv__stat span {
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
 .stv__stat strong {
   font-size: var(--fs-lg);
   font-variant-numeric: tabular-nums;
@@ -1524,10 +1516,6 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
 }
-.stv__libscan {
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
 .stv__libops {
   display: flex;
   align-items: center;
@@ -1590,11 +1578,6 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   background: var(--l-surface-high);
   border-radius: var(--radius-md);
   margin-bottom: var(--sp-3);
-}
-.stv__empty-hint {
-  font-size: var(--fs-sm);
-  color: var(--l-text-dim);
-  padding: var(--sp-3);
 }
 .stv__skeleton-card {
   min-height: 188px;
@@ -1666,10 +1649,6 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
 .stv__switchtext strong {
   font-size: var(--fs-sm);
 }
-.stv__switchtext span {
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
 .stv__switch {
   width: 44px;
   height: 26px;
@@ -1703,14 +1682,6 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
 .stv__switch--on span {
   transform: translateX(18px);
   background: var(--l-on-primary);
-}
-.stv__legend {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
 }
 .stv__clip {
   overflow: hidden;
@@ -1750,10 +1721,6 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   border-color: var(--l-danger);
 }
 .stv__pill--idle {
-  color: var(--l-text-dim);
-}
-.stv__dim {
-  font-size: var(--fs-caption);
   color: var(--l-text-dim);
 }
 .stv__ovgrid {
@@ -2013,10 +1980,6 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
 .stv__action-main strong {
   font-size: var(--fs-sm);
 }
-.stv__action-main small {
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
 .stv__good {
   display: flex;
   align-items: center;
@@ -2036,10 +1999,6 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   font-size: var(--fs-sm);
   color: var(--l-text);
 }
-.stv__good span {
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
 .stv__kind--click {
   cursor: pointer;
   border-radius: var(--radius-sm);
@@ -2049,17 +2008,17 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
 .stv__kind--click:hover {
   background: var(--l-surface-high);
 }
-.stv__diskbar i.stv__libfill--warn {
-  background: var(--l-danger);
-}
-.stv__patrol-ok .stv__card-title {
-  margin-bottom: 4px;
-  color: var(--l-text);
+.stv__stat span,
+.stv__libscan,
+.stv__switchtext span,
+.stv__dim,
+.stv__action-main small,
+.stv__good span {
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
 }
 @media (max-width: 720px) {
-  .stv__stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .stv__stats,
   .stv__stale {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2076,6 +2035,46 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
   .stv__hero-cards,
   .stv__hero-charts {
     grid-template-columns: 1fr;
+  }
+}
+/* 移动端 hero 紧凑版:环形 + 关键数字两行,不再竖排 3 张大卡吃屏(12-04 报告 P1,本轮修复)。 */
+@media (max-width: 720px) {
+  .stv__hero {
+    padding: var(--sp-4);
+  }
+  .stv__hero-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+  .stv__hero-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    padding: var(--sp-3);
+  }
+  .stv__hero-ring {
+    width: 52px;
+    height: 52px;
+  }
+  .stv__hero-ring::before {
+    -webkit-mask: radial-gradient(circle at 50% 50%, transparent 0 19px, #000 19.5px);
+    mask: radial-gradient(circle at 50% 50%, transparent 0 19px, #000 19.5px);
+  }
+  .stv__hero-detail,
+  .stv__hero-detail-top {
+    gap: 4px;
+  }
+  .stv__hero-rows li {
+    font-size: var(--fs-caption);
+  }
+  /* 趋势卡在移动端也压缩,避免再加高 */
+  .stv__hero-charts {
+    grid-template-columns: 1fr;
+    gap: var(--sp-2);
+    margin-top: var(--sp-3);
+  }
+  .stv__hero-spark-svg {
+    height: 36px;
   }
 }
 @keyframes stvSkeleton {

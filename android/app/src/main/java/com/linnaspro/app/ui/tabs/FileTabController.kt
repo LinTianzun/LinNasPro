@@ -112,7 +112,6 @@ import com.linnaspro.app.searchContent
 import com.linnaspro.app.streamUrl
 import com.linnaspro.app.thumbUrl
 import com.linnaspro.app.zipUrl
-import java.util.Locale
 
 /**
  * Phase A3b:文件 Tab 的视图绑定、数据加载与全部交互。
@@ -858,20 +857,6 @@ class FileTabController(
             )
             installOverlayHost()
         }
-    }
-
-    /** 秒级时间戳 → MM-dd HH:mm,用于「继续观看」最后播放时间。 */
-    internal fun fmtRecentTime(sec: Long): String =
-        if (sec <= 0) "-" else java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
-            .format(java.util.Date(sec * 1000))
-
-    /** 秒 → mm:ss / h:mm:ss,用于「继续观看」进度。 */
-    internal fun fmtClock(sec: Double): String {
-        val total = sec.toLong().coerceAtLeast(0)
-        val h = total / 3600
-        val m = (total % 3600) / 60
-        val s = total % 60
-        return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%02d:%02d", m, s)
     }
 
     /** 内容搜索:在服务端已索引的文本文件正文里搜关键词(需服务端内容索引开启)。 */

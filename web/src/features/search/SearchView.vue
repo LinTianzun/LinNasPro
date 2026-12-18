@@ -65,6 +65,8 @@ const order = ref<'asc' | 'desc'>('asc')
 const pdfOnly = ref(false)
 /** 最近搜索(最多 8 条,仅搜索成功后写入) */
 const recent = ref<string[]>(parseRecentSearches(localStorage.getItem(RECENT_SEARCH_KEY)))
+/** 热门搜索:空关键词时的静态推荐(无需后端;点击即回填并搜索)。 */
+const HOT_SEARCHES = ['照片', '文档', '视频', '音乐', 'PDF']
 /** 展开显示片段的正文命中 */
 const expanded = ref(new Set<string>())
 
@@ -225,7 +227,9 @@ function hitMeta(h: IndexHit): string {
   return `${libName(h.libId)} · ${fmtSize(h.size)} · ${fmtTime(h.modTime)}`
 }
 const empty = computed(
-  () => done.value && !busy.value && !error.value && filteredNameHits.value.length === 0 && filteredContentHits.value.length === 0,
+  () =>
+    // 空关键词:立即显示「输入关键词开始搜索」引导,无需等 done(初始 mount 时 run() 不会被调用)。
+    (!q.value.trim() || done.value) && !busy.value && !error.value && filteredNameHits.value.length === 0 && filteredContentHits.value.length === 0,
 )
 /** 是否有命中结果:用来区分「搜索失败」与「真的没匹配到」,也决定错误态是整块还是内联。 */
 const hasHits = computed(() => filteredNameHits.value.length > 0 || filteredContentHits.value.length > 0)
@@ -281,9 +285,9 @@ onMounted(() => {
       <LnBtn variant="primary" :loading="busy" class="src-bar__go" data-testid="search-submit" @click="run">搜索</LnBtn>
     </div>
 
-    <div v-if="recent.length" class="search__recent">
+    <div v-if="recent.length" class="search__recent" data-testid="search-recent">
       <span class="search__recent-label">最近搜索</span>
-      <button v-for="r in recent" :key="r" class="search__recent-item" type="button" @click="runRecent(r)">
+      <button v-for="r in recent" :key="r" class="search__recent-item" type="button" data-testid="search-recent-item" @click="runRecent(r)">
         {{ r }}
       </button>
       <LnBtn variant="ghost" size="sm" @click="clearRecent">清空</LnBtn>
@@ -338,7 +342,20 @@ onMounted(() => {
       icon="search"
       :title="q ? '没有找到匹配结果' : '输入关键词开始搜索'"
       hint="文件名走索引即时返回;正文内容支持 txt/md/docx/xlsx/pptx 等格式"
-    />
+    >
+      <div v-if="!q" class="search__hot" data-testid="search-hot">
+        <span class="search__hot-label">热门</span>
+        <LnBtn
+          v-for="h in HOT_SEARCHES"
+          :key="h"
+          class="search__hot-item"
+          size="sm"
+          variant="ghost"
+          :data-testid="`search-hot-${h}`"
+          @click="runRecent(h)"
+        >{{ h }}</LnBtn>
+      </div>
+    </LnEmptyState>
 
     <div v-if="!busy && showResults" class="src-cols" :class="{ 'src-cols--single': !(sortedNameHits.length && filteredContentHits.length) }">
       <!-- 文件名 / 文件夹命中 -->
@@ -543,6 +560,25 @@ onMounted(() => {
 }
 .search__recent-item:hover { color: var(--l-primary); border-color: var(--l-primary); }
 
+/* 热门搜索:空态里的一排推荐词(点击回填并搜索),样式与最近搜索一致。 */
+.search__hot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.search__hot-label { flex: none; }
+.search__hot-item {
+  /* LnBtn ghost 自带内边距与 hover;这里只收敛尺寸与省略。 */
+  max-width: 120px;
+  font-size: var(--fs-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .src-chip {
   height: 28px; padding: 0 12px; border-radius: var(--radius-pill);

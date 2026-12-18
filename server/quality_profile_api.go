@@ -2,8 +2,8 @@ package main
 
 import (
 	"crypto/sha256"
-	"encoding/json"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
@@ -438,7 +438,7 @@ func (s *Server) resolveStreamProfile(r *http.Request) (*QualityProfile, error) 
 	if !ok {
 		client = "pc"
 	}
-	id := strings.TrimSpace(q.Get("profile"))
+	id := normalizeProfileQueryParam(q.Get("profile"))
 	if id == "" {
 		tool := strings.TrimSpace(q.Get("tool"))
 		preset := strings.TrimSpace(q.Get("preset"))
@@ -483,6 +483,17 @@ func (s *Server) resolveStreamProfile(r *http.Request) (*QualityProfile, error) 
 		return nil, &profileError{Code: "superres_unavailable", Msg: reason}
 	}
 	return p, nil
+}
+
+// normalizeProfileQueryParam 归一化深链/旧客户端传来的 profile 查询参数：
+// 去空白、转小写（档位 id 规范为小写），auto/default 视为未指定（走默认解析）。
+func normalizeProfileQueryParam(raw string) string {
+	id := strings.ToLower(strings.TrimSpace(raw))
+	switch id {
+	case "auto", "default":
+		return ""
+	}
+	return id
 }
 
 // profileNeedsQualityPipeline 判断档位是否需要走带画质参数的转码（否则保持原行为）。

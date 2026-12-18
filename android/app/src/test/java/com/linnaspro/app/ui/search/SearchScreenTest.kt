@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.linnaspro.app.R
 import com.linnaspro.app.SearchHit
+import com.linnaspro.app.ui.testkit.setContentThemed
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +37,7 @@ class SearchScreenTest {
         get() = ApplicationProvider.getApplicationContext<Context>().resources
 
     private fun render(state: SearchScreenState) {
-        compose.setContent {
+        compose.setContentThemed {
             SearchScreen(
                 state = state,
                 onBack = {},

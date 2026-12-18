@@ -90,8 +90,9 @@ class P1RegressionTest {
 
     @Test
     fun 换字幕保留播放意图() {
-        val s = readMain("PlayerController.kt")
-        val body = s.substringAfter("private fun applySubtitle(").substringBefore("/** 把「更多」面板的状态")
+        // applySubtitle 于 A-P2-9 拆分为顶层扩展函数,位于 PlayerMediaItem.kt。
+        val s = readMain("PlayerMediaItem.kt")
+        val body = s.substringAfter("internal fun PlayerController.applySubtitle(")
         assertTrue("必须先记住 wasPlaying", body.contains("val wasPlaying = p.isPlaying"))
         assertTrue("重建后按 wasPlaying 恢复", body.contains("p.playWhenReady = wasPlaying"))
         assertFalse("不得在 prepare 之后再读 isPlaying", body.contains("p.playWhenReady = p.isPlaying"))

@@ -148,6 +148,7 @@ function onProfile() {
           :class="{ 'theme-btn--on': themeOpen }"
           type="button"
           title="主题"
+          :aria-label="`主题：${themeChoiceLabel}`"
           aria-haspopup="menu"
           :aria-expanded="themeOpen"
           data-testid="theme-btn"
@@ -561,11 +562,13 @@ function onProfile() {
   .topbar__search { margin-left: 0; }
   .topbar__kbd { display: none; }
   .theme-btn {
-    width: 34px;
+    width: var(--touch-target);
+    height: var(--touch-target);
     padding: 0;
     justify-content: center;
     background: transparent;
     border-color: var(--l-outline);
+    border-radius: 50%;
   }
   .theme-btn__label,
   .theme-btn__caret { display: none; }

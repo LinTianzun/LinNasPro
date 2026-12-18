@@ -2,6 +2,7 @@
 // 播放器弹窗:视频(/api/stream 自动判定直连或转码)与音频(/api/raw)。
 // 断点续播(本地 + 服务端取较新)、外挂字幕、倍速、画中画、键盘快捷键、自动连播。
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { usePlayerStore } from '@/stores/player'
 import { toast } from '@/stores/toast'
@@ -17,10 +18,12 @@ import { useQualityStore } from '@/stores/quality'
 import * as engine from '@/lib/audioEngine'
 import QualityMenu from './QualityMenu.vue'
 import FilterPanel from './FilterPanel.vue'
+import NetworkSuggestBanner from './NetworkSuggestBanner.vue'
 
 const player = usePlayerStore()
 const music = useMusicStore()
 const quality = useQualityStore()
+const route = useRoute()
 
 // R23:循环三态改用内联 SVG(LnIcon),图标名须在 lib/icons.ts 注册。
 const LOOP_META: Record<string, { icon: string; label: string }> = {
@@ -177,6 +180,11 @@ let pendingQualitySeek: {
 } | null = null
 // 当前 <video> 实际在播的档位(与 store.currentProfileId 可能短暂不同:切档中/刷新列表回退时)。
 let playingProfileId = 'original'
+// 深链 ?profile=:每次打开弹窗只校验/应用一次;应用前阻止记忆档把实际流先切走。
+let deepLinkChecked = false
+let deepLinkTarget = ''
+let deepLinkSeq = 0
+let deepLinkWaiting = false
 
 /** CSS 滤镜预览(§5.3):仅在浏览器本地叠在 <video> 上,不发出任何请求。 */
 const videoFilterStyle = computed(() => (quality.previewCss ? { filter: quality.previewCss } : undefined))
@@ -293,6 +301,11 @@ watch(
       switchingQuality.value = false
       playingProfileId = 'original'
       quality.resetForNewVideo()
+      playingProfileId = quality.currentProfileId
+      deepLinkChecked = false
+      deepLinkTarget = ''
+      deepLinkWaiting = false
+      deepLinkSeq++
       clearSeekPreview()
       return
     }
@@ -303,6 +316,7 @@ watch(
     switchingQuality.value = false
     playingProfileId = 'original'
     quality.resetForNewVideo()
+    playingProfileId = quality.currentProfileId
     clearSeekPreview()
     tracks.value = []
     activeTrack.value = 0
@@ -313,6 +327,16 @@ watch(
       return
     }
     void quality.ensureLoaded('pc')
+    // 深链带画质档位:等档位列表就绪后校验并应用(无效静默按记忆档试听)。
+    if (!cur.value.src && !deepLinkChecked) {
+      const id = queryProfileId()
+      if (id) {
+        deepLinkChecked = true
+        deepLinkTarget = id
+        const seq = ++deepLinkSeq
+        void applyDeepLink(seq, id)
+      }
+    }
     if (cur.value.src) {
       // 直链来源(保险箱):不查字幕/服务端进度,直接播放。
       await nextTick()
@@ -424,6 +448,7 @@ watch(
   (id) => {
     if (!cur.value || cur.value.src || !isVideo.value) return
     if (switchingQuality.value || !id || id === playingProfileId) return
+    if (deepLinkTarget && id !== deepLinkTarget) return
     if (!videoEl.value) return
     startQualitySwitch(id)
   },
@@ -487,6 +512,59 @@ function onVideoError(): void {
   playingProfileId = quality.currentProfileId
   toast('视频源加载失败', 'err')
 }
+
+/** 路由 hash query 里的 ?profile= (可能为空/数组,取首个并 trim)。 */
+function queryProfileId(): string {
+  const raw = route.query.profile
+  const first = Array.isArray(raw) ? raw[0] : raw
+  return typeof first === 'string' ? first.trim() : ''
+}
+
+/** 深链画质档位:列表就绪后校验可用性,首次打开时切到目标档并保持自动播放。 */
+async function applyDeepLink(seq: number, id: string): Promise<void> {
+  await quality.ensureLoaded('pc')
+  await nextTick()
+  if (seq !== deepLinkSeq || !player.open || !isVideo.value || !cur.value || cur.value.src) {
+    if (seq === deepLinkSeq) deepLinkTarget = ''
+    return
+  }
+  if (!quality.applyDeepLinkProfile(id)) {
+    if (seq === deepLinkSeq) {
+      deepLinkTarget = ''
+      if (!switchingQuality.value) playingProfileId = quality.currentProfileId
+    }
+    return
+  }
+  if (playingProfileId === id) {
+    deepLinkTarget = ''
+    return
+  }
+  if (!videoEl.value) {
+    playingProfileId = id
+    deepLinkTarget = ''
+    return
+  }
+  if (switchingQuality.value) {
+    deepLinkWaiting = true
+    return
+  }
+  if (startQualitySwitch(id)) {
+    // 刚打开尚未起播时 el.paused 为 true,深链目标流到达后仍需要自动播放。
+    if (pendingQualitySeek) pendingQualitySeek.play = true
+    deepLinkTarget = ''
+  }
+}
+
+// 深链应用时恰逢一次切档在飞:等它结束再切到深链目标(否则实际流与 store 档位脱节)。
+watch(switchingQuality, (v) => {
+  if (v || !deepLinkWaiting) return
+  deepLinkWaiting = false
+  if (!player.open || !isVideo.value || !cur.value || cur.value.src) return
+  if (deepLinkTarget && quality.currentProfileId === deepLinkTarget && playingProfileId !== deepLinkTarget && videoEl.value) {
+    if (startQualitySwitch(deepLinkTarget) && pendingQualitySeek) pendingQualitySeek.play = true
+  }
+  deepLinkTarget = ''
+})
 
 // ---------- 进度保存 ----------
 function persistProgress(force = false) {
@@ -615,6 +693,11 @@ function close() {
   switchingQuality.value = false
   playingProfileId = 'original'
   quality.resetForNewVideo()
+  playingProfileId = quality.currentProfileId
+  deepLinkChecked = false
+  deepLinkTarget = ''
+  deepLinkWaiting = false
+  deepLinkSeq++
   player.close()
 }
 function onEnded() {
@@ -844,6 +927,18 @@ onBeforeUnmount(() => {
               @load="applyTextTracks"
             >
           </video>
+          <NetworkSuggestBanner
+            v-if="isVideo"
+            class="pl__netbanner"
+            @apply="startQualitySwitch"
+          />
+          <div
+            v-if="isVideo && quality.previewVignette > 0"
+            class="pl__vignette"
+            :style="{ opacity: quality.previewVignette }"
+            aria-hidden="true"
+            data-testid="player-vignette"
+          />
           <!-- 音频由 audioEngine 单例承载(音乐页内嵌卡 + 迷你播放器共用),全屏弹窗不再持有 <audio>。 -->
         </div>
 
@@ -1087,11 +1182,27 @@ onBeforeUnmount(() => {
 .pl__btn--close { margin-left: var(--sp-2); }
 
 .pl__stage {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 0;
+}
+.pl__vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.9) 100%);
+}
+.pl__netbanner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  width: min(560px, calc(100% - 24px));
 }
 .pl__video {
   width: 100%;

@@ -44,8 +44,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 300
-        versionName = "2.4.89"
+        versionCode = 301
+        versionName = "2.4.90"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只打包手机需要的 ABI,去掉 x86/x86_64 的 native 库,减小安装包体积。
         ndk {
@@ -182,6 +182,8 @@ dependencies {
     ksp("com.google.dagger:hilt-android-compiler:2.52")
 
     testImplementation("junit:junit:4.13.2")
+    // A-P2-12:提供 @TestInstallIn / Hilt 测试注解,供 TestAppModule 替换真实 AppModule。
+    testImplementation("com.google.dagger:hilt-android-testing:2.52")
     // Compose UI 测试：Robolectric 在 JVM 上跑，无需真机/模拟器
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation(platform("androidx.compose:compose-bom:2024.09.03"))

@@ -1,13 +1,9 @@
 package com.linnaspro.app.ui.nav
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.dp
-import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.domain.Tab
+import com.linnaspro.app.ui.testkit.setContentThemed
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -27,12 +23,8 @@ class AppBottomBarTest {
 
     @Test
     fun barHeightStaysCompactInFullScreenHost() {
-        compose.setContent {
-            LinNasTheme {
-                Box(Modifier.fillMaxSize()) {
-                    AppBottomBar(current = Tab.Home, onSelect = {})
-                }
-            }
+        compose.setContentThemed {
+            AppBottomBar(current = Tab.Home, onSelect = {})
         }
         val heightDp = compose.onNodeWithTag(bottomBarTag).fetchSemanticsNode().size.height /
             compose.density.density

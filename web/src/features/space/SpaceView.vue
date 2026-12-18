@@ -62,6 +62,8 @@ const myDeviceId = localDeviceId()
 const convs = ref<SpaceConversation[]>([])
 const activeConvId = ref('')
 const convLoading = ref(true)
+/** 是否真的没有任何会话(空列表):消息区应显示「建会话」引导态而非孤立 spinner。 */
+const noConversations = computed(() => !convLoading.value && convs.value.length === 0)
 
 const activeConv = computed(() => convs.value.find((c) => c.id === activeConvId.value) ?? null)
 
@@ -160,6 +162,16 @@ const listEl = ref<HTMLElement | null>(null)
 const draftEl = ref<HTMLTextAreaElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref<{ name: string; pct: number } | null>(null)
+
+/** 完整快捷键说明,放 title 兜底;窄屏 placeholder 缩短,避免裁切。 */
+const fullHint = '输入消息，Enter 发送，Shift + Enter 换行'
+const isNarrow = ref(false)
+const composerPlaceholder = computed(() => (isNarrow.value ? '输入消息…' : fullHint))
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const update = () => { isNarrow.value = window.matchMedia('(max-width: 720px)').matches }
+  update()
+  window.addEventListener('resize', update)
+}
 
 const deleteTarget = ref<SpaceMessage | null>(null)
 const deleting = ref(false)
@@ -741,7 +753,15 @@ onBeforeUnmount(() => {
             <LnBtn variant="ghost" size="sm" :loading="loadingOlder" @click="loadOlder">加载更早的消息</LnBtn>
           </div>
 
-          <div v-if="loading" class="space__center"><LnSpinner /></div>
+          <div v-if="noConversations" class="space__center" data-testid="space-no-conv">
+            <LnEmptyState
+              compact
+              icon="chat"
+              title="还没有会话"
+              hint="点左侧「新建」发起单聊或群聊。"
+            />
+          </div>
+          <div v-else-if="loading" class="space__center"><LnSpinner /></div>
           <!-- 首屏整块失败:错误态 + 重试,与「还没有消息」空态互斥 -->
           <LnErrorState
             v-else-if="loadError && msgs.length === 0"
@@ -897,7 +917,8 @@ onBeforeUnmount(() => {
             v-model="draft"
             class="composer__input"
             rows="2"
-            placeholder="输入消息，Enter 发送，Shift + Enter 换行"
+            :placeholder="composerPlaceholder"
+            :title="fullHint"
             @keydown.enter.exact.prevent="sendText"
           />
           <LnBtn class="composer__send" variant="primary" :loading="sending" :disabled="!draft.trim() || sending" @click="sendText">

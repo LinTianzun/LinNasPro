@@ -186,11 +186,15 @@ class PlayerSubtitleUrlTest {
 
     @Test
     fun `controller wires shift and external track pinning`() {
-        val f = File("src/main/java/com/linnaspro/app/PlayerController.kt")
-        assertTrue("missing PlayerController.kt", f.exists())
-        val s = f.readText()
-        assertTrue("buildMediaItem must shift subtitle url per media t", s.contains("shiftedSubtitleUrl(it, url)"))
-        assertTrue("subtitle config must carry stable track id", s.contains(".setId(EXTERNAL_SUBTITLE_TRACK_ID)"))
+        // A-P2-9 拆分:buildMediaItem/EXTERNAL_SUBTITLE_TRACK_ID 移入 PlayerMediaItem.kt。
+        val media = File("src/main/java/com/linnaspro/app/PlayerMediaItem.kt")
+        assertTrue("missing PlayerMediaItem.kt", media.exists())
+        val m = media.readText()
+        assertTrue("buildMediaItem must shift subtitle url per media t", m.contains("shiftedSubtitleUrl(it, url)"))
+        assertTrue("subtitle config must carry stable track id", m.contains(".setId(EXTERNAL_SUBTITLE_TRACK_ID)"))
+        val ctrl = File("src/main/java/com/linnaspro/app/PlayerController.kt")
+        assertTrue("missing PlayerController.kt", ctrl.exists())
+        val s = ctrl.readText()
         assertTrue("player listener must handle track changes", s.contains("override fun onTracksChanged(tracks: Tracks)"))
         assertTrue("onTracksChanged must re-pin external subtitle", s.contains("pinExternalSubtitle(tracks)"))
         val helper = File("src/main/java/com/linnaspro/app/PlayerSubtitleUrl.kt")

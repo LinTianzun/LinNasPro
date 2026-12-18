@@ -48,7 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -105,6 +107,15 @@ fun FilesList(
     if (state.gridMode) {
         // P3:间距交给网格(8dp),卡片只留 4dp 外沿 —— 原来"卡 8dp + 页面 16dp"造成边缘 24dp 的大空白,
         // 两列格子被压窄,首屏能看到的文件更少。
+        // A-P2-6:窗口宽度 × 字体缩放 → 网格规格(纯函数)。折叠屏 / 多窗口会得到更多列,
+        // 200% 大字体得到更少但更宽的列,避免卡片被拉成整屏宽的巨卡或文字被挤爆。
+        val configuration = LocalConfiguration.current
+        val density = LocalDensity.current
+        val gridSpec = GridSpec.of(
+            containerWidthDp = configuration.screenWidthDp,
+            fontScale = density.fontScale,
+            isMultiWindow = configuration.screenWidthDp >= 600,
+        )
         val gridState = remember { LazyGridState() }
         if (onTopVisibility != null) {
             LaunchedEffect(gridState) {
@@ -112,12 +123,12 @@ fun FilesList(
             }
         }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(gridSpec.columns),
             state = gridState,
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 104.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(gridSpec.spacing),
+            verticalArrangement = Arrangement.spacedBy(gridSpec.spacing),
         ) {
             if (retryFailed != null && failedUploads > 0) {
                 item(key = "upload-failed-banner", span = { GridItemSpan(maxLineSpan) }) {

@@ -59,6 +59,10 @@ class FileTabSplitGuardTest {
                 "fun FileTabController.withVaultToken(",
                 "fun FileTabController.importToVault(",
             ),
+            "FileTabFormat.kt" to listOf(
+                "fun fmtClock(",
+                "fun fmtRecentTime(",
+            ),
         )
         for ((file, keys) in expect) {
             val src = read(file)
@@ -79,5 +83,13 @@ class FileTabSplitGuardTest {
         // 主文件里只应有调用（xxx(），不应再出现扩展定义
         val offenders = moved.filter { main.contains(it) }
         assertTrue("主文件又定义了已拆出的函数: $offenders", offenders.isEmpty())
+
+        // 纯格式化域拆到 FileTabFormat.kt:主文件不得再定义 fmtClock / fmtRecentTime
+        val formatMoved = listOf(
+            "fun fmtClock(",
+            "fun fmtRecentTime(",
+        )
+        val formatOffenders = formatMoved.filter { main.contains(it) }
+        assertTrue("主文件又定义了纯格式化函数: $formatOffenders", formatOffenders.isEmpty())
     }
 }

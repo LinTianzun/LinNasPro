@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
 
 /**
@@ -34,6 +35,9 @@ class OfflineStoreCachedTest {
 
     @Before
     fun setUp() {
+        Prefs.init(RuntimeEnvironment.getApplication())
+        ServerConfig.baseUrl = "http://192.168.1.2:52780"
+        ServerConfig.sessionUser = "alice"
         setDoneIndex(emptyMap())
         cached.delete()
     }
@@ -48,7 +52,7 @@ class OfflineStoreCachedTest {
     fun matchingLengthIsReturnedAsValidCache() {
         cached.parentFile?.mkdirs()
         cached.writeBytes(ByteArray(100))
-        setDoneIndex(mapOf(vpath to 100L))
+        setDoneIndex(mapOf(scopedVpath(vpath) to 100L))
         assertEquals(cached, OfflineStore.localFileCached(ctx, vpath))
     }
 
@@ -56,7 +60,7 @@ class OfflineStoreCachedTest {
     fun truncatedCacheIsRejectedAndCleanedUp() {
         cached.parentFile?.mkdirs()
         cached.writeBytes(ByteArray(50)) // 登记 size 100,实际只有 50 → 截断
-        setDoneIndex(mapOf(vpath to 100L))
+        setDoneIndex(mapOf(scopedVpath(vpath) to 100L))
 
         assertNull("长度不符的缓存不能当有效缓存", OfflineStore.localFileCached(ctx, vpath))
 
@@ -76,7 +80,18 @@ class OfflineStoreCachedTest {
     fun batchCachedMapAlsoDropsTruncatedFile() {
         cached.parentFile?.mkdirs()
         cached.writeBytes(ByteArray(10))
-        setDoneIndex(mapOf(vpath to 999L))
+        setDoneIndex(mapOf(scopedVpath(vpath) to 999L))
         assertFalse(OfflineStore.localFilesCached(ctx, listOf(vpath)).containsKey(vpath))
+    }
+
+    @Test
+    fun otherServerDoesNotHitThisServerCache() {
+        cached.parentFile?.mkdirs()
+        cached.writeBytes(ByteArray(100))
+        // 登记在「本服务器」作用域下,但查另一个服务器的同 vpath → 不得命中。
+        setDoneIndex(mapOf(scopedVpath(vpath) to 100L))
+        ServerConfig.baseUrl = "http://10.0.0.5:52790"
+        ServerConfig.sessionUser = "bob"
+        assertNull("切换服务器后不得命中旧服务器的缓存", OfflineStore.localFileCached(ctx, vpath))
     }
 }

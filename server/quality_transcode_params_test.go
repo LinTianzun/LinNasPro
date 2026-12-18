@@ -36,8 +36,8 @@ func TestFilterRange(t *testing.T) {
 func TestProfileSigChangesAndCanonicalization(t *testing.T) {
 	base := &QualityProfile{
 		ID: "p1", Label: "A",
-		Clarity: ClaritySpec{Mode: ClarityTranscode, MaxWidth: 1280, MaxHeight: 720, VideoBps: 1000000, AudioBps: 128000, Container: "frag-mp4"},
-		Filters: []FilterSpec{{Kind: FilterBrightness, Value: 0.8}, {Kind: FilterContrast, Value: 1.2}},
+		Clarity:  ClaritySpec{Mode: ClarityTranscode, MaxWidth: 1280, MaxHeight: 720, VideoBps: 1000000, AudioBps: 128000, Container: "frag-mp4"},
+		Filters:  []FilterSpec{{Kind: FilterBrightness, Value: 0.8}, {Kind: FilterContrast, Value: 1.2}},
 		SuperRes: SuperResSpec{Mode: SRModeOff},
 	}
 	// 展示字段变化不影响参数签名（不浪费缓存）。
@@ -59,8 +59,16 @@ func TestProfileSigChangesAndCanonicalization(t *testing.T) {
 		func() *QualityProfile { p := *base; p.Clarity.VideoBps = 1000001; return &p }(),
 		func() *QualityProfile { p := *base; p.Clarity.MaxWidth = 1279; return &p }(),
 		func() *QualityProfile { p := *base; p.Clarity.AudioBps = 96000; return &p }(),
-		func() *QualityProfile { p := *base; p.Filters = []FilterSpec{{Kind: FilterBrightness, Value: 0.81}}; return &p }(),
-		func() *QualityProfile { p := *base; p.SuperRes = SuperResSpec{Mode: SRModeAI, ModelID: "m", Scale: 2}; return &p }(),
+		func() *QualityProfile {
+			p := *base
+			p.Filters = []FilterSpec{{Kind: FilterBrightness, Value: 0.81}}
+			return &p
+		}(),
+		func() *QualityProfile {
+			p := *base
+			p.SuperRes = SuperResSpec{Mode: SRModeAI, ModelID: "m", Scale: 2}
+			return &p
+		}(),
 		func() *QualityProfile { p := *base; p.SuperRes = SuperResSpec{Mode: SRModeSharpen}; return &p }(),
 	}
 	seen := map[string]bool{profileSig(base): true}

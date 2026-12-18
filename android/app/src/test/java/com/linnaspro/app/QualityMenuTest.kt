@@ -225,18 +225,28 @@ class QualityMenuTest {
         assertTrue(QualityWhitelist.isSupported(original))
 
         // 未知滤镜 kind
-        assertFalse(QualityWhitelist.isValidFilter(QualityFilter("vignette", 0.5)))
+        assertFalse(QualityWhitelist.isValidFilter(QualityFilter("grain", 0.5)))
         assertFalse(QualityWhitelist.isSupported(
-            original.copy(filters = listOf(QualityFilter("vignette", 0.5))),
+            original.copy(filters = listOf(QualityFilter("grain", 0.5))),
         ))
         assertFalse(QualityWhitelist.hasKnownFilterKinds(
-            original.copy(filters = listOf(QualityFilter("vignette", 0.5))),
+            original.copy(filters = listOf(QualityFilter("grain", 0.5))),
         ))
-        // 区间越界 / 非有限值
-        assertFalse(QualityWhitelist.isValidFilter(QualityFilter("brightness", 0.1)))
+        // T08:9 种滤镜白名单与默认值/区间(色相 [-180,180]、暗角 [0,1])
+        assertTrue(QualityWhitelist.isValidFilter(QualityFilter("vignette", 0.5)))
+        assertTrue(QualityWhitelist.isValidFilter(QualityFilter("vignette", 1.0)))
+        assertFalse(QualityWhitelist.isValidFilter(QualityFilter("vignette", 1.1)))
+        assertTrue(QualityWhitelist.isValidFilter(QualityFilter("hue", -180.0)))
+        assertTrue(QualityWhitelist.isValidFilter(QualityFilter("hue", 180.0)))
+        assertFalse(QualityWhitelist.isValidFilter(QualityFilter("hue", 181.0)))
+        assertFalse(QualityWhitelist.isValidFilter(QualityFilter("hue", -181.0)))
+        assertTrue(QualityWhitelist.isValidFilter(QualityFilter("brightness", 0.1)))
         assertFalse(QualityWhitelist.isValidFilter(QualityFilter("brightness", 2.1)))
+        assertFalse(QualityWhitelist.isValidFilter(QualityFilter("brightness", -0.1)))
         assertFalse(QualityWhitelist.isValidFilter(QualityFilter("blur", 21.0)))
+        assertFalse(QualityWhitelist.isValidFilter(QualityFilter("blur", -1.0)))
         assertFalse(QualityWhitelist.isValidFilter(QualityFilter("contrast", Double.NaN)))
+        assertEquals(9, QualityWhitelist.filterKinds.size)
 
         // clarity 枚举 / 码率 / 容器
         assertFalse(QualityWhitelist.isValidClarity(ClaritySpec("weird")))

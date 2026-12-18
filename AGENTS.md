@@ -28,9 +28,9 @@ release/    构建产物（APK / 服务端 exe，已被 .gitignore 忽略）
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | 2.0.2 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.89（versionCode 300） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.63 | `web/package.json` 的 `version` |
+| Windows 服务端 | 2.0.3 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.90（versionCode 301） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.64 | `web/package.json` 的 `version` |
 
 改版本号时同时更新对应 README、`PLAN.md` 与 `RELEASING.md`；两个组件版本号互不推算。
 
@@ -130,6 +130,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-data.ps1 -D
   - `UpdateIntegrityTest`（Android）：更新包 sha256 校验链路与「拒绝降级」不得被绕过；
   - `BiometricKeyHardeningTest`（Android）：敏感串密钥必须要求「设备已解锁」、旧密钥密文必须迁移且旧密钥删除、密钥不得改成 per-use 认证；
   - `web/src/styleGuard.test.ts`：Web 裸 `<button>` 只减不增（新代码用 `LnBtn`；基线 316）。
+  - `web/src/stores/safeStorageGuard.test.ts`：Web 本地存储读写必须走 `web/src/lib/safeStorage.ts`（禁止裸 `localStorage`/`sessionStorage`，隐私模式降级不抛错）。
   - `web/src/features/vault/vaultViewSplitGuard.test.ts`：VaultView 拆出 useVaultFlat 的防回抄棘轮——VaultView.vue ≤3900 行（3841）、useVaultFlat 关键符号在 return、VaultView 不得回抄 `loadFlat`/`flatSeq`/`flatPageSize`。
   - `web/src/features/browse/browseViewSplitGuard.test.ts`：BrowseView 拆出 useBrowseTypeView 的防回抄棘轮——BrowseView.vue ≤3650 行（3594）、useBrowseTypeView 关键符号在 return、BrowseView 不得回抄 `loadType`/`typeScrollLoadTimer`/`openTypeScope`/`typeNavEnabled`。
   - `web/src/features/media/mediaViewSplitGuard.test.ts`：MediaView 拆出 useMediaDupInfo 的防回抄棘轮——MediaView.vue ≤2550 行（2549）、useMediaDupInfo 关键符号在 return、MediaView 不得回抄 `openDuplicates`/`dupTimer`/`showInfo`。

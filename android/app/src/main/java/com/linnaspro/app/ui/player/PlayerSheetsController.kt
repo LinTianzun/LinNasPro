@@ -171,6 +171,16 @@ import com.linnaspro.app.player.loadQualityProfiles
 
 import com.linnaspro.app.player.pickQualityProfile
 
+import com.linnaspro.app.ui.player.FilterSheet
+
+import com.linnaspro.app.player.applyFilterPreset
+
+import com.linnaspro.app.player.applyPlayerFilter
+
+import com.linnaspro.app.player.resetPlayerFilters
+
+import com.linnaspro.app.player.setFilterValue
+
 import com.linnaspro.app.ui.player.SEEK_STEP_SECONDS
 
 import com.linnaspro.app.ui.player.SUBTITLE_SCALE_FRACTIONS
@@ -512,6 +522,7 @@ internal fun PlayerController.onMoreAction(action: PlayerMoreAction) {
             PlayerMoreAction.SPEED -> showSpeedPanel()
             PlayerMoreAction.SUBTITLE -> showSubtitlePanel()
             PlayerMoreAction.QUALITY -> showQualitySheet()
+            PlayerMoreAction.FILTER -> showFilterSheet()
             PlayerMoreAction.AUDIO -> showAudioTrackPanel()
             PlayerMoreAction.ASPECT -> cycleResize()
             PlayerMoreAction.PIP -> enterPictureInPictureIfPossible()
@@ -609,11 +620,26 @@ internal fun PlayerController.showQualitySheet() {
         showPortraitSettingsOrQuality(quality = true)
     }
 
+    /** 竖屏玻璃卡 / 横屏右侧面板共用的滤镜入口(T08)。 */
+internal fun PlayerController.showFilterSheet() {
+        handler.removeCallbacks(hideControlsRunnable)
+        uiState.filterError = ""
+        if (isLandscape()) {
+            uiState.landSheet.showFilters()
+            openLandSheet()
+            return
+        }
+        showPortraitSettingsOrQuality(filter = true)
+    }
+
     /**
-     * 竖屏「设置 / 清晰度」共用同一个玻璃卡容器(队列里始终只有一个底部弹层,
-     * 也复用共享的 rememberSheetDragState),内容按 [quality] 二选一。
+     * 竖屏「设置 / 清晰度 / 滤镜」共用同一个玻璃卡容器(队列里始终只有一个底部弹层,
+     * 也复用共享的 rememberSheetDragState),内容按 [quality] / [filter] 三选一。
      */
-    private fun PlayerController.showPortraitSettingsOrQuality(quality: Boolean) {
+    private fun PlayerController.showPortraitSettingsOrQuality(
+        quality: Boolean = false,
+        filter: Boolean = false,
+    ) {
         // 与倍速 / 字幕面板同一套做法:先收起已开的弹层,再挂 Compose 内容
         moreSheet?.dismiss()
         moreSheet = null
@@ -626,7 +652,18 @@ internal fun PlayerController.showQualitySheet() {
             setContent {
                 LinNasTheme {
                     val sheetDrag = rememberSheetDragState { if (moreSheet != null) moreSheet?.dismiss() else sheetPanel?.dismiss() }
-                    if (quality) {
+                    if (filter) {
+                        FilterSheet(
+                            ui = uiState,
+                            bottomInsetPx = navPx.value,
+                            drag = sheetDrag,
+                            onPickPreset = { id -> applyFilterPreset(id) },
+                            onValue = { kind, value -> setFilterValue(kind, value) },
+                            onApply = { applyPlayerFilter() },
+                            onReset = { resetPlayerFilters() },
+                            onClose = { sheetPanel?.dismiss() },
+                        )
+                    } else if (quality) {
                         QualitySheet(
                             ui = uiState,
                             bottomInsetPx = navPx.value,

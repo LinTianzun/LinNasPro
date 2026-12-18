@@ -288,6 +288,19 @@ class UploadService : Service() {
      */
     @Volatile private var keepNotificationOnStop = false
 
+    /**
+     * 测试专用:手动驱动一次真实调度循环(runQueue),供端到端用例配合
+     * [testClientFactory] 的 Fake 客户端断言「上传失败 → 任务 FAILED → UI 反馈」。
+     * 生产代码不调用;单测在 [UploadServiceStateMachineTest] 已用 startForTests +
+     * 状态断言,此处仅补充需要真跑网络层的行为。必须是类成员(非 companion),
+     * 因为 runQueue 是实例方法,companion 没有 this 无法调用。
+     */
+    internal fun runQueueForTests() {
+        running = true
+        scope.launch { runQueue() }
+    }
+
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -338,8 +351,15 @@ class UploadService : Service() {
         super.onDestroy()
     }
 
+    /**
+     * 测试注入点:让「上传失败 → 任务 FAILED → UI 反馈」的端到端断言可以替换真实网络层。
+     * 生产代码从不赋值,行为不变;仅在 src/test 里设置,返回一个 [LinNasProClient]
+     * 工厂供调度循环使用。
+     */
+    internal var testClientFactory: (() -> LinNasProClient)? = null
+
     private suspend fun runQueue() = supervisorScope {
-        val client = LinNasProClient()
+        val client = testClientFactory?.invoke() ?: LinNasProClient()
         val slots = kotlinx.coroutines.sync.Semaphore(concurrency())
         while (true) {
             val task = queue.poll()

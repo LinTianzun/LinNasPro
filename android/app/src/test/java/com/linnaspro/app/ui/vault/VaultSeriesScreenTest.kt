@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
+import com.linnaspro.app.ui.testkit.setContentThemed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -44,7 +45,7 @@ class VaultSeriesScreenTest {
         // 视图切换偏好是全局 Prefs,先归零,避免测试之间串味。
         vaultSeriesPrefSet(VAULT_SERIES_GRID_PREF, true)
         vaultSeriesPrefSet(VAULT_SERIES_DETAIL_GRID_PREF, false)
-        compose.setContent {
+        compose.setContentThemed {
             VaultScreen(
                 ui = ui,
                 onBack = {},

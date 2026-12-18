@@ -211,6 +211,7 @@ internal fun ColumnScope.PlayerMoreSections(
             Triple(R.drawable.ic_player_speed, stringResource(R.string.player_more_speed), PlayerMoreAction.SPEED),
             Triple(R.drawable.ic_player_subtitle, stringResource(R.string.player_subtitle), PlayerMoreAction.SUBTITLE),
             Triple(R.drawable.ic_player_quality, stringResource(R.string.player_quality_title), PlayerMoreAction.QUALITY),
+            Triple(R.drawable.ic_player_filter, stringResource(R.string.player_filter_title), PlayerMoreAction.FILTER),
             Triple(R.drawable.ic_player_audio, stringResource(R.string.player_audio), PlayerMoreAction.AUDIO),
             Triple(R.drawable.ic_player_aspect, stringResource(R.string.player_aspect), PlayerMoreAction.ASPECT),
             Triple(R.drawable.ic_player_pip, stringResource(R.string.player_pip), PlayerMoreAction.PIP),

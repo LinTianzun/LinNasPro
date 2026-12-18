@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,8 +29,12 @@ func filterRange(kind FilterKind) (lo, hi float64, ok bool) {
 		return 0.0, 1.0, true
 	case FilterSepia:
 		return 0.0, 1.0, true
+	case FilterHue:
+		return -180.0, 180.0, true
 	case FilterBlur:
 		return 0.0, 20.0, true
+	case FilterVignette:
+		return 0.0, 1.0, true
 	case FilterSharpen:
 		return 0.0, 2.0, true
 	}
@@ -38,10 +43,10 @@ func filterRange(kind FilterKind) (lo, hi float64, ok bool) {
 
 // qualityCoreParam 是影响转码输出的核心参数（签名用）。
 type qualityCoreParam struct {
-	MappingVersion string        `json:"mp"`
-	Clarity  ClaritySpec  `json:"clarity"`
-	Filters  []FilterSpec `json:"filters"`
-	SuperRes SuperResSpec `json:"superRes"`
+	MappingVersion string       `json:"mp"`
+	Clarity        ClaritySpec  `json:"clarity"`
+	Filters        []FilterSpec `json:"filters"`
+	SuperRes       SuperResSpec `json:"superRes"`
 }
 
 // qualityMappingVersion 是 CSS 预览 ↔ ffmpeg 滤镜映射表的版本号。
@@ -63,9 +68,9 @@ func profileSig(p *QualityProfile) string {
 	})
 	core := qualityCoreParam{
 		MappingVersion: qualityMappingVersion,
-		Clarity:  p.Clarity,
-		Filters:  filters,
-		SuperRes: p.SuperRes,
+		Clarity:        p.Clarity,
+		Filters:        filters,
+		SuperRes:       p.SuperRes,
 	}
 	raw, _ := json.Marshal(core)
 	sum := sha256.Sum256(raw)
@@ -154,9 +159,17 @@ func qualityVideoFilter(p *QualityProfile) string {
 			a*0.349, 1-a+a*0.686, a*0.168,
 			a*0.272, a*0.534, 1-a+a*0.131))
 	}
+	if v, ok := filters[FilterHue]; ok && v != 0 {
+		// 与 Web 预览映射表一致：CSS hue-rotate(vdeg) ≈ ffmpeg hue=h=v。
+		parts = append(parts, fmt.Sprintf("hue=h=%.2f", v))
+	}
 	if v, ok := filters[FilterBlur]; ok && v > 0 {
 		// 与 Web 预览映射表一致：blur(Npx) ≈ gblur sigma=N*0.5。
 		parts = append(parts, fmt.Sprintf("gblur=sigma=%.2f", v*0.5))
+	}
+	if v, ok := filters[FilterVignette]; ok && v > 0 {
+		// 暗角：CSS 预览用径向渐变遮罩近似；ffmpeg vignette angle ∈ [0, π/2]。
+		parts = append(parts, fmt.Sprintf("vignette=angle=%.4f", v*math.Pi/2))
 	}
 	if v, ok := filters[FilterSharpen]; ok && v > 0 {
 		parts = append(parts, fmt.Sprintf("unsharp=5:5:%.2f", v))

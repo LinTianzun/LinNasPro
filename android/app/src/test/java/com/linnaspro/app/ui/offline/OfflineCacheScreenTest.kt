@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.linnaspro.app.R
+import com.linnaspro.app.ui.testkit.setContentThemed
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +40,7 @@ class OfflineCacheScreenTest {
         get() = ApplicationProvider.getApplicationContext<Context>().resources
 
     private fun render(state: OfflineCacheState) {
-        compose.setContent {
+        compose.setContentThemed {
             OfflineCacheScreen(
                 state = state,
                 onBack = {},

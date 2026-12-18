@@ -14,21 +14,24 @@ import {
   isFilterKind,
   paramsToCss,
   paramsToFilterSpecs,
+  paramsToVignette,
   streamBaseSeconds,
 } from './qualityFilters'
 
 describe('qualityFilters 白名单表(与 §7.1 一致)', () => {
-  it('7 种滤镜按固定顺序、无重复、字段齐全', () => {
+  it('9 种滤镜按固定顺序、无重复、字段齐全', () => {
     expect([...FILTER_KINDS]).toEqual([
       'brightness',
       'contrast',
       'saturate',
       'grayscale',
       'sepia',
+      'hue',
       'blur',
+      'vignette',
       'sharpen',
     ])
-    expect(new Set(FILTER_KINDS).size).toBe(7)
+    expect(new Set(FILTER_KINDS).size).toBe(9)
     expect(FILTER_WHITELIST.map((r) => r.kind)).toEqual([...FILTER_KINDS])
     for (const rule of FILTER_WHITELIST) {
       expect(rule.label.length).toBeGreaterThan(0)
@@ -46,7 +49,9 @@ describe('qualityFilters 白名单表(与 §7.1 一致)', () => {
       saturate: [0, 2, 1],
       grayscale: [0, 1, 0],
       sepia: [0, 1, 0],
+      hue: [-180, 180, 0],
       blur: [0, 20, 0],
+      vignette: [0, 1, 0],
       sharpen: [0, 2, 0],
     }
     for (const rule of FILTER_WHITELIST) {
@@ -54,13 +59,15 @@ describe('qualityFilters 白名单表(与 §7.1 一致)', () => {
     }
   })
 
-  it('CSS 映射表:除 sharpen 外都有 CSS 等价函数,sharpen 明确无 CSS 等价', () => {
+  it('CSS 映射表:hue 输出 hue-rotate;sharpen 与 vignette 无 CSS filter 映射', () => {
     expect(FILTER_RULES.brightness.cssFn).toBe('brightness')
     expect(FILTER_RULES.contrast.cssFn).toBe('contrast')
     expect(FILTER_RULES.saturate.cssFn).toBe('saturate')
     expect(FILTER_RULES.grayscale.cssFn).toBe('grayscale')
     expect(FILTER_RULES.sepia.cssFn).toBe('sepia')
+    expect(FILTER_RULES.hue.cssFn).toBe('hue')
     expect(FILTER_RULES.blur.cssFn).toBe('blur')
+    expect(FILTER_RULES.vignette.cssFn).toBeUndefined()
     expect(FILTER_RULES.sharpen.cssFn).toBeUndefined()
   })
 
@@ -70,7 +77,9 @@ describe('qualityFilters 白名单表(与 §7.1 一致)', () => {
     expect(FILTER_RULES.saturate.ffmpeg).toContain('eq=saturation=v')
     expect(FILTER_RULES.grayscale.ffmpeg).toContain('eq=saturation=1-v')
     expect(FILTER_RULES.sepia.ffmpeg).toContain('colorchannelmixer')
+    expect(FILTER_RULES.hue.ffmpeg).toBe('hue=h=v')
     expect(FILTER_RULES.blur.ffmpeg).toContain('gblur=sigma=v*0.5')
+    expect(FILTER_RULES.vignette.ffmpeg).toBe('vignette=angle=v*PI/2')
     expect(FILTER_RULES.sharpen.ffmpeg).toContain('unsharp=5:5:amount=v')
   })
 
@@ -90,6 +99,10 @@ describe('clampFilterValue', () => {
     expect(clampFilterValue('soften' as never, 1)).toBe(0)
     expect(clampFilterValue('blur', 25)).toBe(20)
     expect(clampFilterValue('blur', -5)).toBe(0)
+    expect(clampFilterValue('hue', 200)).toBe(180)
+    expect(clampFilterValue('hue', -200)).toBe(-180)
+    expect(clampFilterValue('vignette', 2)).toBe(1)
+    expect(clampFilterValue('vignette', -1)).toBe(0)
     expect(clampFilterValue('sharpen', 9)).toBe(2)
   })
 
@@ -135,6 +148,27 @@ describe('paramsToCss', () => {
     expect(paramsToCss({ blur: 6 })).toBe('blur(6px)')
     expect(paramsToCss({ blur: 6.5, sharpen: 1.5 })).toBe('blur(6.5px)')
     expect(paramsToCss({ sharpen: 1 })).toBe('')
+  })
+
+  it('hue 输出 hue-rotate(vdeg) 并按白名单顺序排列;vignette 不进 CSS', () => {
+    expect(paramsToCss({ hue: -90 })).toBe('hue-rotate(-90deg)')
+    expect(paramsToCss({ hue: 30, sepia: 0.2, blur: 3 })).toBe('sepia(0.2) hue-rotate(30deg) blur(3px)')
+    expect(paramsToCss({ hue: 0 })).toBe('')
+    expect(paramsToCss({ hue: 999 })).toBe('hue-rotate(180deg)')
+    expect(paramsToCss({ vignette: 0.5 })).toBe('')
+    expect(paramsToCss({ vignette: 0.5, contrast: 1.2 })).toBe('contrast(1.2)')
+  })
+})
+
+describe('paramsToVignette', () => {
+  it('返回 clamp 后的暗角强度,缺省/非法回落中性值 0', () => {
+    expect(paramsToVignette({ vignette: 0.3 })).toBe(0.3)
+    expect(paramsToVignette({ vignette: 2 })).toBe(1)
+    expect(paramsToVignette({ vignette: -1 })).toBe(0)
+    expect(paramsToVignette({ brightness: 1.2 })).toBe(0)
+    expect(paramsToVignette({})).toBe(0)
+    expect(paramsToVignette(null)).toBe(0)
+    expect(paramsToVignette(undefined)).toBe(0)
   })
 })
 
@@ -200,7 +234,20 @@ describe('buildStreamSrc', () => {
 describe('FILTER_PRESETS 滤镜预设', () => {
   it('包含约定的通用预设且 id 唯一', () => {
     const ids = FILTER_PRESETS.map((p) => p.id)
-    expect(ids).toEqual(['original', 'vivid', 'warm', 'film', 'mono', 'soft', 'sharp'])
+    expect(ids).toEqual([
+      'original',
+      'vivid',
+      'warm',
+      'film',
+      'mono',
+      'soft',
+      'sharp',
+      'cool',
+      'sunset',
+      'dream',
+      'noir',
+      'vintage',
+    ])
     expect(new Set(ids).size).toBe(ids.length)
     for (const p of FILTER_PRESETS) {
       expect(p.label.length).toBeGreaterThan(0)
@@ -229,6 +276,18 @@ describe('FILTER_PRESETS 滤镜预设', () => {
     expect(byId.mono).toEqual({ grayscale: 1, contrast: 1.15, sharpen: 0.3 })
     expect(byId.soft).toEqual({ brightness: 1.04, contrast: 0.96, saturate: 1.05, blur: 0.6 })
     expect(byId.sharp).toEqual({ sharpen: 0.8, contrast: 1.08, saturate: 1.05 })
+    expect(byId.cool).toEqual({ hue: -10, brightness: 1.03, contrast: 1.06, saturate: 1.1 })
+    expect(byId.sunset).toEqual({
+      brightness: 1.04,
+      contrast: 1.1,
+      saturate: 1.22,
+      hue: -8,
+      sepia: 0.12,
+      vignette: 0.25,
+    })
+    expect(byId.dream).toEqual({ brightness: 1.06, saturate: 1.15, blur: 0.5, hue: 6, vignette: 0.15 })
+    expect(byId.noir).toEqual({ brightness: 0.95, contrast: 1.2, saturate: 0.9, sharpen: 0.3, vignette: 0.5 })
+    expect(byId.vintage).toEqual({ sepia: 0.35, saturate: 0.85, contrast: 1.05, hue: -5, vignette: 0.3 })
   })
 })
 
@@ -265,6 +324,15 @@ describe('paramsToFilterSpecs / filtersToParams', () => {
     ).toEqual({ ...FILTER_DEFAULTS, grayscale: 1, contrast: 2 })
     expect(filtersToParams([])).toEqual(FILTER_DEFAULTS)
     expect(filtersToParams(undefined)).toEqual(FILTER_DEFAULTS)
+  })
+
+  it('filtersToPreview 同样映射 hue/vignette(暗角不进 CSS)', () => {
+    expect(
+      filtersToPreview([
+        { kind: 'hue', value: -10 },
+        { kind: 'vignette', value: 0.25 },
+      ]),
+    ).toBe('hue-rotate(-10deg)')
   })
 
   it('预设参数转 FilterSpec 后保留全部非中性项(与 clamp 后参数一致)', () => {

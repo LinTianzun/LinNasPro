@@ -443,6 +443,13 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (ServerConfig.baseUrl != lastKnownBaseUrl) {
             lastKnownBaseUrl = ServerConfig.baseUrl
             if (ServerConfig.baseUrl.isNotBlank()) connectAndLoad(silent = true)
+            // N-A-3:服务器 / 账号切换后,离线缓存索引与续播缓存仍按旧作用域(server+user)键着。
+            // 键本身已带作用域,不会跨服务器命中,但内存里旧作用域的条目应尽快换新,避免
+            // 一直占用 / 在「回到旧服务器」前被误当作当前缓存。后台线程重建,不占主线程。
+            Thread({
+                runCatching { OfflineStore.primeIndex(applicationContext) }
+                runCatching { PlaybackStore.primeCache(applicationContext) }
+            }, "linnas-offline-reprime").start()
         }
         // 默认密码未修改:先弹强制改密页,其它接口会被服务端 403 拦截。
         if (ServerConfig.mustChangePassword) launchPasswordGate()

@@ -7,6 +7,7 @@ import { invalidateOverview } from '@/api/modules/storage'
 import { OfflineCache } from '@/lib/offlineCache'
 import { shouldUseCache } from '@/lib/offlineState'
 import { clearCacheServed, markCacheServed } from '@/api/offline'
+import { lsGet, lsSet } from '@/lib/safeStorage'
 
 export type SortKey = 'name' | 'size' | 'time'
 export type SortDir = 'asc' | 'desc'
@@ -63,7 +64,7 @@ interface Prefs {
 
 function loadPrefs(): Prefs {
   try {
-    const raw = localStorage.getItem(LS_KEY)
+    const raw = lsGet(LS_KEY)
     if (raw) {
       const p = JSON.parse(raw) as Partial<Prefs>
       return {
@@ -80,7 +81,7 @@ function loadPrefs(): Prefs {
 }
 
 function savePrefs(p: Prefs) {
-  localStorage.setItem(LS_KEY, JSON.stringify(p))
+  lsSet(LS_KEY, JSON.stringify(p))
 }
 
 export const useBrowseStore = defineStore('browse', {

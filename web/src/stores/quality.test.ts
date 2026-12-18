@@ -1,0 +1,363 @@
+// quality store 单测(task-6):记忆档位 / 弱网建议 / 深链档位 / 暗角预览 / 并发加载。
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PublicQualityProfile } from '@/api/modules/quality'
+import { PROFILE_MEMORY_KEY, ORIGINAL_PROFILE_ID, useQualityStore } from './quality'
+
+vi.mock('@/api/modules/quality', () => ({
+  qualityAvailable: vi.fn(),
+}))
+
+import { qualityAvailable } from '@/api/modules/quality'
+
+const mockAvailable = vi.mocked(qualityAvailable)
+
+function profile(id: string, extra: Partial<PublicQualityProfile> = {}): PublicQualityProfile {
+  return {
+    id,
+    label: id,
+    clarity: { mode: 'direct' },
+    superRes: { mode: 'off' },
+    burnEnabled: false,
+    note: '',
+    available: true,
+    ...extra,
+  }
+}
+
+function defaultProfiles(): PublicQualityProfile[] {
+  return [
+    profile('original', { label: '原画' }),
+    profile('mobile-data', { label: '省流量', available: true }),
+    profile('480p', { label: '480P' }),
+    profile('mobile-lite', { label: '极简' }),
+  ]
+}
+
+// vitest 环境是 node,没有 localStorage;补一个可清空的内存版(含模拟异常的能力)。
+let storage: Map<string, string>
+let failStorage = false
+
+function installStorage(): void {
+  storage = new Map<string, string>()
+  failStorage = false
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k: string) => {
+        if (failStorage) throw new Error('SecurityError')
+        return storage.get(k) ?? null
+      },
+      setItem: (k: string, v: string) => {
+        if (failStorage) throw new Error('SecurityError')
+        storage.set(k, String(v))
+      },
+      removeItem: (k: string) => storage.delete(k),
+      clear: () => storage.clear(),
+    },
+  })
+}
+
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  let reject!: (e: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+async function loadWith(profiles: PublicQualityProfile[], currentBefore?: string): Promise<void> {
+  mockAvailable.mockResolvedValueOnce({ profiles, defaultProfile: ORIGINAL_PROFILE_ID })
+  const s = useQualityStore()
+  await s.load('pc')
+  if (currentBefore) s.currentProfileId = currentBefore
+}
+
+describe('quality store 记忆档位', () => {
+  beforeEach(() => {
+    installStorage()
+    setActivePinia(createPinia())
+    mockAvailable.mockReset()
+    vi.unstubAllGlobals()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('首次 load 时若仍是原画,采用本机记忆的可用档位;不采用服务端 defaultProfile', async () => {
+    storage.set(PROFILE_MEMORY_KEY, '480p')
+    mockAvailable.mockResolvedValueOnce({ profiles: defaultProfiles(), defaultProfile: 'mobile-data' })
+    const s = useQualityStore()
+    await s.load('pc')
+    expect(s.loaded).toBe(true)
+    expect(s.currentProfileId).toBe('480p')
+  })
+
+  it('记忆档位不存在 / 不可用时保持原画', async () => {
+    storage.set(PROFILE_MEMORY_KEY, 'deleted-profile')
+    mockAvailable.mockResolvedValueOnce({ profiles: defaultProfiles(), defaultProfile: ORIGINAL_PROFILE_ID })
+    let s = useQualityStore()
+    await s.load('pc')
+    expect(s.currentProfileId).toBe(ORIGINAL_PROFILE_ID)
+
+    // 不可用
+    setActivePinia(createPinia())
+    storage.set(PROFILE_MEMORY_KEY, '480p')
+    mockAvailable.mockResolvedValueOnce({
+      profiles: [profile('original'), profile('480p', { available: false })],
+      defaultProfile: ORIGINAL_PROFILE_ID,
+    })
+    s = useQualityStore()
+    await s.load('pc')
+    expect(s.currentProfileId).toBe(ORIGINAL_PROFILE_ID)
+  })
+
+  it('用户已显式选中非原画档位时,再次 load 不覆盖当前档位', async () => {
+    await loadWith(defaultProfiles())
+    const s = useQualityStore()
+    expect(s.setProfile('480p')).toBe(true)
+    expect(storage.get(PROFILE_MEMORY_KEY)).toBe('480p')
+    // 模拟另一标签页改了记忆
+    storage.set(PROFILE_MEMORY_KEY, 'mobile-lite')
+    mockAvailable.mockResolvedValueOnce({ profiles: defaultProfiles(), defaultProfile: ORIGINAL_PROFILE_ID })
+    await s.load('pc')
+    expect(s.currentProfileId).toBe('480p')
+  })
+
+  it('当前档位失效时优先回退到仍可用的记忆档位,其次原画', async () => {
+    await loadWith(defaultProfiles())
+    const s = useQualityStore()
+    s.setProfile('mobile-lite')
+    // 模拟记忆指向另一个仍可用的档位,而当前档位在新列表里消失
+    storage.set(PROFILE_MEMORY_KEY, '480p')
+    mockAvailable.mockResolvedValueOnce({
+      profiles: [profile('original'), profile('480p'), profile('mobile-data')],
+      defaultProfile: ORIGINAL_PROFILE_ID,
+    })
+    await s.load('pc')
+    expect(s.currentProfileId).toBe('480p')
+
+    // 当前档位失效且无可用记忆 → 原画
+    setActivePinia(createPinia())
+    storage.clear()
+    await loadWith(defaultProfiles())
+    const s2 = useQualityStore()
+    s2.currentProfileId = 'ghost'
+    mockAvailable.mockResolvedValueOnce({ profiles: defaultProfiles(), defaultProfile: ORIGINAL_PROFILE_ID })
+    await s2.load('pc')
+    expect(s2.currentProfileId).toBe(ORIGINAL_PROFILE_ID)
+  })
+
+  it('setProfile 成功后写 localStorage;非法/不可用档位返回 false 且不改状态与记忆', async () => {
+    await loadWith(defaultProfiles())
+    const s = useQualityStore()
+    s.currentProfileId = ORIGINAL_PROFILE_ID
+    expect(s.setProfile('480p')).toBe(true)
+    expect(s.currentProfileId).toBe('480p')
+    expect(storage.get(PROFILE_MEMORY_KEY)).toBe('480p')
+
+    expect(s.setProfile('nope')).toBe(false)
+    expect(s.currentProfileId).toBe('480p')
+    expect(storage.get(PROFILE_MEMORY_KEY)).toBe('480p')
+
+    s.profiles = [profile('original'), profile('480p', { available: false })]
+    expect(s.setProfile('480p')).toBe(false)
+    expect(s.currentProfileId).toBe('480p')
+  })
+
+  it('resetForNewVideo 使用记忆档位(可用时),并清空预览参数', async () => {
+    await loadWith(defaultProfiles())
+    const s = useQualityStore()
+    s.setProfile('480p')
+    s.setPreviewFilter('hue', 20)
+    s.setPreviewFilter('vignette', 0.4)
+    s.resetForNewVideo()
+    expect(s.currentProfileId).toBe('480p')
+    expect(s.hasPreview).toBe(false)
+    expect(s.previewCss).toBe('')
+    expect(s.previewVignette).toBe(0)
+
+    // 记忆失效 → 原画
+    storage.set(PROFILE_MEMORY_KEY, 'gone')
+    s.resetForNewVideo()
+    expect(s.currentProfileId).toBe(ORIGINAL_PROFILE_ID)
+  })
+
+  it('存储抛异常时记忆读写静默降级,不影响切档与复位', async () => {
+    await loadWith(defaultProfiles())
+    const s = useQualityStore()
+    failStorage = true
+    expect(s.setProfile('480p')).toBe(true)
+    expect(s.currentProfileId).toBe('480p')
+    expect(() => s.resetForNewVideo()).not.toThrow()
+    expect(s.currentProfileId).toBe(ORIGINAL_PROFILE_ID)
+  })
+})
+
+describe('quality store 深链档位 applyDeepLinkProfile', () => {
+  beforeEach(() => {
+    installStorage()
+    setActivePinia(createPinia())
+    mockAvailable.mockReset()
+  })
+
+  it('未加载/空值/未知/不可用返回 false 且不改状态', async () => {
+    const s = useQualityStore()
+    expect(s.applyDeepLinkProfile('480p')).toBe(false)
+    await loadWith(defaultProfiles())
+    expect(s.applyDeepLinkProfile('')).toBe(false)
+    expect(s.applyDeepLinkProfile('   ')).toBe(false)
+    expect(s.applyDeepLinkProfile('nope')).toBe(false)
+    s.profiles = [profile('original'), profile('480p', { available: false })]
+    expect(s.applyDeepLinkProfile('480p')).toBe(false)
+    expect(s.currentProfileId).toBe(ORIGINAL_PROFILE_ID)
+  })
+
+  it('可用档位切档成功、持久化,并忽略首尾空白', async () => {
+    await loadWith(defaultProfiles())
+    const s = useQualityStore()
+    expect(s.applyDeepLinkProfile(' 480p ')).toBe(true)
+    expect(s.currentProfileId).toBe('480p')
+    expect(storage.get(PROFILE_MEMORY_KEY)).toBe('480p')
+    expect(s.applyDeepLinkProfile(ORIGINAL_PROFILE_ID)).toBe(true)
+    expect(s.currentProfileId).toBe(ORIGINAL_PROFILE_ID)
+    expect(storage.get(PROFILE_MEMORY_KEY)).toBe(ORIGINAL_PROFILE_ID)
+  })
+})
+
+describe('quality store 弱网建议 lowProfileSuggestion', () => {
+  beforeEach(() => {
+    installStorage()
+    setActivePinia(createPinia())
+    mockAvailable.mockReset()
+    vi.unstubAllGlobals()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('弱网 + 已加载 + 当前非低流量档 → 按优先级建议第一个可用低流量档;已在低流量档则不再建议', async () => {
+    vi.stubGlobal('navigator', { connection: { effectiveType: '2g' } })
+    await loadWith(defaultProfiles())
+    const s = useQualityStore()
+    expect(s.lowProfileSuggestion?.id).toBe('mobile-data')
+
+    // 已切到低流量档:契约要求不再建议
+    s.setProfile('mobile-data')
+    expect(s.lowProfileSuggestion).toBeNull()
+
+    // 回到原画:跳过不可用的 mobile-data,建议下一个可用低流量档
+    s.currentProfileId = ORIGINAL_PROFILE_ID
+    s.profiles = [profile('original'), profile('mobile-data', { available: false }), profile('480p'), profile('mobile-lite')]
+    expect(s.lowProfileSuggestion?.id).toBe('480p')
+
+    s.profiles = [profile('original'), profile('480p', { available: false }), profile('mobile-lite')]
+    expect(s.lowProfileSuggestion?.id).toBe('mobile-lite')
+  })
+
+  it('非弱网 / 未加载 / 已是低流量档 / 无候选时为 null', async () => {
+    vi.stubGlobal('navigator', { connection: { effectiveType: '4g', downlink: 10 } })
+    await loadWith(defaultProfiles())
+    const s = useQualityStore()
+    expect(s.lowProfileSuggestion).toBeNull()
+
+    // 弱网但未加载
+    vi.stubGlobal('navigator', { connection: { saveData: true } })
+    setActivePinia(createPinia())
+    expect(useQualityStore().lowProfileSuggestion).toBeNull()
+
+    // 弱网且已加载,但当前已是低流量档
+    await loadWith(defaultProfiles())
+    const s2 = useQualityStore()
+    s2.currentProfileId = '480p'
+    expect(s2.lowProfileSuggestion).toBeNull()
+
+    // 弱网且已加载,但只有原画
+    setActivePinia(createPinia())
+    await loadWith([profile('original')])
+    expect(useQualityStore().lowProfileSuggestion).toBeNull()
+
+    // Node 环境无 navigator.connection
+    vi.unstubAllGlobals()
+    setActivePinia(createPinia())
+    await loadWith(defaultProfiles())
+    expect(useQualityStore().lowProfileSuggestion).toBeNull()
+  })
+})
+
+describe('quality store 预览参数与暗角', () => {
+  beforeEach(() => {
+    installStorage()
+    setActivePinia(createPinia())
+    mockAvailable.mockReset()
+  })
+
+  it('previewVignette 反映 previewFilters 并 clamp;previewCss 含 hue-rotate', () => {
+    const s = useQualityStore()
+    expect(s.previewVignette).toBe(0)
+    s.setPreviewFilter('vignette', 0.4)
+    expect(s.previewVignette).toBe(0.4)
+    s.setPreviewFilter('vignette', 5)
+    expect(s.previewVignette).toBe(1)
+    s.setPreviewParams({ vignette: -1, hue: -30 })
+    expect(s.previewVignette).toBe(0)
+    expect(s.previewCss).toBe('hue-rotate(-30deg)')
+    s.resetPreviewFilters()
+    expect(s.previewVignette).toBe(0)
+    expect(s.hasPreview).toBe(false)
+  })
+})
+
+describe('quality store 加载并发与失败', () => {
+  beforeEach(() => {
+    installStorage()
+    setActivePinia(createPinia())
+    mockAvailable.mockReset()
+  })
+
+  it('同 client 并发 load 共享一个在途请求', async () => {
+    const d = deferred<{ profiles: PublicQualityProfile[]; defaultProfile: string }>()
+    mockAvailable.mockReturnValueOnce(d.promise)
+    const s = useQualityStore()
+    const p1 = s.load('pc')
+    const p2 = s.load('pc')
+    expect(mockAvailable).toHaveBeenCalledTimes(1)
+    d.resolve({ profiles: defaultProfiles(), defaultProfile: ORIGINAL_PROFILE_ID })
+    await Promise.all([p1, p2])
+    expect(s.loaded).toBe(true)
+    expect(mockAvailable).toHaveBeenCalledTimes(1)
+  })
+
+  it('不同 client 乱序返回时旧响应不覆盖新列表', async () => {
+    const pc = deferred<{ profiles: PublicQualityProfile[]; defaultProfile: string }>()
+    const android = deferred<{ profiles: PublicQualityProfile[]; defaultProfile: string }>()
+    mockAvailable.mockReturnValueOnce(pc.promise).mockReturnValueOnce(android.promise)
+    const s = useQualityStore()
+    const p1 = s.load('pc')
+    const p2 = s.load('android')
+    android.resolve({ profiles: [profile('original'), profile('mobile-data')], defaultProfile: ORIGINAL_PROFILE_ID })
+    await p2
+    expect(s.profiles.map((p) => p.id)).toEqual(['original', 'mobile-data'])
+    pc.resolve({ profiles: [profile('original'), profile('480p')], defaultProfile: ORIGINAL_PROFILE_ID })
+    await p1
+    expect(s.profiles.map((p) => p.id)).toEqual(['original', 'mobile-data'])
+    expect(s.loaded).toBe(true)
+    expect(s.loading).toBe(false)
+  })
+
+  it('加载失败记录 error、不置 loaded,下次可重试', async () => {
+    mockAvailable.mockRejectedValueOnce(new Error('boom'))
+    const s = useQualityStore()
+    await s.load('pc')
+    expect(s.loaded).toBe(false)
+    expect(s.error).toBe('boom')
+    expect(s.currentProfileId).toBe(ORIGINAL_PROFILE_ID)
+
+    mockAvailable.mockResolvedValueOnce({ profiles: defaultProfiles(), defaultProfile: ORIGINAL_PROFILE_ID })
+    await s.load('pc')
+    expect(s.loaded).toBe(true)
+    expect(s.error).toBe('')
+  })
+})

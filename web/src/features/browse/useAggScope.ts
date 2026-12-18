@@ -74,6 +74,8 @@ export interface AggScopeApi {
   onAggFilter: (v: string) => void
   currentAggQuery: () => AggQuery
   hasAggQuery: (f: AggQuery) => boolean
+  /** 服务端分页游标(W-02):loadMoreAgg 用它而非 aggRows.length,供测试断言。 */
+  aggServerOffset: () => number
 }
 
 export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
@@ -168,6 +170,21 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
 
   /** 聚合列表每页条数:与「我的收藏 / 回收站」首屏体感对齐,再靠「继续加载」翻页。 */
   const AGG_PAGE_SIZE = 50
+  /**
+   * 服务端分页游标(W-02):独立于 aggRows 的长度。
+   * 跨设备写入或写操作后行被去重(长度不增长),此时若用 aggRows.length 当 offset,
+   * 会永远停在同几行上,aggHasMore 恒 true → 「继续加载」空转。
+   * 每次成功请求把游标推进 AGG_PAGE_SIZE,写操作/重置时归零。
+   */
+  let aggServerOffset = 0
+  let aggOffsetKey = ''
+  function resetAggOffset(sc: AggScope, f: AggQuery): void {
+    const k = aggQueryKey(sc, f)
+    if (k !== aggOffsetKey) {
+      aggServerOffset = 0
+      aggOffsetKey = k
+    }
+  }
 
   interface AggPageResult { rows: AggRow[]; total: number }
 
@@ -321,6 +338,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
     if (!sc) { aggRows.value = []; aggTotal.value = 0; aggError.value = ''; return }
     const f = currentAggQuery()
     const key = aggQueryKey(sc, f)
+    resetAggOffset(sc, f)
     const seq = ++aggLoadSeq
     const current = () => scope.value === sc && aggQueryKey(sc, currentAggQuery()) === key
     const hit = aggCache.get(key)
@@ -349,6 +367,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
       aggError.value = ''
       aggRows.value = page.rows
       aggTotal.value = page.total
+      aggServerOffset = AGG_PAGE_SIZE
       writeAggCache(key, page.rows, page.total)
     } catch (e) {
       if (seq !== aggLoadSeq || !current()) return
@@ -383,16 +402,20 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
     if (!sc || aggLoading.value || aggLoadingMore.value || !aggHasMore.value) return
     const f = currentAggQuery()
     const key = aggQueryKey(sc, f)
+    resetAggOffset(sc, f)
     const seq = aggLoadSeq
     aggLoadingMore.value = true
     try {
-      const page = await fetchAggPageOnce(sc, aggRows.value.length, f, key)
+      // 用独立游标 aggServerOffset 而非 aggRows.length:跨设备写入/写操作去重会让长度
+      // 不增长(甚至回退),长度当 offset 会把「继续加载」卡死在同几行上(W-02)。
+      const page = await fetchAggPageOnce(sc, aggServerOffset, f, key)
       if (seq !== aggLoadSeq || scope.value !== sc || aggQueryKey(sc, currentAggQuery()) !== key) return
       const seen = new Set(aggRows.value.map((r) => r.key))
       // 写操作后页码可能整体位移,按 key 去重,避免同一条在两侧各出现一次。
       const fresh = page.rows.filter((r) => !seen.has(r.key))
       aggRows.value = [...aggRows.value, ...fresh]
       aggTotal.value = Math.max(page.total, aggRows.value.length)
+      aggServerOffset += AGG_PAGE_SIZE
       writeAggCache(key, aggRows.value, aggTotal.value)
     } catch (e) {
       if (seq === aggLoadSeq) toast(e instanceof Error ? e.message : '加载失败', 'err')
@@ -407,6 +430,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
     const timer = window.setTimeout(() => {
       if (!scope.value) return
       aggRow.value = null
+      aggServerOffset = 0
       void loadAgg()
     }, 220)
     onCleanup(() => window.clearTimeout(timer))
@@ -426,5 +450,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
     aggViewRows, trashLibOptions, aggTotal, aggLoadingMore, aggHasMore,
     loadAgg, loadMoreAgg, reloadFavFolders, onAggKind, onAggFilter,
     currentAggQuery, hasAggQuery,
+    // W-02:测试可读的服务端分页游标。
+    aggServerOffset: () => aggServerOffset,
   }
 }

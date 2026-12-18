@@ -1,5 +1,6 @@
 // UI 偏好:主题(10 套 + 跟随系统)。主题语义与 Android ThemeStore 对齐。
 import { defineStore } from 'pinia'
+import { lsGet, lsSet } from '@/lib/safeStorage'
 
 export type ThemeChoice = 'system' | 'blue' | 'green' | 'amber' | 'rose' | 'teal' | 'celadon' | 'cloud' | 'sand' | 'lilac' | 'blush'
 export type ThemeId = Exclude<ThemeChoice, 'system'>
@@ -43,7 +44,7 @@ const LS_NAV = 'linnas_nav_collapsed'
 const MEDIA_DARK = '(prefers-color-scheme: dark)'
 
 function readSize(): UiSize {
-  const v = localStorage.getItem(LS_SIZE)
+  const v = lsGet(LS_SIZE)
   return v === 'compact' || v === 'large' ? v : 'normal'
 }
 
@@ -52,13 +53,13 @@ function applySize(size: UiSize) {
 }
 
 function readNavCollapsed(): boolean {
-  return localStorage.getItem(LS_NAV) === '1'
+  return lsGet(LS_NAV) === '1'
 }
 
 function readChoice(): ThemeChoice {
-  const v = localStorage.getItem(LS_KEY)
+  const v = lsGet(LS_KEY, 'system')
   if (v === 'system') return 'system'
-  if (v !== null && THEME_META.some((t) => t.id === (v as ThemeId))) return v as ThemeId
+  if (v !== '' && THEME_META.some((t) => t.id === (v as ThemeId))) return v as ThemeId
   return 'system'
 }
 
@@ -103,19 +104,19 @@ export const useUiStore = defineStore('ui', {
     },
     setSize(size: UiSize) {
       this.size = size
-      localStorage.setItem(LS_SIZE, size)
+      lsSet(LS_SIZE, size)
       applySize(size)
     },
     setNavCollapsed(v: boolean) {
       this.navCollapsed = v
-      localStorage.setItem(LS_NAV, v ? '1' : '0')
+      lsSet(LS_NAV, v ? '1' : '0')
     },
     toggleNav() {
       this.setNavCollapsed(!this.navCollapsed)
     },
     setChoice(c: ThemeChoice) {
       this.choice = c
-      localStorage.setItem(LS_KEY, c)
+      lsSet(LS_KEY, c)
       this.resolveAndApply()
     },
     resolveAndApply() {

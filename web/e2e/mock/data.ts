@@ -210,7 +210,7 @@ export async function setupDataMock(page: Page): Promise<void> {
   await mockJson(page, '/api/storage/large*', { items: [], total: 0 })
   await mockJson(page, '/api/storage/duplicates', { groups: [], scannedFiles: 0 })
   await mockJson(page, '/api/index/refresh', { ok: true })
-  await mockJson(page, '/api/app/version', { name: 'LinNasPro', version: '1.18.8', androidVersion: '1.8.92' })
+  await mockJson(page, '/api/app/version', { name: 'LinNasPro', version: '1.19.0', androidVersion: '2.4.87' })
   await mockJson(page, '/api/alerts*', { items: [] })
   await mockJson(page, '/api/playback/recent*', { items: [] })
   await mockJson(page, '/api/backup/devices*', { devices: [] })

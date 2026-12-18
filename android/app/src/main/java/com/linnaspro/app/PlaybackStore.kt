@@ -60,6 +60,7 @@ object PlaybackStore {
         val next = HashMap<String, Long>()
         runBlocking {
             for (e in dao(ctx).all()) {
+                // N-A-3:resumeCache 键带作用域,隔离不同 server+user 的同名视频续播位置。
                 val p = PlaybackProgressPolicy.resumePosition(e.positionMs, e.durationMs)
                 if (p > 0) next[e.vpath] = p
             }
@@ -72,7 +73,7 @@ object PlaybackStore {
      * B5 起主线程不允许查库,播放器的续播读取都走这里;
      * 缓存未命中(未预热或没有记录)返回 0,此时按「从头播」处理并由服务端进度补齐。
      */
-    fun positionCached(key: String): Long = resumeCache[key] ?: 0L
+    fun positionCached(key: String): Long = resumeCache[scopedVpath(key)] ?: 0L
 
     fun save(ctx: Context, key: String, positionMs: Long, durationMs: Long) {
         if (!PlaybackProgressPolicy.shouldSave(key, positionMs, durationMs)) {
@@ -80,25 +81,27 @@ object PlaybackStore {
             return
         }
         val e = PlaybackEntity(
-            vpath = key,
+            // N-A-3:Room 主键存带作用域键,隔离不同 server+user 的续播位置。
+            vpath = scopedVpath(key),
             positionMs = positionMs,
             durationMs = durationMs,
             timestampMs = System.currentTimeMillis(),
         )
         runBlocking { dao(ctx).upsert(e) }
         val p = PlaybackProgressPolicy.resumePosition(e.positionMs, e.durationMs)
-        resumeCache = if (p > 0) resumeCache + (key to p) else resumeCache - key
+        val skey = scopedVpath(key)
+        resumeCache = if (p > 0) resumeCache + (skey to p) else resumeCache - skey
     }
 
     /** 读取进度(毫秒),没有或已看完返回 0。 */
     fun position(ctx: Context, key: String): Long {
-        val e = runBlocking { dao(ctx).get(key) } ?: return 0
+        val e = runBlocking { dao(ctx).get(scopedVpath(key)) } ?: return 0
         return PlaybackProgressPolicy.resumePosition(e.positionMs, e.durationMs)
     }
 
     /** 剩余秒数(用于"继续观看 · 还剩 x 分钟")。 */
     fun remainingMin(ctx: Context, key: String): Int {
-        val e = runBlocking { dao(ctx).get(key) } ?: return 0
+        val e = runBlocking { dao(ctx).get(scopedVpath(key)) } ?: return 0
         return remainingMinutesOf(e)
     }
 
@@ -116,10 +119,10 @@ object PlaybackStore {
         var start = 0
         while (start < keys.size) {
             val end = if (start + 500 < keys.size) start + 500 else keys.size
-            val chunk: List<String> = keys.subList(start, end)
+            val chunk: List<String> = keys.subList(start, end).map { scopedVpath(it) }
             for (e in dao(ctx).getMany(chunk)) {
                 val min = remainingMinutesOf(e)
-                if (min > 0) out[e.vpath] = min
+                if (min > 0) out[unscopedVpathOf(e.vpath)] = min
             }
             start = end
         }
@@ -135,7 +138,8 @@ object PlaybackStore {
     }
 
     fun clear(ctx: Context, key: String) {
-        runBlocking { dao(ctx).delete(key) }
-        resumeCache = resumeCache - key
+        val skey = scopedVpath(key)
+        runBlocking { dao(ctx).delete(skey) }
+        resumeCache = resumeCache - skey
     }
 }

@@ -484,6 +484,23 @@ onBeforeUnmount(() => {
   .stv__bar {
     align-items: stretch;
   }
+  /* 7 个页签在 430px 下折成 5+2 两行,拥挤且首行与次行错位;
+     改为单行横向滚动,配合 -webkit-overflow-scrolling 惯性,更贴近移动端习惯。 */
+  .stv__tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .stv__tabs::-webkit-scrollbar { display: none; }
+  .stv__tabs-left {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+  .stv__tabs-left::-webkit-scrollbar { display: none; }
+  .stv__chip { flex: none; }
 }
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */

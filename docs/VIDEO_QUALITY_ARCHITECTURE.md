@@ -215,7 +215,9 @@ const (
     FilterSaturate   FilterKind = "saturate"
     FilterGrayscale  FilterKind = "grayscale"
     FilterSepia      FilterKind = "sepia"
+    FilterHue        FilterKind = "hue"
     FilterBlur       FilterKind = "blur"
+    FilterVignette   FilterKind = "vignette"
     FilterSharpen    FilterKind = "sharpen" // 传统锐化(超分降级路径)
 )
 
@@ -544,10 +546,12 @@ sequenceDiagram
 | `saturate` | `saturate(v)` | `eq=saturation=v` | `v∈[0,2]` → ffmpeg `[0,2]` | 近似 |
 | `grayscale` | `grayscale(v)` | `eq=saturation=1-v` | `v∈[0,1]` | 近似（0=原图,1=全灰） |
 | `sepia` | `sepia(v)` | `colorchannelmixer` 固定矩阵按 v 混合 | `v∈[0,1]` | 近似（矩阵固定） |
+| `hue` | `hue-rotate(Ndeg)` | `hue=h=N` | `N∈[-180,180]°` → ffmpeg `[-180,180]` | 近似（CSS 先行矩阵 ≈ YIQ 旋转；0=中性） |
 | `blur` | `blur(Npx)` | `gblur=sigma=N*0.5` | `N∈[0,20]px` → sigma `[0,10]` | **需实测对齐** |
+| `vignette` | 径向渐变遮罩（Web 覆盖层，无 CSS filter 等价） | `vignette=angle=v*π/2` | `v∈[0,1]` → angle `[0,π/2]` | 近似（强度映射，0=无暗角） |
 | `sharpen` | （无 CSS 等价；仅传统锐化选项） | `unsharp=5:5:amount`，`amount∈[0,2]` | `v∈[0,2]` | 超分默认降级路径 |
 
-- **单一事实来源**：映射表以本节为准；Web `qualityFilters.ts` 与 Go `quality_transcode_params.go` 各持一份常量，加一条**契约单测**核对 id 集合一致（防止漂移）。
+- **单一事实来源**：映射表以本节为准；Web `qualityFilters.ts` 与 Go `quality_transcode_params.go` 各持一份常量，加一条**契约单测**核对 id 集合一致（防止漂移）。**（T09 起为 9 种滤镜：新增 `hue`/`vignette`；Web `FILTER_KINDS` 顺序 brightness/contrast/saturate/grayscale/sepia/hue/blur/vignette/sharpen；`paramsToVignette()` 供暗角遮罩预览，Android `player/QualityFilters.kt` 同表）**
 - **诚实边界**：CSS filter 与 ffmpeg 滤镜**实现不同，效果是“视觉近似一致”，不是像素级相同**；P1-3 一键烧录文案须写“效果接近预览”，不得承诺“完全一致”。
 
 ### 7.2 其他跨文件约定
@@ -580,8 +584,8 @@ sequenceDiagram
 | **T05** | Web CSS 预览滤镜 + 诚实文案 + 共存验收（P0-4/P0-5/P0-7） | `web/src/lib/qualityFilters.ts`(+Test)、`web/src/features/player/FilterPanel.vue`、`PlayerModal.vue`(改)、`web/src/components/settings/QualitySettings.vue`、`SettingsView.vue`/`settingsNav.ts`(改) | T02 | **P0** | 白名单滤镜即时预览、不落盘、无 `/api` 写请求；明示“仅本网页预览，手机/外部播放器/下载无效”；文案不虚假承诺；公开分享页无入口；非 admin 无编辑入口；`COEXISTENCE §8` 全通过；`npm run build:embed`+`go build` 通过，产物单 exe。**（2026-12-18 已实现：`FilterPanel.vue` 6 项滑杆实时 CSS 预览（无 `/api` 调用、明示仅本网页）、`QualitySettings.vue` admin CRUD/toggle/设置 + 非 admin 只读、`settingsNav` 画质增强分区；Web 单测 104 文件 773 例全绿。审查收口：默认档位下拉禁用已停用档、direct 模式禁用并清空滤镜、修 `PlayerModal.vue` CSS 语法）** |
 | **T06** | 服务端滤镜烧录（P1-1 / P1-3 基础） | `server/quality_transcode_params.go`(+Test)、`server/transcode.go`(-vf 追加)、`web/src/features/player/FilterPanel.vue`(一键烧录)、`web/src/components/settings/QualitySettings.vue` | T03,T05 | **P1** | 白名单滤镜写进输出，Web/Android/外部播放器/下载一致；缓存 key 含 filterSig；预览参数经白名单校验后保存；文案“接近预览”不承诺像素一致；首次转码有提示。**（已完成 2026-12-18 2.0.2：`POST /api/quality/filters/apply` + Web 滤镜面板预设/滑杆 + 「应用到播放」）** |
 | **T07** | AI 超分受控落地（P1-2，**已决定不启动**，保留设计作 P2 备选） | `server/quality_superres.go`(+Test)、`server/quality_usage.go`、`server/config.go`、`server/housekeeping.go`、`web/src/components/settings/QualitySettings.vue`(超分区) | —（Q8 已定不做，本轮不实现） | **不启动（原 P1 设计留档）** | 用户 Q8 决定不做 AI 超分，改用传统锐化（纯 ffmpeg，P0 保留）。本行设计仅作为 P2 备选留档、不实现。若未来重启：不满足依赖/硬件自动隐藏并说明；双闸门+固定 binaryKey+无 shell+模型 SHA 校验；可回退传统锐化/原画；不拖累主程序启动与普通播放；`superResCacheMB` 独立预算、输出分辨率上限；任何失败不阻断播放。 |
-| **T08** | 档位记忆 + 弱网建议 + 深链携带档位（P1-4/P1-5） | `web/src/stores/quality.ts`、`web/src/features/player/QualityMenu.vue`、`android/.../QualityMenu.kt`、`server/quality_profile_api.go`(深链归一化)、`ClientFiles.kt`(改) | T04 | **P1（可选）** | 记住上次档位（不跨端强一致）；弱网仅提示需用户确认、**不自动切档**；深链按所选档位出流，票据只读/单 vpath 约束不变。 |
-| **T09** | P2 增强（更多档位 / 滤镜组合预设；模型管理仅备选） | `server/quality_profile.go`、`server/quality_superres.go`、`web/src/components/settings/QualitySettings.vue` | T06 | **P2（可选）** | 自定义档位仍在白名单/上限内；滤镜组合仍由白名单构成、效果可预期；模型管理属 AI 超分（T07 未启动）的备选，当前不实现。 |
+| **T08** | 档位记忆 + 弱网建议 + 深链携带档位（P1-4/P1-5） | `web/src/stores/quality.ts`、`web/src/lib/networkQuality.ts`、`web/src/features/player/NetworkSuggestBanner.vue`、`web/src/features/player/PlayerModal.vue`、`web/src/features/media/MediaView.vue`、`android/.../player/QualityMenu.kt`、`android/.../PlayerController.kt`、`server/quality_profile_api.go`(深链归一化)、`ClientFiles.kt`(改) | T04 | **P1（可选）** | 记住上次档位（Web localStorage `linnas.quality.lastProfile` / Android `PREF_QUALITY_PROFILE`，不跨端强一致）；弱网（Web `navigator.connection`/RTT、Android Telephony/ConnectivityManager 蜂窝）仅提示需用户确认、**不自动切档**；深链 `?play=&profile=`/`profile` 查询参数携带档位（`auto`/`default` 归一为空、`server.resolveStreamProfile` 统一 trim+小写），票据只读/单 vpath 约束不变。**（2026-12-18 已完成）** |
+| **T09** | P2 增强（更多档位 / 滤镜组合预设；模型管理仅备选） | `server/quality_profile.go`、`server/quality_transcode_params.go`、`web/src/lib/qualityFilters.ts`、`web/src/components/settings/QualitySettings.vue`、`android/.../player/QualityFilters.kt` | T06 | **P2（可选）** | 自定义档位仍在白名单/上限内；滤镜组合仍由白名单构成、效果可预期；模型管理属 AI 超分（T07 未启动）的备选，当前不实现。**（2026-12-18 已完成：服务端/Web/Android 滤镜白名单新增 `hue`+`vignette`，种子预设扩充到 14 个（新增 preset-cool/sunset/dream/noir/vintage，profiles.json 版本 3 自动补齐），Android 播放器新增滤镜面板与 `/api/quality/filters/apply` 烧录）** |
 
 ### 8.2 任务依赖图
 
@@ -660,7 +664,7 @@ graph LR
 | **Q3** AI 超分真实路径 + 量化代价 + 推荐 | 四路径对比见 §3.2。**推荐路径②**（外部 `realesrgan-ncnn-vulkan` exe + 模型，离线整片预生成）；便携包 ≈43.4 MiB、模型 2.4–4.7 MB（x4plus 数十 MB 需实测）、需 Vulkan GPU、1080p→4K 耗时需实测（量级数分钟~数十分钟/分钟片）；大概率不再是单 exe。ffmpeg dnn_processing（路径①）无 ONNX 后端、模型不对、首次推理极慢，**不推荐**；仅本机侧（③）不满足全端一致，不采用；ONNX 侧车（④）工程量大，P2 储备。 |
 | **Q4** 外部 exe 双闸门 + 模型校验/降级 | C·exec 同款双闸门（admin + `allowSuperRes` 全局开关）+ 硬件探测第三闸门；固定 `binaryKey`（服务端解析路径，绝不接 Web 路径）；白名单参数 + 无 shell + 逐项净化 + 超时；`manifest.json` 记录 SHA-256/size/version，启用与执行前校验，缺失/损坏 → `superres_unavailable` → 降级；审计写 `quality-usage.log`（脱敏）。 |
 | **Q5** profiles.json vs tools.json + T05a 迁移 | **独立 `linnaspro-data/profiles.json` 为唯一权威档位表**，不塞 tools.json（工具域 vs 档位域分离）；T05a `TranscodePreset` 字段原样迁入 `ClaritySpec`；两者用 profile id 引用；首次加载从 `tools.json` 的 `mobile-smooth.presets` 导入 `mobile-lite/data`（`origin:tool-import`），无 tools.json 用种子；旧 `?tool=&preset=` 保留别名归一化一个版本周期。P0 不依赖工具框架是否落地。 |
-| **Q6** CSS ↔ ffmpeg 映射 / 预览烧录一致性 | §7.1 白名单表（brightness/contrast/saturate/grayscale/sepia/blur/sharpen）给出 CSS 函数、ffmpeg 参数、clamp 区间；Web 与 Go 各持常量 + 契约单测核对 id 集合；效果是**视觉近似一致、非像素级相同**，P1-3 文案写“接近预览”。 |
+| **Q6** CSS ↔ ffmpeg 映射 / 预览烧录一致性 | §7.1 白名单表（brightness/contrast/saturate/grayscale/sepia/hue/blur/vignette/sharpen）给出 CSS 函数、ffmpeg 参数、clamp 区间；Web 与 Go 各持常量 + 契约单测核对 id 集合；效果是**视觉近似一致、非像素级相同**，P1-3 文案写“接近预览”。 |
 | **Q7** 防止超分耗尽 transcodeCacheMB | 超分产物写 `transcode/sr/`，受独立 `superResCacheMB`（默认 512MB）预算，`trimTranscodeCache` 扩展为双目录双预算淘汰；输出分辨率/倍数硬上限（`≤3840`、`scale≤4`）；首次生成需显式确认 + 进度；超限拒绝生成并提示清理。 |
 
 ### 11.2 Q8~Q11 用户决策（已拍板）

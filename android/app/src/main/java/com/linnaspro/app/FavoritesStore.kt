@@ -28,21 +28,31 @@ object FavoritesStore {
 
     internal fun scopeOf(vault: Boolean) = if (vault) "vault" else "normal"
 
+    /**
+     * N-A-3:把 server+user 作用域并入 scope,使收藏 / 最近访问在切换服务器或账号后互不串扰。
+     *
+     * 形如 "normal@<scopeKey>" / "vault@<scopeKey>",其中 <scopeKey> 来自 [ServerConfig.scopeKey]。
+     * DAO 查询都按 `scope = :scope` 过滤,所以只要这里拼上作用域,既有查询语义不变,
+     * 只是同 vpath 在不同 server+user 下会落到不同 scope 行。
+     */
+    private fun effectiveScope(vault: Boolean): String =
+        "${scopeOf(vault)}@${ServerConfig.scopeKey()}"
+
     private fun favDao(ctx: Context) = AppDatabase.get(ctx).favoriteDao()
     private fun recentDao(ctx: Context) = AppDatabase.get(ctx).recentDao()
     private fun searchDao(ctx: Context) = AppDatabase.get(ctx).searchDao()
 
     // ---- 收藏 ----
     suspend fun favorites(ctx: Context, vault: Boolean = false): List<Ref> =
-        favDao(ctx).list(scopeOf(vault))
+        favDao(ctx).list(effectiveScope(vault))
             .sortedBy { it.ord }.map { Ref(it.vpath, it.name, it.isDir) }
 
     suspend fun isFavorite(ctx: Context, vpath: String, vault: Boolean = false): Boolean =
-        favDao(ctx).find(vpath, scopeOf(vault)) != null
+        favDao(ctx).find(vpath, effectiveScope(vault)) != null
 
     /** 返回 true = 现在是收藏状态。 */
     suspend fun toggleFavorite(ctx: Context, ref: Ref, vault: Boolean = false): Boolean {
-        val scope = scopeOf(vault)
+        val scope = effectiveScope(vault)
         val existing = favDao(ctx).find(ref.vpath, scope)
         return if (existing != null) {
             favDao(ctx).delete(ref.vpath, scope)
@@ -66,7 +76,7 @@ object FavoritesStore {
      * 先写服务端再回填本机缓存,离线时收藏页/菜单仍能看到上次状态。
      */
     suspend fun setFavorite(ctx: Context, ref: Ref, favorite: Boolean, vault: Boolean = false) {
-        val scope = scopeOf(vault)
+        val scope = effectiveScope(vault)
         val dao = favDao(ctx)
         val existing = dao.find(ref.vpath, scope)
         if (favorite) {
@@ -88,7 +98,7 @@ object FavoritesStore {
 
     /** 用服务端列表整体覆盖本机缓存(新增的补上、服务端已删的删掉)。 */
     suspend fun replaceAll(ctx: Context, refs: List<Ref>, vault: Boolean = false) {
-        val scope = scopeOf(vault)
+        val scope = effectiveScope(vault)
         val dao = favDao(ctx)
         val keep = refs.map { it.vpath }.toSet()
         dao.list(scope).filterNot { it.vpath in keep }.forEach { dao.delete(it.vpath, scope) }
@@ -110,11 +120,11 @@ object FavoritesStore {
 
     // ---- 最近访问 ----
     suspend fun recents(ctx: Context, vault: Boolean = false): List<Ref> =
-        recentDao(ctx).list(scopeOf(vault))
+        recentDao(ctx).list(effectiveScope(vault))
             .sortedBy { it.ord }.map { Ref(it.vpath, it.name, it.isDir) }
 
     suspend fun touchRecent(ctx: Context, ref: Ref, vault: Boolean = false) {
-        val scope = scopeOf(vault)
+        val scope = effectiveScope(vault)
         recentDao(ctx).delete(ref.vpath, scope)
         val existing = recentDao(ctx).list(scope).sortedBy { it.ord }
         val order = existing.minOfOrNull { it.ord } ?: 0
@@ -132,7 +142,7 @@ object FavoritesStore {
     }
 
     suspend fun clearRecents(ctx: Context, vault: Boolean = false) =
-        recentDao(ctx).clearScope(scopeOf(vault))
+        recentDao(ctx).clearScope(effectiveScope(vault))
 
     // ---- 搜索历史(普通界面与保险箱共用,搜索只发生在普通界面) ----
     suspend fun searchHistory(ctx: Context): List<String> =

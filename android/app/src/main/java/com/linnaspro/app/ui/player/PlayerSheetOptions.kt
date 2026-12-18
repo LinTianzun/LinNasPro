@@ -21,7 +21,7 @@ import kotlin.collections.listOf
 
 /** 「更多」面板第一段的六个入口。 */
 enum class PlayerMoreAction {
-    SPEED, SUBTITLE, QUALITY, AUDIO, ASPECT, PIP, EXTERNAL, ROTATE, SETTINGS
+    SPEED, SUBTITLE, QUALITY, FILTER, AUDIO, ASPECT, PIP, EXTERNAL, ROTATE, SETTINGS
 }
 
 /** 播放设置:快进 / 快退步长候选(秒),与 uiPrefs 的 `player_seek_step` 同源。 */

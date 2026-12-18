@@ -163,7 +163,13 @@ const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : '
         <LnCard class="pair__card pair__card--qr">
           <h3 class="pair__title"><LnIcon name="smartphone" :size="16" />扫码配对</h3>
           <div class="pair__qr">
-            <img decoding="async" :src="qrUrl()" alt="配对二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
+            <template v-if="info.urls?.length">
+              <img decoding="async" :src="qrUrl()" alt="配对二维码" @error="($event.target as HTMLImageElement).style.display = 'none'">
+            </template>
+            <div v-else class="pair__qr-empty" data-testid="pair-qr-empty">
+              <LnIcon name="smartphone" :size="28" />
+              <span>暂无可用地址，请先在「远程访问」或系统设置中启用。</span>
+            </div>
           </div>
           <ol class="pair__steps">
             <li>在手机打开 LinNasPro App</li>
@@ -288,6 +294,22 @@ const wifiQrImg = computed(() => (wifiText.value ? wifiQrUrl(wifiText.value) : '
   box-shadow: var(--sh-ink-panel);
 }
 .pair__qr img { width: 200px; height: 200px; display: block; border-radius: var(--radius-sm); }
+.pair__qr-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  width: 200px;
+  height: 200px;
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  text-align: center;
+  padding: var(--sp-3);
+  box-sizing: border-box;
+}
 .pair__steps { display: flex; flex-direction: column; gap: var(--sp-1); list-style: none; counter-reset: step; text-align: left; width: 100%; }
 .pair__steps li { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--l-text-dim); counter-increment: step; }
 .pair__steps li::before {

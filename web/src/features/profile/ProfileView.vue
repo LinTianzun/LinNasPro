@@ -7,6 +7,7 @@ import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
+import LnPageHead from '@/components/ui/LnPageHead.vue'
 import AvatarPickModal from './AvatarPickModal.vue'
 import PasswordModal from '@/components/settings/PasswordModal.vue'
 import SessionsModal from '@/components/settings/SessionsModal.vue'
@@ -109,10 +110,11 @@ async function logout() {
 
 <template>
   <div class="profile">
-    <header class="profile__head">
-      <h1 class="profile__title">个人中心</h1>
-      <p class="profile__sub">头像与显示名会同步到手机端</p>
-    </header>
+    <LnPageHead
+      title="个人中心"
+      sub="头像与显示名会同步到手机端"
+      :crumb="[{ label: '总览', to: '/overview' }, { label: '个人中心' }]"
+    />
 
     <!-- N-19:首屏失败 → 整块错误态(与「没有资料」区分);自助操作不依赖资料,保留 -->
     <LnErrorState
@@ -193,9 +195,6 @@ async function logout() {
 
 <style scoped>
 .profile { max-width: 880px; padding: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-5); }
-.profile__head { display: flex; flex-direction: column; gap: 2px; }
-.profile__title { margin: 0; font-size: var(--fs-2xl); font-weight: 700; }
-.profile__sub { margin: 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .profile__card { display: flex; gap: var(--sp-5); padding: var(--sp-5); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); background: var(--l-surface); }
 .profile__avatar-wrap { flex: 0 0 auto; }
 .profile__avatar { width: 104px; height: 104px; border-radius: var(--radius-lg); object-fit: cover; background: var(--l-surface-high); border: var(--stroke) solid var(--l-outline); }

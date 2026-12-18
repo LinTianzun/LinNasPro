@@ -170,17 +170,9 @@ watch(() => props.previewUrl, () => { previewFailed.value = false })
         <div class="dpanel__idle-ic"><LnIcon name="info" :size="20" /></div>
         <div class="dpanel__idle-h">未选择文件</div>
         <p class="dpanel__idle-tip">在左侧选中条目后,这里会显示预览、元信息与操作。</p>
-        <!-- 数据早已由 BrowseView 算好,此前只渲染 where,另外三个数白算了。 -->
-        <div
-          v-if="props.idleSummary.dirs || props.idleSummary.files || props.idleSummary.bytes"
-          class="dpanel__idle-stats"
-          data-testid="detail-idle-stats"
-        >
-          <div><b>{{ fmtInt(props.idleSummary.dirs) }}</b><span>文件夹</span></div>
-          <div><b>{{ fmtInt(props.idleSummary.files) }}</b><span>文件</span></div>
-          <div><b>{{ fmtSize(props.idleSummary.bytes) }}</b><span>合计</span></div>
-        </div>
-        <dl class="dpanel__rows dpanel__rows--idle">
+        <!-- 未选中不再显示目录统计:它与页头「N 项」口径不同,并排出现会互相矛盾(12-04 #6,本轮落地)。 -->
+        <!-- 只保留范围 / 位置说明,数字留给页头与左栏。 -->
+        <dl class="dpanel__rows dpanel__rows--idle" data-testid="detail-idle-stats">
           <div><dt>范围</dt><dd :title="idleSummary.label">{{ idleSummary.label }}</dd></div>
           <div><dt>位置</dt><dd class="dpanel__path" :title="idleSummary.where">{{ idleSummary.where }}</dd></div>
         </dl>
