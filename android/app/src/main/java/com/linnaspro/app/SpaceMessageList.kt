@@ -27,7 +27,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -141,13 +144,21 @@ internal fun SpaceActivity.render(modifier: Modifier) {
         return
     }
     val rows = remember(messages, pending) { buildSpaceRows(messages, pending) }
-    // 只在用户本来就在底部附近时才自动滚底,避免读历史时被打断。
+    // 进入/切换会话一律定位到最新消息;同一会话里新消息到达时,只在用户本来就在底部附近才自动滚底,
+    // 避免读历史时被打断。首帧 layoutInfo 为空时也要滚到底(否则会停在最老一条)。
+    var scrolledConv by remember { mutableStateOf("") }
     LaunchedEffect(activeConv, rows.size) {
         if (rows.isEmpty()) return@LaunchedEffect
+        val switched = scrolledConv != activeConv
         val info = listState.layoutInfo
-        val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-        val nearBottom = info.totalItemsCount == 0 || lastVisible >= info.totalItemsCount - 3
-        if (nearBottom) listState.animateScrollToItem(rows.lastIndex)
+        val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+        val nearBottom = info.visibleItemsInfo.isEmpty() ||
+            info.totalItemsCount == 0 ||
+            lastVisible >= info.totalItemsCount - 3
+        if (switched || nearBottom) {
+            scrolledConv = activeConv
+            listState.scrollToItem(rows.lastIndex)
+        }
     }
     LazyColumn(
         state = listState,
@@ -474,17 +485,18 @@ internal fun SpaceActivity.attachmentView(a: SpaceAttachment, mine: Boolean) {
     }
 }
 
-/** 本机消息用主题色气泡靠右,对端消息用中性气泡靠左,并保留一个尖角。 */
+/** 本机消息用主题色气泡靠右,对端消息用中性气泡靠左,并在靠屏幕外侧的下角保留一个尖角。 */
 @Composable
 internal fun SpaceActivity.bubbleBackground(mine: Boolean): Modifier {
     val lin = LocalLinNasColors.current
     val r = LinNasRadius.LG.dp
     val small = LinNasRadius.XS.dp
+    // 本机(靠右)尖角在右下;对端(靠左)尖角在左下——尖角永远朝屏幕外侧。
     val shape = RoundedCornerShape(
         topStart = r,
-        topEnd = if (mine) r else small,
+        topEnd = r,
         bottomEnd = if (mine) small else r,
-        bottomStart = r,
+        bottomStart = if (mine) r else small,
     )
     return if (mine) {
         val base = lin.primary

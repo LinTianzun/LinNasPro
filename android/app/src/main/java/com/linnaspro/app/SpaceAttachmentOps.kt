@@ -19,7 +19,6 @@ import com.linnaspro.app.ui.sheet.ConfirmSheet
 import com.linnaspro.app.ui.sheet.ConfirmSheetState
 import com.linnaspro.app.ui.sheet.FormAction
 import com.linnaspro.app.ui.sheet.FormActionStyle
-import com.linnaspro.app.ui.sheet.FormField
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
 import com.linnaspro.app.ui.space.SwitchRow
@@ -254,37 +253,69 @@ internal fun SpaceActivity.showManage() {
     }
 }
 
-/** 编辑账号级附件落盘目录:表单输入相对目录,保存后立即在服务端建好实体目录。 */
+/** 选择账号级附件落盘目录:在服务端 space/drop 下逐层浏览/新建,不再手输相对路径。 */
 internal fun SpaceActivity.showDropDirEdit(current: String) {
     sheets.show {
-        FormSheet(
-            state = FormSheetState(
+        DirBrowserSheet(
+            state = DirBrowserState(
                 title = getString(R.string.space_drop_dir_title),
-                subtitle = getString(R.string.space_drop_dir_hint),
-                fields = listOf(FormField(
-                    hint = getString(R.string.space_drop_dir_field),
-                    initial = current,
-                )),
-                actions = listOf(
-                    FormAction(
-                        label = getString(R.string.action_save),
-                        style = FormActionStyle.Primary,
-                    ) { values, _ ->
-                        val dir = values.firstOrNull().orEmpty().trim()
-                        lifecycleScope.launch {
-                            try {
-                                val saved = withContext(Dispatchers.IO) { client.setSpaceDropDir(dir) }
-                                sheets.dismiss()
-                                toast(getString(R.string.space_drop_dir_saved, saved))
-                            } catch (e: Exception) {
-                                toast(getString(R.string.space_action_failed, e.message ?: ""))
-                            }
-                        }
-                    },
-                    FormAction(label = getString(R.string.action_cancel), style = FormActionStyle.Tonal) { _, _ ->
-                        sheets.dismiss()
-                    },
+                subtitle = getString(R.string.space_drop_dir_pick_hint, current),
+                primaryLabel = getString(R.string.space_drop_dir_use_current),
+                cancelLabel = getString(R.string.action_cancel),
+                crumbText = { dir ->
+                    val rel = dir.trim('/')
+                    if (rel.isEmpty()) getString(R.string.space_drop_dir_base_crumb)
+                    else getString(R.string.space_drop_dir_crumb, rel)
+                },
+                rootEntry = DirEntry(label = getString(R.string.space_drop_dir_root), path = ""),
+                quickEntries = listOf(
+                    DirEntry(
+                        label = getString(R.string.space_drop_dir_default_entry),
+                        path = "Chat/my_device",
+                    ),
                 ),
+                upEntry = { dir ->
+                    val rel = dir.trim('/')
+                    if (rel.isEmpty()) null
+                    else DirEntry(
+                        label = getString(R.string.ui_up_one_level),
+                        path = rel.substringBeforeLast('/', ""),
+                    )
+                },
+                loader = { dir ->
+                    try {
+                        withContext(Dispatchers.IO) { client.spaceDropDirList(dir) }
+                            .dirs
+                            .map { d -> DirEntry(label = d.name, path = d.path) }
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                },
+                onCreateFolder = { parent, name ->
+                    val rel = if (parent.isBlank()) name else "${parent.trimEnd('/')}/$name"
+                    try {
+                        withContext(Dispatchers.IO) { client.mkdirSpaceDropDir(rel) }
+                        null
+                    } catch (e: Exception) {
+                        e.message ?: getString(R.string.space_action_failed, "")
+                    }
+                },
+                newFolderLabel = getString(R.string.space_drop_dir_new_folder),
+                newFolderHint = getString(R.string.space_drop_dir_new_folder_hint),
+                onPrimary = { path, _ ->
+                    // 落盘根不能直接作为落盘目录,停在根时按默认目录处理。
+                    val target = path.trim('/').ifBlank { "Chat/my_device" }
+                    sheets.dismiss()
+                    lifecycleScope.launch {
+                        try {
+                            val saved = withContext(Dispatchers.IO) { client.setSpaceDropDir(target) }
+                            toast(getString(R.string.space_drop_dir_saved, saved))
+                        } catch (e: Exception) {
+                            toast(getString(R.string.space_action_failed, e.message ?: ""))
+                        }
+                    }
+                    null
+                },
             ),
             onDismiss = { sheets.dismiss() },
         )

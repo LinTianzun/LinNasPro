@@ -70,11 +70,19 @@ export function messageSnippet(m: SpaceMessage, max = 60): string {
  * 消息是否由本机设备发出。
  * 优先按 deviceId 精确匹配；deviceId 变化（清了 localStorage / 换浏览器）时，
  * 用持久化在 clientId 里的设备前缀兜底，避免「我发的消息也跑左边」。
+ * 更早的历史消息没有 deviceId：仅在完全缺失时用设备名做宽松兜底（前缀包含），
+ * 让升级前自己发的消息也能落在右侧。
  */
-export function isMine(m: SpaceMessage, myDeviceId: string): boolean {
+export function isMine(m: SpaceMessage, myDeviceId: string, myDeviceName = ''): boolean {
   if (!myDeviceId) return false
   if (m.deviceId && m.deviceId === myDeviceId) return true
-  return clientIdIsMine(m.clientId, myDeviceId)
+  if (clientIdIsMine(m.clientId, myDeviceId)) return true
+  if (!m.deviceId && myDeviceName) {
+    const a = (m.deviceName || '').trim().toLowerCase()
+    const b = myDeviceName.trim().toLowerCase()
+    if (a && b && (a === b || a.startsWith(b) || b.startsWith(a))) return true
+  }
+  return false
 }
 
 /** 来源端展示文案,例如「PC · Chrome · Windows」「Android · Pixel 7」。 */

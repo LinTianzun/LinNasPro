@@ -38,9 +38,11 @@ const HIT_EXEMPT: Record<string, number> = {
 
 /**
  * 允许的视口断点(px)。容器查询不在此表内。
- * 1440px 是唯一保留的宽屏增强档(features/vault/VaultView.vue),其余一律收敛到三档。
+ * 1440px 是宽屏增强档(features/vault/VaultView.vue);
+ * 1600px 是对话空间三栏工作区(侧栏+聊天+抽屉)的收起档:1441~1600(含 1536 等常见缩放视口)
+ * 下聊天头带文字按钮放不下,需收起按钮文字,故保留这一档。
  */
-const VIEWPORT_BREAKPOINTS = new Set([720, 900, 1200, 1440])
+const VIEWPORT_BREAKPOINTS = new Set([720, 900, 1200, 1440, 1600])
 
 /** 允许的容器查询断点(px)。容器宽度 ≠ 视口宽度,单列白名单。 */
 const CONTAINER_BREAKPOINTS = new Set([559])

@@ -13,6 +13,8 @@ import {
   collectSeqs,
   conversationSubtitle,
   conversationTitle,
+  convTimeLabel,
+  convTimeOf,
   defaultZipFilename,
   filterConversations,
   deviceMemberKey,
@@ -321,4 +323,38 @@ describe('filterConversations', () => {
   })
 })
 
+})
+
+describe('convTimeLabel / convTimeOf（会话行时间标签）', () => {
+  // 固定「现在」：2026-12-20 15:30（本地时间）
+  const now = Math.floor(new Date(2026, 11, 20, 15, 30, 0).getTime() / 1000)
+  const at = (y: number, m: number, d: number, hh = 9, mm = 5) =>
+    Math.floor(new Date(y, m - 1, d, hh, mm, 0).getTime() / 1000)
+
+  it('今天显示 HH:MM', () => {
+    expect(convTimeLabel(at(2026, 12, 20, 1, 36), now)).toBe('01:36')
+    expect(convTimeLabel(at(2026, 12, 20, 15, 29), now)).toBe('15:29')
+  })
+
+  it('昨天显示「昨天」', () => {
+    expect(convTimeLabel(at(2026, 12, 19, 23, 59), now)).toBe('昨天')
+  })
+
+  it('今年更早显示 M-D，跨年显示 YYYY-M-D', () => {
+    expect(convTimeLabel(at(2026, 12, 12), now)).toBe('12-12')
+    expect(convTimeLabel(at(2026, 3, 5), now)).toBe('3-05')
+    expect(convTimeLabel(at(2025, 12, 31), now)).toBe('2025-12-31')
+  })
+
+  it('无效时间返回空串', () => {
+    expect(convTimeLabel(0, now)).toBe('')
+    expect(convTimeLabel(-1, now)).toBe('')
+    expect(convTimeLabel(Number.NaN, now)).toBe('')
+  })
+
+  it('convTimeOf 优先最后消息时间，其次 updated', () => {
+    expect(convTimeOf(conv({ updated: 500, last: { seq: 1, text: '', kind: 'text', created: 900, sender: '' } }))).toBe(900)
+    expect(convTimeOf(conv({ updated: 500, last: null }))).toBe(500)
+    expect(convTimeOf(conv({ updated: 0, last: null }))).toBe(0)
+  })
 })

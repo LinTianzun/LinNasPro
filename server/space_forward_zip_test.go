@@ -174,6 +174,44 @@ func TestSpacePeersUsesDeviceAlias(t *testing.T) {
 	}
 }
 
+// 2d) /api/space/peers 的设备带 online 字段:刚访问过的设备 online=true,
+// 从未在设备管理里记录过的设备 online=false(侧栏在线绿点依赖它)。
+func TestSpacePeersDeviceOnline(t *testing.T) {
+	s := newConvTestServer(t)
+	alice := convSession(t, s, "alice")
+	convSend(t, s, alice, "", "seed-a", "dev-a")
+	convSend(t, s, alice, "", "seed-b", "dev-b")
+
+	// 只有 dev-a 在设备管理里留下过近期访问记录。
+	s.devices.record("192.168.1.10", "LinNasPro-Android/2.4.96 (RMX5010)", "RMX5010", "dev-a")
+
+	rec := convDo(t, alice, http.MethodGet, "/api/space/peers", nil, "dev-a", s.handleSpacePeers)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("拉取 peers 失败: %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Accounts []struct {
+			Devices []struct {
+				ID     string `json:"id"`
+				Online bool   `json:"online"`
+			} `json:"devices"`
+		} `json:"accounts"`
+	}
+	decodeJSON(t, rec, &out)
+	got := map[string]bool{}
+	for _, acc := range out.Accounts {
+		for _, d := range acc.Devices {
+			got[d.ID] = d.Online
+		}
+	}
+	if !got["dev-a"] {
+		t.Fatalf("dev-a 近期访问过,online 应为 true, got %+v", got)
+	}
+	if got["dev-b"] {
+		t.Fatalf("dev-b 从未上报访问,online 应为 false, got %+v", got)
+	}
+}
+
 // attachToMessage 为某条消息造一条真实文件附件。
 func attachToMessage(t *testing.T, s *Server, owner string, seq int64, id, name, content string) {
 	t.Helper()

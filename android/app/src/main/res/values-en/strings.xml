@@ -2308,5 +2308,13 @@
     <string name="space_drop_dir_hint">Relative to data dir space/drop. Sent files are copied here: visible in Windows but excluded from the Nas file index.</string>
     <string name="space_drop_dir_field">Relative path (blank = default)</string>
     <string name="space_drop_dir_saved">Drop directory set to %1$s</string>
+    <string name="space_drop_dir_pick_hint">Current: %1$s · Pick a folder under space/drop</string>
+    <string name="space_drop_dir_use_current">Use this folder</string>
+    <string name="space_drop_dir_root">Root</string>
+    <string name="space_drop_dir_base_crumb">space/drop</string>
+    <string name="space_drop_dir_crumb">space/drop/%1$s</string>
+    <string name="space_drop_dir_default_entry">Default folder Chat/my_device</string>
+    <string name="space_drop_dir_new_folder">New</string>
+    <string name="space_drop_dir_new_folder_hint">New folder name</string>
     <string name="space_pick_images">Pick images from gallery</string>
 </resources>

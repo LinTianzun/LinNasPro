@@ -304,6 +304,7 @@ type spacePeerDevice struct {
 	Name     string `json:"name"`
 	Platform string `json:"platform"`
 	LastSeen int64  `json:"lastSeen"`
+	Online   bool   `json:"online"`
 }
 
 type spacePeerAccount struct {
@@ -321,6 +322,7 @@ func (s *Server) applyPeerAliases(accounts []spacePeerAccount) {
 		return
 	}
 	cache := map[string]string{}
+	online := map[string]bool{}
 	for i := range accounts {
 		for j := range accounts[i].Devices {
 			did := accounts[i].Devices[j].ID
@@ -335,6 +337,12 @@ func (s *Server) applyPeerAliases(accounts []spacePeerAccount) {
 			if name != "" {
 				accounts[i].Devices[j].Name = name
 			}
+			on, ok2 := online[did]
+			if !ok2 {
+				on = s.devices.onlineFor(did)
+				online[did] = on
+			}
+			accounts[i].Devices[j].Online = on
 		}
 	}
 }
@@ -421,7 +429,7 @@ func (s *Server) handleSpacePeers(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				out[i].Devices = append([]spacePeerDevice{{
-					ID: cur.ID, Name: name, Platform: cur.Platform, LastSeen: time.Now().Unix(),
+					ID: cur.ID, Name: name, Platform: cur.Platform, LastSeen: time.Now().Unix(), Online: true,
 				}}, out[i].Devices...)
 			}
 		}

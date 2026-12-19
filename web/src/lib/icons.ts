@@ -90,4 +90,6 @@ export const ICONS: Record<string, IconDef> = {
   'sort-desc': { d: '<path d="M7 4v15M4 16l3 3 3-3"/><path d="M14 7h2M14 12h4M14 17h6"/>' },
   // 对话空间：置顶（图钉）。
   pin: { d: '<path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z"/>' },
+  // 对话空间：发送（纸飞机，与 Android 端 ic_send 同形）。
+  send: { d: '<path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/>' },
 }

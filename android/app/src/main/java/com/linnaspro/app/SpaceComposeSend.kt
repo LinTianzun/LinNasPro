@@ -4,6 +4,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -363,15 +364,28 @@ internal fun SpaceActivity.SpaceComposer() {
                 .padding(horizontal = 8.dp)
                 .heightIn(min = 44.dp),
         )
-        Text(
-            stringResource(R.string.ui_send),
-            style = LinNasType.body.copy(color = if (inputText.isNotBlank() && !sending) lin.onPrimary else lin.onPrimary.copy(alpha = 0.6f)),
-            maxLines = 1,
+        val canSend = inputText.isNotBlank() && !sending
+        val sendFg = if (canSend) lin.onPrimary else lin.onPrimary.copy(alpha = 0.6f)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .clip(RoundedCornerShape(LinNasRadius.MD.dp))
                 .background(lin.primary)
-                .clickable(enabled = inputText.isNotBlank() && !sending) { sendText() }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+                .clickable(enabled = canSend) { sendText() }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_send),
+                contentDescription = null,
+                tint = sendFg,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                stringResource(R.string.ui_send),
+                style = LinNasType.body.copy(color = sendFg),
+                maxLines = 1,
+            )
+        }
     }
 }

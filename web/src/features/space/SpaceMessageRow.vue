@@ -205,8 +205,11 @@ function deviceKind(): 'android' | 'pc' | '' {
 .mrow { position: relative; display: flex; align-items: flex-start; gap: 10px; max-width: 78%; align-self: flex-start; padding: 2px 0; }
 .mrow--mine { align-self: flex-end; flex-direction: row-reverse; }
 .mrow:hover { z-index: 25; }
-.mrow__check { position: absolute; top: 6px; left: -32px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--l-outline); background: var(--l-surface); display: flex; align-items: center; justify-content: center; color: transparent; cursor: pointer; opacity: 0; pointer-events: none; transition: all 0.15s; z-index: 6; }
-.mrow--mine .mrow__check { left: auto; right: -32px; }
+/* 多选态:把勾选框收进消息行内部(通过 padding 让位),不再用负偏移挂在列表 padding 外侧被裁切。 */
+.mrow--select { padding-left: 34px; }
+.mrow--mine.mrow--select { padding-left: 0; padding-right: 34px; }
+.mrow__check { position: absolute; top: 8px; left: 0; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--l-outline); background: var(--l-surface); display: flex; align-items: center; justify-content: center; color: transparent; cursor: pointer; opacity: 0; pointer-events: none; transition: all 0.15s; z-index: 6; }
+.mrow--mine .mrow__check { left: auto; right: 0; }
 .mrow--select .mrow__check { opacity: 1; pointer-events: auto; }
 .mrow:hover .mrow__check { border-color: var(--l-primary); }
 .mrow--selected .mrow__check { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); }
@@ -214,7 +217,7 @@ function deviceKind(): 'android' | 'pc' | '' {
 .mrow--mine .mrow__avatar { background: var(--l-primary); color: var(--l-on-primary); border-color: transparent; }
 .mrow__body { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; position: relative; }
 .mrow--mine .mrow__body { align-items: flex-end; }
-.mrow__hover { position: absolute; bottom: calc(100% + 8px); left: 0; display: flex; align-items: center; gap: 2px; background: var(--l-surface-high); border: 1px solid var(--l-outline); border-radius: var(--radius-md); padding: 3px 6px; box-shadow: var(--sh-ink-2); opacity: 0; pointer-events: none; transform: translateY(6px); transition: opacity 0.16s ease, transform 0.16s ease; z-index: 35; white-space: nowrap; }
+.mrow__hover { position: absolute; bottom: calc(100% + 4px); left: 0; display: flex; align-items: center; gap: 2px; background: var(--l-surface-high); border: 1px solid var(--l-outline); border-radius: var(--radius-md); padding: 2px 5px; box-shadow: var(--sh-ink-2); opacity: 0; pointer-events: none; transform: translateY(6px); transition: opacity 0.16s ease, transform 0.16s ease; z-index: 35; white-space: nowrap; }
 .mrow__hover::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 14px; background: transparent; }
 .mrow--mine .mrow__hover { left: auto; right: 0; }
 .mrow:hover .mrow__hover, .mrow__hover:hover { opacity: 1; pointer-events: auto; transform: translateY(0); }

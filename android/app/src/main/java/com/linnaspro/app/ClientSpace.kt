@@ -503,6 +503,44 @@ internal fun LinNasProClient.setSpaceDropDir(dir: String): String {
     return o.optString("dir", dir)
 }
 
+/** 落盘根下的一级目录。 */
+internal data class SpaceDropDirEntry(val name: String, val path: String)
+
+/** GET /api/space/drop-dir/list?path=:落盘目录选择器的一层列表。 */
+internal data class SpaceDropDirListing(
+    val path: String,
+    val parent: String,
+    val root: Boolean,
+    val base: String,
+    val dirs: List<SpaceDropDirEntry>,
+    val current: String,
+)
+
+/** GET /api/space/drop-dir/list */
+internal fun LinNasProClient.spaceDropDirList(path: String = ""): SpaceDropDirListing {
+    val o = JSONObject(get("/api/space/drop-dir/list", mapOf("path" to path)))
+    val arr = o.optJSONArray("dirs") ?: JSONArray()
+    val dirs = (0 until arr.length()).mapNotNull { i ->
+        val d = arr.optJSONObject(i) ?: return@mapNotNull null
+        val name = d.optString("name")
+        if (name.isEmpty()) null else SpaceDropDirEntry(name, d.optString("path"))
+    }
+    return SpaceDropDirListing(
+        path = o.optString("path"),
+        parent = o.optString("parent"),
+        root = o.optBoolean("root"),
+        base = o.optString("base"),
+        dirs = dirs,
+        current = o.optString("current"),
+    )
+}
+
+/** POST /api/space/drop-dir/mkdir */
+internal fun LinNasProClient.mkdirSpaceDropDir(dir: String): String {
+    val o = JSONObject(post("/api/space/drop-dir/mkdir", JSONObject().put("dir", dir).toString()))
+    return o.optString("dir", dir)
+}
+
 /** GET /api/space/peers:可对话的账号及其设备。 */
 internal fun LinNasProClient.spacePeers(): List<SpacePeer> {
     val o = JSONObject(get("/api/space/peers"))

@@ -75,6 +75,50 @@ test.describe('对话空间新设计', () => {
       }
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ dir: 'Chat/my_device', default: 'Chat/my_device' }) })
     })
+    // 目录选择器：列出落盘根下的子目录 / 新建子目录
+    await page.route('**/api/space/drop-dir/list*', (route) => {
+      const path = new URL(route.request().url()).searchParams.get('path') ?? ''
+      const dirs = path === ''
+        ? [{ name: 'Chat', path: 'Chat' }, { name: 'Photos', path: 'Photos' }]
+        : path === 'Chat'
+          ? [{ name: 'my_device', path: 'Chat/my_device' }, { name: 'e2e', path: 'Chat/e2e' }]
+          : []
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          path,
+          parent: path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '',
+          root: path === '',
+          base: 'space/drop/id_e2e',
+          dirs,
+          current: 'Chat/my_device',
+        }),
+      })
+    })
+    await page.route('**/api/space/drop-dir/mkdir', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, dir: 'Chat/newdir' }) }),
+    )
+    // 本账号设备（在线状态 / 规范设备名）
+    await page.route('**/api/space/peers', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          accounts: [
+            {
+              key: 'id:u1',
+              name: 'linlin',
+              self: true,
+              devices: [
+                { id: 'e2e-device', name: 'Web 端 Chrome', platform: 'PC', lastSeen: now, online: true },
+                { id: 'dev-phone', name: '真我 GT7 Pro', platform: 'Android', lastSeen: now, online: true },
+              ],
+            },
+          ],
+        }),
+      }),
+    )
 
     await login(page)
     await page.goto('/#/space')
@@ -159,9 +203,79 @@ test.describe('对话空间新设计', () => {
     await expect(page.locator('.spc__row').first()).toBeVisible()
     // 日期分隔条:跨天消息显示日期 pill
     await expect(page.locator('.msg-day').first()).toBeVisible()
-    // 落盘路径 pill 可点击弹出编辑框
+    // 落盘路径 pill 可点击打开「目录选择器」（浏览 / 新建 / 选择，不再手输）
     await page.locator('.composer__path').click()
-    await expect(page.locator('#drop-dir-input')).toBeVisible()
+    await expect(page.locator('.drop-pick')).toBeVisible()
+    await expect(page.locator('.drop-pick__row').first()).toBeVisible()
+    await page.locator('.drop-pick__row').first().locator('.drop-pick__row-go').click()
+    await expect(page.locator('.drop-pick__row').filter({ hasText: 'e2e' })).toBeVisible()
+    await page.locator('.drop-pick__row').filter({ hasText: 'e2e' }).click()
+    await expect(page.locator('.drop-pick__bar')).toContainText('/Chat/e2e')
+    await page.locator('.drop-pick__new input').fill('newdir')
+    await expect(page.locator('.drop-pick__new')).toContainText('新建')
+  })
+
+  test('侧栏：新建按钮有背景、分组头计数、在线绿点、更多菜单点外部关闭', async ({ page }) => {
+    // 新建按钮是主色按钮（有背景色），带图标
+    const newBtn = page.locator('.spc__new')
+    await expect(newBtn).toBeVisible()
+    await expect(newBtn).toHaveClass(/ln-btn--primary/)
+    // 分组头与计数
+    await expect(page.locator('.spc__list-hd')).toContainText('我的设备 / 群聊')
+    await expect(page.locator('.spc__list-hd')).toContainText('个会话')
+    // 设备在线绿点
+    await expect(page.locator('.spc__online').first()).toBeVisible()
+    // 更多菜单：带图标项 + 点外部关闭（无需再点一次「更多」）
+    const row = page.locator('.spc__row').first()
+    await row.hover()
+    await row.locator('.spc__more').click()
+    await expect(row.locator('.spc__menu')).toBeVisible()
+    await expect(row.locator('.spc__menu-item')).toContainText(['置顶会话', '标为未读', '导出聊天记录', '清空当前消息'])
+    await page.locator('.space__title').click()
+    await expect(page.locator('.spc__menu')).toHaveCount(0)
+  })
+
+  test('聊天头：在线台数、带文字操作按钮、发送按钮带图标', async ({ page }) => {
+    await expect(page.locator('.sp2__online')).toContainText('台在线')
+    // 操作按钮既有图标也有文字（大屏 1280 宽以上）
+    await expect(page.locator('.sp2__act').filter({ hasText: '只看收藏' })).toBeVisible()
+    await expect(page.locator('.sp2__act').filter({ hasText: '多选' })).toBeVisible()
+    await expect(page.locator('.sp2__act').filter({ hasText: '文件' })).toBeVisible()
+    // 发送按钮带图标（纸飞机）
+    await expect(page.locator('.composer__send svg')).toHaveCount(1)
+    await expect(page.locator('.composer__send')).toContainText('发送')
+    // 页面常驻拖拽/粘贴提示
+    await expect(page.locator('.space__hint')).toContainText('拖拽 / 粘贴图片直传落盘')
+  })
+
+  test('本机消息靠右、对端消息靠左（左右分栏）', async ({ page }) => {
+    // 注入一条本机设备发出的消息：应按 .mrow--mine 靠右，且不再被容器压回左侧
+    await page.addInitScript(() => localStorage.setItem('linnas_device_id', 'e2e-device'))
+    await page.route('**/api/space/messages*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          messages: [
+            { seq: 1, kind: 'text', text: '对端消息', sender: 'linlin', deviceId: 'dev-phone', deviceName: '真我 GT7 Pro', platform: 'Android', created: now - 100, replyTo: 0 },
+            { seq: 2, kind: 'text', text: '本机消息', sender: 'linlin', deviceId: 'e2e-device', deviceName: 'Web 端 Chrome', platform: 'PC', created: now - 50, replyTo: 0 },
+          ],
+          latest: 2,
+          serverTime: now,
+        }),
+      }),
+    )
+    await page.reload()
+    await expect(page.locator('.mrow--mine')).toHaveCount(1)
+    const list = await page.locator('.space__list').boundingBox()
+    const mine = await page.locator('.mrow--mine').boundingBox()
+    const other = await page.locator('.mrow--other').first().boundingBox()
+    expect(list && mine && other).toBeTruthy()
+    if (list && mine && other) {
+      // 本机气泡右边缘贴近列表右侧，对端气泡左边缘贴近列表左侧
+      expect(list.x + list.width - (mine.x + mine.width)).toBeLessThan(120)
+      expect(other.x - list.x).toBeLessThan(120)
+    }
   })
 
   test('slash 命令菜单', async ({ page }) => {

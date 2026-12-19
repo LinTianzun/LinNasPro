@@ -370,6 +370,27 @@ func (d *deviceRegistry) displayNameFor(did string) string {
 	return ""
 }
 
+// onlineFor 报告某台设备(按对话空间的设备 ID)当前是否在线。
+// 口径与 list() 的 online 一致:最近一次访问在 deviceOnlineWindow 内。
+func (d *deviceRegistry) onlineFor(did string) bool {
+	did = strings.TrimSpace(did)
+	if did == "" {
+		return false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	now := time.Now().Unix()
+	if key, ok := d.dids[did]; ok {
+		if rec, has := d.m[key]; has {
+			return now-rec.Last <= int64(deviceOnlineWindow/time.Second)
+		}
+	}
+	if rec, ok := d.m[deviceRegistryID(did)]; ok {
+		return now-rec.Last <= int64(deviceOnlineWindow/time.Second)
+	}
+	return false
+}
+
 // get 返回某台设备的快照(用于踢下线时取 IP)。
 func (d *deviceRegistry) get(id string) *deviceInfo {
 	d.mu.Lock()

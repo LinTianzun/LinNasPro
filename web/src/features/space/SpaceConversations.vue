@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// 对话空间会话侧栏：分组「我的设备 / 单聊 / 群聊」、未读角标、新建会话。
+// 对话空间会话侧栏：分组「我的设备 / 单聊 / 群聊」、未读角标、在线绿点、新建会话。
 // 新建会话：按账号分组勾选（账号自动带出其设备），group 至少 2 人、direct 只能 1 人，标题可选。
 // 重命名 / 退出 / 删除均由服务端按 owner 权限校验，失败在这里 toast 提示。
 // 注意：可点击的行用 role="button" 的 div，避免新增裸 <button>（styleGuard 棘轮只减不增）。
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
@@ -11,16 +11,22 @@ import LnModal from '@/components/ui/LnModal.vue'
 import {
   createConversation,
   deleteConversation,
+  deleteSpaceMessages,
   leaveConversation,
+  listSpaceMessages,
   setSpaceConvFlags,
   spacePeers,
   updateConversation,
   type SpaceConversation,
+  type SpaceMessage,
   type SpacePeerAccount,
+  type SpacePeerDevice,
 } from '@/api/modules/space'
 import { unreadBadge } from '@/lib/space'
 import { toast } from '@/stores/toast'
 import {
+  convTimeLabel,
+  convTimeOf,
   conversationSubtitle,
   conversationTitle,
   filterConversations,
@@ -34,8 +40,10 @@ const props = withDefaults(
     conversations: SpaceConversation[]
     activeId: string
     loading?: boolean
+    /** 本账号设备（来自 /api/space/peers），用于在线绿点与侧栏信息。 */
+    myDevices?: SpacePeerDevice[]
   }>(),
-  { loading: false },
+  { loading: false, myDevices: () => [] },
 )
 
 const emit = defineEmits<{
@@ -47,6 +55,17 @@ const emit = defineEmits<{
 const filterQ = ref('')
 const visibleConversations = computed(() => filterConversations(props.conversations, filterQ.value))
 const grouped = computed(() => groupConversations(visibleConversations.value))
+/** 统一成可遍历的分组列表（空组不渲染），顺序：我的设备 → 单聊 → 群聊。 */
+const groups = computed(() => {
+  const g = grouped.value
+  const out: Array<{ kind: string; label: string; items: SpaceConversation[] }> = []
+  if (g.self.length) out.push({ kind: 'self', label: '我的设备', items: g.self })
+  if (g.direct.length) out.push({ kind: 'direct', label: '单聊', items: g.direct })
+  if (g.group.length) out.push({ kind: 'group', label: '群聊', items: g.group })
+  return out
+})
+/** 是否有任一设备在线（当前浏览器必然在线，peers 未取到时默认显示绿点）。 */
+const anyOnline = computed(() => (props.myDevices.length === 0 ? true : props.myDevices.some((d) => d.online)))
 
 const AV_TONES = [
   'linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #7c3aed))',
@@ -65,12 +84,16 @@ function titleOf(cv: SpaceConversation): string {
 function initialOf(cv: SpaceConversation): string {
   return (titleOf(cv) || '会').slice(0, 1)
 }
+function timeOf(cv: SpaceConversation): string {
+  return convTimeLabel(convTimeOf(cv))
+}
 
 function errText(e: unknown, fallback = '操作失败'): string {
   return e instanceof Error && e.message ? e.message : fallback
 }
 
 function select(id: string): void {
+  menuId.value = ''
   emit('select', id)
 }
 
@@ -207,11 +230,32 @@ async function submitAction(): Promise<void> {
   }
 }
 
-// 每行右侧「更多」菜单：同一时刻只展开一个。
+// ---------- 每行右侧「更多」菜单：同一时刻只展开一个，点外部 / Esc 关闭 ----------
 const menuId = ref('')
 function toggleMenu(id: string): void {
   menuId.value = menuId.value === id ? '' : id
 }
+function closeMenu(): void {
+  menuId.value = ''
+}
+function onDocKey(e: KeyboardEvent): void {
+  if (e.key === 'Escape') closeMenu()
+}
+watch(menuId, (open) => {
+  if (typeof document === 'undefined') return
+  if (open) {
+    document.addEventListener('click', closeMenu)
+    document.addEventListener('keydown', onDocKey)
+  } else {
+    document.removeEventListener('click', closeMenu)
+    document.removeEventListener('keydown', onDocKey)
+  }
+})
+onBeforeUnmount(() => {
+  if (typeof document === 'undefined') return
+  document.removeEventListener('click', closeMenu)
+  document.removeEventListener('keydown', onDocKey)
+})
 
 /** self 会话的 id 前缀;服务端 conv 省略等价 self。 */
 function convParam(cv: SpaceConversation): string | undefined {
@@ -231,13 +275,71 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
     toast(errText(e, '操作失败'), 'err')
   }
 }
+
+/** 拉取该会话最近一页消息（导出 / 清空复用）。 */
+async function fetchConvMessages(cv: SpaceConversation): Promise<SpaceMessage[]> {
+  const r = await listSpaceMessages({ limit: 500, conv: convParam(cv) })
+  return r.messages ?? []
+}
+
+/** 导出聊天记录为 Markdown（纯前端生成并触发下载）。 */
+async function exportConversation(cv: SpaceConversation): Promise<void> {
+  menuId.value = ''
+  try {
+    const rows = await fetchConvMessages(cv)
+    if (rows.length === 0) {
+      toast('该会话还没有消息', 'info')
+      return
+    }
+    const lines = rows.map((m) => {
+      const who = `${m.sender || '我'}${m.deviceName ? ` · ${m.deviceName}` : ''}`
+      const when = new Date((Number(m.created) || 0) * 1000).toLocaleString('zh-CN')
+      const atts = (m.attachments ?? []).map((a) => `\n- [附件] ${a.name}`).join('')
+      return `### ${who} · ${when}\n\n${m.text || ''}${atts}\n`
+    })
+    const blob = new Blob([`# ${titleOf(cv)}\n\n${lines.join('\n')}`], { type: 'text/markdown;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `${titleOf(cv)}-${Date.now()}.md`
+    a.click()
+    URL.revokeObjectURL(a.href)
+    toast(`已导出 ${rows.length} 条消息`, 'ok')
+  } catch (e) {
+    toast(errText(e, '导出失败'), 'err')
+  }
+}
+
+// ---------- 清空当前会话消息（二次确认） ----------
+const clearTarget = ref<SpaceConversation | null>(null)
+const clearing = ref(false)
+function askClear(cv: SpaceConversation): void {
+  menuId.value = ''
+  clearTarget.value = cv
+}
+async function submitClear(): Promise<void> {
+  const cv = clearTarget.value
+  if (!cv || clearing.value) return
+  clearing.value = true
+  try {
+    const rows = await fetchConvMessages(cv)
+    const seqs = rows.map((m) => m.seq)
+    if (seqs.length > 0) await deleteSpaceMessages(convParam(cv), seqs)
+    clearTarget.value = null
+    toast(seqs.length > 0 ? `已清空 ${seqs.length} 条消息` : '该会话本来就没有消息', 'ok')
+    emit('changed')
+  } catch (e) {
+    toast(errText(e, '清空失败'), 'err')
+  } finally {
+    clearing.value = false
+  }
+}
 </script>
 
 <template>
   <aside class="spc">
     <div class="spc__hd">
       <span class="spc__hd-title">会话 <em class="spc__hd-count">{{ conversations.length }}</em></span>
-      <LnBtn size="sm" variant="ghost" icon="plus" title="新建会话" @click="openNew">新建</LnBtn>
+      <LnBtn class="spc__new" size="sm" variant="primary" icon="plus" title="新建会话" @click="openNew">新建</LnBtn>
     </div>
 
     <div class="spc__filter">
@@ -264,38 +366,14 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
         hint="点右上角「新建」发起单聊或群聊。"
       />
 
-      <section v-if="grouped.self.length" class="spc__group">
-        <p class="spc__group-hd">我的设备</p>
-        <div
-          v-for="cv in grouped.self"
-          :key="cv.id"
-          class="spc__row"
-          :class="{ on: cv.id === activeId }"
-          role="button"
-          tabindex="0"
-          @click="select(cv.id)"
-          @keydown.enter.prevent="select(cv.id)"
-        >
-          <span class="spc__av" :style="{ background: avTone(titleOf(cv)) }">{{ initialOf(cv) }}</span>
-          <span class="spc__tx">
-            <b>{{ titleOf(cv) }}<LnIcon v-if="cv.pinned" name="pin" :size="11" class="spc__pin" /></b>
-            <small>{{ lastMessageSnippet(cv) || conversationSubtitle(cv) }}</small>
-          </span>
-          <span v-if="unreadBadge(cv.unread)" class="spc__badge">{{ unreadBadge(cv.unread) }}</span>
-          <span class="spc__more" role="button" tabindex="0" title="更多" @click.stop="toggleMenu(cv.id)" @keydown.enter.stop.prevent="toggleMenu(cv.id)">
-            <LnIcon name="more" :size="15" />
-          </span>
-          <div v-if="menuId === cv.id" class="spc__menu" @click.stop>
-            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'pinned')">{{ cv.pinned ? '取消置顶' : '置顶会话' }}</span>
-            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'unread')">标为未读</span>
-          </div>
-        </div>
-      </section>
+      <p v-if="visibleConversations.length" class="spc__list-hd">
+        <span>我的设备 / 群聊</span>
+        <em>{{ visibleConversations.length }} 个会话</em>
+      </p>
 
-      <section v-if="grouped.direct.length" class="spc__group">
-        <p class="spc__group-hd">单聊</p>
+      <section v-for="g in groups" :key="g.kind" class="spc__group" :data-kind="g.kind">
         <div
-          v-for="cv in grouped.direct"
+          v-for="cv in g.items"
           :key="cv.id"
           class="spc__row"
           :class="{ on: cv.id === activeId }"
@@ -304,52 +382,45 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
           @click="select(cv.id)"
           @keydown.enter.prevent="select(cv.id)"
         >
-          <span class="spc__av" :style="{ background: avTone(titleOf(cv)) }">{{ initialOf(cv) }}</span>
-          <span class="spc__tx">
-            <b>{{ titleOf(cv) }}<LnIcon v-if="cv.pinned" name="pin" :size="11" class="spc__pin" /></b>
-            <small>{{ lastMessageSnippet(cv) || conversationSubtitle(cv) }}</small>
+          <span class="spc__avwrap">
+            <span class="spc__av" :style="{ background: avTone(titleOf(cv)) }">{{ initialOf(cv) }}</span>
+            <i v-if="anyOnline" class="spc__online" title="在线"></i>
           </span>
-          <span v-if="unreadBadge(cv.unread)" class="spc__badge">{{ unreadBadge(cv.unread) }}</span>
+          <span class="spc__tx">
+            <span class="spc__tx-top">
+              <b>{{ titleOf(cv) }}<LnIcon v-if="cv.pinned" name="pin" :size="11" class="spc__pin" /></b>
+              <em class="spc__time">{{ timeOf(cv) }}</em>
+            </span>
+            <span class="spc__tx-bot">
+              <small>{{ lastMessageSnippet(cv) || conversationSubtitle(cv) }}</small>
+              <span v-if="unreadBadge(cv.unread)" class="spc__badge">{{ unreadBadge(cv.unread) }}</span>
+            </span>
+          </span>
           <span class="spc__more" role="button" tabindex="0" title="更多" @click.stop="toggleMenu(cv.id)" @keydown.enter.stop.prevent="toggleMenu(cv.id)">
             <LnIcon name="more" :size="15" />
           </span>
           <div v-if="menuId === cv.id" class="spc__menu" @click.stop>
-            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'pinned')">{{ cv.pinned ? '取消置顶' : '置顶会话' }}</span>
-            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'unread')">标为未读</span>
-            <span role="button" tabindex="0" class="spc__menu-item" @click="openRename(cv); menuId = ''">重命名</span>
-            <span role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" @click="openAction(cv, 'leave'); menuId = ''">退出</span>
-            <span role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" @click="openAction(cv, 'delete'); menuId = ''">删除</span>
-          </div>
-        </div>
-      </section>
-
-      <section v-if="grouped.group.length" class="spc__group">
-        <p class="spc__group-hd">群聊</p>
-        <div
-          v-for="cv in grouped.group"
-          :key="cv.id"
-          class="spc__row"
-          :class="{ on: cv.id === activeId }"
-          role="button"
-          tabindex="0"
-          @click="select(cv.id)"
-          @keydown.enter.prevent="select(cv.id)"
-        >
-          <span class="spc__av" :style="{ background: avTone(titleOf(cv)) }">{{ initialOf(cv) }}</span>
-          <span class="spc__tx">
-            <b>{{ titleOf(cv) }}<LnIcon v-if="cv.pinned" name="pin" :size="11" class="spc__pin" /></b>
-            <small>{{ lastMessageSnippet(cv) || conversationSubtitle(cv) }}</small>
-          </span>
-          <span v-if="unreadBadge(cv.unread)" class="spc__badge">{{ unreadBadge(cv.unread) }}</span>
-          <span class="spc__more" role="button" tabindex="0" title="更多" @click.stop="toggleMenu(cv.id)" @keydown.enter.stop.prevent="toggleMenu(cv.id)">
-            <LnIcon name="more" :size="15" />
-          </span>
-          <div v-if="menuId === cv.id" class="spc__menu" @click.stop>
-            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'pinned')">{{ cv.pinned ? '取消置顶' : '置顶会话' }}</span>
-            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'unread')">标为未读</span>
-            <span role="button" tabindex="0" class="spc__menu-item" @click="openRename(cv); menuId = ''">重命名</span>
-            <span role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" @click="openAction(cv, 'leave'); menuId = ''">退出</span>
-            <span role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" @click="openAction(cv, 'delete'); menuId = ''">删除</span>
+            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'pinned')">
+              <LnIcon name="pin" :size="14" />{{ cv.pinned ? '取消置顶' : '置顶会话' }}
+            </span>
+            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'unread')">
+              <LnIcon name="bell" :size="14" />标为未读
+            </span>
+            <span v-if="cv.kind !== 'self'" role="button" tabindex="0" class="spc__menu-item" @click="openRename(cv); closeMenu()">
+              <LnIcon name="edit" :size="14" />重命名
+            </span>
+            <span role="button" tabindex="0" class="spc__menu-item" @click="exportConversation(cv)">
+              <LnIcon name="download" :size="14" />导出聊天记录
+            </span>
+            <span role="button" tabindex="0" class="spc__menu-item" @click="askClear(cv)">
+              <LnIcon name="trash" :size="14" />清空当前消息
+            </span>
+            <span v-if="cv.kind !== 'self'" role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" @click="openAction(cv, 'leave'); closeMenu()">
+              <LnIcon name="logout" :size="14" />退出
+            </span>
+            <span v-if="cv.kind !== 'self'" role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" @click="openAction(cv, 'delete'); closeMenu()">
+              <LnIcon name="trash" :size="14" />删除
+            </span>
           </div>
         </div>
       </section>
@@ -357,7 +428,7 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
 
     <!-- 新建会话 -->
     <LnModal :model-value="newOpen" title="新建会话" width="440px" @update:model-value="newOpen = $event">
-      <div class="spc__new">
+      <div class="spc__newbody">
         <div class="spc__kind">
           <LnBtn size="sm" :variant="newKind === 'group' ? 'primary' : 'tonal'" @click="setKind('group')">群聊</LnBtn>
           <LnBtn size="sm" :variant="newKind === 'direct' ? 'primary' : 'tonal'" @click="setKind('direct')">单聊</LnBtn>
@@ -464,6 +535,17 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
         </LnBtn>
       </template>
     </LnModal>
+
+    <!-- 清空当前消息确认 -->
+    <LnModal :model-value="!!clearTarget" title="清空当前消息" width="400px" @update:model-value="clearTarget = null">
+      <p class="spc__confirm">
+        将删除「{{ clearTarget ? titleOf(clearTarget) : '' }}」里的全部消息及其附件，其他设备也会同步消失。此操作不可撤销。
+      </p>
+      <template #footer>
+        <LnBtn variant="ghost" @click="clearTarget = null">取消</LnBtn>
+        <LnBtn variant="danger" :loading="clearing" @click="submitClear">清空</LnBtn>
+      </template>
+    </LnModal>
   </aside>
 </template>
 
@@ -476,13 +558,16 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
 }
+/* 与右侧聊天头同高（--sp-hd-h 由 .sp2 下发），保证两栏下边框对齐。 */
 .spc__hd {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
-  padding: 8px 10px;
+  height: var(--sp-hd-h, 52px);
+  padding: 0 12px;
   border-bottom: var(--stroke) solid var(--l-outline);
+  flex: none;
 }
 .spc__hd-title { font-size: var(--fs-sm); font-weight: 700; display: flex; align-items: center; gap: 6px; }
 .spc__hd-count {
@@ -494,6 +579,7 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
   border-radius: var(--radius-pill);
   padding: 1px 7px;
 }
+.spc__new { flex: none; white-space: nowrap; }
 .spc__filter {
   position: relative;
   display: flex;
@@ -502,6 +588,7 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
   border-radius: var(--radius-md);
   border: var(--stroke) solid var(--l-outline);
   background: var(--l-surface-high);
+  flex: none;
 }
 .spc__filter:focus-within { border-color: var(--l-primary); }
 .spc__filter-ic { position: absolute; left: 9px; color: var(--l-text-dim); pointer-events: none; }
@@ -527,42 +614,49 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
   cursor: pointer;
 }
 .spc__filter-x:hover { background: var(--l-surface); color: var(--l-text); }
-.spc__body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-.spc__group { display: flex; flex-direction: column; gap: 2px; }
-.spc__group-hd {
-  padding: 6px 8px 2px;
+.spc__body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.spc__list-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin: 4px 0 2px;
+  padding: 4px 8px;
   font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.03em;
   color: var(--l-text-dim);
+  letter-spacing: 0.02em;
 }
+.spc__list-hd em { font-style: normal; }
+.spc__group { display: flex; flex-direction: column; gap: 3px; }
+.spc__group + .spc__group { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--l-outline); }
 
 .spc__row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   width: 100%;
   min-width: 0;
-  padding: 7px 8px;
-  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   color: var(--l-text);
   border: var(--stroke) solid transparent;
   outline: none;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 .spc__row:hover { background: var(--l-surface-high); }
 .spc__row:focus-visible { border-color: var(--l-primary); }
 .spc__row.on {
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface));
+  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-primary) 30%, transparent);
+  border-color: color-mix(in srgb, var(--l-primary) 32%, transparent);
 }
+.spc__avwrap { position: relative; flex: none; width: 36px; height: 36px; }
 .spc__av {
-  flex: none;
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
@@ -570,15 +664,43 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
   font-size: var(--fs-sm);
   font-weight: 700;
 }
-.spc__tx { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.spc__tx b {
+.spc__online {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--l-success);
+  border: 2px solid var(--l-surface);
+  box-sizing: content-box;
+}
+.spc__tx { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
+.spc__tx-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.spc__tx-top b {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: var(--fs-sm);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.spc__pin { flex: none; color: var(--l-primary); }
+.spc__time {
+  flex: none;
+  font-style: normal;
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.spc__tx-bot { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .spc__tx small {
+  flex: 1;
+  min-width: 0;
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
   overflow: hidden;
@@ -599,28 +721,37 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
   place-items: center;
 }
 .spc__more {
-  flex: none;
+  position: absolute;
+  top: 8px;
+  right: 6px;
   width: 24px;
   height: 24px;
   display: grid;
   place-items: center;
   border-radius: var(--radius-sm);
   color: var(--l-text-dim);
+  background: var(--l-surface); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-surface) 88%, transparent);
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
 }
 .spc__row:hover .spc__more,
 .spc__row.on .spc__more { opacity: 1; }
-.spc__more:hover { background: var(--l-surface); color: var(--l-text); }
-@media (hover: none) { .spc__more { opacity: 1; } }
+.spc__row:hover .spc__time,
+.spc__row.on .spc__time { opacity: 0; }
+.spc__more:hover { background: var(--l-surface-high); color: var(--l-text); }
+@media (hover: none) {
+  .spc__more { opacity: 1; }
+  .spc__time { display: none; }
+}
 
 .spc__menu {
   position: absolute;
-  top: 34px;
+  top: 36px;
   right: 6px;
-  z-index: 5;
-  min-width: 108px;
-  padding: 4px;
+  z-index: 30;
+  min-width: 148px;
+  padding: 5px;
   border-radius: var(--radius-md);
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
@@ -630,17 +761,21 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
   gap: 1px;
 }
 .spc__menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 7px 10px;
   border-radius: var(--radius-sm);
   font-size: var(--fs-sm);
   color: var(--l-text);
   cursor: pointer;
+  white-space: nowrap;
 }
 .spc__menu-item:hover { background: var(--l-surface-high); }
 .spc__menu-item--danger { color: var(--l-danger); }
 
 /* 新建会话弹窗 */
-.spc__new { display: flex; flex-direction: column; gap: var(--sp-3); }
+.spc__newbody { display: flex; flex-direction: column; gap: var(--sp-3); }
 .spc__kind { display: flex; align-items: center; gap: var(--sp-2); }
 .spc__kind-hint { font-size: var(--fs-xs); color: var(--l-text-dim); }
 .spc__field { display: flex; flex-direction: column; gap: 4px; }

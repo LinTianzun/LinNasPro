@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 对话空间:支持「我的设备 / 单聊 / 群聊」多会话。Web 与 Android 共享同一份消息,
 // 打开时按 conv 拉最近 50 条,之后通过 SSE 实时补齐;连接不可用时回退 10 秒轮询。
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
@@ -19,7 +19,9 @@ import {
   conversations,
   getSpaceDropDir,
   getSpaceMessage,
+  listSpaceDropDirs,
   listSpaceMessages,
+  mkdirSpaceDropDir,
   openSpaceEvents,
   pinSpaceMessage,
   readCursor,
@@ -29,11 +31,14 @@ import {
   sendSpaceMessage,
   setSpaceDropDir,
   softDeleteSpaceMessage,
+  spacePeers,
   starSpaceMessage,
   uploadSpaceAttachment,
   type SpaceAttachment,
   type SpaceConversation,
+  type SpaceDropDirEntry,
   type SpaceMessage,
+  type SpacePeerDevice,
 } from '@/api/modules/space'
 import { fmtTime, fileIcon } from '@/lib/format'
 import { highlightParts } from '@/lib/highlight'
@@ -46,7 +51,7 @@ import {
   messageCopyText,
   messageSnippet,
 } from '@/lib/space'
-import { localDeviceId } from '@/lib/device'
+import { localDeviceId, localDeviceName } from '@/lib/device'
 import { toast, toastAction } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
 import {
@@ -71,8 +76,29 @@ const POLL_MS = 10000
 const SSE_RETRY_MS = 5000
 
 const app = useAppStore()
-/** 本机浏览器设备 ID:用于把「自己发的」放右侧,对端发的放左侧。 */
+/** 本机浏览器设备 ID / 名称:用于把「自己发的」放右侧,对端发的放左侧。 */
 const myDeviceId = localDeviceId()
+const myDeviceName = localDeviceName()
+
+// ---------- 本账号设备（在线状态 / 设备名，来自 /api/space/peers） ----------
+const myDevices = ref<SpacePeerDevice[]>([])
+async function loadPeers(): Promise<void> {
+  try {
+    const r = await spacePeers()
+    const self = (r.accounts ?? []).find((a) => a.self)
+    myDevices.value = self?.devices ?? []
+  } catch {
+    // 旧服务端 / 离线：保留空列表，界面回落到消息派生信息。
+  }
+}
+function platformKind(platform: string, name: string): 'android' | 'pc' {
+  const p = (platform || '').toLowerCase()
+  if (p.includes('android') || p.includes('ios')) return 'android'
+  if (p.includes('web') || p.includes('pc') || p.includes('desktop') || p.includes('windows')) return 'pc'
+  return /真我|手机|android|iphone/i.test(name) ? 'android' : 'pc'
+}
+const onlineCount = computed(() => myDevices.value.filter((d) => d.online).length)
+const isSelfConv = computed(() => !activeConv.value || activeConv.value.kind === 'self')
 
 // ---------- 会话（我的设备 / 单聊 / 群聊） ----------
 const convs = ref<SpaceConversation[]>([])
@@ -84,7 +110,19 @@ const noConversations = computed(() => !convLoading.value && convs.value.length 
 const activeConv = computed(() => convs.value.find((c) => c.id === activeConvId.value) ?? null)
 
 const chatTitle = computed(() => (activeConv.value ? conversationTitle(activeConv.value) : '对话空间'))
-const chatMeta = computed(() => (activeConv.value ? conversationSubtitle(activeConv.value) : ''))
+const chatMeta = computed(() => {
+  if (isSelfConv.value) {
+    // 设计稿：「Android (真我 GT7 Pro) + PC (Web 端 Chrome) 互通 · 附件自动归档」
+    if (myDevices.value.length === 0) return '与我的所有设备互通 · 附件自动归档'
+    const names = myDevices.value.map((d) => {
+      const kind = platformKind(d.platform, d.name || '')
+      const label = kind === 'android' ? 'Android' : 'PC'
+      return `${label} (${d.name || d.id})`
+    })
+    return `${names.join(' + ')} 互通 · 附件自动归档`
+  }
+  return activeConv.value ? conversationSubtitle(activeConv.value) : ''
+})
 const chatInitial = computed(() => (chatTitle.value || '对话空间').slice(0, 1))
 
 /** conv 省略 = 我的设备（self），保持旧接口兼容。 */
@@ -181,11 +219,17 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const uploading = ref<{ name: string; pct: number } | null>(null)
 
 /** 完整快捷键说明,放 title 兜底;窄屏 placeholder 缩短,避免裁切。 */
-const fullHint = '输入消息，Enter 发送，Shift + Enter 换行'
+const fullHint = '输入消息，Enter 发送，Shift + Enter 换行；支持 Ctrl+V 粘贴截图直传'
 const isNarrow = ref(false)
-const composerPlaceholder = computed(() => (isNarrow.value ? '输入消息…' : fullHint))
+const isCompact = ref(false)
+const composerPlaceholder = computed(() =>
+  isNarrow.value ? '输入消息…' : isCompact.value ? '输入消息，Enter 发送，Shift+Enter 换行' : fullHint,
+)
 if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-  const update = () => { isNarrow.value = window.matchMedia('(max-width: 720px)').matches }
+  const update = () => {
+    isNarrow.value = window.matchMedia('(max-width: 720px)').matches
+    isCompact.value = window.matchMedia('(max-width: 1180px)').matches
+  }
   update()
   window.addEventListener('resize', update)
 }
@@ -339,7 +383,23 @@ function quoteDeletedIds(): number[] {
   return [...ids]
 }
 
-const drawerOpen = ref(false)
+const DRAWER_KEY = 'linnas_space_drawer'
+function readDrawerPref(): boolean {
+  try {
+    return localStorage.getItem(DRAWER_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+/** 右侧「空间与落盘信息」抽屉开关记忆在 localStorage，刷新/下次进入保持。 */
+const drawerOpen = ref(readDrawerPref())
+watch(drawerOpen, (v) => {
+  try {
+    localStorage.setItem(DRAWER_KEY, v ? '1' : '0')
+  } catch {
+    /* 隐私模式等存储不可用时忽略 */
+  }
+})
 const viewerOpen = ref(false)
 const viewerTab = ref<'linear' | 'tree'>('linear')
 const viewerTitle = ref('聊天记录')
@@ -380,22 +440,69 @@ const drawerFiles = computed<DrawerFile[]>(() => {
 })
 const drawerDevices = computed<DrawerDevice[]>(() => {
   const map = new Map<string, DrawerDevice>()
+  // 1) 权威来源：peers 里本账号的设备（已按设备 ID 去重、带规范名与在线状态）。
+  for (const d of myDevices.value) {
+    const id = (d.id || d.name || '').trim()
+    if (!id) continue
+    map.set(id, {
+      id,
+      name: d.name || d.id,
+      platform: platformKind(d.platform, d.name || ''),
+      online: !!d.online,
+      current: !!d.id && d.id === myDeviceId,
+    })
+  }
+  // 2) 兜底：peers 取不到（旧服务端 / 离线）时从消息派生，按 deviceId 去重，
+  //    没有 deviceId 的旧消息按设备名去重；与 peers 同名的设备不再重复出现。
+  const knownNames = new Set([...map.values()].map((x) => x.name))
   for (const m of msgs.value) {
     const name = (m.deviceName || '').trim()
-    if (!name) continue
-    const platform = (m.platform || '').toLowerCase().includes('android') || /真我|手机|android/i.test(name) ? 'android' : 'pc'
-    if (!map.has(name)) map.set(name, { name, platform, online: true })
+    const did = (m.deviceId || '').trim()
+    const id = did || (name ? `name:${name}` : '')
+    if (!id) continue
+    if (map.has(id) || (!did && knownNames.has(name))) continue
+    if (did && knownNames.has(name)) continue
+    map.set(id, {
+      id,
+      name: name || did,
+      platform: platformKind(m.platform || '', name),
+      online: false,
+      current: !!did && did === myDeviceId,
+    })
+    knownNames.add(name)
   }
   const list = [...map.values()]
-  if (list.length === 0) list.push({ name: '本机 · Web', platform: 'pc', online: true, current: true })
+  // 当前浏览器没有记录时补一条「当前设备」，避免列表里看不到自己。
+  if (list.length === 0) list.push({ id: 'self', name: '本机 · Web', platform: 'pc', online: true, current: true })
+  else if (!list.some((d) => d.current)) {
+    const i = list.findIndex((d) => d.platform === 'pc')
+    if (i >= 0) list[i] = { ...list[i], current: true }
+  }
   return list
 })
 /** 账号级落盘目录(服务端真实配置);读取失败时回落到展示默认值。 */
 const dropDir = ref('Chat/my_device')
 const dropPath = computed(() => `/Storage/${dropDir.value}/`)
+/** 输入区上方 pill 文案（对齐设计稿：附件落盘: 默认存储库 / Chat/my_device）。 */
+const dropPillText = computed(() => `默认存储库 / ${dropDir.value}`)
 const dropEditOpen = ref(false)
-const dropEditValue = ref('')
 const dropSaving = ref(false)
+// 目录选择器状态：在落盘根下浏览子目录并选择，不再手输路径。
+const dropBrowsePath = ref('')
+const dropBrowseParent = ref('')
+const dropBrowseRoot = ref(true)
+const dropBrowseBase = ref('space/drop')
+const dropBrowseDirs = ref<SpaceDropDirEntry[]>([])
+const dropBrowseLoading = ref(false)
+const dropBrowseErr = ref('')
+const dropSelected = ref('')
+const dropNewName = ref('')
+const dropCreating = ref(false)
+/** 面包屑：把当前浏览路径按 / 拆开，逐段可点。 */
+const dropCrumbs = computed(() => {
+  const segs = dropBrowsePath.value ? dropBrowsePath.value.split('/') : []
+  return segs.map((name, i) => ({ name, path: segs.slice(0, i + 1).join('/') }))
+})
 
 async function loadDropDir(): Promise<void> {
   try {
@@ -406,16 +513,68 @@ async function loadDropDir(): Promise<void> {
   }
 }
 
+async function loadDropDirs(path = ''): Promise<void> {
+  dropBrowseLoading.value = true
+  dropBrowseErr.value = ''
+  try {
+    const r = await listSpaceDropDirs(path)
+    dropBrowsePath.value = r.path || ''
+    dropBrowseParent.value = r.parent || ''
+    dropBrowseRoot.value = !!r.root
+    dropBrowseBase.value = r.base || 'space/drop'
+    dropBrowseDirs.value = r.dirs ?? []
+    if (!r.path && !dropSelected.value) dropSelected.value = r.current || dropDir.value
+  } catch (e) {
+    dropBrowseErr.value = errText(e, '读取目录失败')
+    dropBrowseDirs.value = []
+  } finally {
+    dropBrowseLoading.value = false
+  }
+}
+
 function openDropEdit(): void {
-  dropEditValue.value = dropDir.value
+  dropSelected.value = dropDir.value
+  dropNewName.value = ''
   dropEditOpen.value = true
+  void loadDropDirs('')
+}
+
+function pickDropDir(path: string): void {
+  dropSelected.value = path
+}
+
+function enterDropDir(path: string): void {
+  dropSelected.value = path
+  void loadDropDirs(path)
+}
+
+async function createDropSubdir(): Promise<void> {
+  const name = dropNewName.value.trim()
+  if (!name || dropCreating.value) return
+  const dir = dropBrowsePath.value ? `${dropBrowsePath.value}/${name}` : name
+  dropCreating.value = true
+  try {
+    await mkdirSpaceDropDir(dir)
+    dropNewName.value = ''
+    dropSelected.value = dir
+    toast(`已新建目录 ${dir}`, 'ok')
+    await loadDropDirs(dropBrowsePath.value)
+  } catch (e) {
+    toast(errText(e, '新建目录失败'), 'err')
+  } finally {
+    dropCreating.value = false
+  }
+}
+
+function resetDropDefault(): void {
+  dropSelected.value = 'Chat/my_device'
 }
 
 async function saveDropDir(): Promise<void> {
   if (dropSaving.value) return
   dropSaving.value = true
   try {
-    const r = await setSpaceDropDir(dropEditValue.value.trim())
+    const r = await setSpaceDropDir((dropSelected.value || '').trim())
     dropDir.value = r.dir
     dropEditOpen.value = false
     toast('落盘目录已更新', 'ok')
@@ -539,11 +698,16 @@ function scrollToBottom(force = false) {
   void nextTick(() => {
     const el = listEl.value
     if (!el) return
-    if (force || nearBottom.value) el.scrollTop = el.scrollHeight
+    if (!force && !nearBottom.value) return
+    el.scrollTop = el.scrollHeight
+    // 图片 / 视频 / 字体加载后高度会再变一次，下一帧补一次贴底，确保进入会话停在新消息。
+    requestAnimationFrame(() => {
+      if (el.isConnected) el.scrollTop = el.scrollHeight
+    })
   })
 }
 
-/** 首次加载与手动刷新:取最近一页,直接覆盖本地列表。 */
+/** 首次加载与手动刷新:取最近一页,直接覆盖本地列表,并定位到最新消息。 */
 async function loadLatest() {
   loadError.value = ''
   syncState.value = 'syncing'
@@ -553,7 +717,7 @@ async function loadLatest() {
     cursor.value = Math.max(r.latest, maxSeq(r.messages))
     hasOlder.value = r.messages.length >= PAGE && (r.messages[0]?.seq ?? 0) > 1
     syncState.value = 'idle'
-    scrollToBottom(true)
+    nearBottom.value = true
     void reportRead(cursor.value)
   } catch (e) {
     syncState.value = 'offline'
@@ -561,6 +725,9 @@ async function loadLatest() {
   } finally {
     loading.value = false
   }
+  // 必须等 loading=false 让消息列表真正渲染出来后再滚底：
+  // 之前在 loading 期间 nextTick 时 DOM 还是 spinner，listEl 为空导致永远停在顶部（老消息）。
+  if (!loadError.value) scrollToBottom(true)
 }
 
 /** 增量补齐:按 after 游标拉新消息,断线重连后也能补回。 */
@@ -940,8 +1107,15 @@ function onVisibility() {
   connectEvents()
 }
 
+/** 会话/设备信息刷新：列表变更后设备在线状态也可能变化。 */
+async function refreshConversations(): Promise<void> {
+  await loadConversations()
+  void loadPeers()
+}
+
 onMounted(async () => {
   void loadDropDir()
+  void loadPeers()
   await loadConversations()
   await loadLatest()
   connectEvents()
@@ -962,6 +1136,10 @@ onBeforeUnmount(() => {
         <h1 class="space__title">对话空间</h1>
         <p class="space__sub">支持「我的设备 / 单聊 / 群聊」，附件直接落到对应存储库；消息不做端到端加密，勿传敏感凭据。</p>
       </div>
+      <span class="space__hint" title="把图片 / 文件拖进窗口，或直接 Ctrl+V 粘贴截图，立即上传并落盘">
+        <LnIcon name="upload" :size="14" />
+        拖拽 / 粘贴图片直传落盘
+      </span>
     </header>
 
     <div class="sp2">
@@ -969,16 +1147,20 @@ onBeforeUnmount(() => {
         :conversations="convs"
         :active-id="activeConvId"
         :loading="convLoading"
+        :my-devices="myDevices"
         @select="selectConv"
-        @changed="loadConversations"
+        @changed="refreshConversations"
       />
 
       <div class="sp2__chat">
         <div class="sp2__chat-hd">
           <span class="sp2__av" :style="{ background: avTone(chatTitle) }">{{ chatInitial }}</span>
-          <div class="sp2__tx">
-            <b>{{ chatTitle }}</b>
-            <small>{{ chatMeta }}</small>
+          <div class="sp2__hd-tx">
+            <b>
+              {{ chatTitle }}
+              <span v-if="isSelfConv && onlineCount > 0" class="sp2__online" title="当前在线的互通设备数"><i></i>{{ onlineCount }} 台在线</span>
+            </b>
+            <small :title="chatMeta">{{ chatMeta }}</small>
           </div>
           <div class="sp2__acts">
             <label class="sp2__search">
@@ -988,22 +1170,34 @@ onBeforeUnmount(() => {
                 <LnIcon name="x" :size="13" />
               </button>
             </label>
-            <button class="sp2__icon" :class="{ on: selectMode }" type="button" title="多选消息" @click="selectMode ? exitSelect() : enterSelect()">
-              <LnIcon name="square" :size="16" />
-            </button>
-            <button class="sp2__icon" :class="{ on: rx.starOnly.value }" type="button" title="只看收藏" @click="rx.toggleStarOnly()">
-              <LnIcon name="star" :size="16" />
-            </button>
-            <button class="sp2__icon" type="button" title="会话成员" @click="showMembers">
-              <LnIcon name="users" :size="16" />
-            </button>
-            <LnBtn class="sp2__files" variant="ghost" size="sm" @click="openFiles">
-              <LnIcon name="file" :size="15" />
-              文件
+            <LnBtn
+              class="sp2__act"
+              :variant="rx.starOnly.value ? 'tonal' : 'ghost'"
+              size="sm"
+              icon="star"
+              title="只看收藏"
+              @click="rx.toggleStarOnly()"
+            >
+              <span class="sp2__act-lb">只看收藏</span>
             </LnBtn>
-            <LnBtn class="sp2__files" variant="ghost" size="sm" title="合并记录" @click="openViewer(chatTitle, linearRecords(msgs), `共 ${msgs.length} 条`)">
-              <LnIcon name="list" :size="15" />
-              记录
+            <LnBtn
+              class="sp2__act"
+              :variant="selectMode ? 'tonal' : 'ghost'"
+              size="sm"
+              icon="square"
+              title="多选消息"
+              @click="selectMode ? exitSelect() : enterSelect()"
+            >
+              <span class="sp2__act-lb">多选</span>
+            </LnBtn>
+            <LnBtn class="sp2__act" variant="ghost" size="sm" icon="users" title="会话成员" @click="showMembers">
+              <span class="sp2__act-lb">成员</span>
+            </LnBtn>
+            <LnBtn class="sp2__act" variant="ghost" size="sm" icon="list" title="合并记录" @click="openViewer(chatTitle, linearRecords(msgs), `共 ${msgs.length} 条`)">
+              <span class="sp2__act-lb">记录</span>
+            </LnBtn>
+            <LnBtn class="sp2__act" variant="primary" size="sm" icon="file" title="会话文件" @click="openFiles">
+              <span class="sp2__act-lb">文件</span>
             </LnBtn>
             <button class="sp2__icon" :class="{ on: drawerOpen }" type="button" title="空间信息" @click="drawerOpen = !drawerOpen">
               <LnIcon name="info" :size="16" />
@@ -1107,7 +1301,7 @@ onBeforeUnmount(() => {
             >
               <SpaceMessageRow
                 :msg="m"
-                :mine="isMine(m, myDeviceId)"
+                :mine="isMine(m, myDeviceId, myDeviceName)"
                 :who="metaWho(m)"
                 :flash="flashSeq === m.seq"
                 :selected="selectedSeqs.includes(m.seq)"
@@ -1173,15 +1367,16 @@ onBeforeUnmount(() => {
           <span class="composer__bar"><i :style="{ width: `${Math.round(uploading.pct * 100)}%` }" /></span>
         </div>
         <div class="composer__strip">
-          <button class="composer__path" type="button" title="点击修改附件落盘目录" @click="openDropEdit">
+          <button class="composer__path" type="button" title="点击选择附件落盘目录" @click="openDropEdit">
             <LnIcon name="drive" :size="14" />
-            <span>附件落盘：{{ dropPath }}</span>
-            <LnIcon name="edit" :size="11" />
+            <span>附件落盘：{{ dropPillText }}</span>
+            <LnIcon name="chevron-down" :size="12" />
           </button>
           <div v-if="replyTarget" class="composer__reply">
             <span class="composer__reply-text">回复 {{ senderLabel(replyTarget) }}：{{ messageSnippet(replyTarget) }}</span>
             <button class="composer__reply-x" type="button" title="取消引用" @click="replyTarget = null"><LnIcon name="x" :size="14" /></button>
           </div>
+          <span v-else class="composer__hint">支持 Ctrl+V 粘贴截图直传</span>
         </div>
         <div class="slash" :class="{ 'slash--show': slashOpen }">
           <div class="slash__title">快捷指令（按 Enter 执行）</div>
@@ -1197,14 +1392,14 @@ onBeforeUnmount(() => {
             ref="draftEl"
             v-model="draft"
             class="composer__input"
-            rows="2"
+            rows="1"
             :placeholder="composerPlaceholder"
             :title="fullHint"
             @input="onDraftInput"
             @paste="onPaste"
             @keydown.enter.exact.prevent="slashOpen ? applySlash(draft.trim()) : sendText()"
           />
-          <LnBtn class="composer__send" variant="primary" :loading="sending" :disabled="!draft.trim() || sending" @click="sendText">
+          <LnBtn class="composer__send" size="sm" variant="primary" icon="send" :loading="sending" :disabled="!draft.trim() || sending" @click="sendText">
             发送
           </LnBtn>
         </div>
@@ -1212,6 +1407,7 @@ onBeforeUnmount(() => {
       </footer>
         </div>
       </div>
+      <div v-if="drawerOpen" class="sp2__drawer-bg" aria-hidden="true" @click="drawerOpen = false"></div>
       <SpaceContextDrawer
         :open="drawerOpen"
         :drop-path="dropPath"
@@ -1289,27 +1485,88 @@ onBeforeUnmount(() => {
       </template>
     </LnModal>
 
-    <!-- 附件落盘目录：用户自己指定，服务端实体目录 Windows 可见、不进 Nas 索引 -->
-    <LnModal :model-value="dropEditOpen" title="附件落盘目录" width="440px" @update:model-value="dropEditOpen = $event">
-      <div class="drop-edit">
-        <label class="drop-edit__label" for="drop-dir-input">相对目录（位于数据目录 space/drop 下）</label>
-        <input
-          id="drop-dir-input"
-          v-model="dropEditValue"
-          class="drop-edit__input"
-          type="text"
-          maxlength="120"
-          placeholder="Chat/my_device"
-          @keydown.enter.prevent="saveDropDir"
-        />
-        <p class="drop-edit__hint">
-          发送的图片 / 文件会另存一份到这里，用原文件名；Windows 资源管理器可直接打开，
-          但不会出现在 LinNasPro 的文件浏览与搜索里。留空恢复默认 <code>Chat/my_device</code>。
+    <!-- 附件落盘目录：目录选择器（浏览 / 新建子目录 / 选择当前），不再手输路径 -->
+    <LnModal :model-value="dropEditOpen" title="选择附件落盘目录" width="480px" @update:model-value="dropEditOpen = $event">
+      <div class="drop-pick">
+        <div class="drop-pick__bar">
+          <LnIcon name="drive" :size="14" />
+          <span>落盘根：<code>{{ dropBrowseBase }}</code></span>
+          <span>·</span>
+          <span>已选：<b>{{ dropSelected ? '/' + dropSelected : '（根目录）' }}</b></span>
+        </div>
+        <div class="drop-pick__nav">
+          <span
+            role="button"
+            tabindex="0"
+            class="drop-pick__up"
+            :class="{ off: dropBrowseRoot }"
+            title="返回上一级"
+            @click="!dropBrowseRoot && loadDropDirs(dropBrowseParent)"
+            @keydown.enter.prevent="!dropBrowseRoot && loadDropDirs(dropBrowseParent)"
+          >
+            <LnIcon name="chevron-left" :size="13" />上一级
+          </span>
+          <span class="drop-pick__crumb" :class="{ on: dropBrowseRoot }" @click="loadDropDirs('')">根目录</span>
+          <template v-for="c in dropCrumbs" :key="c.path">
+            <span class="drop-pick__sep">/</span>
+            <span class="drop-pick__crumb" :class="{ on: c.path === dropBrowsePath }" @click="loadDropDirs(c.path)">{{ c.name }}</span>
+          </template>
+        </div>
+        <div class="drop-pick__list">
+          <div v-if="dropBrowseLoading" class="drop-pick__empty">正在读取目录…</div>
+          <div v-else-if="dropBrowseErr" class="drop-pick__empty">
+            {{ dropBrowseErr }}
+            <LnBtn size="sm" variant="ghost" @click="loadDropDirs(dropBrowsePath)">重试</LnBtn>
+          </div>
+          <div v-else-if="dropBrowseDirs.length === 0" class="drop-pick__empty">
+            这里还没有子目录<br />可以在下方新建一个，或直接使用当前目录。
+          </div>
+          <template v-else>
+            <div
+              v-for="d in dropBrowseDirs"
+              :key="d.path"
+              class="drop-pick__row"
+              :class="{ on: dropSelected === d.path }"
+              role="button"
+              tabindex="0"
+              @click="pickDropDir(d.path)"
+              @keydown.enter.prevent="pickDropDir(d.path)"
+            >
+              <span class="drop-pick__row-ic"><LnIcon name="folder" :size="15" /></span>
+              <span class="drop-pick__row-name">{{ d.name }}</span>
+              <span v-if="dropSelected === d.path" class="drop-pick__row-cur">已选</span>
+              <span
+                role="button"
+                tabindex="0"
+                class="drop-pick__row-go"
+                title="进入子目录"
+                @click.stop="enterDropDir(d.path)"
+                @keydown.enter.stop.prevent="enterDropDir(d.path)"
+              >
+                <LnIcon name="chevron-right" :size="14" />
+              </span>
+            </div>
+          </template>
+        </div>
+        <div class="drop-pick__new">
+          <input
+            v-model="dropNewName"
+            type="text"
+            maxlength="40"
+            placeholder="在当前位置新建子目录（输入名称）"
+            @keydown.enter.prevent="createDropSubdir"
+          />
+          <LnBtn size="sm" variant="tonal" icon="folder-plus" :loading="dropCreating" :disabled="!dropNewName.trim()" @click="createDropSubdir">新建</LnBtn>
+        </div>
+        <p class="drop-pick__hint">
+          发送的图片 / 文件会另存一份到所选目录（用原文件名）；Windows 资源管理器可直接打开，
+          但不会出现在 LinNasPro 的文件浏览与搜索里。默认目录为 <code>Chat/my_device</code>。
         </p>
       </div>
       <template #footer>
+        <LnBtn variant="ghost" @click="resetDropDefault">恢复默认</LnBtn>
         <LnBtn variant="ghost" @click="dropEditOpen = false">取消</LnBtn>
-        <LnBtn variant="primary" :loading="dropSaving" @click="saveDropDir">保存</LnBtn>
+        <LnBtn variant="primary" :loading="dropSaving" @click="saveDropDir">使用此目录</LnBtn>
       </template>
     </LnModal>
 

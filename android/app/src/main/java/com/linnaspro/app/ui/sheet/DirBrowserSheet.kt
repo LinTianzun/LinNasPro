@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,8 +28,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,6 +99,12 @@ class DirBrowserState(
     val pickedNoneHint: String? = null,
     /** 多选计数文案,参数是已选数量。 */
     val pickedCountText: ((Int) -> String)? = null,
+    /** 可选:在当前目录下新建子目录。返回非空文案 = 报错并停在弹层;成功返回 null 后自动刷新列表。 */
+    val onCreateFolder: (suspend (parent: String, name: String) -> String?)? = null,
+    /** 新建子目录按钮文案(仅 [onCreateFolder] 非空时显示)。 */
+    val newFolderLabel: String? = null,
+    /** 新建子目录输入框占位文案。 */
+    val newFolderHint: String? = null,
 )
 
 /**
@@ -116,8 +126,12 @@ fun DirBrowserSheet(state: DirBrowserState, onDismiss: () -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val picked = remember { mutableStateListOf<String>() }
+    val scope = rememberCoroutineScope()
+    var reload by remember { mutableStateOf(0) }
+    var newName by remember { mutableStateOf("") }
+    var creating by remember { mutableStateOf(false) }
 
-    LaunchedEffect(path) {
+    LaunchedEffect(path, reload) {
         loading = true
         rows = try {
             state.loader(path)
@@ -211,6 +225,64 @@ fun DirBrowserSheet(state: DirBrowserState, onDismiss: () -> Unit) {
                     }
                     if (loading) {
                         item { Text("\u2026", color = lin.textDim, fontSize = LinNasType.BODY_SMALL.sp) }
+                    }
+                }
+                val create = state.onCreateFolder
+                if (create != null) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = newName,
+                            onValueChange = { newName = it },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            placeholder = {
+                                Text(state.newFolderHint.orEmpty(), fontSize = LinNasType.BODY_SMALL.sp)
+                            },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = lin.primary,
+                                unfocusedBorderColor = lin.outline,
+                                focusedTextColor = lin.text,
+                                unfocusedTextColor = lin.text,
+                                cursorColor = lin.primary,
+                                focusedPlaceholderColor = lin.textDim,
+                                unfocusedPlaceholderColor = lin.textDim,
+                            ),
+                        )
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (newName.isNotBlank() && !creating) lin.primary else lin.primary.copy(alpha = 0.5f))
+                                .clickable(enabled = newName.isNotBlank() && !creating) {
+                                    val name = newName.trim()
+                                    if (name.isEmpty()) return@clickable
+                                    creating = true
+                                    error = null
+                                    scope.launch {
+                                        val msg = create(path, name)
+                                        creating = false
+                                        if (!msg.isNullOrBlank()) {
+                                            error = msg
+                                        } else {
+                                            newName = ""
+                                            reload++
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                state.newFolderLabel ?: "+",
+                                color = lin.onPrimary,
+                                fontSize = LinNasType.CAPTION.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
                 val shownError = error

@@ -136,6 +136,18 @@ describe('isMine', () => {
   it('旧格式 clientId 不误判为本机', () => {
     expect(isMine({ ...msg(4), clientId: 'plain-uuid' }, 'did-a')).toBe(false)
   })
+
+  it('没有 deviceId 的旧消息按设备名宽松兜底（前缀包含）', () => {
+    const oldMine = { ...msg(5), deviceName: 'Chrome · Windows 10/11' }
+    expect(isMine(oldMine, 'did-a', 'Chrome · Windows')).toBe(true)
+    const oldOther = { ...msg(6), deviceName: '真我 GT7 Pro' }
+    expect(isMine(oldOther, 'did-a', 'Chrome · Windows')).toBe(false)
+  })
+
+  it('带 deviceId 的异设备消息不因同名被误判', () => {
+    const other = { ...msg(7), deviceId: 'did-b', deviceName: 'Chrome · Windows 10/11' }
+    expect(isMine(other, 'did-a', 'Chrome · Windows')).toBe(false)
+  })
 })
 
 describe('sourceLabel', () => {

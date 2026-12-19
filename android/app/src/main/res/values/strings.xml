@@ -2308,5 +2308,13 @@
     <string name="space_drop_dir_hint">相对数据目录 space/drop。发送的图片/文件另存一份，Windows 可见但不进 Nas 文件索引。</string>
     <string name="space_drop_dir_field">相对目录（留空恢复默认）</string>
     <string name="space_drop_dir_saved">落盘目录已设为 %1$s</string>
+    <string name="space_drop_dir_pick_hint">当前：%1$s · 在 space/drop 下选择新目录</string>
+    <string name="space_drop_dir_use_current">使用此目录</string>
+    <string name="space_drop_dir_root">根目录</string>
+    <string name="space_drop_dir_base_crumb">space/drop</string>
+    <string name="space_drop_dir_crumb">space/drop/%1$s</string>
+    <string name="space_drop_dir_default_entry">默认目录 Chat/my_device</string>
+    <string name="space_drop_dir_new_folder">新建</string>
+    <string name="space_drop_dir_new_folder_hint">新文件夹名称</string>
     <string name="space_pick_images">从相册多选图片</string>
 </resources>

@@ -105,6 +105,36 @@ export function setSpaceDropDir(dir: string): Promise<{ dir: string; ok: boolean
   return api('/api/space/drop-dir', { method: 'POST', body: { dir } })
 }
 
+/** 落盘目录选择器里的一级目录项（相对落盘根）。 */
+export interface SpaceDropDirEntry {
+  name: string
+  path: string
+}
+
+export interface SpaceDropDirListing {
+  /** 当前浏览的相对路径；空串表示落盘根。 */
+  path: string
+  /** 上一级相对路径；已在根时为空串。 */
+  parent: string
+  root: boolean
+  /** 落盘根在数据目录下的位置，仅用于展示（如 space/drop/id_xxx）。 */
+  base: string
+  dirs: SpaceDropDirEntry[]
+  /** 账号当前生效的落盘目录。 */
+  current: string
+}
+
+/** GET /api/space/drop-dir/list?path= — 浏览落盘根下的子目录（目录选择器用）。 */
+export function listSpaceDropDirs(path = '', signal?: AbortSignal): Promise<SpaceDropDirListing> {
+  const q = path ? `?path=${encodeURIComponent(path)}` : ''
+  return api(`/api/space/drop-dir/list${q}`, { signal })
+}
+
+/** POST /api/space/drop-dir/mkdir {dir} — 在落盘根下新建子目录（不改变当前设置）。 */
+export function mkdirSpaceDropDir(dir: string): Promise<{ dir: string; ok: boolean }> {
+  return api('/api/space/drop-dir/mkdir', { method: 'POST', body: { dir } })
+}
+
 /** 按游标拉取消息;after 用于增量补齐,before 用于向前翻历史,q 用于搜索。 */
 export function listSpaceMessages(params: SpaceListParams = {}): Promise<SpaceListResult> {
   const q = new URLSearchParams()
@@ -336,6 +366,8 @@ export interface SpacePeerDevice {
   name: string
   platform: string
   lastSeen: number
+  /** 最近一次访问在在线窗口内（设备管理口径）。 */
+  online?: boolean
 }
 
 export interface SpacePeerAccount {

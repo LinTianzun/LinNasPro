@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,6 +86,78 @@ func TestSpaceDropDirSetGet(t *testing.T) {
 // spaceOwnerFromSession 与 handler 的 spaceOwner(r) 等价:测试里直接按 session 构造 key。
 func spaceOwnerFromSession(ses *Session) string {
 	return "id:" + ses.UserID
+}
+
+// 落盘目录选择器依赖的目录浏览/新建接口:列出根与子目录、拒绝越界路径。
+func TestSpaceDropDirListAndMkdir(t *testing.T) {
+	s := newConvTestServer(t)
+	alice := convSession(t, s, "alice")
+
+	// 新建两级目录。
+	for _, dir := range []string{"Chat", "Chat/工作", "Photos"} {
+		rec := convDo(t, alice, http.MethodPost, "/api/space/drop-dir/mkdir",
+			map[string]any{"dir": dir}, "dev-a", s.handleSpaceDropDirMkdir)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("mkdir %q status=%d body=%s", dir, rec.Code, rec.Body.String())
+		}
+	}
+	// 越界路径拒绝。
+	rec := convDo(t, alice, http.MethodPost, "/api/space/drop-dir/mkdir",
+		map[string]any{"dir": "../escape"}, "dev-a", s.handleSpaceDropDirMkdir)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("mkdir 越界应 400, got %d", rec.Code)
+	}
+
+	type listResp struct {
+		Path    string `json:"path"`
+		Parent  string `json:"parent"`
+		Root    bool   `json:"root"`
+		Current string `json:"current"`
+		Dirs    []struct {
+			Name string `json:"name"`
+			Path string `json:"path"`
+		} `json:"dirs"`
+	}
+	// 根目录只列出直接子目录(不递归),按名称排序。
+	rec = convDo(t, alice, http.MethodGet, "/api/space/drop-dir/list", nil, "dev-a", s.handleSpaceDropDirList)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var root listResp
+	decodeJSON(t, rec, &root)
+	if !root.Root || root.Path != "" || root.Parent != "" {
+		t.Fatalf("根列表元信息不对: %+v", root)
+	}
+	if root.Current != spaceDropDefault {
+		t.Fatalf("current 应为默认目录, got %q", root.Current)
+	}
+	if len(root.Dirs) != 2 || root.Dirs[0].Path != "Chat" || root.Dirs[1].Path != "Photos" {
+		t.Fatalf("根列表应只有 Chat/Photos, got %+v", root.Dirs)
+	}
+
+	// 进入子目录:列出 Chat/工作,parent 指回根。
+	rec = convDo(t, alice, http.MethodGet, "/api/space/drop-dir/list?path="+url.QueryEscape("Chat"), nil, "dev-a", s.handleSpaceDropDirList)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list Chat status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var sub listResp
+	decodeJSON(t, rec, &sub)
+	if sub.Root || sub.Path != "Chat" || sub.Parent != "" {
+		t.Fatalf("Chat 列表元信息不对: %+v", sub)
+	}
+	if len(sub.Dirs) != 1 || sub.Dirs[0].Name != "工作" || sub.Dirs[0].Path != "Chat/工作" {
+		t.Fatalf("Chat 下应只有 工作, got %+v", sub.Dirs)
+	}
+	rec = convDo(t, alice, http.MethodGet, "/api/space/drop-dir/list?path="+url.QueryEscape("Chat/工作"), nil, "dev-a", s.handleSpaceDropDirList)
+	decodeJSON(t, rec, &sub)
+	if sub.Parent != "Chat" {
+		t.Fatalf("Chat/工作 的 parent 应为 Chat, got %q", sub.Parent)
+	}
+	// 越界 path 拒绝。
+	rec = convDo(t, alice, http.MethodGet, "/api/space/drop-dir/list?path="+url.QueryEscape("../x"), nil, "dev-a", s.handleSpaceDropDirList)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("list 越界应 400, got %d", rec.Code)
+	}
 }
 
 func TestSpaceDropMirrorsAttachment(t *testing.T) {

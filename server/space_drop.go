@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -72,14 +73,18 @@ func (st *spaceStore) setSpaceDropDir(owner, dir string) error {
 	return err
 }
 
-// spaceDropAbsDir 返回账号落盘目录的绝对路径(DataDir/space/drop/<owner>/<dir>)。
-// owner 来自登录会话,仍做一次段清洗,避免把异常账号名拼进路径。
-func (s *Server) spaceDropAbsDir(owner, dir string) string {
-	safeOwner := regexp.MustCompile(`[^A-Za-z0-9_-]`).ReplaceAllString(owner, "_")
-	if safeOwner == "" {
-		safeOwner = "anon"
+// spaceDropSafeOwner 把账号键清洗成可做目录名的形式(owner 来自登录会话,仍做兜底)。
+func spaceDropSafeOwner(owner string) string {
+	safe := regexp.MustCompile(`[^A-Za-z0-9_-]`).ReplaceAllString(owner, "_")
+	if safe == "" {
+		safe = "anon"
 	}
-	return filepath.Join(s.cfg.DataDir, "space", "drop", safeOwner, filepath.FromSlash(dir))
+	return safe
+}
+
+// spaceDropAbsDir 返回账号落盘目录的绝对路径(DataDir/space/drop/<owner>/<dir>)。
+func (s *Server) spaceDropAbsDir(owner, dir string) string {
+	return filepath.Join(s.cfg.DataDir, "space", "drop", spaceDropSafeOwner(owner), filepath.FromSlash(dir))
 }
 
 // mirrorSpaceAttachments 把消息里的真实附件(非存储库链接)复制一份到账号落盘目录。
@@ -163,6 +168,110 @@ func (s *Server) handleSpaceDropDirSet(w http.ResponseWriter, r *http.Request) {
 	// 立即建好目录,用户在 Windows 资源管理器里马上能看到。
 	if err := os.MkdirAll(s.spaceDropAbsDir(owner, dir), 0o755); err != nil {
 		writeErr(w, http.StatusInternalServerError, "创建落盘目录失败: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"dir": dir, "ok": true})
+}
+
+// normalizeSpaceDropRel 校验「相对落盘根」的子路径;allowEmpty 时 "" 表示根本身。
+func normalizeSpaceDropRel(raw string, allowEmpty bool) (string, error) {
+	d := strings.Trim(strings.TrimSpace(strings.ReplaceAll(raw, `\`, "/")), "/")
+	if d == "" {
+		if allowEmpty {
+			return "", nil
+		}
+		return "", errSpaceDropInvalid
+	}
+	return normalizeSpaceDropDir(d)
+}
+
+type spaceDropDirEntry struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// handleSpaceDropDirList GET /api/space/drop-dir/list?path=
+// 列出落盘根(DataDir/space/drop/<owner>)下指定子路径的直接子目录,
+// 供双端的「选择落盘目录」弹窗浏览,不再要求用户手输路径。
+func (s *Server) handleSpaceDropDirList(w http.ResponseWriter, r *http.Request) {
+	sp := s.spaceStore()
+	if sp == nil {
+		writeErr(w, http.StatusServiceUnavailable, "对话空间不可用")
+		return
+	}
+	owner := spaceOwner(r)
+	rel, err := normalizeSpaceDropRel(r.URL.Query().Get("path"), true)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	abs := s.spaceDropAbsDir(owner, rel)
+	if err := os.MkdirAll(abs, 0o755); err != nil {
+		writeErr(w, http.StatusInternalServerError, "读取落盘目录失败: "+err.Error())
+		return
+	}
+	entries, err := os.ReadDir(abs)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "读取落盘目录失败: "+err.Error())
+		return
+	}
+	dirs := make([]spaceDropDirEntry, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		p := name
+		if rel != "" {
+			p = rel + "/" + name
+		}
+		dirs = append(dirs, spaceDropDirEntry{Name: name, Path: p})
+	}
+	sort.Slice(dirs, func(i, j int) bool {
+		return strings.ToLower(dirs[i].Name) < strings.ToLower(dirs[j].Name)
+	})
+	parent := ""
+	if rel != "" {
+		if i := strings.LastIndex(rel, "/"); i >= 0 {
+			parent = rel[:i]
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path":    rel,
+		"parent":  parent,
+		"root":    rel == "",
+		"base":    "space/drop/" + spaceDropSafeOwner(owner),
+		"dirs":    dirs,
+		"current": sp.spaceDropDirOf(owner),
+	})
+}
+
+// handleSpaceDropDirMkdir POST /api/space/drop-dir/mkdir {dir}
+// 在落盘根下新建子目录(供目录选择器「新建文件夹」),不改变当前落盘设置。
+func (s *Server) handleSpaceDropDirMkdir(w http.ResponseWriter, r *http.Request) {
+	sp := s.spaceStore()
+	if sp == nil {
+		writeErr(w, http.StatusServiceUnavailable, "对话空间不可用")
+		return
+	}
+	var req struct {
+		Dir string `json:"dir"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "请求格式错误")
+		return
+	}
+	dir, err := normalizeSpaceDropDir(req.Dir)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	owner := spaceOwner(r)
+	if err := os.MkdirAll(s.spaceDropAbsDir(owner, dir), 0o755); err != nil {
+		writeErr(w, http.StatusInternalServerError, "创建目录失败: "+err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"dir": dir, "ok": true})

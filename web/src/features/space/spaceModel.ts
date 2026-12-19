@@ -140,6 +140,34 @@ export function lastMessageSnippet(conv: SpaceConversation, max = 24): string {
   return runes.length > max ? `${runes.slice(0, max).join('')}…` : raw
 }
 
+/**
+ * 会话列表行右侧的时间标签（对齐设计稿）：
+ * 今天 → HH:MM；昨天 → 昨天；今年内 → M-D；更早 → YYYY-M-D。
+ * 无效时间返回空串（不渲染占位）。
+ */
+export function convTimeLabel(ts: number, nowSec: number = Math.floor(Date.now() / 1000)): string {
+  const sec = Number(ts)
+  if (!Number.isFinite(sec) || sec <= 0) return ''
+  const d = new Date(sec * 1000)
+  const n = new Date(nowSec * 1000)
+  const sameDay =
+    d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()
+  if (sameDay) return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
+  const y = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1)
+  if (d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate()) {
+    return '昨天'
+  }
+  if (d.getFullYear() === n.getFullYear()) return `${d.getMonth() + 1}-${pad2(d.getDate())}`
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${pad2(d.getDate())}`
+}
+
+/** 会话列表行的时间来源：优先最后一条消息时间，其次会话 updated。 */
+export function convTimeOf(conv: SpaceConversation): number {
+  const last = Number(conv.last?.created) || 0
+  if (last > 0) return last
+  return Number(conv.updated) || 0
+}
+
 /** 多选集合增删，返回新数组（新项追加到末尾，保持稳定顺序）。 */
 export function toggleSelected(selected: number[], seq: number): number[] {
   return selected.includes(seq) ? selected.filter((s) => s !== seq) : [...selected, seq]

@@ -14,6 +14,7 @@ vi.mock('@/api/modules/space', async (importOriginal) => {
     ...mod,
     ...mocks,
     readCursor: vi.fn(async () => ({ unread: 0 })),
+    spacePeers: vi.fn(async () => ({ accounts: [] })),
     openSpaceEvents: vi.fn(() => new Promise(() => {})),
     getSpaceStatus: vi.fn(async () => ({ unread: 0 })),
     markSpaceRead: vi.fn(async () => ({ unread: 0 })),

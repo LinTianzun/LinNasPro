@@ -12,6 +12,8 @@ export interface DrawerFile {
 }
 
 export interface DrawerDevice {
+  /** 设备 ID（去重用；旧数据可能缺失，此时回落到 name）。 */
+  id?: string
   name: string
   platform: string
   online: boolean
@@ -77,9 +79,12 @@ const emit = defineEmits<{
 
       <section class="drawer__sec">
         <h4><span>在线互通设备</span></h4>
-        <div v-for="d in devices" :key="d.name" class="drawer__file">
-          <span><LnIcon :name="d.platform === 'android' ? 'smartphone' : 'monitor'" :size="14" /> {{ d.name }}</span>
-          <span :class="d.online ? 'drawer__on' : 'drawer__dim'">{{ d.current ? '当前设备' : (d.online ? '在线' : '离线') }}</span>
+        <div v-for="d in devices" :key="d.id || d.name" class="drawer__file drawer__dev">
+          <span class="drawer__devname">
+            <i class="drawer__dot" :class="{ on: d.online }"></i>
+            <LnIcon :name="d.platform === 'android' ? 'smartphone' : 'monitor'" :size="14" /> {{ d.name }}
+          </span>
+          <span :class="d.current ? 'drawer__cur' : d.online ? 'drawer__on' : 'drawer__dim'">{{ d.current ? '当前设备' : (d.online ? '在线' : '离线') }}</span>
         </div>
       </section>
     </div>
@@ -87,9 +92,10 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.drawer { width: 0; overflow: hidden; border-left: 0 solid var(--l-outline); background: var(--l-surface-high); transition: width 0.26s cubic-bezier(0.25, 0.8, 0.25, 1); display: flex; flex-direction: column; flex: none; }
-.drawer--open { width: 276px; border-left-width: 1px; }
-.drawer__inner { width: 276px; padding: 16px; display: flex; flex-direction: column; gap: 14px; height: 100%; overflow-y: auto; }
+/* 抽屉宽度随屏幕伸缩：窄屏 252px，大屏最多 320px。 */
+.drawer { --dw: clamp(252px, 21vw, 320px); width: 0; overflow: hidden; border-left: 0 solid var(--l-outline); background: var(--l-surface-high); transition: width 0.26s cubic-bezier(0.25, 0.8, 0.25, 1); display: flex; flex-direction: column; flex: none; }
+.drawer--open { width: var(--dw); border-left-width: 1px; }
+.drawer__inner { width: var(--dw); padding: 16px; display: flex; flex-direction: column; gap: 14px; height: 100%; overflow-y: auto; }
 .drawer__title { font-weight: 500; font-size: var(--fs-md); display: flex; justify-content: space-between; align-items: center; }
 .drawer__x { border: none; background: transparent; color: var(--l-text-dim); cursor: pointer; display: inline-flex; padding: 4px; border-radius: var(--radius-sm); }
 .drawer__x:hover { background: var(--l-surface); color: var(--l-text); }
@@ -110,5 +116,9 @@ const emit = defineEmits<{
 .drawer__file > span:first-child { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drawer__dim { color: var(--l-text-dim); }
 .drawer__on { color: var(--l-success); font-weight: 500; }
+.drawer__cur { color: var(--l-primary); font-weight: 600; }
 .drawer__empty { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.drawer__devname { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer__dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--l-outline); }
+.drawer__dot.on { background: var(--l-success); }
 </style>
