@@ -1,10 +1,20 @@
 {
-    "versionName":  "2.4.94",
-    "versionCode":  305,
-    "file":  "linNasPro-2.4.94-release.apk",
-    "sha256":  "c5f8c23818244f046c21151248d5c5988882922ee9238bb629a1d77bc380003e",
-    "notes":  "**Web 2.5.68**：对话空间按新设计稿完成一期改造（视觉 + 纯前端功能，不动后端，配色映射到项目十主题 token）——三栏骨架（会话列表 / 聊天主区 / 右侧「空间与落盘信息」抽屉），消息行 `SpaceMessageRow.vue` 按设计重做（左右气泡、设备标签、引用块、链接卡、附件/图片/音视频、表情回应 pill、悬浮操作条、多选 checkbox、thread badge），新增置顶条 `SpacePinnedBanner.vue`、多选工具条 `SpaceMultiToolbar.vue`、详情抽屉 `SpaceContextDrawer.vue`、合并记录/引用树查看器 `SpaceForwardViewer.vue`；纯前端功能含表情回应、收藏、只看收藏、置顶、引用树/合并记录、slash 命令、拖拽/粘贴上传、导出 MD、回到底部。新增 `useSpaceReactions.ts` / `spaceTree.ts`（含环形引用兜底）及单测，`SpaceView.vue` 的 743 行 scoped CSS 抽到 `spaceView.css`（1219 行，低于 1800 守卫）；新增图标 `pin`；新增 `e2e/space-redesign.spec.ts` 8 项。\n**服务端 2.0.7 / Android 2.4.94（versionCode 305）**：随 Web 内嵌 UI 更新递增版本并重新打包；无服务端与 Android 行为改动。\n**版本与发版**：服务端 **2.0.7**、Web **2.5.68**、Android **2.4.94（versionCode 305）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.7-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.94-release.apk` 与 `android-version.json`。\n**测试**：Web Vitest **118 文件 / 862 例**全绿、`npm run build` 通过、`e2e` 279 项全绿（含 `space-redesign.spec.ts` 8 项）；`go test ./...` / `go vet ./...` 通过；Android `:app:testDebugUnitTest` 1121 例全绿。",
+    "versionName":  "2.4.95",
+    "versionCode":  306,
+    "file":  "linNasPro-2.4.95-release.apk",
+    "sha256":  "d72509aa944a950a6931d6f8d7d9e781a00178c91e0a597ba25267fb3ba72fa6",
+    "notes":  "**服务端 2.0.8**：对话空间交互态持久化——`space.db` schema V2 扩展：`space_messages` 新增 `starred/pinned/recalled/deleted/reactions/deleted_at` 列（旧库补列迁移），新增 `space_conv_flags` 表按账号+设备+会话保存会话置顶与强制未读。新 API（`space_interactions.go` / `routes.go`）：`POST /api/space/messages/star|pin|reaction|recall|soft-delete|restore`、`POST /api/space/conversations/flags`、`GET /api/space/message`（seq 定点刷新）。语义：表情回应按设备去重且 `add=true` 幂等、每会话仅一条置顶、撤回限本人 2 分钟内、软删除/撤回 5 分钟内可撤销、软删除消息不进入普通列表与搜索、撤回正文替换为「该消息已撤回」。新增 `space_interactions_test.go` 7 项回归。\n**Web 2.5.69**：对话空间接入服务端真实交互态——`space.ts` 新增 8 个 API 与 `reactions/starred/pinned/recalled` 字段；`useSpaceReactions.ts` 提供 `*FromMessage` 派生函数（表情 count 按设备、`mine` 按本机设备），保留内存 hooks 供离线回退；`SpaceView.vue` 的收藏/置顶/表情/撤回/软删除改为真实 API，删除走 toast 撤销，SSE `message` 事件在 seq 已存在时定点刷新；多选工具条新增「归档」按钮（导出合集 MD）；消息行补「已落盘/已收藏」标识与图片类型角标；会话列表新增置顶会话/标为未读。新增 `useSpaceReactions.test.ts` 派生测试与 `space-redesign.spec.ts` 归档按钮 e2e。\n**Android 2.4.95（versionCode 306）**：对话空间功能对齐——`Models.kt` / `ClientSpace.kt` 解析交互字段并新增 7 个 API；消息行渲染 reactions pill、置顶/收藏/撤回标签；`SpaceSelectSearch.kt` 消息操作面板加表情回应、收藏、置顶、撤回，软删除带撤销入口；`SpaceConversationFlows.kt` 加会话置顶/标未读（self 会话也开放会话设置）。新增 `SpaceInteractionsTest.kt`（Robolectric），补齐中英字符串资源。\n**版本与发版**：服务端 **2.0.8**、Web **2.5.69**、Android **2.4.95（versionCode 306）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.8-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.95-release.apk` 与 `android-version.json`。\n**测试**：Web Vitest **118 文件 / 865 例**全绿、`npm run build` 通过、`e2e` 280 项全绿（含 `space-redesign.spec.ts` 9 项）；`go test ./...` / `go vet ./...` 通过；Android `:app:testDebugUnitTest` 1127 例全绿。",
     "history":  [
+                    {
+                        "version":  "2.4.95",
+                        "notes":  [
+                                      "**服务端 2.0.8**：对话空间交互态持久化——`space.db` schema V2 扩展：`space_messages` 新增 `starred/pinned/recalled/deleted/reactions/deleted_at` 列（旧库补列迁移），新增 `space_conv_flags` 表按账号+设备+会话保存会话置顶与强制未读。新 API（`space_interactions.go` / `routes.go`）：`POST /api/space/messages/star|pin|reaction|recall|soft-delete|restore`、`POST /api/space/conversations/flags`、`GET /api/space/message`（seq 定点刷新）。语义：表情回应按设备去重且 `add=true` 幂等、每会话仅一条置顶、撤回限本人 2 分钟内、软删除/撤回 5 分钟内可撤销、软删除消息不进入普通列表与搜索、撤回正文替换为「该消息已撤回」。新增 `space_interactions_test.go` 7 项回归。",
+                                      "**Web 2.5.69**：对话空间接入服务端真实交互态——`space.ts` 新增 8 个 API 与 `reactions/starred/pinned/recalled` 字段；`useSpaceReactions.ts` 提供 `*FromMessage` 派生函数（表情 count 按设备、`mine` 按本机设备），保留内存 hooks 供离线回退；`SpaceView.vue` 的收藏/置顶/表情/撤回/软删除改为真实 API，删除走 toast 撤销，SSE `message` 事件在 seq 已存在时定点刷新；多选工具条新增「归档」按钮（导出合集 MD）；消息行补「已落盘/已收藏」标识与图片类型角标；会话列表新增置顶会话/标为未读。新增 `useSpaceReactions.test.ts` 派生测试与 `space-redesign.spec.ts` 归档按钮 e2e。",
+                                      "**Android 2.4.95（versionCode 306）**：对话空间功能对齐——`Models.kt` / `ClientSpace.kt` 解析交互字段并新增 7 个 API；消息行渲染 reactions pill、置顶/收藏/撤回标签；`SpaceSelectSearch.kt` 消息操作面板加表情回应、收藏、置顶、撤回，软删除带撤销入口；`SpaceConversationFlows.kt` 加会话置顶/标未读（self 会话也开放会话设置）。新增 `SpaceInteractionsTest.kt`（Robolectric），补齐中英字符串资源。",
+                                      "**版本与发版**：服务端 **2.0.8**、Web **2.5.69**、Android **2.4.95（versionCode 306）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.8-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.95-release.apk` 与 `android-version.json`。",
+                                      "**测试**：Web Vitest **118 文件 / 865 例**全绿、`npm run build` 通过、`e2e` 280 项全绿（含 `space-redesign.spec.ts` 9 项）；`go test ./...` / `go vet ./...` 通过；Android `:app:testDebugUnitTest` 1127 例全绿。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.94",
                         "notes":  [
@@ -115,15 +125,6 @@
                                       "**守卫**：`DataAccessGuardTest` 的正则扩到 `(?:client|repo\\.raw)\\.(...)`，bannedCalls 增加 `profile / authMe / wolList / wolAdd / wolDelete / wolSend`，扫描目标加 `WolActivity.kt`；新增 `MainThreadNetworkGuardTest`（3 例）。",
                                       "**测试**：Android 全量单测 997 例 0 失败。",
                                       "**发版**：已发 `release/linNasPro-2.4.83-release.apk`（7,729,187 字节，`versionCode` 294，sha256 `17637420cd7594d8aca332941076bdbefb946892362cf00dfccb1c589cad805a`，App 内「检查更新」可发现）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.82",
-                        "notes":  [
-                                      "**根因（审查报告 P1-9）**：下载状态持久化在 Room（`TransferStore`），但待办队列只在 `TransferService` companion 的内存 `ConcurrentLinkedQueue` 里。Android 回收后台进程后重启，`runQueue()` 面对空队列立刻 `stopSelf()`，DB 里 `ST_RUNNING` / `ST_QUEUED` 的下载永不重新入队（传输页显示「排队中」但永不下载）；点「继续」也因 `resume()` 只接受 ST_PAUSED / ST_FAILED 被直接 return，只能取消后重加。对照 `OfflineDownloader.recoverInterrupted()` 有恢复而 TransferService 没有。",
-                                      "**修复**：`TransferService` 新增 `suspend fun restore(ctx): Int`——启动时扫 `TransferStore.all(ctx)`，把 `ST_RUNNING` / `ST_QUEUED` 改回 `ST_QUEUED`、清 cancelled/paused 标记、去重入队并 kick；`LinNasApp.onCreate` 起 `transfer-restore` 线程调用它（与 `UploadService.restore()` 并列）。`resume()` 放宽到也接受 `ST_QUEUED` / `ST_RUNNING`（进程被杀后 DB 残留状态可直接「继续」）。判定抽成纯函数 `restorePlan` / `canResume`。",
-                                      "**测试**：新增 `TransferRestoreTest` 3 例（只重建 running/queued 两类、空列表全终态返回空、canResume 状态集），`P2RegressionTest` 加「进程被杀后下载队列在应用启动时重建」源码守卫；Android 全量单测 993 例 0 失败。",
-                                      "**发版**：已发 `release/linNasPro-2.4.82-release.apk`（7,729,187 字节，`versionCode` 293，sha256 `adb1dcb9fea09c251884cf1cf58290a5ee634ed0e53fde75b7c2e27feaf68fe1`，App 内「检查更新」可发现）。"
                                   ]
                     }
                 ]

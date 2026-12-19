@@ -220,6 +220,17 @@ data class SpaceMessage(
     val replyTo: Long = 0,
     val replySender: String = "",
     val replyText: String = "",
+    /** 交互态(持久化在服务端 space.db):收藏 / 置顶 / 撤回 / 表情回应。 */
+    val starred: Boolean = false,
+    val pinned: Boolean = false,
+    val recalled: Boolean = false,
+    val reactions: List<SpaceReaction> = emptyList(),
+)
+
+/** 一条表情回应:emoji + 回应过的设备 ID(按设备去重,含本机即 mine)。 */
+data class SpaceReaction(
+    val emoji: String,
+    val devices: List<String> = emptyList(),
 )
 
 /** GET /api/space/messages 的响应。latest 是当前账号的最大 seq。 */

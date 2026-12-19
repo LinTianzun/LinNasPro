@@ -45,6 +45,20 @@ internal fun JSONObject.toSpaceMessage(): SpaceMessage {
         replyTo = optLong("replyTo"),
         replySender = optString("replySender"),
         replyText = optString("replyText"),
+        starred = optBoolean("starred"),
+        pinned = optBoolean("pinned"),
+        recalled = optBoolean("recalled"),
+        reactions = (optJSONArray("reactions") ?: JSONArray()).let { rs ->
+            (0 until rs.length()).mapNotNull { i ->
+                rs.optJSONObject(i)?.let { r ->
+                    val devs = r.optJSONArray("devices") ?: JSONArray()
+                    SpaceReaction(
+                        emoji = r.optString("emoji"),
+                        devices = (0 until devs.length()).map { d -> devs.optString(d) },
+                    )
+                }
+            }
+        },
     )
 }
 
@@ -98,6 +112,62 @@ internal fun LinNasProClient.spaceSend(
 
 internal fun LinNasProClient.spaceDelete(seq: Long) {
     post("/api/space/messages/delete", JSONObject().put("seq", seq).toString())
+}
+
+// ---------- 交互态:收藏 / 置顶 / 表情 / 撤回 / 删除撤销 / 会话标记 ----------
+// 服务端 conv 省略等价 self 会话。
+
+private fun spaceConvParam(conv: String): String =
+    if (conv.startsWith("${SpaceConversation.SELF}:")) "" else conv.trim()
+
+internal fun LinNasProClient.spaceStar(conv: String, seq: Long, starred: Boolean): SpaceMessage {
+    val body = JSONObject().put("seq", seq).put("starred", starred)
+    val c = spaceConvParam(conv); if (c.isNotEmpty()) body.put("conv", c)
+    return JSONObject(post("/api/space/messages/star", body.toString())).toSpaceMessage()
+}
+
+internal fun LinNasProClient.spacePin(conv: String, seq: Long, pinned: Boolean): SpaceMessage {
+    val body = JSONObject().put("seq", seq).put("pinned", pinned)
+    val c = spaceConvParam(conv); if (c.isNotEmpty()) body.put("conv", c)
+    return JSONObject(post("/api/space/messages/pin", body.toString())).toSpaceMessage()
+}
+
+internal fun LinNasProClient.spaceReaction(conv: String, seq: Long, emoji: String, add: Boolean): SpaceMessage {
+    val body = JSONObject().put("seq", seq).put("emoji", emoji).put("add", add)
+    val c = spaceConvParam(conv); if (c.isNotEmpty()) body.put("conv", c)
+    return JSONObject(post("/api/space/messages/reaction", body.toString())).toSpaceMessage()
+}
+
+internal fun LinNasProClient.spaceRecall(conv: String, seq: Long) {
+    val body = JSONObject().put("seq", seq)
+    val c = spaceConvParam(conv); if (c.isNotEmpty()) body.put("conv", c)
+    post("/api/space/messages/recall", body.toString())
+}
+
+internal fun LinNasProClient.spaceSoftDelete(conv: String, seq: Long) {
+    val body = JSONObject().put("seq", seq)
+    val c = spaceConvParam(conv); if (c.isNotEmpty()) body.put("conv", c)
+    post("/api/space/messages/soft-delete", body.toString())
+}
+
+internal fun LinNasProClient.spaceRestore(conv: String, seq: Long) {
+    val body = JSONObject().put("seq", seq)
+    val c = spaceConvParam(conv); if (c.isNotEmpty()) body.put("conv", c)
+    post("/api/space/messages/restore", body.toString())
+}
+
+internal fun LinNasProClient.spaceMessageOne(conv: String, seq: Long): SpaceMessage {
+    val query = mutableMapOf("seq" to seq.toString())
+    val c = spaceConvParam(conv); if (c.isNotEmpty()) query["conv"] = c
+    return JSONObject(get("/api/space/message", query)).toSpaceMessage()
+}
+
+internal fun LinNasProClient.spaceConvFlags(conv: String, pinned: Boolean? = null, unread: Boolean? = null) {
+    val body = JSONObject()
+    val c = spaceConvParam(conv); if (c.isNotEmpty()) body.put("conv", c)
+    pinned?.let { body.put("pinned", it) }
+    unread?.let { body.put("unread", it) }
+    post("/api/space/conversations/flags", body.toString())
 }
 
 /** POST /api/space/messages/delete {conv, seqs:[]}:批量删除所选消息及其附件。 */
@@ -404,6 +474,7 @@ internal fun JSONObject.toSpaceConversation(): SpaceConversation {
         unread = optInt("unread"),
         updated = optString("updated"),
         owner = optBoolean("owner"),
+        pinned = optBoolean("pinned"),
     )
 }
 

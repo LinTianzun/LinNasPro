@@ -13,12 +13,14 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -70,6 +72,12 @@ type spaceAttachment struct {
 	VPath    string `json:"-"`                  // 非空表示存储库文件链接
 }
 
+// spaceReaction 是一条表情回应:emoji + 回应过的设备 ID 列表(按设备去重,便于判断「我」是否已回应)。
+type spaceReaction struct {
+	Emoji   string   `json:"emoji"`
+	Devices []string `json:"devices"`
+}
+
 // spaceMessage 是对话空间里的一条消息。
 type spaceMessage struct {
 	Seq         int64             `json:"seq"`
@@ -85,10 +93,30 @@ type spaceMessage struct {
 	ReplySender string            `json:"replySender,omitempty"`
 	ReplyText   string            `json:"replyText,omitempty"`
 	Attachments []spaceAttachment `json:"attachments,omitempty"`
+	// 交互态(持久化在 space.db,Web/Android 一致):
+	//   Starred  收藏;Pinned 会话内置顶;Recalled 撤回(正文替换为系统提示);
+	//   Deleted  软删除(保留 5 分钟撤销窗口,之后由维护任务物理清除);
+	//   Reactions 表情回应,JSON: [{"emoji":"👍","devices":["dev-a"]},...]
+	Starred   bool            `json:"starred"`
+	Pinned    bool            `json:"pinned"`
+	Recalled  bool            `json:"recalled"`
+	Deleted   bool            `json:"deleted,omitempty"`
+	Reactions []spaceReaction `json:"reactions,omitempty"`
+
+	// 以下为数据库扫描中间字段,不对外序列化。
+	flagStarred    int64
+	flagPinned     int64
+	flagRecalled   int64
+	flagDeleted    int64
+	flagDeletedAt  int64
+	reactionsJSON  string
 }
 
-// spaceMessageColumns 是查询消息时统一使用的列顺序,新增列时只需改这里。
-const spaceMessageColumns = `seq, kind, body, sender, client_id, device_id, device_name, platform, created, reply_to, reply_sender, reply_text`
+// spaceMessageColumns 是查询消息时统一使用的列顺序,新增列时只需改这里与 scanSpaceMessage。
+const spaceMessageColumns = `seq, kind, body, sender, client_id, device_id, device_name, platform, created, reply_to, reply_sender, reply_text, starred, pinned, recalled, deleted, reactions, deleted_at`
+
+// spaceUndoWindow 是软删除 / 撤回后允许撤销的时长。
+const spaceUndoWindow = 5 * time.Minute
 
 // spaceStatus 同时提供未读与容量信息,供入口角标和设置页共用。
 type spaceStatus struct {
@@ -180,7 +208,13 @@ func spaceSchemaV1(ex schemaExecer) error {
 			created   INTEGER NOT NULL,
 			reply_to     INTEGER NOT NULL DEFAULT 0,
 			reply_sender TEXT NOT NULL DEFAULT '',
-			reply_text   TEXT NOT NULL DEFAULT ''
+			reply_text   TEXT NOT NULL DEFAULT '',
+			starred      INTEGER NOT NULL DEFAULT 0,
+			pinned       INTEGER NOT NULL DEFAULT 0,
+			recalled     INTEGER NOT NULL DEFAULT 0,
+			deleted      INTEGER NOT NULL DEFAULT 0,
+			reactions    TEXT NOT NULL DEFAULT '',
+			deleted_at   INTEGER NOT NULL DEFAULT 0
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_space_msg_owner_seq ON space_messages(owner, seq)`,
 		// 同一账号内 client_id 幂等:离线重试不会产生重复消息。
@@ -249,6 +283,12 @@ func ensureSpaceMessageColumns(db schemaExecer) error {
 		{"reply_to", "INTEGER NOT NULL DEFAULT 0"},
 		{"reply_sender", "TEXT NOT NULL DEFAULT ''"},
 		{"reply_text", "TEXT NOT NULL DEFAULT ''"},
+		{"starred", "INTEGER NOT NULL DEFAULT 0"},
+		{"pinned", "INTEGER NOT NULL DEFAULT 0"},
+		{"recalled", "INTEGER NOT NULL DEFAULT 0"},
+		{"deleted", "INTEGER NOT NULL DEFAULT 0"},
+		{"reactions", "TEXT NOT NULL DEFAULT ''"},
+		{"deleted_at", "INTEGER NOT NULL DEFAULT 0"},
 	} {
 		if have[col.name] {
 			continue
@@ -372,6 +412,13 @@ func spaceClientLabel(ua string) string {
 // applySpaceAliases 用设备管理里的命名覆盖消息来源名称,
 // 让设备改名后历史消息也立即显示新名称。
 func (s *Server) applySpaceAliases(msgs []spaceMessage) {
+	for i := range msgs {
+		// 撤回消息对全部会话成员统一显示占位文案,原始正文不随响应下发。
+		if msgs[i].Recalled {
+			msgs[i].Text = "该消息已撤回"
+			msgs[i].Attachments = nil
+		}
+	}
 	if s.devices == nil {
 		return
 	}
@@ -778,10 +825,11 @@ func (st *spaceStore) messageBySeq(seq int64) (spaceMessage, error) {
 	var m spaceMessage
 	err := st.db.QueryRow(`SELECT `+spaceMessageColumns+`
 		FROM space_messages WHERE seq = ?`, seq).
-		Scan(&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID,
-			&m.DeviceID, &m.DeviceName, &m.Platform, &m.Created,
-			&m.ReplyTo, &m.ReplySender, &m.ReplyText)
+		Scan(scanTargets(&m)...)
 	if err != nil {
+		return spaceMessage{}, err
+	}
+	if err := decodeSpaceMessageFlags(&m); err != nil {
 		return spaceMessage{}, err
 	}
 	msgs := []spaceMessage{m}
@@ -792,11 +840,52 @@ func (st *spaceStore) messageBySeq(seq int64) (spaceMessage, error) {
 	return m, nil
 }
 
+// scanTargets 返回与 spaceMessageColumns 顺序一致的扫描目标(布尔/整数列先扫到 int)。
+// reactionsJSON 与四个标志位在 decodeSpaceMessageFlags 里转成最终字段。
+func scanTargets(m *spaceMessage) []any {
+	return []any{
+		&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID,
+		&m.DeviceID, &m.DeviceName, &m.Platform, &m.Created,
+		&m.ReplyTo, &m.ReplySender, &m.ReplyText,
+		&m.flagStarred, &m.flagPinned, &m.flagRecalled, &m.flagDeleted,
+		&m.reactionsJSON, &m.flagDeletedAt,
+	}
+}
+
+// decodeSpaceMessageFlags 把整数标志与 reactions JSON 转成对外字段。
+func decodeSpaceMessageFlags(m *spaceMessage) error {
+	m.Starred = m.flagStarred != 0
+	m.Pinned = m.flagPinned != 0
+	m.Recalled = m.flagRecalled != 0
+	m.Deleted = m.flagDeleted != 0
+	m.Reactions = nil
+	if strings.TrimSpace(m.reactionsJSON) != "" {
+		if err := json.Unmarshal([]byte(m.reactionsJSON), &m.Reactions); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// encodeSpaceReactions 把表情回应序列化为稳定的 JSON(按 emoji 排序,便于测试与缓存)。
+func encodeSpaceReactions(rs []spaceReaction) string {
+	if len(rs) == 0 {
+		return ""
+	}
+	sort.Slice(rs, func(i, j int) bool { return rs[i].Emoji < rs[j].Emoji })
+	for i := range rs {
+		sort.Strings(rs[i].Devices)
+	}
+	b, _ := json.Marshal(rs)
+	return string(b)
+}
+
 // scanSpaceMessage 按 spaceMessageColumns 的顺序读取一行消息。
 func scanSpaceMessage(rows *sql.Rows, m *spaceMessage) error {
-	return rows.Scan(&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID,
-		&m.DeviceID, &m.DeviceName, &m.Platform, &m.Created,
-		&m.ReplyTo, &m.ReplySender, &m.ReplyText)
+	if err := rows.Scan(scanTargets(m)...); err != nil {
+		return err
+	}
+	return decodeSpaceMessageFlags(m)
 }
 
 // latest 返回当前账号的最大消息序号。
@@ -817,7 +906,7 @@ func (st *spaceStore) search(owner, q string, limit int) ([]spaceMessage, error)
 	}
 	pattern := "%" + likeEscape(q) + "%"
 	rows, err := st.db.Query(`SELECT `+spaceMessageColumns+` FROM space_messages m
-		WHERE m.owner = ? AND (m.body LIKE ? ESCAPE '\' OR EXISTS (
+		WHERE m.owner = ? AND m.deleted = 0 AND (m.body LIKE ? ESCAPE '\' OR EXISTS (
 			SELECT 1 FROM space_attachments a
 			WHERE a.owner = m.owner AND a.message_seq = m.seq AND a.name LIKE ? ESCAPE '\'))
 		ORDER BY m.seq DESC LIMIT ?`, owner, pattern, pattern, limit)

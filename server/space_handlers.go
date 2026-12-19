@@ -441,11 +441,13 @@ func (s *Server) forwardMessages(sp *spaceStore, owner, deviceID, fromConv, toCo
 		}
 		var m spaceMessage
 		if err := sp.db.QueryRow(`SELECT `+spaceMessageColumns+` FROM space_messages WHERE seq = ?`, seq).
-			Scan(&m.Seq, &m.Kind, &m.Text, &m.Sender, &m.ClientID, &m.DeviceID, &m.DeviceName,
-				&m.Platform, &m.Created, &m.ReplyTo, &m.ReplySender, &m.ReplyText); err != nil {
+			Scan(scanTargets(&m)...); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return nil, errSpaceForwardMissing
 			}
+			return nil, err
+		}
+		if err := decodeSpaceMessageFlags(&m); err != nil {
 			return nil, err
 		}
 		var conv, ownr string

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { useSpaceReactions } from './useSpaceReactions'
+import { reactionsFromMessage, starredFromMessage, pinnedFromMessage, useSpaceReactions } from './useSpaceReactions'
+import type { SpaceMessage } from '@/api/modules/space'
+
+function msg(over: Partial<SpaceMessage> = {}): SpaceMessage {
+  return {
+    seq: 1, kind: 'text', text: 'hi', sender: 'a', created: 1, ...over,
+  }
+}
 
 describe('useSpaceReactions', () => {
   it('表情回应切换与计数正确', () => {
@@ -35,5 +42,29 @@ describe('useSpaceReactions', () => {
     r.reset()
     expect(r.pinnedSeq.value).toBe(0)
     expect(r.pinnedCount.value).toBe(0)
+  })
+})
+
+describe('交互态从服务端消息字段派生', () => {
+  it('表情条目 count 为设备数,mine 由本机设备判定', () => {
+    const m = msg({ reactions: [
+      { emoji: '👍', devices: ['dev-a', 'dev-b'] },
+      { emoji: '🔥', devices: ['dev-x'] },
+    ] })
+    expect(reactionsFromMessage(m, 'dev-a')).toEqual([
+      { emoji: '👍', count: 2, mine: true },
+      { emoji: '🔥', count: 1, mine: false },
+    ])
+  })
+
+  it('无表情字段返回空数组', () => {
+    expect(reactionsFromMessage(msg(), 'dev-a')).toEqual([])
+  })
+
+  it('收藏与置顶直接读消息字段', () => {
+    const m = msg({ starred: true, pinned: false })
+    expect(starredFromMessage(m)).toBe(true)
+    expect(pinnedFromMessage(m)).toBe(false)
+    expect(starredFromMessage(msg())).toBe(false)
   })
 })

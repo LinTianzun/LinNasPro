@@ -12,6 +12,7 @@ import {
   createConversation,
   deleteConversation,
   leaveConversation,
+  setSpaceConvFlags,
   spacePeers,
   updateConversation,
   type SpaceConversation,
@@ -207,6 +208,25 @@ const menuId = ref('')
 function toggleMenu(id: string): void {
   menuId.value = menuId.value === id ? '' : id
 }
+
+/** self 会话的 id 前缀;服务端 conv 省略等价 self。 */
+function convParam(cv: SpaceConversation): string | undefined {
+  return cv.id.startsWith('self') ? undefined : cv.id
+}
+/** 会话置顶 / 标为未读,落服务端后刷新会话列表。 */
+async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): Promise<void> {
+  menuId.value = ''
+  const flags = key === 'pinned'
+    ? { pinned: !cv.pinned }
+    : { unread: (cv.unread ?? 0) < 1 }
+  try {
+    await setSpaceConvFlags(convParam(cv), flags)
+    emit('changed')
+    toast(key === 'pinned' ? (cv.pinned ? '已取消置顶会话' : '已置顶会话') : '已标为未读', 'ok')
+  } catch (e) {
+    toast(errText(e, '操作失败'), 'err')
+  }
+}
 </script>
 
 <template>
@@ -239,10 +259,17 @@ function toggleMenu(id: string): void {
         >
           <span class="spc__av" :style="{ background: avTone(titleOf(cv)) }">{{ initialOf(cv) }}</span>
           <span class="spc__tx">
-            <b>{{ titleOf(cv) }}</b>
+            <b>{{ titleOf(cv) }}<LnIcon v-if="cv.pinned" name="pin" :size="11" class="spc__pin" /></b>
             <small>{{ lastMessageSnippet(cv) || conversationSubtitle(cv) }}</small>
           </span>
           <span v-if="unreadBadge(cv.unread)" class="spc__badge">{{ unreadBadge(cv.unread) }}</span>
+          <span class="spc__more" role="button" tabindex="0" title="更多" @click.stop="toggleMenu(cv.id)" @keydown.enter.stop.prevent="toggleMenu(cv.id)">
+            <LnIcon name="more" :size="15" />
+          </span>
+          <div v-if="menuId === cv.id" class="spc__menu" @click.stop>
+            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'pinned')">{{ cv.pinned ? '取消置顶' : '置顶会话' }}</span>
+            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'unread')">标为未读</span>
+          </div>
         </div>
       </section>
 
@@ -260,7 +287,7 @@ function toggleMenu(id: string): void {
         >
           <span class="spc__av" :style="{ background: avTone(titleOf(cv)) }">{{ initialOf(cv) }}</span>
           <span class="spc__tx">
-            <b>{{ titleOf(cv) }}</b>
+            <b>{{ titleOf(cv) }}<LnIcon v-if="cv.pinned" name="pin" :size="11" class="spc__pin" /></b>
             <small>{{ lastMessageSnippet(cv) || conversationSubtitle(cv) }}</small>
           </span>
           <span v-if="unreadBadge(cv.unread)" class="spc__badge">{{ unreadBadge(cv.unread) }}</span>
@@ -268,6 +295,8 @@ function toggleMenu(id: string): void {
             <LnIcon name="more" :size="15" />
           </span>
           <div v-if="menuId === cv.id" class="spc__menu" @click.stop>
+            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'pinned')">{{ cv.pinned ? '取消置顶' : '置顶会话' }}</span>
+            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'unread')">标为未读</span>
             <span role="button" tabindex="0" class="spc__menu-item" @click="openRename(cv); menuId = ''">重命名</span>
             <span role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" @click="openAction(cv, 'leave'); menuId = ''">退出</span>
             <span role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" @click="openAction(cv, 'delete'); menuId = ''">删除</span>
@@ -289,7 +318,7 @@ function toggleMenu(id: string): void {
         >
           <span class="spc__av" :style="{ background: avTone(titleOf(cv)) }">{{ initialOf(cv) }}</span>
           <span class="spc__tx">
-            <b>{{ titleOf(cv) }}</b>
+            <b>{{ titleOf(cv) }}<LnIcon v-if="cv.pinned" name="pin" :size="11" class="spc__pin" /></b>
             <small>{{ lastMessageSnippet(cv) || conversationSubtitle(cv) }}</small>
           </span>
           <span v-if="unreadBadge(cv.unread)" class="spc__badge">{{ unreadBadge(cv.unread) }}</span>
@@ -297,6 +326,8 @@ function toggleMenu(id: string): void {
             <LnIcon name="more" :size="15" />
           </span>
           <div v-if="menuId === cv.id" class="spc__menu" @click.stop>
+            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'pinned')">{{ cv.pinned ? '取消置顶' : '置顶会话' }}</span>
+            <span role="button" tabindex="0" class="spc__menu-item" @click="toggleConvFlag(cv, 'unread')">标为未读</span>
             <span role="button" tabindex="0" class="spc__menu-item" @click="openRename(cv); menuId = ''">重命名</span>
             <span role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" @click="openAction(cv, 'leave'); menuId = ''">退出</span>
             <span role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" @click="openAction(cv, 'delete'); menuId = ''">删除</span>

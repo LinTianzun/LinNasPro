@@ -49,6 +49,7 @@ const emit = defineEmits<{
   pin: []
   multi: []
   del: []
+  recall: []
   quoteJump: []
   thread: []
   image: [att: SpaceAttachment]
@@ -121,6 +122,7 @@ function deviceKind(): 'android' | 'pc' | '' {
           <LnIcon name="pin" :size="14" />{{ pinned ? '取消置顶' : '置顶' }}
         </span>
         <span role="button" tabindex="0" class="mrow__act" type="button" title="多选" @click.stop="emit('multi')"><LnIcon name="square" :size="14" />多选</span>
+        <span v-if="mine && !msg.recalled" role="button" tabindex="0" class="mrow__act" type="button" title="撤回" @click.stop="emit('recall')"><LnIcon name="rotate" :size="14" />撤回</span>
         <span role="button" tabindex="0" class="mrow__act danger" type="button" title="删除" @click.stop="emit('del')"><LnIcon name="trash" :size="14" />删除</span>
       </div>
 
@@ -144,6 +146,7 @@ function deviceKind(): 'android' | 'pc' | '' {
         <div v-if="msg.attachments?.length" class="mrow__atts">
           <template v-for="a in msg.attachments" :key="a.id">
             <span role="button" tabindex="0" v-if="isImageAttachment(a)" class="mrow__img" type="button" :title="a.name" @click.stop="emit('image', a)">
+              <span class="mrow__img-tag">{{ (a.mime || 'image').split('/').pop()?.toUpperCase() }} · {{ fmtSize(a.size) }}</span>
               <img decoding="async" :src="attachmentUrl(a)" :alt="a.name" loading="lazy" />
             </span>
             <div v-else-if="isAudioAttachment(a)" class="mrow__media" :title="a.name">
@@ -188,6 +191,8 @@ function deviceKind(): 'android' | 'pc' | '' {
           {{ msg.deviceName || (deviceKind() === 'android' ? 'Android' : 'PC') }}
         </span>
         <span>{{ fmtTime(msg.created) }}</span>
+        <span v-if="msg.attachments?.length" class="mrow__saved"><LnIcon name="check" :size="10" /> 已落盘</span>
+        <span v-if="msg.starred" class="mrow__starred"><LnIcon name="star" :size="10" /> 已收藏</span>
         <span role="button" tabindex="0" v-if="threadCount > 0" class="mrow__thread" type="button" :title="`查看 ${threadCount} 条引用`" @click.stop="emit('thread')">
           <LnIcon name="chat" :size="11" /> {{ threadCount }}
         </span>
@@ -238,8 +243,9 @@ function deviceKind(): 'android' | 'pc' | '' {
 .mrow__link-title { font-size: var(--fs-sm); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mrow__link-domain { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mrow__atts { display: flex; flex-direction: column; gap: 6px; }
-.mrow__img { border: 1px solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; padding: 0; background: var(--l-surface-high); cursor: pointer; max-width: 240px; }
+.mrow__img { position: relative; display: block; border: 1px solid var(--l-outline); border-radius: var(--radius-md); overflow: hidden; padding: 0; background: var(--l-surface-high); cursor: pointer; max-width: 240px; }
 .mrow__img img { display: block; max-width: 240px; max-height: 240px; object-fit: cover; }
+.mrow__img-tag { position: absolute; top: 5px; left: 5px; z-index: 2; font-size: var(--fs-caption); background: var(--l-surface); color: var(--l-text); border: 1px solid var(--l-outline); border-radius: var(--radius-xs); padding: 1px 5px; }
 .mrow__media { max-width: 260px; }
 .mrow__media audio, .mrow__media video { width: 100%; max-width: 260px; }
 .mrow__file { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-md); border: 1px solid var(--l-outline); background: var(--l-surface-high); max-width: 280px; }
@@ -259,4 +265,6 @@ function deviceKind(): 'android' | 'pc' | '' {
 .mrow__device--android { color: var(--l-success); }
 .mrow__device--pc { color: var(--l-primary); }
 .mrow__thread { border: 1px solid var(--l-outline); background: var(--l-surface); color: var(--l-primary); border-radius: var(--radius-pill); padding: 1px 6px; font-size: var(--fs-caption); cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+.mrow__saved { display: inline-flex; align-items: center; gap: 2px; color: var(--l-success); }
+.mrow__starred { display: inline-flex; align-items: center; gap: 2px; color: var(--l-amber); }
 </style>

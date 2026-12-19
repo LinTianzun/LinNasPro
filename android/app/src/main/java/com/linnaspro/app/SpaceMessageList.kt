@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.load
+import com.linnaspro.app.compose.LinNasAccents
 import com.linnaspro.app.compose.LinNasRadius
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LocalLinNasColors
@@ -237,11 +238,40 @@ internal fun SpaceActivity.messageRow(m: SpaceMessage) {
             }
             m.attachments.forEach { a -> attachmentView(a, mine) }
         }
+        // 表情回应 pill(点击即切换本机回应)。
+        if (m.reactions.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
+                m.reactions.forEach { r ->
+                    val mineReacted = r.devices.contains(Prefs.deviceId())
+                    Text(
+                        "${r.emoji} ${r.devices.size}",
+                        style = LinNasType.caption.copy(
+                            color = if (mineReacted) lin.primary else lin.textDim,
+                        ),
+                        modifier = Modifier
+                            .padding(end = 5.dp)
+                            .clip(RoundedCornerShape(LinNasRadius.XS.dp))
+                            .background(if (mineReacted) lin.primary.copy(alpha = 24f / 255f) else lin.surfaceHigh)
+                            .clickable { reactMessage(m, r.emoji, !mineReacted) }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(top = 4.dp),
         ) {
             sourceChip(m, mine)
+            if (m.pinned) {
+                Text(stringResource(R.string.space_pinned), style = LinNasType.caption.copy(color = LinNasAccents.amber), modifier = Modifier.padding(start = 6.dp))
+            }
+            if (m.starred) {
+                Text(stringResource(R.string.space_starred), style = LinNasType.caption.copy(color = LinNasAccents.amber), modifier = Modifier.padding(start = 6.dp))
+            }
+            if (m.recalled) {
+                Text(stringResource(R.string.space_recalled), style = LinNasType.caption.copy(color = lin.textDim), modifier = Modifier.padding(start = 6.dp))
+            }
             Text(
                 fmtTime(m.created),
                 style = LinNasType.caption.copy(color = lin.textDim),

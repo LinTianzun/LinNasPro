@@ -36,11 +36,12 @@ func spaceNormConvID(convID, owner string) string {
 }
 
 // spaceConvWhere 返回 space_messages 的会话过滤条件与参数。
+// 软删除的消息对普通列表不可见(撤销窗口内仍存在库中,仅供 restore 使用)。
 func spaceConvWhere(convID, owner string) (string, []any) {
 	if spaceIsSelfConv(convID, owner) {
-		return "owner = ? AND conv_id = ''", []any{owner}
+		return "owner = ? AND conv_id = '' AND deleted = 0", []any{owner}
 	}
-	return "conv_id = ?", []any{spaceNormConvID(convID, owner)}
+	return "conv_id = ? AND deleted = 0", []any{spaceNormConvID(convID, owner)}
 }
 
 // ---- 成员键:账号成员为账号 key;设备成员为 dev:<accountKey>:<deviceID> ----
@@ -149,6 +150,7 @@ type spaceConversation struct {
 	Last    *spaceConvLast    `json:"last"`
 	Unread  int64             `json:"unread"`
 	Updated int64             `json:"updated"`
+	Pinned  bool              `json:"pinned"`
 }
 
 // ---- scheme V2:会话 / 成员 / 下载审计 / 元数据 / 会话级已读游标 ----
@@ -191,6 +193,16 @@ func spaceSchemaV2(ex schemaExecer) error {
 			conv_id  TEXT NOT NULL,
 			read_seq INTEGER NOT NULL DEFAULT 0,
 			updated  INTEGER NOT NULL,
+			PRIMARY KEY(owner, device_id, conv_id)
+		)`,
+		// 会话级交互态:置顶与「标为未读」按账号+设备隔离,和已读游标同维度。
+		`CREATE TABLE IF NOT EXISTS space_conv_flags (
+			owner        TEXT NOT NULL,
+			device_id    TEXT NOT NULL,
+			conv_id      TEXT NOT NULL,
+			pinned       INTEGER NOT NULL DEFAULT 0,
+			forced_unread INTEGER NOT NULL DEFAULT 0,
+			updated      INTEGER NOT NULL,
 			PRIMARY KEY(owner, device_id, conv_id)
 		)`,
 	}

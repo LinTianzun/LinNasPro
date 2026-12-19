@@ -2281,4 +2281,26 @@
     <string name="wol_send_failed">发送唤醒失败：%1$s</string>
     <string name="wol_host_count">共 %1$d 台唤醒主机</string>
     <string name="wol_mac_badge">MAC</string>
+    <!-- 对话空间交互态(收藏/置顶/表情/撤回/会话标记,持久化在服务端) -->
+    <string name="space_star">收藏消息</string>
+    <string name="space_unstar">取消收藏</string>
+    <string name="space_pin">置顶消息</string>
+    <string name="space_unpin">取消置顶</string>
+    <string name="space_recall">撤回消息</string>
+    <string name="space_reaction">表情回应</string>
+    <string name="space_starred">已收藏</string>
+    <string name="space_pinned">已置顶</string>
+    <string name="space_recalled">该消息已撤回</string>
+    <string name="space_star_done">已收藏该消息</string>
+    <string name="space_unstar_done">已取消收藏</string>
+    <string name="space_pin_done">已置顶该消息</string>
+    <string name="space_unpin_done">已取消置顶</string>
+    <string name="space_recall_done">已撤回该消息</string>
+    <string name="space_undo">撤销</string>
+    <string name="space_undo_done">已撤销</string>
+    <string name="space_action_failed">操作失败：%1$s</string>
+    <string name="space_conv_pin">置顶会话</string>
+    <string name="space_conv_unpin">取消置顶会话</string>
+    <string name="space_conv_mark_unread">标为未读</string>
+    <string name="space_delete_undo">消息已删除</string>
 </resources>

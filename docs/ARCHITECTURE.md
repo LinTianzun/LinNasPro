@@ -1,6 +1,6 @@
 # LinNasPro 架构说明
 
-> 更新：2026-12-19。当前版本：Windows 服务端 2.0.7；Android 2.4.94（versionCode 305，包名 com.linnaspro.app）；Web 管理端 2.5.68（Vue 3 版，已切换为内嵌 UI）。
+> 更新：2026-12-19。当前版本：Windows 服务端 2.0.8；Android 2.4.95（versionCode 306，包名 com.linnaspro.app）；Web 管理端 2.5.69（Vue 3 版，已切换为内嵌 UI）。
 > **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**，在原版 Go 服务端 + Kotlin 客户端基础上持续完善并重写 Web 管理端。
 > 本文描述**现状**；里程碑与版本演进见 [PLAN.md](../PLAN.md)，后续候选见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)。
 

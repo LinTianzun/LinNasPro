@@ -324,6 +324,7 @@ var apiRoutes = []apiRoute{
 
 	// 对话空间:同一账号的 Web 与 Android 之间的私人收件箱
 	{http.MethodGet, "/api/space/messages", accessUser, (*Server).handleSpaceMessages},
+	{http.MethodGet, "/api/space/message", accessUser, (*Server).handleSpaceMessageOne},
 	{http.MethodGet, "/api/space/events", accessUser, (*Server).handleSpaceEvents},
 	{http.MethodPost, "/api/space/messages", accessUser, (*Server).handleSpaceSend},
 	{http.MethodPost, "/api/space/share", accessUser, (*Server).handleSpaceShare},
@@ -346,6 +347,14 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/space/downloads", accessUser, (*Server).handleSpaceDownloads},
 	{http.MethodPost, "/api/space/messages/forward", accessUser, (*Server).handleSpaceForward},
 	{http.MethodPost, "/api/space/attachments/zip", accessUser, (*Server).handleSpaceAttachmentsZip},
+	// 交互态:收藏 / 置顶 / 表情回应 / 撤回 / 删除撤销 / 会话标记(刷新与换设备不丢失)
+	{http.MethodPost, "/api/space/messages/star", accessUser, (*Server).handleSpaceStar},
+	{http.MethodPost, "/api/space/messages/pin", accessUser, (*Server).handleSpacePin},
+	{http.MethodPost, "/api/space/messages/reaction", accessUser, (*Server).handleSpaceReaction},
+	{http.MethodPost, "/api/space/messages/recall", accessUser, (*Server).handleSpaceRecall},
+	{http.MethodPost, "/api/space/messages/soft-delete", accessUser, (*Server).handleSpaceSoftDelete},
+	{http.MethodPost, "/api/space/messages/restore", accessUser, (*Server).handleSpaceRestore},
+	{http.MethodPost, "/api/space/conversations/flags", accessUser, (*Server).handleSpaceConvFlags},
 
 	// 视频画质增强（门 2）：档位可用性与切换所有登录角色可用；管理操作仅管理员。
 	{http.MethodGet, "/api/quality/profiles", accessUser, (*Server).handleQualityProfiles},

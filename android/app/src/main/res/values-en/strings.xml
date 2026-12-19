@@ -2281,4 +2281,26 @@
     <string name="wol_send_failed">Failed to send wake: %1$s</string>
     <string name="wol_host_count">%1$d wake hosts</string>
     <string name="wol_mac_badge">MAC</string>
+    <!-- Space interactions (star / pin / reaction / recall / conversation flags) -->
+    <string name="space_star">Star message</string>
+    <string name="space_unstar">Unstar message</string>
+    <string name="space_pin">Pin message</string>
+    <string name="space_unpin">Unpin message</string>
+    <string name="space_recall">Recall message</string>
+    <string name="space_reaction">React</string>
+    <string name="space_starred">Starred</string>
+    <string name="space_pinned">Pinned</string>
+    <string name="space_recalled">This message was recalled</string>
+    <string name="space_star_done">Message starred</string>
+    <string name="space_unstar_done">Star removed</string>
+    <string name="space_pin_done">Message pinned</string>
+    <string name="space_unpin_done">Message unpinned</string>
+    <string name="space_recall_done">Message recalled</string>
+    <string name="space_undo">Undo</string>
+    <string name="space_undo_done">Undone</string>
+    <string name="space_action_failed">Action failed: %1$s</string>
+    <string name="space_conv_pin">Pin conversation</string>
+    <string name="space_conv_unpin">Unpin conversation</string>
+    <string name="space_conv_mark_unread">Mark as unread</string>
+    <string name="space_delete_undo">Message deleted</string>
 </resources>

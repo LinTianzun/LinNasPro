@@ -316,7 +316,23 @@ func (st *spaceStore) buildConversation(id, kind, title string, updated int64, v
 	if conv.Unread, err = st.convUnread(id, viewer, deviceID); err != nil {
 		return conv, err
 	}
+	st.applyConvFlags(&conv, viewer, deviceID, id)
 	return conv, nil
+}
+
+// applyConvFlags 读取会话的置顶/标未读标记,并让「标为未读」至少显示 1 条未读。
+func (st *spaceStore) applyConvFlags(conv *spaceConversation, owner, deviceID, convID string) {
+	var pinned, forced int64
+	err := st.db.QueryRow(`SELECT pinned, forced_unread FROM space_conv_flags
+		WHERE owner = ? AND device_id = ? AND conv_id = ?`, owner, deviceID, spaceNormConvID(convID, owner)).
+		Scan(&pinned, &forced)
+	if err != nil {
+		return // 无记录时保持默认,不阻塞会话列表
+	}
+	conv.Pinned = pinned != 0
+	if forced != 0 && conv.Unread < 1 {
+		conv.Unread = 1
+	}
 }
 
 func (st *spaceStore) buildConversationByID(convID, viewer, deviceID string) (spaceConversation, error) {
@@ -345,6 +361,7 @@ func (st *spaceStore) conversationSummaries(owner, deviceID string) ([]spaceConv
 	if self.Unread, err = st.convUnread("", owner, deviceID); err != nil {
 		return nil, err
 	}
+	st.applyConvFlags(&self, owner, deviceID, "")
 	out = append(out, self)
 
 	rows, err := st.db.Query(`SELECT id, kind, title, created, updated FROM space_conversations c
@@ -672,7 +689,7 @@ func (st *spaceStore) searchConv(convID, owner, deviceID, q string, limit int) (
 	}
 	args = append(args, pattern, pattern, limit)
 	rows, err := st.db.Query(`SELECT `+spaceMessageColumns+` FROM space_messages m
-		WHERE `+cond+` AND (m.body LIKE ? ESCAPE '\' OR EXISTS (
+		WHERE `+cond+` AND m.deleted = 0 AND (m.body LIKE ? ESCAPE '\' OR EXISTS (
 			SELECT 1 FROM space_attachments a
 			WHERE a.message_seq = m.seq AND a.name LIKE ? ESCAPE '\'))
 		ORDER BY m.seq DESC LIMIT ?`, args...)

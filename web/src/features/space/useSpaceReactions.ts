@@ -1,8 +1,33 @@
-// 一期纯前端态：表情回应 / 收藏 / 置顶 / 只看收藏。
-// 不写后端，切换会话或刷新后回到默认态；数据结构预留 id，未来接后端可直接替换。
+// 表情回应 / 收藏 / 置顶 / 只看收藏。
+// 交互态持久化在服务端 space.db,由消息真实字段派生;本文件的 hooks 仅保留
+// 纯内存的 toggle 逻辑供单测与离线回退,主流程用下方 *FromMessage 派生函数。
 import { computed, ref } from 'vue'
+import type { SpaceMessage, SpaceReaction } from '@/api/modules/space'
+import type { ReactionEntry } from './spaceMessageTypes'
 
 export const QUICK_EMOJIS = ['👍', '❤️', '🔥', '😂'] as const
+
+/** 从消息真实字段派生表情条目:count=回应设备数,mine=本机是否回应过。 */
+export function reactionsFromMessage(msg: SpaceMessage, myDeviceId: string): ReactionEntry[] {
+  const rows: SpaceReaction[] = msg.reactions ?? []
+  const out: ReactionEntry[] = []
+  for (const row of rows) {
+    if (!row.emoji || !row.devices?.length) continue
+    const mine = !!myDeviceId && row.devices.includes(myDeviceId)
+    out.push({ emoji: row.emoji, count: row.devices.length, mine })
+  }
+  return out
+}
+
+/** 从消息真实字段判断是否被本机收藏。 */
+export function starredFromMessage(msg: SpaceMessage): boolean {
+  return !!msg.starred
+}
+
+/** 从消息真实字段判断该消息是否是会话置顶项。 */
+export function pinnedFromMessage(msg: SpaceMessage): boolean {
+  return !!msg.pinned
+}
 
 export interface ReactionState {
   /** seq -> emoji -> 是否已点（我点的） */

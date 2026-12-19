@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 多选工具条：浮层形态，复制 / 合并转发 / 导出 MD / 批量下载 / 删除 / 取消。
+// 多选工具条：浮层形态，复制 / 合并转发 / 归档 / 导出 MD / 批量下载 / 删除 / 取消。
 import LnIcon from '@/components/ui/LnIcon.vue'
 
 withDefaults(defineProps<{
@@ -11,6 +11,7 @@ const emit = defineEmits<{
   selectAll: []
   copy: []
   forward: []
+  archive: []
   exportMd: []
   download: []
   del: []
@@ -24,6 +25,7 @@ const emit = defineEmits<{
     <span role="button" tabindex="0" title="全选" @click="emit('selectAll')" @keydown.enter.stop.prevent="emit('selectAll')"><LnIcon name="check" :size="14" />全选</span>
     <span role="button" tabindex="0" title="复制" @click="emit('copy')" @keydown.enter.stop.prevent="emit('copy')"><LnIcon name="copy" :size="14" />复制</span>
     <span role="button" tabindex="0" class="mtool__forward" title="合并转发" @click="emit('forward')" @keydown.enter.stop.prevent="emit('forward')"><LnIcon name="link" :size="14" />合并转发</span>
+    <span role="button" tabindex="0" title="归档" @click="emit('archive')" @keydown.enter.stop.prevent="emit('archive')"><LnIcon name="file" :size="14" />归档</span>
     <span role="button" tabindex="0" title="导出 MD" @click="emit('exportMd')" @keydown.enter.stop.prevent="emit('exportMd')"><LnIcon name="download" :size="14" />导出 MD</span>
     <span role="button" tabindex="0" :class="{ 'mtool__off': busy }" :aria-disabled="busy" title="批量下载" @click="!busy && emit('download')"><LnIcon name="download" :size="14" />下载</span>
     <span role="button" tabindex="0" class="mtool__danger" :class="{ 'mtool__off': !count || busy }" :aria-disabled="!count || busy" title="删除" @click="count && !busy && emit('del')"><LnIcon name="trash" :size="14" />删除</span>

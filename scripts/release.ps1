@@ -159,7 +159,17 @@ try {
         Push-Location $androidDir
         try {
             $gradleTask = if ($DebugBuild) { ":app:assembleDebug" } else { ":app:assembleRelease" }
-            & $GradleCommand --no-daemon $gradleTask
+            # javac/Hilt generated sources emit deprecation warnings on stderr; PS 5.1
+            # with ErrorActionPreference=Stop treats native stderr as terminating and
+            # aborts even on a successful gradle build. Relax it around the native
+            # call and rely on LASTEXITCODE alone to decide success.
+            $prevPref = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                & $GradleCommand --no-daemon $gradleTask
+            } finally {
+                $ErrorActionPreference = $prevPref
+            }
             if ($LASTEXITCODE -ne 0) {
                 throw "Android $gradleTask failed."
             }

@@ -75,7 +75,7 @@ internal fun SpaceActivity.openConversationSheet() {
             onClick = { openNewConversationSheet() },
         )
         val active = conversations.firstOrNull { if (activeConv.isEmpty()) it.isSelf else it.id == activeConv }
-        if (active != null && !active.isSelf) {
+        if (active != null) {
             items += ActionItem(
                 label = getString(R.string.space_conversation_manage),
                 onClick = { showConversationManage(active) },
@@ -243,8 +243,12 @@ internal fun SpaceActivity.createConversation(kind: NewConvKind, members: List<S
 internal fun SpaceActivity.showConversationManage(conv: SpaceConversation) {
     val selfLabel = getString(R.string.space_self_devices)
     val items = mutableListOf<ActionItem>()
-    items += ActionItem(getString(R.string.action_rename)) { renameConversation(conv) }
+    items += ActionItem(
+        getString(if (conv.pinned) R.string.space_conv_unpin else R.string.space_conv_pin),
+    ) { toggleConvPin(conv) }
+    items += ActionItem(getString(R.string.space_conv_mark_unread)) { markConvUnread(conv) }
     if (!conv.isSelf) {
+        items += ActionItem(getString(R.string.action_rename)) { renameConversation(conv) }
         items += ActionItem(getString(R.string.space_conv_leave)) { leaveConversation(conv) }
     }
     if (conv.isGroup) {
@@ -259,6 +263,26 @@ internal fun SpaceActivity.showConversationManage(conv: SpaceConversation) {
             state = ActionSheetState(title = conversationTitle(conv, selfLabel), items = items),
             onDismiss = { sheets.dismiss() },
         )
+    }
+}
+
+private fun SpaceActivity.toggleConvPin(conv: SpaceConversation) {
+    lifecycleScope.launch {
+        try {
+            withContext(Dispatchers.IO) { client.spaceConvFlags(conv.id, pinned = !conv.pinned) }
+            conversations = conversations.map { if (it.id == conv.id) it.copy(pinned = !conv.pinned) else it }
+            toast(getString(if (conv.pinned) R.string.space_unpin_done else R.string.space_conv_pin))
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+    }
+}
+
+private fun SpaceActivity.markConvUnread(conv: SpaceConversation) {
+    lifecycleScope.launch {
+        try {
+            withContext(Dispatchers.IO) { client.spaceConvFlags(conv.id, unread = true) }
+            conversations = conversations.map { if (it.id == conv.id) it.copy(unread = 1) else it }
+            toast(getString(R.string.space_conv_mark_unread))
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
     }
 }
 

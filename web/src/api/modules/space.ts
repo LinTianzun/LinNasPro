@@ -15,6 +15,12 @@ export interface SpaceAttachment {
   thumbUrl?: string
 }
 
+/** 一条表情回应:emoji + 回应过的设备 ID(按设备去重,含本机即 mine)。 */
+export interface SpaceReaction {
+  emoji: string
+  devices: string[]
+}
+
 export interface SpaceMessage {
   seq: number
   kind: 'text' | 'image' | 'file'
@@ -31,6 +37,11 @@ export interface SpaceMessage {
   replySender?: string
   replyText?: string
   attachments?: SpaceAttachment[]
+  /** 交互态(持久化):收藏 / 置顶 / 撤回 / 表情回应。 */
+  starred?: boolean
+  pinned?: boolean
+  recalled?: boolean
+  reactions?: SpaceReaction[]
 }
 
 export interface SpaceListResult {
@@ -286,6 +297,8 @@ export interface SpaceConversation {
   last: SpaceConversationLast | null
   unread: number
   updated: number
+  /** 会话置顶标记(按账号+设备持久化)。 */
+  pinned?: boolean
 }
 
 export interface SpaceConversationList {
@@ -373,4 +386,61 @@ export function readCursor(conv: string, seq: number): Promise<SpaceStatus> {
 export function spaceDownloads(limit = 50, signal?: AbortSignal): Promise<{ items: SpaceDownloadRecord[] }> {
   const q = limit > 0 ? `?limit=${limit}` : ''
   return api(`/api/space/downloads${q}`, { signal })
+}
+
+// ---------- 交互态（收藏 / 置顶 / 表情 / 撤回 / 撤销 / 会话标记） ----------
+// 全部落服务端 space.db,刷新与换设备不丢失;变更经 SSE 广播给会话成员。
+
+export interface SpaceMsgAction {
+  conv?: string
+  seq: number
+}
+
+/** 定点读取一条消息(SSE 交互事件刷新用:seq 不变,after 游标拉不到)。 */
+export function getSpaceMessage(seq: number, conv?: string): Promise<SpaceMessage> {
+  const q = new URLSearchParams({ seq: String(seq) })
+  if (conv) q.set('conv', conv)
+  return api(`/api/space/message?${q.toString()}`)
+}
+
+/** 收藏 / 取消收藏消息。 */
+export function starSpaceMessage(conv: string | undefined, seq: number, starred: boolean): Promise<SpaceMessage> {
+  return api('/api/space/messages/star', { method: 'POST', body: { conv: conv || undefined, seq, starred } })
+}
+
+/** 会话内置顶消息(同一会话仅一条);pinned=false 取消。 */
+export function pinSpaceMessage(conv: string | undefined, seq: number, pinned: boolean): Promise<SpaceMessage> {
+  return api('/api/space/messages/pin', { method: 'POST', body: { conv: conv || undefined, seq, pinned } })
+}
+
+/** 表情回应:add=true 追加本机回应(幂等),false 取消本机回应。 */
+export function reactSpaceMessage(conv: string | undefined, seq: number, emoji: string, add: boolean): Promise<SpaceMessage> {
+  return api('/api/space/messages/reaction', { method: 'POST', body: { conv: conv || undefined, seq, emoji, add } })
+}
+
+/** 撤回自己 2 分钟内发送的消息(仅本人可见地替换为占位)。 */
+export function recallSpaceMessage(conv: string | undefined, seq: number): Promise<{ ok: boolean; seq: number }> {
+  return api('/api/space/messages/recall', { method: 'POST', body: { conv: conv || undefined, seq } })
+}
+
+/** 软删除消息(可在 5 分钟内撤销);与硬删除接口并存。 */
+export function softDeleteSpaceMessage(conv: string | undefined, seq: number): Promise<{ ok: boolean; seq: number; undoUntil: number }> {
+  return api('/api/space/messages/soft-delete', { method: 'POST', body: { conv: conv || undefined, seq } })
+}
+
+/** 撤销删除 / 撤回(5 分钟内)。 */
+export function restoreSpaceMessage(conv: string | undefined, seq: number): Promise<{ ok: boolean; seq: number }> {
+  return api('/api/space/messages/restore', { method: 'POST', body: { conv: conv || undefined, seq } })
+}
+
+/** 会话置顶 / 标为未读(按账号+设备持久化);未提供的字段保持不变。 */
+export function setSpaceConvFlags(conv: string | undefined, flags: { pinned?: boolean; unread?: boolean }): Promise<{
+  conv: string
+  pinned: boolean
+  unread: boolean
+}> {
+  return api('/api/space/conversations/flags', {
+    method: 'POST',
+    body: { conv: conv || undefined, ...flags },
+  })
 }

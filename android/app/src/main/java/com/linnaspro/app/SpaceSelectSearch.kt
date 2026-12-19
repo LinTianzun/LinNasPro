@@ -142,7 +142,12 @@ internal fun SpaceActivity.scheduleSearch() {
     }
 }
 
-/** 长按消息:回复 / 复制 / 多选 / 删除。 */
+/** 用服务端返回的消息替换本地一条(交互态即时生效)。 */
+internal fun SpaceActivity.replaceMessage(next: SpaceMessage) {
+    messages = messages.map { if (it.seq == next.seq) next else it }
+}
+
+/** 长按消息:回复 / 复制 / 表情 / 收藏 / 置顶 / 撤回 / 多选 / 删除。 */
 internal fun SpaceActivity.showMessageActions(m: SpaceMessage) {
     val items = mutableListOf<ActionItem>()
     items += ActionItem(
@@ -152,6 +157,23 @@ internal fun SpaceActivity.showMessageActions(m: SpaceMessage) {
     )
     if (summaryOf(m).isNotBlank()) {
         items += ActionItem(label = getString(R.string.ui_copy_text), onClick = { copyText(m) })
+    }
+    // 表情回应:常用四个,点选即切换(add=本机是否已回应)。
+    items += ActionItem(
+        label = getString(R.string.space_reaction),
+        subtitle = listOf("👍", "❤️", "🔥", "😂").joinToString("  "),
+        onClick = { showReactionPicker(m) },
+    )
+    items += ActionItem(
+        label = if (m.starred) getString(R.string.space_unstar) else getString(R.string.space_star),
+        onClick = { starMessage(m, !m.starred) },
+    )
+    items += ActionItem(
+        label = if (m.pinned) getString(R.string.space_unpin) else getString(R.string.space_pin),
+        onClick = { pinMessage(m, !m.pinned) },
+    )
+    if (isMine(m) && !m.recalled) {
+        items += ActionItem(label = getString(R.string.space_recall), onClick = { recallMessage(m) })
     }
     items += ActionItem(label = getString(R.string.ui_multi_select_copy), onClick = { enterSelect(m.seq) })
     items += ActionItem(
@@ -165,6 +187,78 @@ internal fun SpaceActivity.showMessageActions(m: SpaceMessage) {
             state = ActionSheetState(title = getString(R.string.ui_message_actions), items = items),
             onDismiss = { sheets.dismiss() },
         )
+    }
+}
+
+private fun SpaceActivity.showReactionPicker(m: SpaceMessage) {
+    val items = listOf("👍", "❤️", "🔥", "😂").map { emoji ->
+        val mineReacted = m.reactions.firstOrNull { it.emoji == emoji }
+            ?.devices?.contains(Prefs.deviceId()) == true
+        ActionItem(
+            label = emoji + if (mineReacted) "  ✓" else "",
+            subtitle = m.reactions.firstOrNull { it.emoji == emoji }?.devices?.size?.let { "$it" },
+            onClick = { reactMessage(m, emoji, !mineReacted) },
+        )
+    }
+    sheets.show {
+        ActionSheet(
+            state = ActionSheetState(title = getString(R.string.space_reaction), items = items),
+            onDismiss = { sheets.dismiss() },
+        )
+    }
+}
+
+private fun SpaceActivity.undoDelete(seq: Long) {
+    sheets.dismiss()
+    lifecycleScope.launch {
+        try {
+            withContext(Dispatchers.IO) { client.spaceRestore(activeConv, seq) }
+            val next = withContext(Dispatchers.IO) { client.spaceMessageOne(activeConv, seq) }
+            if (!messages.any { it.seq == seq }) messages = messages + next
+            else replaceMessage(next)
+            toast(getString(R.string.space_undo_done))
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+    }
+}
+
+private fun SpaceActivity.starMessage(m: SpaceMessage, starred: Boolean) {
+    lifecycleScope.launch {
+        try {
+            val next = withContext(Dispatchers.IO) { client.spaceStar(activeConv, m.seq, starred) }
+            replaceMessage(next)
+            toast(getString(if (starred) R.string.space_star_done else R.string.space_unstar_done))
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+    }
+}
+
+private fun SpaceActivity.pinMessage(m: SpaceMessage, pinned: Boolean) {
+    lifecycleScope.launch {
+        try {
+            val next = withContext(Dispatchers.IO) { client.spacePin(activeConv, m.seq, pinned) }
+            replaceMessage(next)
+            // 服务端保证同会话只一条置顶;其余旧置顶项由 SSE 事件或下次拉取统一刷新。
+            toast(getString(if (pinned) R.string.space_pin_done else R.string.space_unpin_done))
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+    }
+}
+
+internal fun SpaceActivity.reactMessage(m: SpaceMessage, emoji: String, add: Boolean) {
+    lifecycleScope.launch {
+        try {
+            val next = withContext(Dispatchers.IO) { client.spaceReaction(activeConv, m.seq, emoji, add) }
+            replaceMessage(next)
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+    }
+}
+
+private fun SpaceActivity.recallMessage(m: SpaceMessage) {
+    lifecycleScope.launch {
+        try {
+            withContext(Dispatchers.IO) { client.spaceRecall(activeConv, m.seq) }
+            val next = withContext(Dispatchers.IO) { client.spaceMessageOne(activeConv, m.seq) }
+            replaceMessage(next)
+            toast(getString(R.string.space_recall_done))
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
     }
 }
 
@@ -192,9 +286,23 @@ internal fun SpaceActivity.confirmDelete(m: SpaceMessage) {
                 onConfirm = {
                     lifecycleScope.launch {
                         try {
-                            withContext(Dispatchers.IO) { client.spaceDelete(m.seq) }
+                            // 软删除:5 分钟内可撤销,服务端保留消息与附件。
+                            withContext(Dispatchers.IO) { client.spaceSoftDelete(activeConv, m.seq) }
                             messages = messages.filterNot { it.seq == m.seq }
                             if (replyTarget?.seq == m.seq) clearReply()
+                            // 立即给出撤销入口(设计稿「删除带撤销」)。
+                            sheets.show {
+                                ActionSheet(
+                                    state = ActionSheetState(
+                                        title = getString(R.string.space_delete_undo),
+                                        items = listOf(ActionItem(
+                                            label = getString(R.string.space_undo),
+                                            onClick = { undoDelete(m.seq) },
+                                        )),
+                                    ),
+                                    onDismiss = { sheets.dismiss() },
+                                )
+                            }
                         } catch (e: Exception) {
                             toast(getString(R.string.space_delete_failed, e.message ?: ""))
                         }

@@ -17,11 +17,17 @@ import SpaceContextDrawer, { type DrawerFile, type DrawerDevice } from './SpaceC
 import SpaceForwardViewer from './SpaceForwardViewer.vue'
 import {
   conversations,
-  deleteSpaceMessage,
+  getSpaceMessage,
   listSpaceMessages,
   openSpaceEvents,
+  pinSpaceMessage,
   readCursor,
+  reactSpaceMessage,
+  recallSpaceMessage,
+  restoreSpaceMessage,
   sendSpaceMessage,
+  softDeleteSpaceMessage,
+  starSpaceMessage,
   uploadSpaceAttachment,
   type SpaceAttachment,
   type SpaceConversation,
@@ -39,7 +45,7 @@ import {
   newClientId,
 } from '@/lib/space'
 import { localDeviceId } from '@/lib/device'
-import { toast } from '@/stores/toast'
+import { toast, toastAction } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
 import {
   attachmentUrl,
@@ -52,7 +58,7 @@ import { formatFileSize, thumbUrlOf } from './spaceFiles'
 import { useSpaceBatch } from './useSpaceBatch'
 import { useSpaceFiles } from './useSpaceFiles'
 import { useSpaceSearch } from './useSpaceSearch'
-import { useSpaceReactions } from './useSpaceReactions'
+import { reactionsFromMessage, useSpaceReactions } from './useSpaceReactions'
 import { buildQuoteTree, linearRecords, type TreeNode } from './spaceTree'
 import type { ReactionEntry } from './spaceMessageTypes'
 
@@ -262,12 +268,61 @@ const {
   dropSearchHits,
 })
 
-// ---------- 一期纯前端增强（收藏 / 表情 / 置顶 / 抽屉 / 查看器 / slash） ----------
+// ---------- 交互增强（收藏 / 表情 / 置顶 / 撤回 / 抽屉 / 查看器 / slash） ----------
+// 交互态持久化在服务端,由消息真实字段派生;rx 只保留「只看收藏」这个视图筛选开关。
 const rx = useSpaceReactions()
-/** 表情条目按 seq 取，喂给消息行。 */
-function reactionsOf(seq: number): ReactionEntry[] {
-  return rx.reactionEntries(seq)
+function msgBySeq(seq: number): SpaceMessage | undefined {
+  return msgs.value.find((m) => m.seq === seq)
 }
+/** 表情条目按 seq 从服务端真实字段派生,mine 由本机设备 ID 判定。 */
+function reactionsOf(seq: number): ReactionEntry[] {
+  const m = msgBySeq(seq)
+  return m ? reactionsFromMessage(m, myDeviceId) : []
+}
+
+/** 用服务端返回的完整消息替换本地一条,保证交互态即时生效。 */
+function applyMsg(next: SpaceMessage): void {
+  const i = msgs.value.findIndex((m) => m.seq === next.seq)
+  if (i >= 0) msgs.value[i] = next
+  else msgs.value = mergeMessages(msgs.value, [next])
+}
+
+async function doStar(m: SpaceMessage): Promise<void> {
+  const next = !m.starred
+  try {
+    applyMsg(await starSpaceMessage(convParam(), m.seq, next))
+    toast(next ? '已收藏该消息' : '已取消收藏', 'ok')
+  } catch (e) { toast(errText(e, '收藏失败'), 'err') }
+}
+
+async function doPin(m: SpaceMessage): Promise<void> {
+  const next = !m.pinned
+  try {
+    applyMsg(await pinSpaceMessage(convParam(), m.seq, next))
+    // 置顶变化时重新拉一次,清掉旧置顶项的本地状态。
+    await refreshMessage(m.seq)
+    toast(next ? '已置顶该消息' : '已取消置顶', 'ok')
+  } catch (e) { toast(errText(e, '置顶失败'), 'err') }
+}
+
+async function doReact(m: SpaceMessage, emoji: string): Promise<void> {
+  const row = (m.reactions ?? []).find((r) => r.emoji === emoji)
+  const add = !(row?.devices ?? []).includes(myDeviceId)
+  try {
+    applyMsg(await reactSpaceMessage(convParam(), m.seq, emoji, add))
+  } catch (e) { toast(errText(e, '回应失败'), 'err') }
+}
+
+/** SSE 交互事件定点刷新一条(seq 不变,after 游标拉不到)。 */
+async function refreshMessage(seq: number): Promise<void> {
+  try {
+    applyMsg(await getSpaceMessage(seq, convParam()))
+  } catch {
+    /* 定点刷新失败时下次全量同步会补回 */
+  }
+}
+
+const pinnedMessage = computed(() => msgs.value.find((m) => m.pinned) ?? null)
 /** 引用子枝计数：用于消息行的 thread badge。 */
 function threadCountOf(seq: number): number {
   return msgs.value.filter((m) => m.replyTo === seq).length
@@ -340,8 +395,8 @@ const archivedBytes = computed(() => drawerFiles.value.reduce((n, f) => n + f.si
 const retentionDays = 90
 const quotaBytes = computed(() => 0)
 
-/** 只看收藏：在消息渲染处过滤。 */
-const visibleMsgs = computed(() => (rx.starOnly.value ? msgs.value.filter((m) => rx.isStarred(m.seq)) : msgs.value))
+/** 只看收藏：从服务端真实 starred 字段过滤。 */
+const visibleMsgs = computed(() => (rx.starOnly.value ? msgs.value.filter((m) => m.starred) : msgs.value))
 
 // slash 命令
 const slashOpen = ref(false)
@@ -385,18 +440,30 @@ function selectAllMessages(): void {
   for (const seq of all) if (!selectedSeqs.value.includes(seq)) toggleSelect(seq)
 }
 
-// 导出 MD（纯前端）
-function exportMd(): void {
-  const rows = msgs.value.filter((m) => selectedSeqs.value.includes(m.seq)).sort((a, b) => a.created - b.created)
+// 导出 / 归档为 MD（基于已加载消息与 replyTo，纯前端）
+function exportRowsAsMd(rows: SpaceMessage[], fileName: string, doneText: string): void {
   if (rows.length === 0) return
-  const lines = rows.map((m) => `### ${senderLabel(m)} · ${fmtTime(m.created)}\n\n${m.text || '[附件]'}\n`)
+  const lines = rows.map((m) => {
+    const reply = m.replyTo ? `> 回复 #${m.replyTo}${m.replyText ? `：${m.replyText}` : ''}\n\n` : ''
+    const atts = (m.attachments ?? []).map((a) => `- [附件] ${a.name}`).join('\n')
+    return `### ${senderLabel(m)} · ${fmtTime(m.created)}\n\n${reply}${m.text || ''}${atts ? `\n${atts}` : ''}\n`
+  })
   const blob = new Blob([`# ${chatTitle.value}\n\n${lines.join('\n')}`], { type: 'text/markdown;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `${chatTitle.value}-${Date.now()}.md`
+  a.download = fileName
   a.click()
   URL.revokeObjectURL(a.href)
-  toast(`已导出 ${rows.length} 条消息`, 'ok')
+  toast(doneText, 'ok')
+}
+function exportMd(): void {
+  const rows = msgs.value.filter((m) => selectedSeqs.value.includes(m.seq)).sort((a, b) => a.created - b.created)
+  exportRowsAsMd(rows, `${chatTitle.value}-${Date.now()}.md`, `已导出 ${rows.length} 条消息`)
+}
+/** 归档：把选中消息连同引用关系导出为合集 MD，落到 /Storage/Collections/chat_archive.md（设计稿语义）。 */
+function archiveSelected(): void {
+  const rows = msgs.value.filter((m) => selectedSeqs.value.includes(m.seq)).sort((a, b) => a.created - b.created)
+  exportRowsAsMd(rows, `chat_archive-${Date.now()}.md`, `已将 ${rows.length} 条消息归档到合集`)
 }
 
 function openExternal(url: string): void {
@@ -546,8 +613,15 @@ function connectEvents() {
   void openSpaceEvents(
     cursor.value,
     (ev) => {
-      if (ev.type === 'delete') removeLocal(ev.seq)
-      else void pull()
+      if (ev.type === 'delete') {
+        removeLocal(ev.seq)
+      } else if (ev.type === 'message') {
+        // 新消息走增量;已存在 seq 的交互态变化(收藏/置顶/表情/撤回)定点刷新。
+        if (msgBySeq(ev.seq)) void refreshMessage(ev.seq)
+        else void pull()
+      } else {
+        void pull()
+      }
       void app.refreshSpaceUnread()
     },
     ctrl.signal,
@@ -782,16 +856,41 @@ async function confirmDelete() {
   const m = deleteTarget.value
   if (!m || deleting.value) return
   deleting.value = true
+  const seq = m.seq
+  const conv = convParam()
   try {
-    await deleteSpaceMessage(m.seq)
-    removeLocal(m.seq)
+    // 软删除:5 分钟内可从 toast 撤销,服务端保留消息与附件。
+    await softDeleteSpaceMessage(conv, seq)
+    removeLocal(seq)
     deleteTarget.value = null
-    toast('消息已删除', 'ok')
+    toastAction('消息已删除', '撤销', async () => {
+      try {
+        await restoreSpaceMessage(conv, seq)
+        await refreshMessage(seq)
+        toast('已撤销删除', 'ok')
+      } catch (e) { toast(errText(e, '撤销失败'), 'err') }
+    })
   } catch (e) {
     toast(errText(e, '删除失败'), 'err')
   } finally {
     deleting.value = false
   }
+}
+
+/** 撤回自己发送的消息(2 分钟内);服务端替换为占位文案,5 分钟内可撤销。 */
+async function doRecall(m: SpaceMessage): Promise<void> {
+  const conv = convParam()
+  try {
+    await recallSpaceMessage(conv, m.seq)
+    await refreshMessage(m.seq)
+    toastAction('已撤回该消息', '撤销', async () => {
+      try {
+        await restoreSpaceMessage(conv, m.seq)
+        await refreshMessage(m.seq)
+        toast('已撤销撤回', 'ok')
+      } catch (e) { toast(errText(e, '撤销失败'), 'err') }
+    })
+  } catch (e) { toast(errText(e, '撤回失败'), 'err') }
 }
 
 function onVisibility() {
@@ -872,10 +971,10 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <SpacePinnedBanner
-          v-if="rx.pinnedSeq.value > 0"
-          :text="messageSnippet(msgs.find((m) => m.seq === rx.pinnedSeq.value) ?? ({} as SpaceMessage), 60)"
-          @jump="jumpToSeq(rx.pinnedSeq.value)"
-          @unpin="rx.unpin()"
+          v-if="pinnedMessage"
+          :text="messageSnippet(pinnedMessage, 60)"
+          @jump="jumpToSeq(pinnedMessage.seq)"
+          @unpin="pinnedMessage && doPin(pinnedMessage)"
         />
         <SpaceMultiToolbar
           v-if="selectMode"
@@ -884,6 +983,7 @@ onBeforeUnmount(() => {
           @select-all="selectAllMessages"
           @copy="copySelected"
           @forward="openForward"
+          @archive="archiveSelected"
           @export-md="exportMd"
           @download="batchDownloadSelected"
           @del="openBatchDelete"
@@ -972,8 +1072,8 @@ onBeforeUnmount(() => {
                 :flash="flashSeq === m.seq"
                 :selected="selectedSeqs.includes(m.seq)"
                 :select-mode="selectMode"
-                :starred="rx.isStarred(m.seq)"
-                :pinned="rx.pinnedSeq.value === m.seq"
+                :starred="!!m.starred"
+                :pinned="!!m.pinned"
                 :reactions="reactionsOf(m.seq)"
                 :thread-count="threadCountOf(m.seq)"
                 :quote-deleted-ids="quoteDeletedIds()"
@@ -981,13 +1081,14 @@ onBeforeUnmount(() => {
                 :thumb-failed="thumbFailed"
                 :search-hit="flashSeq === m.seq"
                 @check="toggleSelect(m.seq)"
-                @react="(e) => { rx.toggleReaction(m.seq, e); toast(e, 'ok') }"
+                @react="(e) => doReact(m, e)"
                 @copy="copyMessage(m)"
                 @reply="beginReply(m)"
-                @star="rx.toggleStar(m.seq)"
-                @pin="rx.pinnedSeq.value === m.seq ? rx.unpin() : rx.pin(m.seq)"
+                @star="doStar(m)"
+                @pin="doPin(m)"
                 @multi="enterSelect(m.seq)"
                 @del="deleteTarget = m"
+                @recall="doRecall(m)"
                 @quote-jump="jumpToSeq(m.replyTo ?? 0)"
                 @thread="openThreadViewer(m.seq)"
                 @image="openImage"

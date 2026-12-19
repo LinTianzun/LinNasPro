@@ -1,3 +1,11 @@
+## 服务端 2.0.8 / Web 2.5.69 / Android 2.4.95（2026-12-19）
+
+- **服务端 2.0.8**：对话空间交互态持久化——`space.db` schema V2 扩展：`space_messages` 新增 `starred/pinned/recalled/deleted/reactions/deleted_at` 列（旧库补列迁移），新增 `space_conv_flags` 表按账号+设备+会话保存会话置顶与强制未读。新 API（`space_interactions.go` / `routes.go`）：`POST /api/space/messages/star|pin|reaction|recall|soft-delete|restore`、`POST /api/space/conversations/flags`、`GET /api/space/message`（seq 定点刷新）。语义：表情回应按设备去重且 `add=true` 幂等、每会话仅一条置顶、撤回限本人 2 分钟内、软删除/撤回 5 分钟内可撤销、软删除消息不进入普通列表与搜索、撤回正文替换为「该消息已撤回」。新增 `space_interactions_test.go` 7 项回归。
+- **Web 2.5.69**：对话空间接入服务端真实交互态——`space.ts` 新增 8 个 API 与 `reactions/starred/pinned/recalled` 字段；`useSpaceReactions.ts` 提供 `*FromMessage` 派生函数（表情 count 按设备、`mine` 按本机设备），保留内存 hooks 供离线回退；`SpaceView.vue` 的收藏/置顶/表情/撤回/软删除改为真实 API，删除走 toast 撤销，SSE `message` 事件在 seq 已存在时定点刷新；多选工具条新增「归档」按钮（导出合集 MD）；消息行补「已落盘/已收藏」标识与图片类型角标；会话列表新增置顶会话/标为未读。新增 `useSpaceReactions.test.ts` 派生测试与 `space-redesign.spec.ts` 归档按钮 e2e。
+- **Android 2.4.95（versionCode 306）**：对话空间功能对齐——`Models.kt` / `ClientSpace.kt` 解析交互字段并新增 7 个 API；消息行渲染 reactions pill、置顶/收藏/撤回标签；`SpaceSelectSearch.kt` 消息操作面板加表情回应、收藏、置顶、撤回，软删除带撤销入口；`SpaceConversationFlows.kt` 加会话置顶/标未读（self 会话也开放会话设置）。新增 `SpaceInteractionsTest.kt`（Robolectric），补齐中英字符串资源。
+- **版本与发版**：服务端 **2.0.8**、Web **2.5.69**、Android **2.4.95（versionCode 306）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.8-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.95-release.apk` 与 `android-version.json`。
+- **测试**：Web Vitest **118 文件 / 865 例**全绿、`npm run build` 通过、`e2e` 280 项全绿（含 `space-redesign.spec.ts` 9 项）；`go test ./...` / `go vet ./...` 通过；Android `:app:testDebugUnitTest` 1127 例全绿。
+
 ## 服务端 2.0.7 / Web 2.5.68 / Android 2.4.94（2026-12-19）
 
 - **Web 2.5.68**：对话空间按新设计稿完成一期改造（视觉 + 纯前端功能，不动后端，配色映射到项目十主题 token）——三栏骨架（会话列表 / 聊天主区 / 右侧「空间与落盘信息」抽屉），消息行 `SpaceMessageRow.vue` 按设计重做（左右气泡、设备标签、引用块、链接卡、附件/图片/音视频、表情回应 pill、悬浮操作条、多选 checkbox、thread badge），新增置顶条 `SpacePinnedBanner.vue`、多选工具条 `SpaceMultiToolbar.vue`、详情抽屉 `SpaceContextDrawer.vue`、合并记录/引用树查看器 `SpaceForwardViewer.vue`；纯前端功能含表情回应、收藏、只看收藏、置顶、引用树/合并记录、slash 命令、拖拽/粘贴上传、导出 MD、回到底部。新增 `useSpaceReactions.ts` / `spaceTree.ts`（含环形引用兜底）及单测，`SpaceView.vue` 的 743 行 scoped CSS 抽到 `spaceView.css`（1219 行，低于 1800 守卫）；新增图标 `pin`；新增 `e2e/space-redesign.spec.ts` 8 项。

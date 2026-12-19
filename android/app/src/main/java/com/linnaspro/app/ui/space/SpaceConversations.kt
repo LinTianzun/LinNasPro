@@ -55,6 +55,8 @@ data class SpaceConversation(
     val unread: Int = 0,
     val updated: String = "",
     val owner: Boolean = false,
+    /** 会话置顶标记(服务端按账号+设备持久化)。 */
+    val pinned: Boolean = false,
 ) {
     val isSelf: Boolean get() = kind == SELF
     val isGroup: Boolean get() = kind == GROUP
