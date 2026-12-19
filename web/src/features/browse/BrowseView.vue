@@ -25,16 +25,15 @@ import { useDetailPanel } from './useDetailPanel'
 import { useComboDrill } from './useComboDrill'
 import { useBrowseBatch } from './useBrowseBatch'
 import type { AggAction, AggRow, AggScope } from './agg'
-import { aggActionList, dirOfRow, pathInLib } from './agg'
+import { aggActionList } from './agg'
 import LibraryGrid from './LibraryGrid.vue'
 import { overview, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import { collectionCreate, collectionDelete } from '@/api/modules/collection'
 import { favFoldersAdd, favFoldersCreate, type FavFolder } from '@/api/modules/favorites'
-import { sharesDelete, sharesUpdate, shareQrUrl, shareAccessLog } from '@/api/modules/shares'
-import { shareAccessSection } from '@/lib/shareAccess'
-import { trashDelete, trashEmpty, trashRestore } from '@/api/modules/trash'
+import { sharesDelete } from '@/api/modules/shares'
+import { trashDelete } from '@/api/modules/trash'
 import SelectionBar from './SelectionBar.vue'
 import { defineAsyncComponent } from 'vue'
 const FolderPickModal = defineAsyncComponent(() => import('./FolderPickModal.vue'))
@@ -58,12 +57,13 @@ import { nextCursorIndex, cursorRange } from './browseMath'
 import { dirQueryOf, normalizeDirPath, sameQuery } from './browseRoute'
 import { useRecentDirs } from './useRecentDirs'
 import { useAggSelection } from './useAggSelection'
-import { useAggScope, invalidateAggOffline } from './useAggScope'
+import { useAggScope } from './useAggScope'
 import { onRecovered } from '@/api/offline'
 import { useBrowseSync } from './useBrowseSync'
 import { useBrowseVirtual } from './useBrowseVirtual'
 import { useBrowseTypeView } from './useBrowseTypeView'
 import { useBrowseWriteOps } from './useBrowseWriteOps'
+import { useBrowseAggOps } from './useBrowseAggOps'
 import { useBrowseDragUpload } from './useBrowseDragUpload'
 import { useBrowseOpenEntry } from './useBrowseOpenEntry'
 import { useBrowseVaultImport } from './useBrowseVaultImport'
@@ -588,227 +588,6 @@ function aggMenuItems(r: AggRow): MenuItem[] {
   return aggActionList(aggScope.value, r).map((a) => ({ key: a.key, label: a.label, icon: a.icon, danger: a.danger }))
 }
 
-/** 定位到所在库:打开目标目录并把命中的条目设为当前光标与详情。 */
-async function locateAggRow(r: AggRow) {
-  if (!r.lib) { toast('缺少存储库信息,无法定位', 'err'); return }
-  const lib = railLibs.value.find((l) => l.id === r.lib)
-  if (!lib) { toast('目标存储库不在当前列表中', 'err'); return }
-  const inLib = r.vpath ? pathInLib(r.vpath, r.lib) : (r.path || '/')
-  const dir = dirOfRow({ ...r, path: inLib })
-  pendingReveal.value = r.name
-  try {
-    await store.open(lib.id, lib.name, dir)
-  } catch (e) {
-    pendingReveal.value = ''
-    toast(e instanceof Error ? e.message : '定位失败', 'err')
-    return
-  }
-  // 必须等路由真正落定:scope 的 watch 会在切换时清空聚合行(连带详情),晚一步设置才不会被覆盖。
-  // 深链要带目录路径,不能只写 scope/lib,否则回到库根。
-  await setDirQuery(lib.id, dir)
-  await nextTick()
-  const idx = store.viewEntries.findIndex((e) => e.name === r.name)
-  const hit = idx >= 0 ? store.viewEntries[idx] : undefined
-  if (hit) {
-    ensureRendered(idx)
-    cursor.value = idx
-    anchor.value = idx
-    detailEntry.value = hit
-  } else {
-    toast(`已打开「${lib.name}${dir}」,但没有找到「${r.name}」`, 'info')
-  }
-  await nextTick()
-  pendingReveal.value = ''
-}
-
-/** 聚合范围里的一份数据变了:回收站/收藏/分享计数与当前列表都要跟着刷新。 */
-async function refreshAggAfterChange(libId?: string) {
-  aggRow.value = null
-  // 写操作后必须让缓存失效:loadRailLibs 末尾会再调 loadAgg,
-  // 不清缓存的话删掉的条目还会从缓存里被画回来。
-  const sc = aggScope.value
-  // 写操作后该范围所有筛选组合都失效,内存与离线兜底一起清(W-03)。
-  if (sc) invalidateAggOffline(sc)
-  await loadRailLibs()
-  if (libId && libId === store.libId) void store.refresh({ silent: true })
-}
-
-/** 恢复弹窗:默认回原位置,也可指定库内目录(FolderPickModal 选)。 */
-const restoreOpen = ref(false)
-const restoreRows = ref<AggRow[]>([])
-function openRestorePicker(rows: AggRow[]): void {
-  if (!rows.length) return
-  restoreRows.value = rows
-  restoreOpen.value = true
-}
-function restoreOriginal(): void {
-  const rows = restoreRows.value
-  restoreOpen.value = false
-  void doRestoreTrash(rows, '')
-}
-function restoreToChosen(): void {
-  restoreOpen.value = false
-  pickMode.value = 'restore'
-}
-
-/** 真正执行恢复;dest 为空由服务端回原位置,非空为目标目录虚拟路径。 */
-async function doRestoreTrash(rows: AggRow[], dest: string): Promise<void> {
-  let ok = 0
-  let fail = 0
-  for (const r of rows) {
-    try {
-      await trashRestore(r.key, r.lib || '', dest || undefined)
-      ok++
-    } catch {
-      fail++
-    }
-  }
-  aggSel.clear()
-  toast(fail ? `已恢复 ${ok} 项,${fail} 项失败` : `已恢复 ${ok} 项`, fail ? 'err' : 'ok')
-  await refreshAggAfterChange()
-}
-
-async function restoreAggRow(r: AggRow) {
-  openRestorePicker([r])
-}
-
-async function unfavoriteAggRow(r: AggRow) {
-  try {
-    await favoritesRemove(r.vpath || '')
-    toast(`已取消收藏:${r.name}`, 'ok')
-    favSet.value.delete(r.vpath || '')
-    scheduleCounts()
-    await refreshAggAfterChange(r.lib)
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '取消收藏失败', 'err')
-  }
-}
-
-async function copyAggText(r: AggRow) {
-  const isShare = aggScope.value === 'shares'
-  const text = isShare && r.url ? `${location.origin}${r.url}` : [r.name, ...(r.lines || [])].join('\n')
-  try {
-    await navigator.clipboard.writeText(text)
-    toast(isShare && r.url ? '链接已复制' : '清单已复制', 'ok')
-  } catch {
-    toast(`复制失败,请手动复制:${text}`, 'err')
-  }
-}
-
-async function openAggStats(r: AggRow) {
-  const base = r.stats || []
-  aggStats.value = {
-    title: `${r.name} · ${aggScope.value === 'shares' ? '访问统计' : '统计'}`,
-    rows: base,
-  }
-  // 分享详情:补一段「最近访问明细」(服务端只给管理员/创建者,普通用户保持汇总即可)。
-  if (aggScope.value !== 'shares') return
-  try {
-    const log = await shareAccessLog(r.key)
-    const items = Array.isArray(log?.items) ? log.items : []
-    aggStats.value = {
-      title: `${r.name} · 访问统计`,
-      rows: [...base, ...shareAccessSection(items, log?.cap ?? 50)],
-    }
-  } catch {
-    aggStats.value = {
-      title: `${r.name} · 访问统计`,
-      rows: [...base, { label: '最近访问明细', value: '无权限或读取失败' }],
-    }
-  }
-}
-
-/** 改分享码弹窗:把 /s/<code> 的 code 换成自定义值(留空恢复默认 id)。 */
-const shareCodeOpen = ref(false)
-const shareCodeId = ref('')
-const shareCodeValue = ref('')
-const shareCodeBusy = ref(false)
-/** 分享链接前半段(展示用;真实地址由服务端 /s/<code> 提供)。 */
-const shareUrlPrefix = computed(() => (typeof location === 'undefined' ? '/s/' : `${location.origin}/s/`))
-function openShareCodeEditor(r: AggRow) {
-  shareCodeId.value = r.key
-  shareCodeValue.value = (r.url || '').replace(/^\/s\//, '')
-  shareCodeOpen.value = true
-}
-/** 分享二维码:URL 只带 id,由服务端查记录后编码完整链接,分享码不进访问日志。 */
-const shareQrOpen = ref(false)
-const shareQrTarget = ref<AggRow | null>(null)
-const shareQrSrc = computed(() => (shareQrTarget.value ? shareQrUrl(shareQrTarget.value.key) : ''))
-
-async function submitShareCode() {
-  if (shareCodeBusy.value) return
-  shareCodeBusy.value = true
-  try {
-    const r = await sharesUpdate(shareCodeId.value, shareCodeValue.value.trim())
-    shareCodeOpen.value = false
-    toast(r.code ? `分享码已改为 ${r.code}` : '已恢复为默认分享码', 'ok')
-    await loadAgg({ force: true })
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '改分享码失败', 'err')
-  } finally {
-    shareCodeBusy.value = false
-  }
-}
-
-async function runAggAction(r: AggRow, key: string) {
-  switch (key) {
-    case 'locate': await locateAggRow(r); break
-    case 'unfav': await unfavoriteAggRow(r); break
-    case 'restore': await restoreAggRow(r); break
-    case 'copy': await copyAggText(r); break
-    case 'editlink': openShareCodeEditor(r); break
-    case 'qr': shareQrTarget.value = r; shareQrOpen.value = true; break
-    case 'stats': openAggStats(r); break
-    case 'purge':
-      if (!(await askConfirm({ title: '彻底删除', text: `将永久删除「${r.name}」,无法恢复。`, confirmText: '彻底删除' }))) return
-      try {
-        await trashDelete(r.key, r.lib || '')
-        toast(`已彻底删除:${r.name}`, 'ok')
-        await refreshAggAfterChange(r.lib)
-      } catch (e) {
-        toast(e instanceof Error ? e.message : '彻底删除失败', 'err')
-      }
-      break
-    case 'revoke': {
-      const isShare = aggScope.value === 'shares'
-      const ok = await askConfirm({
-        title: isShare ? '撤销分享' : '撤销合集',
-        text: isShare
-          ? `撤销后「${r.name}」的链接立即失效。`
-          : `将删除合集「${r.name}」;其中的文件不会从存储中删除,只解除归类。`,
-        confirmText: isShare ? '撤销' : '删除合集',
-      })
-      if (!ok) return
-      try {
-        if (isShare) await sharesDelete(r.key)
-        else await collectionDelete(r.key)
-        toast(isShare ? `已撤销:${r.name}` : `已删除合集:${r.name}`, 'ok')
-        await refreshAggAfterChange()
-      } catch (e) {
-        toast(e instanceof Error ? e.message : isShare ? '撤销失败' : '删除合集失败', 'err')
-      }
-      break
-    }
-  }
-}
-
-/** 详情面板里的聚合行动作(当前选中的那一行)。 */
-function runAggRowAction(key: string) {
-  if (aggRow.value) void runAggAction(aggRow.value, key)
-}
-
-/** 清空回收站(全部存储库),走统一确认框。 */
-async function emptyTrash() {
-  const total = aggRows.value.length
-  if (!(await askConfirm({ title: '清空回收站', text: `将永久删除回收站里的 ${total} 项,无法恢复。`, confirmText: '清空' }))) return
-  try {
-    const res = await trashEmpty('')
-    toast(`已清空回收站(${res?.count ?? total} 项)`, 'ok')
-    await refreshAggAfterChange()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '清空回收站失败', 'err')
-  }
-}
 
 // ---- 聚合多选:回收站是第一个使用者,与 AggScopeView 共用同一份 Set ----
 // 之前 trashSel 是本地 ref、聚合卡片又是单 aggRow,批 2 接批量时会出现两套全选;
@@ -1555,6 +1334,19 @@ const shareTarget = ref({ vpath: '', name: '' })
 /** 归档预览 / 安全解压(支持 ZIP / TAR / TAR.GZ / TGZ / GZ)。 */
 const zipOpen = ref(false)
 const zipTarget = ref({ vpath: '', name: '' })
+const favSet = ref<Set<string>>(new Set())
+const {
+  locateAggRow, refreshAggAfterChange,
+  restoreOpen, restoreRows, openRestorePicker, restoreOriginal, restoreToChosen, doRestoreTrash,
+  restoreAggRow, openAggStats,
+  shareCodeOpen, shareCodeValue, shareCodeBusy, shareUrlPrefix,
+  shareQrOpen, shareQrTarget, shareQrSrc, submitShareCode,
+  runAggAction, runAggRowAction, emptyTrash,
+} = useBrowseAggOps({
+  aggScope, aggRow, aggRows, railLibs, pendingReveal, store,
+  ensureRendered, cursor, anchor, detailEntry, setDirQuery,
+  loadAgg, scheduleCounts, loadRailLibs, aggSel, pickMode, favSet, aggStats,
+})
 
 // 行内/聚合行浮动菜单:必须在 shareOpen/zipOpen/collectOpen 等弹窗 ref 声明之后再调用
 // (dialogs 对象直接引用它们,提前调用会撞 TDZ)。
@@ -1604,7 +1396,6 @@ const {
 
 
 // 我的收藏:按账号保存的 vpath 集合,列表行 ⋯ 菜单里可加入 / 取消。
-const favSet = ref<Set<string>>(new Set())
 async function loadFavorites() {
   try {
     const items = await favoritesList()

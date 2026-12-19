@@ -15,7 +15,6 @@ import {
   mediaList,
   mediaStats,
   type IndexHit,
-  type MediaAlbum,
   type MediaStats,
   type MediaType,
 } from '@/api/modules/media'
@@ -26,7 +25,7 @@ import { useAppStore } from '@/stores/app'
 import { useTaskStore } from '@/stores/tasks'
 import { toast } from '@/stores/toast'
 import { fmtSize, fmtTime } from '@/lib/format'
-import { buildTimeline, fmtDuration, monthRange } from '@/lib/mediaTimeline'
+import { fmtDuration, monthRange } from '@/lib/mediaTimeline'
 import MusicView from '@/features/music/MusicView.vue'
 import { useMediaPlayer } from './useMediaPlayer'
 import { useMediaImageViewer } from './useMediaImageViewer'
@@ -36,6 +35,8 @@ import { useMediaFilters, type MediaViewMode } from './useMediaFilters'
 import MediaQualityControl from './MediaQualityControl.vue'
 import { useMediaQuality } from './useMediaQuality'
 import MediaPlaceholder from './MediaPlaceholder.vue'
+import { useMediaGroups, type MediaGroup } from './useMediaGroups'
+import { useMediaDeepLink } from './useMediaDeepLink'
 
 const router = useRouter()
 const route = useRoute()
@@ -130,91 +131,6 @@ const userCollapsed = ref(new Set<string>())
 const stats = ref<MediaStats | null>(null)
 /** 文件夹视图的容器:用于实测每行能放几张卡片(宽度随窗口 / 侧栏变化)。 */
 const groupsWrap = ref<HTMLElement | null>(null)
-/** 当前网格每行的卡片数;收起时只保留一行预览。 */
-const gridCols = ref(5)
-let gridObserver: ResizeObserver | null = null
-
-function measureGridCols() {
-  const wrap = groupsWrap.value
-  if (!wrap) return
-  const grid = wrap.querySelector<HTMLElement>('.media__grid')
-  if (grid) {
-    const cols = getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length
-    if (cols > 0) {
-      gridCols.value = cols
-      return
-    }
-  }
-  // 所有分组都收起时页面上没有 .media__grid,退化成用一行卡片实测列数:
-  // 只按默认值 5 取切片会在宽屏上只铺半行,看起来就像「收起没生效」。
-  const row = wrap.querySelector<HTMLElement>('.media__row')
-  const card = row?.querySelector<HTMLElement>('.mcard')
-  // 首次渲染时卡片可能还没排版(宽高为 0/极小),此时算出来的列数会离谱,宁可不更新。
-  if (row && card && card.offsetWidth >= 60 && row.clientWidth >= 60) {
-    const gap = parseFloat(getComputedStyle(row).columnGap) || 0
-    const cols = Math.max(1, Math.round((row.clientWidth + gap) / (card.offsetWidth + gap)))
-    gridCols.value = cols
-  }
-}
-
-watch(groupsWrap, (el) => {
-  gridObserver?.disconnect()
-  gridObserver = null
-  if (!el) return
-  gridObserver = new ResizeObserver(() => measureGridCols())
-  gridObserver.observe(el)
-  void nextTick(measureGridCols)
-})
-
-/** 分组占几行:按实际列数计算,避免窄屏 / 宽屏下收起阈值错位。 */
-function groupRows(g: { items: unknown[] }): number {
-  return Math.ceil(g.items.length / Math.max(1, gridCols.value))
-}
-
-/**
- * 超过一行就提供收起(视频 / 音频文件夹常常正好两行,也需要能收起);
- * 只有一行或更少的文件夹不显示无效的收起按钮。
- */
-function groupCollapsible(g: { items: unknown[] }): boolean {
-  return groupRows(g) > 1
-}
-
-// 分帧渲染:大库一次性挂载全部卡片会卡顿,每帧最多追加 80 项,直到全部渲染完。
-const RENDER_BATCH = 80
-/** 列表超过该阈值时分帧渲染(RENDER_BATCH);不再用 content-visibility——
- *  contain-intrinsic-size 估算高度与实际卡片高度不符,图片加载前后会跳变。 */
-const VIRTUAL_THRESHOLD = 200
-const renderedCount = ref(0)
-/** 当前可见(已渲染)的切片;hits 仍是完整数据 */
-const visibleHits = computed(() => hits.value.slice(0, renderedCount.value))
-const denseGrid = computed(() => hits.value.length > VIRTUAL_THRESHOLD)
-let rafId = 0
-
-function cancelRender() {
-  if (rafId) {
-    cancelAnimationFrame(rafId)
-    rafId = 0
-  }
-}
-
-function pump() {
-  rafId = 0
-  renderedCount.value = Math.min(renderedCount.value + RENDER_BATCH, hits.value.length)
-  if (renderedCount.value < hits.value.length) rafId = requestAnimationFrame(pump)
-}
-
-/** 列表重建(切标签 / 换库 / 改排序):先渲染首屏一批,其余分帧补齐 */
-function resetRender() {
-  cancelRender()
-  renderedCount.value = Math.min(RENDER_BATCH, hits.value.length)
-  if (renderedCount.value < hits.value.length) rafId = requestAnimationFrame(pump)
-}
-
-/** 追加数据(加载更多):保留已渲染卡片,只为新增项分帧补齐 */
-function continueRender() {
-  if (rafId || renderedCount.value >= hits.value.length) return
-  rafId = requestAnimationFrame(pump)
-}
 
 function timeRange(): { from?: number; to?: number } {
   if (!year.value) return {}
@@ -239,7 +155,7 @@ async function load(reset = true) {
       collapsed.value = new Set()
       userCollapsed.value = new Set()
       // 分组的「首次自动收起」要跟着新列表重来,否则切回旧文件夹会一次铺出几百张卡。
-      seenGroups.clear()
+      clearSeenGroups()
     }
     const range = timeRange()
     const r = await mediaList(type.value, {
@@ -260,10 +176,7 @@ async function load(reset = true) {
       // 加载更多:只把新数据登记为「已见过」,不再自作主张把分组展开。
       // 之前「新增项自动展开」会让用户点过「收起」的文件夹一滚动就又铺开,看起来就是收起失败;
       // 收起预览里的 slice(0, gridCols) 仍然是同一行,展开后自然能看到新内容。
-      for (const h of hits.value.slice(before)) {
-        const idx = h.path.lastIndexOf('/')
-        seenGroups.add(idx > 0 ? h.path.slice(0, idx) : `/${h.libId}`)
-      }
+      noteSeenGroups(hits.value.slice(before))
     }
     if (reset) resetRender()
     else continueRender()
@@ -360,29 +273,7 @@ const {
   openDuplicates, infoOpen, infoBusy, infoData, showInfo, disposeDupInfo,
 } = useMediaDupInfo({ lib })
 
-/** 合集/收藏夹双击深链 /media?type=video&play=<vpath>&list=<json>:直接用传入列表进播放态,不等索引加载。 */
-function openDeepLink(): void {
-  const play = String(route.query.play || '')
-  if (!play) return
-  let rows: PlayerRow[] = []
-  try {
-    const raw = JSON.parse(String(route.query.list || '[]')) as unknown
-    if (Array.isArray(raw)) {
-      rows = raw
-        .filter((x): x is { path: string; name: string } =>
-          !!x && typeof x === 'object' && typeof (x as { path?: unknown }).path === 'string')
-        .map((x) => ({ path: x.path, name: x.name || x.path.split('/').pop() || '', size: 0, modTime: 0 }))
-    }
-  } catch {
-    /* 坏深链只退化为单条播放,不影响媒体库本身 */
-  }
-  if (!rows.length) rows = [{ path: play, name: play.split('/').pop() || '媒体', size: 0, modTime: 0 }]
-  const idx = Math.max(0, rows.findIndex((x) => x.path === play))
-  void nextTick(() => {
-    openIn(rows, idx, { preserveOrder: true })
-    if (type.value === 'video') void applyDeepLinkProfile(route.query.profile)
-  })
-}
+/** 合集/收藏夹双击深链 /media?type=video&play=<vpath>&list=<json> 与深链切类型已抽到 useMediaDeepLink(第5批)。 */
 
 onMounted(() => {
   void overview()
@@ -405,20 +296,9 @@ onMounted(() => {
   document.addEventListener('leavepictureinpicture', syncVidPip)
   document.addEventListener('fullscreenchange', syncVidFull)
 })
-// 深链切换类型(如 /media?type=video)时彻底退出播放态并清空各类型列表,
-// 避免上一类型的路径串进新类型的播放器。
-watch(
-  () => route.query.type,
-  () => {
-    closePlayers(true)
-    autoPlayType.value = null
-  },
-)
-
 onUnmounted(() => {
-  cancelRender()
+  disposeGroups()
   observer?.disconnect()
-  gridObserver?.disconnect()
   disposeDupInfo()
   cancelVidNextHint()
   window.removeEventListener('keydown', onPlayKey)
@@ -775,6 +655,10 @@ const {
   backToLibrary, rememberPlayerScroll, resetPlayerScroll,
   pushPlayerHistory, onPlayerPopState, closePlayers, startTypePlayer,
 } = useMediaPlayback({ player, image, playingNow, listChip, playerFilter, playStart, playInline, openMusicInline })
+// 深链(play/list 直开 + 切类型退出播放)已抽到 useMediaDeepLink。
+const { openDeepLink } = useMediaDeepLink({
+  route, type, autoPlayType, openIn, applyDeepLinkProfile, closePlayers,
+})
 function openItem(h: IndexHit) {
   const all = hits.value
   openIn(
@@ -817,72 +701,17 @@ function download(h: { name: string; path: string }) {
   void tasks.downloadRaw(h.path, h.name, rawDownloadUrl(h.path))
 }
 
-/** 父目录聚合:组头可折叠,收起时行末「+N 展开」磁贴。 */
-interface MediaGroup { key: string; name: string; items: { h: IndexHit; i: number }[] }
-const groups = computed<MediaGroup[]>(() => {
-  const map = new Map<string, { h: IndexHit; i: number }[]>()
-  visibleHits.value.forEach((h, i) => {
-    const idx = h.path.lastIndexOf('/')
-    const parent = idx > 0 ? h.path.slice(0, idx) : `/${h.libId}`
-    const arr = map.get(parent) ?? []
-    arr.push({ h, i })
-    map.set(parent, arr)
-  })
-  return Array.from(map.entries()).map(([key, items]) => ({
-    key,
-    name: key.slice(key.lastIndexOf('/') + 1) || libName(items[0].h.libId),
-    items,
-  }))
+// 文件夹分组 / 时间轴 / 相册 / 分帧渲染已抽到 useMediaGroups(第5批);解构回顶层模板照常绑定。
+
+const {
+  gridCols, groupCollapsible,
+  visibleHits, denseGrid, resetRender, continueRender,
+  groups, toggleGroup, timeline, albums, openAlbum, exitAlbum,
+  clearSeenGroups, noteSeenGroups, disposeGroups,
+} = useMediaGroups({
+  hits, groupsWrap, collapsed, userCollapsed, stats,
+  albumPrefix, albumName, year, month, view, libName,
 })
-/** 原型里分组默认只铺一行、右侧给「展开全部」;这里首次出现某个分组时自动收起。 */
-const seenGroups = new Set<string>()
-watch(
-  groups,
-  (gs) => {
-    for (const g of gs) {
-      if (!seenGroups.has(g.key) && groupCollapsible(g)) {
-        seenGroups.add(g.key)
-        collapsed.value.add(g.key)
-      }
-    }
-    // 分组(或数据)变了之后重新量一次列数:收起态下页面里没有 .media__grid,
-    // 只能靠一行卡片实测;量晚了就会沿用默认 5,宽屏上只铺半行。
-    void nextTick(measureGridCols)
-  },
-  { immediate: true },
-)
-
-function toggleGroup(key: string) {
-  // 用新 Set 赋值触发更新,避免原地修改 Set 在某些浏览器 / 版本下不刷新视图。
-  const next = new Set(collapsed.value)
-  const folded = new Set(userCollapsed.value)
-  if (next.has(key)) {
-    next.delete(key)
-    folded.delete(key)
-  } else {
-    next.add(key)
-    folded.add(key)
-  }
-  collapsed.value = next
-  userCollapsed.value = folded
-  // 展开后网格出现、收起后网格消失,两种形态都要重新量一次列数。
-  void nextTick(measureGridCols)
-}
-
-// ---- 时间轴 / 相册 ----
-const timeline = computed(() => buildTimeline(visibleHits.value))
-const albums = computed<MediaAlbum[]>(() => stats.value?.albums ?? [])
-function openAlbum(a: MediaAlbum) {
-  albumPrefix.value = a.path
-  albumName.value = a.name
-  year.value = ''
-  month.value = ''
-  view.value = 'timeline'
-}
-function exitAlbum() {
-  albumPrefix.value = ''
-  albumName.value = ''
-}
 
 // 筛选/视图选项(W-06)抽到 useMediaFilters;type/stats/year/app 以引用传入。
 const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOptions } = useMediaFilters({ type, year, stats, app })
