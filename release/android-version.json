@@ -1,9 +1,9 @@
 {
-    "versionName":  "2.4.91",
-    "versionCode":  302,
-    "file":  "linNasPro-2.4.91-release.apk",
-    "sha256":  "06da7f24d4923cb26b68d9384fdeb6fd635dba027bd31bc9b746ae55cd5b01b1",
-    "notes":  "**Web 2.5.65**：按 WEB_UI_AUDIT_2026-12-18 §三#6 扩大触摸目标命中区——`.combo__back/.combo__more/.combo__seg button/.combo__cat/.combo__recent/.crow__rm`、`.med__seg/.med__hoverctl/.med__imgtools/.med__sub-delay-btns/.med__rate-menu/.med__listnew/.mgroup__chip/.mcard__folder/.mcard__dl/.mcard__info/.mgroup__open/.med__barop`、`.media__back`、`.nowbar__btn` 等加 `::after{inset:-8px}`（或收紧）命中区，桌面 ≥36px / 移动 ≥44px，优先 persistent 筛选与视图切换按钮；新增 `storageHitArea.test.ts`（`hitSize` 36/44、`HIT_MOBILE_BREAKPOINT=900`）。修复 `combo-drill-rows.spec.ts` 两行溢出：l2 `.combo__cat`/`.combo__seg button` 高 30px、`::after` 改 `inset:-3px -8px`（垂直 3px 不再溢出）；e2e 用例与实现同步。\n**Android 2.4.91（versionCode 302）**：新增 `TouchTargetGuardTest.kt` + `touch-target-baseline.txt`（按 docs/ANDROID_UI_DESIGN.md:110 要求可点 ≥48dp / 图标 48 / 行 56）；e2e 收尾相关 UI 调整同步。\n**版本与发版**：服务端 **2.0.4**、Web **2.5.65**、Android **2.4.91（versionCode 302）**；`npm run build:embed` → `release.ps1 -ServerOnly` 产出 `release/linNasPro-server-2.0.4-windows-amd64.exe`（PE GUI）与 `.sha256`；`release.ps1 -AndroidOnly` 产出 `release/linNasPro-2.4.91-release.apk` 与 `android-version.json`。\n**测试**：`go test ./...` 全绿、`go vet ./...` 通过；Web Vitest **115 文件 / 845 例**、`npm run build` + `build:embed` 通过（vue-tsc）；Web e2e 全绿（combo-drill-rows 3 / media 组 16 / browse 21 / combo 20 / qa-independent-fixes 7 / overview+devices+pair+remote+search+settings+storage+tasks+vault 60 / 门禁组 90 / 收尾组 54 = 271+ 例）；Android `:app:testDebugUnitTest` 全绿。",
+    "versionName":  "2.4.92",
+    "versionCode":  303,
+    "file":  "linNasPro-2.4.92-release.apk",
+    "sha256":  "c3503c874602e917a91da27fab0910c1b20ea172921c6d62c20ca3de1c0538ee",
+    "notes":  "LinNasPro Android 2.4.92",
     "history":  [
                     {
                         "version":  "2.4.90",
