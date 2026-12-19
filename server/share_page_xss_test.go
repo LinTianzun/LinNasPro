@@ -68,4 +68,46 @@ func TestSharePageEscapesSingleQuote(t *testing.T) {
 	if !strings.Contains(sharePageHTML, `app.querySelectorAll("[data-open]")`) {
 		t.Error("缺少 data-open 的点击事件委托绑定")
 	}
+	// data-p(文件项下载委托)必须与 data-open 同存,保证目录分享里点文件仍走 dl()。
+	if !strings.Contains(sharePageHTML, `data-p="`) {
+		t.Error("文件项未带 data-p 属性(目录分享下载委托缺失)")
+	}
+	if !strings.Contains(sharePageHTML, `app.querySelectorAll("[data-p]")`) {
+		t.Error("缺少 data-p 的点击事件委托绑定")
+	}
+	if !strings.Contains(sharePageHTML, `__NONCE__`) {
+		t.Error("内联脚本缺 __NONCE__ 占位符(nonce 注入机制被破坏)")
+	}
+	if !strings.Contains(sharePageHTML, `__ID__`) {
+		t.Error("缺少 __ID__ 占位符")
+	}
+}
+
+// TestSharePageMatchesNewUILanguage 校验分享落地页采用新 UI 设计语言(浅色/卡片式),
+// 而非旧的深色简陋样式;品牌色沿用项目橙 #e8a33d,卡片圆角/间距/字体系统与 web/ 端一致。
+func TestSharePageMatchesNewUILanguage(t *testing.T) {
+	if strings.Contains(sharePageHTML, `color-scheme:dark`) {
+		t.Error("分享页仍声明 color-scheme:dark —— 应改用浅色主题")
+	}
+	if !strings.Contains(sharePageHTML, `color-scheme:light`) {
+		t.Error("分享页未声明 color-scheme:light")
+	}
+	// 浅色云白主题底色 + 白色卡片。
+	if !strings.Contains(sharePageHTML, `--ink:#F4F6FA`) {
+		t.Error("未采用云白主题页面底色 --ink:#F4F6FA")
+	}
+	if !strings.Contains(sharePageHTML, `--surface:#FFFFFF`) {
+		t.Error("未采用白色卡片表面 --surface:#FFFFFF")
+	}
+	// 品牌橙保留为主色。
+	if !strings.Contains(sharePageHTML, `--primary:#e8a33d`) {
+		t.Error("未保留品牌橙 #e8a33d 作为主色")
+	}
+	// 卡片式层次:圆角 + 轻阴影。
+	if !strings.Contains(sharePageHTML, `--card-shadow:0 1px 3px rgba(0,0,0,.05)`) {
+		t.Error("卡片缺少新 UI 的轻浮起阴影")
+	}
+	if !strings.Contains(sharePageHTML, `--radius-lg:16px`) {
+		t.Error("缺少新 UI 的大圆角 token")
+	}
 }

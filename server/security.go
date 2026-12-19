@@ -650,9 +650,13 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 		resp["oneTime"] = true
 	}
 	if sh.IsDir {
-		full, err := s.shareAbs(sh, "")
+		// ?p= 子路径:目录分享可逐级浏览子目录。必须走 shareAbs 的同一套
+		// 校验(词法 Clean + withinRoot + realPathInRoot + Exclude/回收站/保险箱),
+		// 否则「完全隐藏」的子目录可借目录分享被读出。
+		rel := r.URL.Query().Get("p")
+		full, err := s.shareAbs(sh, rel)
 		if err != nil {
-			writeErr(w, 500, err.Error())
+			writeErr(w, 400, err.Error())
 			return
 		}
 		lib, _, err := s.cfg.Resolve(sh.VPath)
@@ -779,31 +783,52 @@ const sharePageHTML = `<!doctype html><html lang="zh"><head><meta charset="utf-8
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LinNasPro 分享</title>
 <style>
-:root{color-scheme:dark}
+/* 分享落地页：采用 LinNasPro 新 UI 设计语言（浅色/卡片式）。
+   色板取自 design/tokens.json 的「云白(cloud)」浅色主题，品牌主色保留项目橙 #e8a33d；
+   圆角 / 间距 / 字体系统与 web/ 端 DESIGN.md 1.2-1.6 一致。 */
+:root{
+  color-scheme:light;
+  --ink:#F4F6FA; --surface:#FFFFFF; --surface-high:#ECEFF5; --outline:#DCE1EA;
+  --text:#12161C; --text-dim:#5A6472; --primary:#e8a33d; --on-primary:#201503;
+  --radius-sm:8px; --radius-md:12px; --radius-lg:16px;
+  --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px;
+  --fs-sm:13px; --fs-md:15px; --fs-lg:17px;
+  --card-shadow:0 1px 3px rgba(0,0,0,.05);
+}
 *{box-sizing:border-box}
-body{margin:0;font-family:system-ui,"Segoe UI",Roboto,sans-serif;background:#0b0d0c;color:#e9ece8;min-height:100vh}
-a{color:#e8a33d}
-.wrap{max-width:920px;margin:0 auto;padding:24px 16px 60px}
-.head{display:flex;align-items:center;gap:10px;margin-bottom:18px}
-.logo{width:30px;height:30px;border-radius:8px;background:#e8a33d;color:#0b0d0c;display:flex;align-items:center;justify-content:center;font-weight:700}
-.card{background:#141816;border:1px solid #232823;border-radius:14px;padding:18px}
-.name{font-size:18px;font-weight:600;word-break:break-all;margin-bottom:10px}
-.muted{color:#9aa39c;font-size:13px}
-video,img{max-width:100%;border-radius:10px;background:#000}
-audio{width:100%}
-.btn{display:inline-flex;align-items:center;gap:6px;background:#e8a33d;color:#0b0d0c;border:0;border-radius:9px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none}
-.btn.ghost{background:#1d221f;color:#e9ece8;border:1px solid #2c332d}
-input{background:#0f1311;border:1px solid #2c332d;color:#e9ece8;border-radius:9px;padding:10px 12px;font:inherit;width:100%}
-.list{display:flex;flex-direction:column;gap:6px;margin-top:12px}
-.item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:#101412;border:1px solid #1d221f;text-decoration:none;color:inherit}
-.item:hover{background:#161b18}
-.ic{width:22px;text-align:center;opacity:.8}
+body{margin:0;font-family:system-ui,"Segoe UI",Roboto,sans-serif;background:var(--ink);color:var(--text);min-height:100vh;-webkit-font-smoothing:antialiased}
+a{color:var(--primary)}
+.wrap{max-width:920px;margin:0 auto;padding:var(--sp-6) var(--sp-4) 60px}
+.head{display:flex;align-items:center;gap:12px;margin-bottom:var(--sp-6)}
+.logo{width:34px;height:34px;border-radius:var(--radius-sm);background:var(--primary);color:var(--on-primary);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px}
+.title{font-weight:700;font-size:var(--fs-lg);letter-spacing:.2px}
+.subtitle{color:var(--text-dim);font-size:var(--fs-sm);margin-top:2px}
+.card{background:var(--surface);border:1px solid var(--outline);border-radius:var(--radius-lg);padding:var(--sp-6);box-shadow:var(--card-shadow)}
+.name{font-size:var(--fs-lg);font-weight:600;word-break:break-all;margin-bottom:var(--sp-2)}
+.muted{color:var(--text-dim);font-size:var(--fs-sm);line-height:1.5}
+video,img{max-width:100%;border-radius:var(--radius-md);background:#000;display:block;margin-top:var(--sp-4)}
+audio{width:100%;margin-top:var(--sp-4)}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--primary);color:var(--on-primary);border:0;border-radius:var(--radius-md);padding:10px 16px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;transition:filter .15s ease}
+.btn:hover{filter:brightness(.96)}
+.btn.ghost{background:var(--surface-high);color:var(--text);border:1px solid var(--outline)}
+.btn.ghost:hover{background:var(--outline)}
+input{background:var(--surface);border:1px solid var(--outline);color:var(--text);border-radius:var(--radius-md);padding:11px 14px;font:inherit;width:100%}
+input:focus{outline:2px solid var(--primary);outline-offset:-1px}
+.list{display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-4)}
+.item{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:var(--radius-md);background:var(--surface);border:1px solid var(--outline);text-decoration:none;color:inherit;transition:background .15s ease}
+.item:hover{background:var(--surface-high)}
+.ic{width:22px;text-align:center;opacity:.85;flex:none}
 .grow{flex:1;min-width:0;word-break:break-all}
-.sz{color:#9aa39c;font-size:12px}
-.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.sz{color:var(--text-dim);font-size:12px;white-space:nowrap}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:var(--sp-4)}
+.crumb{color:var(--text-dim);font-size:var(--fs-sm);margin-bottom:var(--sp-3);word-break:break-all}
+.meta{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:var(--sp-3)}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--surface-high);border:1px solid var(--outline);border-radius:var(--radius-pill);padding:4px 10px;font-size:12px;color:var(--text-dim)}
+.spin{display:inline-block;width:20px;height:20px;border:2px solid var(--outline);border-top-color:var(--primary);border-radius:50%;animation:sp 1s linear infinite;vertical-align:middle;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}}
 </style></head><body><div class="wrap">
-<div class="head"><div class="logo">L</div><div style="font-weight:700">LinNasPro 分享</div></div>
-<div id="app" class="card"><div class="muted">加载中…</div></div>
+<div class="head"><div class="logo">L</div><div><div class="title">LinNasPro 分享</div><div class="subtitle">本地云盘 · 安全下载</div></div></div>
+<div id="app" class="card"><div class="muted"><span class="spin"></span>加载中…</div></div>
 </div>
 <script nonce="__NONCE__">
 const ID="__ID__";
@@ -842,13 +867,16 @@ function renderFile(d,p){
   let dl = d.allowDownload ? '<button class="btn" id="dlbtn">下载</button>' : '';
   let open = isMedia ? '<a class="btn ghost" href="'+src+'" target="_blank">直接打开</a>' : '';
   let limit='';
-  if(d.oneTime) limit='<div class="muted" style="margin-top:8px">单次链接：下载 1 次后失效</div>';
-  else if(d.maxDownloads>0) limit='<div class="muted" style="margin-top:8px">下载剩余 '+Math.max(0,d.remaining)+' / '+d.maxDownloads+' 次</div>';
-  app.innerHTML='<div class="name">'+esc(d.name)+'</div>'+media+'<div class="row">'+open+dl+'</div>'+limit+ (d.expiresAt? '<div class="muted" style="margin-top:10px">链接有效期至 '+new Date(d.expiresAt*1000).toLocaleString()+'</div>':'<div class="muted" style="margin-top:10px">长期有效</div>');
+  if(d.oneTime) limit='<span class="chip">单次链接：下载 1 次后失效</span>';
+  else if(d.maxDownloads>0) limit='<span class="chip">下载剩余 '+Math.max(0,d.remaining)+' / '+d.maxDownloads+' 次</span>';
+  let expire = d.expiresAt? '<span class="chip">有效期至 '+new Date(d.expiresAt*1000).toLocaleString()+'</span>' : '<span class="chip">长期有效</span>';
+  app.innerHTML='<div class="name">'+esc(d.name)+'</div>'+media+'<div class="row">'+open+dl+'</div><div class="meta">'+limit+expire+'</div>';
   const b=document.getElementById("dlbtn"); if(b) b.onclick=()=>dl(p);
 }
 function renderDir(d,p){
-  let h='<div class="name">'+esc(d.name||"分享目录")+'</div><div class="muted">'+ (d.entries?d.entries.length:0)+' 项</div><div class="list">';
+  let h='<div class="name">'+esc(d.name||"分享目录")+'</div>';
+  if(p){ h+='<div class="crumb">'+esc(p)+'</div>'; }
+  h+='<div class="muted">'+ (d.entries?d.entries.length:0)+' 项</div><div class="list">';
   if(p){ const up=p.split("/").slice(0,-1).join("/"); h+='<a class="item" href="#" data-open="'+esc(up)+'"><span class="ic">↩</span><span class="grow">上一级</span></a>'; }
   for(const it of (d.entries||[])){
     const np=p?p+"/"+it.name:it.name;

@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -379,8 +382,10 @@ internal fun SpaceActivity.attachmentView(a: SpaceAttachment, mine: Boolean) {
             },
             modifier = Modifier
                 .padding(top = 6.dp)
-                .width(210.dp)
-                .height(150.dp)
+                .fillMaxWidth()
+                .widthIn(max = 210.dp)
+                .heightIn(max = 210.dp)
+                .aspectRatio(4f / 3f)
                 .combinedClickable(
                     onClick = { openExternally(a) },
                     onLongClick = { showAttachmentActions(a) },
