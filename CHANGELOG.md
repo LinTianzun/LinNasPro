@@ -1,3 +1,10 @@
+## 服务端 2.0.5 / Web 2.5.66 / Android 2.4.92（2026-12-19）
+- **服务端 2.0.5**：重新构建 exe（PE GUI Subsystem=2 校验通过），`npm run build:embed` 刷新 server/ui/dist（Web 第5批 God 文件拆分后内容哈希变化）。
+- **Web 2.5.66**：第5批 God 文件拆分——BrowseView/MediaView/VaultView 各抽 1~2 个组合式函数（useBrowseAggOps / useMediaDeepLink / useMediaGroups / useVaultTransfer），纯重构不改行为，三个视图行数 3735/2599/3975 → 3308/2316/3610，均远低于 SplitGuard 上限；web build（vue-tsc+vite）通过，Vitest 115 文件 / 845 例全绿。
+- **Android 2.4.92（versionCode 303）**：`:app:testDebugUnitTest` 全绿；`release.ps1 -AndroidOnly` 产出 `release/linNasPro-2.4.92-release.apk`（+sha256）与 `android-version.json`。
+- **版本与发版**：服务端 **2.0.5**、Web **2.5.66**、Android **2.4.92（versionCode 303）**；`release.ps1 -ServerOnly` 产出 `release/linNasPro-server-2.0.5-windows-amd64.exe`（PE GUI）与 `.sha256`。
+- **测试**：`go test ./...` 全绿、`go vet ./...` 通过；Web Vitest **115 文件 / 845 例**全绿、`npm run build` 通过（vue-tsc）；Android `:app:testDebugUnitTest` 全绿（0 失败）。
+
 ## 服务端 2.0.3 / Web 2.5.64 / Android 2.4.90：PROJECT_REVIEW_2026-12-14 审查修复三端收口 · 画质增强 T08/T09 · 高级滤镜 · 媒体库播放器 · 字幕重叠归一化（2026-12-18）
 
 - **服务端 2.0.3**：安全域拆分——`security.go` 只留 HTTP 处理器，鉴权存储（`auth_store.go`）、会话（`session.go`）、审计（`audit.go`）、分享（`shares.go`）四域下放，新增 `security_split_test.go` 防回抄棘轮（security.go ≤1200 行）；索引域拆分——`index_store.go` 只留入口/结构体/共享助手与 schema 迁移，扫描（`index_scan.go`）、增量（`index_update.go`）、对账（`index_reconcile.go`）关键符号下放，新增 `index_split_test.go`（index_store.go ≤468 行）。
