@@ -93,6 +93,18 @@ export function cleanupSpace(all = true): Promise<SpaceCleanupResult> {
   return api('/api/space/cleanup', { method: 'POST', body: { all } })
 }
 
+/** 附件落盘目录(按账号):相对数据目录 space/drop,不进 Nas 文件索引但系统可见。 */
+export interface SpaceDropDir {
+  dir: string
+  default?: string
+}
+export function getSpaceDropDir(signal?: AbortSignal): Promise<SpaceDropDir> {
+  return api('/api/space/drop-dir', { signal })
+}
+export function setSpaceDropDir(dir: string): Promise<{ dir: string; ok: boolean }> {
+  return api('/api/space/drop-dir', { method: 'POST', body: { dir } })
+}
+
 /** 按游标拉取消息;after 用于增量补齐,before 用于向前翻历史,q 用于搜索。 */
 export function listSpaceMessages(params: SpaceListParams = {}): Promise<SpaceListResult> {
   const q = new URLSearchParams()

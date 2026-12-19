@@ -19,6 +19,7 @@ import com.linnaspro.app.ui.sheet.ConfirmSheet
 import com.linnaspro.app.ui.sheet.ConfirmSheetState
 import com.linnaspro.app.ui.sheet.FormAction
 import com.linnaspro.app.ui.sheet.FormActionStyle
+import com.linnaspro.app.ui.sheet.FormField
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
 import com.linnaspro.app.ui.space.SwitchRow
@@ -54,6 +55,23 @@ internal fun SpaceActivity.openExternally(a: SpaceAttachment) {
     } catch (_: ActivityNotFoundException) {
         toast(getString(R.string.ui_no_app_can_open_this))
     }
+}
+
+/**
+ * 图片附件交给应用内看图页(ImageActivity):支持缩放/滑动/保存,不再跳系统浏览器。
+ * 站内看图走 Coil 的 ImageLoader(基于 SharedHttp.client,带 X-Token 拦截器),URL 不拼令牌:
+ * 既符合 B7「令牌一律走请求头」,也避免一次性口令被 URL 日志 / 磁盘缓存 key 记录。
+ * 只有交给外部应用的 ACTION_VIEW 才需要 withToken = true(外部无法自定义请求头)。
+ */
+internal fun SpaceActivity.openImageAttachment(a: SpaceAttachment) {
+    val url = client.spaceAttachmentUrl(a)
+    ImageActivity.start(
+        this,
+        vpaths = arrayListOf(),
+        names = arrayListOf(a.name),
+        urls = arrayListOf(url),
+        startIndex = 0,
+    )
 }
 
 internal fun SpaceActivity.showAttachmentActions(a: SpaceAttachment) {
@@ -180,7 +198,16 @@ internal fun SpaceActivity.showManage() {
                 fmtSize(status.maxFileBytes),
                 retention,
             )
+            val dropDir = try {
+                withContext(Dispatchers.IO) { client.spaceDropDir() }.dir
+            } catch (e: Exception) {
+                "Chat/my_device"
+            }
             val actions = mutableListOf<FormAction>()
+            actions += FormAction(
+                label = getString(R.string.space_drop_dir_label, dropDir),
+                style = FormActionStyle.Tonal,
+            ) { _, _ -> showDropDirEdit(dropDir) }
             if (ServerConfig.sessionRole != "viewer") {
                 actions += FormAction(
                     label = getString(R.string.ui_clear_this_account_s_space),
@@ -224,6 +251,43 @@ internal fun SpaceActivity.showManage() {
         } catch (e: Exception) {
             toast(getString(R.string.space_status_load_failed, e.message ?: ""))
         }
+    }
+}
+
+/** 编辑账号级附件落盘目录:表单输入相对目录,保存后立即在服务端建好实体目录。 */
+internal fun SpaceActivity.showDropDirEdit(current: String) {
+    sheets.show {
+        FormSheet(
+            state = FormSheetState(
+                title = getString(R.string.space_drop_dir_title),
+                subtitle = getString(R.string.space_drop_dir_hint),
+                fields = listOf(FormField(
+                    hint = getString(R.string.space_drop_dir_field),
+                    initial = current,
+                )),
+                actions = listOf(
+                    FormAction(
+                        label = getString(R.string.action_save),
+                        style = FormActionStyle.Primary,
+                    ) { values, _ ->
+                        val dir = values.firstOrNull().orEmpty().trim()
+                        lifecycleScope.launch {
+                            try {
+                                val saved = withContext(Dispatchers.IO) { client.setSpaceDropDir(dir) }
+                                sheets.dismiss()
+                                toast(getString(R.string.space_drop_dir_saved, saved))
+                            } catch (e: Exception) {
+                                toast(getString(R.string.space_action_failed, e.message ?: ""))
+                            }
+                        }
+                    },
+                    FormAction(label = getString(R.string.action_cancel), style = FormActionStyle.Tonal) { _, _ ->
+                        sheets.dismiss()
+                    },
+                ),
+            ),
+            onDismiss = { sheets.dismiss() },
+        )
     }
 }
 

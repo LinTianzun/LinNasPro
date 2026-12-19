@@ -223,6 +223,10 @@ func (s *Server) handleSpaceSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.publishSpaceConvEvent(sp, conv, owner, "message", msg.Seq)
+	// 真实附件另存一份到用户指定的落盘目录(Windows 可见、不进 Nas 索引)。
+	s.mirrorSpaceAttachments(sp, owner, msg.Attachments)
+	// 图片附件异步 OCR(装了 tesseract 才生效),结果写入正文索引供搜索命中。
+	s.asyncOCRAttachments(sp, msg.Attachments)
 	out := []spaceMessage{msg}
 	s.applySpaceAliases(out)
 	writeJSON(w, http.StatusOK, out[0])
@@ -621,6 +625,7 @@ func (s *Server) handleSpaceForward(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, m := range msgs {
 		s.publishSpaceConvEvent(sp, req.ToConv, owner, "message", m.Seq)
+		s.mirrorSpaceAttachments(sp, owner, m.Attachments)
 	}
 	s.applySpaceAliases(msgs)
 	writeJSON(w, http.StatusOK, map[string]any{"messages": msgs})

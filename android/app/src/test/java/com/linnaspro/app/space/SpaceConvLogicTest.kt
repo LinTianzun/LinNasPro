@@ -19,6 +19,7 @@ import com.linnaspro.app.ui.space.conversationUnreadTotal
 import com.linnaspro.app.ui.space.newConversationMembers
 import com.linnaspro.app.ui.space.nextBulkProgress
 import com.linnaspro.app.ui.space.peerDeviceSummary
+import com.linnaspro.app.ui.space.pickDefaultConv
 import com.linnaspro.app.ui.space.recordOutcome
 import com.linnaspro.app.ui.space.sortConversations
 import com.linnaspro.app.ui.space.unreadBadge
@@ -192,4 +193,25 @@ class SpaceConvLogicTest {
         assertEquals(1, next.done)
         assertEquals(2, nextBulkProgress(bulkProgress(1, 2)).done)
     }
+
+    @Test
+    fun pickDefaultConvPrefersMostRecentlyUpdated() {
+        val self = conv("self:me", SpaceConversation.SELF, updated = "2026-01-01T00:00:00Z")
+        val group = conv("g1", SpaceConversation.GROUP, updated = "2026-12-19T12:00:00Z")
+        val direct = conv("d1", SpaceConversation.DIRECT, updated = "2026-06-01T00:00:00Z")
+        assertEquals("g1", pickDefaultConv(listOf(self, group, direct))?.id)
+        assertNull(pickDefaultConv(emptyList()))
+    }
+
+    @Test
+    fun pickDefaultConvFallsBackToLastCreated() {
+        val a = conv("a", SpaceConversation.GROUP, updated = "2026-12-19T12:00:00Z").copy(
+            last = SpaceConversationLast(1, "", "text", 100, "x"),
+        )
+        val b = conv("b", SpaceConversation.GROUP, updated = "2026-12-19T12:00:00Z").copy(
+            last = SpaceConversationLast(2, "", "text", 200, "x"),
+        )
+        assertEquals("b", pickDefaultConv(listOf(a, b))?.id)
+    }
+
 }

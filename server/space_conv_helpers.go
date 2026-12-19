@@ -205,6 +205,13 @@ func spaceSchemaV2(ex schemaExecer) error {
 			updated      INTEGER NOT NULL,
 			PRIMARY KEY(owner, device_id, conv_id)
 		)`,
+		// 每账号的附件落盘子目录(相对 DataDir/space/drop);不在任何存储库下,
+		// 因此不进文件浏览/媒体索引,但 Windows 资源管理器可见真实文件。
+		`CREATE TABLE IF NOT EXISTS space_drop_dirs (
+			owner  TEXT PRIMARY KEY,
+			dir    TEXT NOT NULL DEFAULT '',
+			updated INTEGER NOT NULL
+		)`,
 	}
 	for _, q := range stmts {
 		if _, err := ex.Exec(q); err != nil {
@@ -216,6 +223,27 @@ func spaceSchemaV2(ex schemaExecer) error {
 	// 导致整个对话空间 503(1.18.84 的真实事故)。
 	if err := ensureSpaceMessageColumns(ex); err != nil {
 		return err
+	}
+	// 图片 OCR 文本列(可选):老库补列,装了 tesseract 时异步写入,供消息搜索命中图片内容。
+	// 注意:极老的库可能还没有 space_attachments 表(该表由 baseline 建),此时跳过,
+	// 下次打开库时 spaceSchemaV2 仍会重跑补列,不会遗漏。
+	rows, err := ex.Query(`SELECT count(*) FROM sqlite_master WHERE type='table' AND name='space_attachments'`)
+	if err != nil {
+		return err
+	}
+	var attTable int
+	if rows.Next() {
+		if err := rows.Scan(&attTable); err != nil {
+			_ = rows.Close()
+			return err
+		}
+	}
+	_ = rows.Close()
+	if attTable > 0 {
+		if _, err := ex.Exec(`ALTER TABLE space_attachments ADD COLUMN ocr_text TEXT NOT NULL DEFAULT ''`); err != nil &&
+			!strings.Contains(err.Error(), "duplicate column") {
+			return err
+		}
 	}
 	if _, err := ex.Exec(`CREATE INDEX IF NOT EXISTS idx_space_msg_conv ON space_messages(conv_id, seq)`); err != nil {
 		return err

@@ -17,6 +17,7 @@ import SpaceContextDrawer, { type DrawerFile, type DrawerDevice } from './SpaceC
 import SpaceForwardViewer from './SpaceForwardViewer.vue'
 import {
   conversations,
+  getSpaceDropDir,
   getSpaceMessage,
   listSpaceMessages,
   openSpaceEvents,
@@ -26,6 +27,7 @@ import {
   recallSpaceMessage,
   restoreSpaceMessage,
   sendSpaceMessage,
+  setSpaceDropDir,
   softDeleteSpaceMessage,
   starSpaceMessage,
   uploadSpaceAttachment,
@@ -37,12 +39,12 @@ import { fmtTime, fileIcon } from '@/lib/format'
 import { highlightParts } from '@/lib/highlight'
 import {
   isImageAttachment,
+  clientIdForDevice,
   isMine,
   maxSeq,
   mergeMessages,
   messageCopyText,
   messageSnippet,
-  newClientId,
 } from '@/lib/space'
 import { localDeviceId } from '@/lib/device'
 import { toast, toastAction } from '@/stores/toast'
@@ -52,7 +54,9 @@ import {
   canCopyImage,
   conversationSubtitle,
   conversationTitle,
+  dayDividers,
   memberName,
+  pickDefaultConvId,
 } from './spaceModel'
 import { formatFileSize, thumbUrlOf } from './spaceFiles'
 import { useSpaceBatch } from './useSpaceBatch'
@@ -100,8 +104,8 @@ async function loadConversations(): Promise<void> {
     convLoading.value = false
   }
   if (!activeConvId.value || !convs.value.some((c) => c.id === activeConvId.value)) {
-    const self = convs.value.find((c) => c.kind === 'self')
-    activeConvId.value = self?.id ?? convs.value[0]?.id ?? 'self'
+    // 进入时默认打开最近活跃的会话,而非固定「我的设备」。
+    activeConvId.value = pickDefaultConvId(convs.value) || 'self'
   }
 }
 
@@ -386,17 +390,49 @@ const drawerDevices = computed<DrawerDevice[]>(() => {
   if (list.length === 0) list.push({ name: '本机 · Web', platform: 'pc', online: true, current: true })
   return list
 })
-const myDeviceName = 'my_device'
-const dropPath = computed(() => {
-  const t = activeConv.value?.title || myDeviceName
-  return `/Storage/Chat/${t || 'my_device'}/`
-})
+/** 账号级落盘目录(服务端真实配置);读取失败时回落到展示默认值。 */
+const dropDir = ref('Chat/my_device')
+const dropPath = computed(() => `/Storage/${dropDir.value}/`)
+const dropEditOpen = ref(false)
+const dropEditValue = ref('')
+const dropSaving = ref(false)
+
+async function loadDropDir(): Promise<void> {
+  try {
+    const r = await getSpaceDropDir()
+    dropDir.value = r.dir || r.default || 'Chat/my_device'
+  } catch {
+    // 旧服务端没有该接口时保留默认值,不影响其它功能。
+  }
+}
+
+function openDropEdit(): void {
+  dropEditValue.value = dropDir.value
+  dropEditOpen.value = true
+}
+
+async function saveDropDir(): Promise<void> {
+  if (dropSaving.value) return
+  dropSaving.value = true
+  try {
+    const r = await setSpaceDropDir(dropEditValue.value.trim())
+    dropDir.value = r.dir
+    dropEditOpen.value = false
+    toast('落盘目录已更新', 'ok')
+  } catch (e) {
+    toast(errText(e, '保存落盘目录失败'), 'err')
+  } finally {
+    dropSaving.value = false
+  }
+}
 const archivedBytes = computed(() => drawerFiles.value.reduce((n, f) => n + f.size, 0))
 const retentionDays = 90
 const quotaBytes = computed(() => 0)
 
 /** 只看收藏：从服务端真实 starred 字段过滤。 */
 const visibleMsgs = computed(() => (rx.starOnly.value ? msgs.value.filter((m) => m.starred) : msgs.value))
+/** 日期分隔条：跨天时在首条消息前插入，与设计稿一致。 */
+const dividers = computed(() => dayDividers(visibleMsgs.value))
 
 // slash 命令
 const slashOpen = ref(false)
@@ -659,7 +695,7 @@ function applySent(m: SpaceMessage) {
 async function sendText() {
   const text = draft.value.trim()
   if (!text || sending.value) return
-  const clientId = newClientId()
+  const clientId = clientIdForDevice(myDeviceId)
   const replyTo = replyTarget.value?.seq
   sending.value = true
   try {
@@ -693,7 +729,7 @@ async function uploadAndSend(file: File) {
     toast('请等待当前文件上传完成', 'info')
     return
   }
-  const clientId = newClientId()
+  const clientId = clientIdForDevice(myDeviceId)
   const text = draft.value.trim()
   const replyTo = replyTarget.value?.seq
   uploading.value = { name: file.name, pct: 0 }
@@ -905,6 +941,7 @@ function onVisibility() {
 }
 
 onMounted(async () => {
+  void loadDropDir()
   await loadConversations()
   await loadLatest()
   connectEvents()
@@ -951,6 +988,9 @@ onBeforeUnmount(() => {
                 <LnIcon name="x" :size="13" />
               </button>
             </label>
+            <button class="sp2__icon" :class="{ on: selectMode }" type="button" title="多选消息" @click="selectMode ? exitSelect() : enterSelect()">
+              <LnIcon name="square" :size="16" />
+            </button>
             <button class="sp2__icon" :class="{ on: rx.starOnly.value }" type="button" title="只看收藏" @click="rx.toggleStarOnly()">
               <LnIcon name="star" :size="16" />
             </button>
@@ -1059,9 +1099,9 @@ onBeforeUnmount(() => {
           />
 
           <template v-else>
+            <template v-for="m in visibleMsgs" :key="m.seq">
+            <div v-if="dividers.has(m.seq)" class="msg-day"><span>{{ dividers.get(m.seq) }}</span></div>
             <div
-              v-for="m in visibleMsgs"
-              :key="m.seq"
               :ref="(el) => setMsgRef(m.seq, el as HTMLElement)"
               class="msg-row-wrap"
             >
@@ -1110,6 +1150,7 @@ onBeforeUnmount(() => {
                 </button>
               </div>
             </div>
+            </template>
 
             <!-- 发送失败待重试 -->
             <article v-for="f in failed" :key="f.clientId" class="msg msg--mine msg--failed">
@@ -1132,10 +1173,10 @@ onBeforeUnmount(() => {
           <span class="composer__bar"><i :style="{ width: `${Math.round(uploading.pct * 100)}%` }" /></span>
         </div>
         <div class="composer__strip">
-          <button class="composer__path" type="button" title="附件默认落盘目录" @click="copyText(dropPath)">
+          <button class="composer__path" type="button" title="点击修改附件落盘目录" @click="openDropEdit">
             <LnIcon name="drive" :size="14" />
             <span>附件落盘：{{ dropPath }}</span>
-            <LnIcon name="link" :size="11" />
+            <LnIcon name="edit" :size="11" />
           </button>
           <div v-if="replyTarget" class="composer__reply">
             <span class="composer__reply-text">回复 {{ senderLabel(replyTarget) }}：{{ messageSnippet(replyTarget) }}</span>
@@ -1245,6 +1286,30 @@ onBeforeUnmount(() => {
       <template #footer>
         <LnBtn variant="ghost" @click="batchDeleteOpen = false">取消</LnBtn>
         <LnBtn variant="danger" :loading="batchDeleting" @click="confirmBatchDelete">删除</LnBtn>
+      </template>
+    </LnModal>
+
+    <!-- 附件落盘目录：用户自己指定，服务端实体目录 Windows 可见、不进 Nas 索引 -->
+    <LnModal :model-value="dropEditOpen" title="附件落盘目录" width="440px" @update:model-value="dropEditOpen = $event">
+      <div class="drop-edit">
+        <label class="drop-edit__label" for="drop-dir-input">相对目录（位于数据目录 space/drop 下）</label>
+        <input
+          id="drop-dir-input"
+          v-model="dropEditValue"
+          class="drop-edit__input"
+          type="text"
+          maxlength="120"
+          placeholder="Chat/my_device"
+          @keydown.enter.prevent="saveDropDir"
+        />
+        <p class="drop-edit__hint">
+          发送的图片 / 文件会另存一份到这里，用原文件名；Windows 资源管理器可直接打开，
+          但不会出现在 LinNasPro 的文件浏览与搜索里。留空恢复默认 <code>Chat/my_device</code>。
+        </p>
+      </div>
+      <template #footer>
+        <LnBtn variant="ghost" @click="dropEditOpen = false">取消</LnBtn>
+        <LnBtn variant="primary" :loading="dropSaving" @click="saveDropDir">保存</LnBtn>
       </template>
     </LnModal>
 

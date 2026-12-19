@@ -31,6 +31,7 @@ import com.linnaspro.app.ui.space.conversationSubtitle
 import com.linnaspro.app.ui.space.conversationTitle
 import com.linnaspro.app.ui.space.newConversationMembers
 import com.linnaspro.app.ui.space.peerDeviceSummary
+import com.linnaspro.app.ui.space.pickDefaultConv
 import com.linnaspro.app.ui.space.sortConversations
 import com.linnaspro.app.ui.space.validateNewConversation
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,28 @@ import java.io.IOException
  */
 
 // ---- 会话列表 ----
+
+/**
+ * 进入对话空间时默认打开最近活跃的会话(而非固定 self)。
+ * 只在尚未选定会话(activeConv 为空)时生效,避免覆盖用户后续选择;
+ * 只设置会话元信息、不触发加载,由调用方随后统一 loadLatest,避免重复拉流。
+ * 拉取失败时静默回落 self。
+ */
+internal suspend fun SpaceActivity.bootstrapDefaultConversation() {
+    if (activeConv.isNotEmpty()) return
+    val loaded = try {
+        withContext(Dispatchers.IO) { client.spaceConversations() }
+    } catch (e: Exception) {
+        emptyList<SpaceConversation>()
+    }
+    if (loaded.isEmpty()) return
+    conversations = sortConversations(loaded)
+    val target = pickDefaultConv(conversations) ?: return
+    if (target.isSelf) return
+    activeConv = target.id
+    convKind = target.kind
+    convTitleText = conversationTitle(target, getString(R.string.space_self_devices))
+}
 
 /** 打开会话切换弹层:自会话置顶,其余按更新时间倒序;末尾给「新建会话」与「会话设置」。 */
 internal fun SpaceActivity.openConversationSheet() {

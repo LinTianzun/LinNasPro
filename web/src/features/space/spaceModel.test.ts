@@ -14,6 +14,7 @@ import {
   conversationSubtitle,
   conversationTitle,
   defaultZipFilename,
+  filterConversations,
   deviceMemberKey,
   downloadSummary,
   groupConversations,
@@ -21,6 +22,7 @@ import {
   memberName,
   newConversationCandidates,
   parseZipFilename,
+  pickDefaultConvId,
   sumUnread,
   toggleSelected,
 } from './spaceModel'
@@ -274,3 +276,49 @@ describe('parseZipFilename', () => {
   })
 })
 
+
+describe('pickDefaultConvId', () => {
+  it('空列表返回空串', () => {
+    expect(pickDefaultConvId([])).toBe('')
+  })
+
+  it('取 updated 最大的会话，而不是 self / 第一项', () => {
+    const list = [
+      conv({ id: 'self', kind: 'self', updated: 100 }),
+      conv({ id: 'g1', kind: 'group', updated: 300 }),
+      conv({ id: 'd1', kind: 'direct', updated: 200 }),
+    ]
+    expect(pickDefaultConvId(list)).toBe('g1')
+  })
+
+  it('updated 相同时按最后消息时间兜底', () => {
+    const list = [
+      conv({ id: 'a', updated: 100, last: { seq: 1, text: '', kind: 'text', created: 50, sender: '' } }),
+      conv({ id: 'b', updated: 100, last: { seq: 2, text: '', kind: 'text', created: 80, sender: '' } }),
+    ]
+    expect(pickDefaultConvId(list)).toBe('b')
+  })
+
+  it('updated 与 last 都缺失时保持第一项', () => {
+    expect(pickDefaultConvId([conv({ id: 'first' }), conv({ id: 'second' })])).toBe('first')
+  })
+
+describe('filterConversations', () => {
+  const list = [
+    conv({ id: 'a', kind: 'group', title: '家庭群', members: [member('u1', '小明')], last: { seq: 1, text: '今晚吃饭', kind: 'text', created: 1, sender: 'u1' } }),
+    conv({ id: 'b', kind: 'direct', title: '', members: [member('u2', '小红')], last: { seq: 2, text: '文件收到了', kind: 'text', created: 2, sender: 'u2' } }),
+  ]
+
+  it('空关键词原样返回', () => {
+    expect(filterConversations(list, '  ')).toBe(list)
+  })
+
+  it('按标题 / 成员 / 最近消息匹配且大小写不敏感', () => {
+    expect(filterConversations(list, '家庭').map((c) => c.id)).toEqual(['a'])
+    expect(filterConversations(list, '小红').map((c) => c.id)).toEqual(['b'])
+    expect(filterConversations(list, '吃饭').map((c) => c.id)).toEqual(['a'])
+    expect(filterConversations(list, 'no-match')).toEqual([])
+  })
+})
+
+})

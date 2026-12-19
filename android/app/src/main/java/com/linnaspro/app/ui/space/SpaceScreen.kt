@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -116,6 +117,20 @@ private fun SpaceTopBar(a: SpaceActivity) {
                 .clickable { a.finish() }
                 .padding(horizontal = 8.dp, vertical = 10.dp),
         )
+        // 会话头像:对齐 Web 三栏设计里的圆角首字母块,点击可切换会话。
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(LinNasRadius.SM.dp))
+                .background(lin.primary)
+                .clickable { a.openConversationSheet() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                (a.convTitleText.ifBlank { stringResource(R.string.space_self_devices) }).take(1),
+                style = LinNasType.bodySmall.copy(color = lin.onPrimary),
+            )
+        }
         Text(
             a.convTitleText.ifBlank { stringResource(R.string.space_self_devices) },
             style = LinNasType.title.copy(color = lin.text),
@@ -123,7 +138,7 @@ private fun SpaceTopBar(a: SpaceActivity) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 4.dp)
+                .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(LinNasRadius.SM.dp))
                 .clickable { a.openConversationSheet() }
                 .padding(vertical = 8.dp),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SpaceAttachment, SpaceMessage } from '@/api/modules/space'
 import {
+  clientIdForDevice,
   isAudioAttachment,
   isImageAttachment,
   isMine,
@@ -123,6 +124,17 @@ describe('isMine', () => {
 
   it('没有设备标识的旧消息按对端处理', () => {
     expect(isMine(msg(1), 'did-a')).toBe(false)
+  })
+
+  it('deviceId 变化后用 clientId 里的设备前缀兜底认出本机消息', () => {
+    const cid = clientIdForDevice('did-a-abcdef0123456789')
+    const stale = { ...msg(3), deviceId: 'old-device', clientId: cid }
+    expect(isMine(stale, 'did-a-abcdef0123456789')).toBe(true)
+    expect(isMine(stale, 'did-b-9999999999999999')).toBe(false)
+  })
+
+  it('旧格式 clientId 不误判为本机', () => {
+    expect(isMine({ ...msg(4), clientId: 'plain-uuid' }, 'did-a')).toBe(false)
   })
 })
 

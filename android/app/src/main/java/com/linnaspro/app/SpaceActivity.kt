@@ -129,6 +129,15 @@ class SpaceActivity : AppCompatActivity() {
             }
         }
 
+    /** 系统照片选择器多选图片(Android 13+ 无需全库权限,旧版自动退化文档选择器)。 */
+    internal val pickVisual =
+        registerForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(100)) { uris ->
+            if (uris.isEmpty()) return@registerForActivityResult
+            lifecycleScope.launch {
+                for (uri in uris) uploadOne(uri)
+            }
+        }
+
     /**
      * 是否本机发出的消息:两端同为同一账号,只能按发送端设备 ID 区分。
      *
@@ -160,6 +169,8 @@ class SpaceActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         syncJob = lifecycleScope.launch {
+            // 进入时默认定位到最近活跃的会话(而非固定「我的设备」),串行后再拉消息。
+            bootstrapDefaultConversation()
             loadLatest()
             startSse()
             // SSE 正常时只靠推送;断线后此循环以 10 秒间隔兜底补齐。

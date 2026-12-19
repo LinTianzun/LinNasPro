@@ -485,6 +485,24 @@ internal fun LinNasProClient.spaceConversations(): List<SpaceConversation> {
     return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.toSpaceConversation() }
 }
 
+/** 附件落盘目录(按账号,相对数据目录 space/drop)。 */
+internal data class SpaceDropDir(val dir: String, val defaultDir: String)
+
+/** GET /api/space/drop-dir */
+internal fun LinNasProClient.spaceDropDir(): SpaceDropDir {
+    val o = JSONObject(get("/api/space/drop-dir"))
+    return SpaceDropDir(
+        dir = o.optString("dir"),
+        defaultDir = o.optString("default", "Chat/my_device"),
+    )
+}
+
+/** POST /api/space/drop-dir */
+internal fun LinNasProClient.setSpaceDropDir(dir: String): String {
+    val o = JSONObject(post("/api/space/drop-dir", JSONObject().put("dir", dir).toString()))
+    return o.optString("dir", dir)
+}
+
 /** GET /api/space/peers:可对话的账号及其设备。 */
 internal fun LinNasProClient.spacePeers(): List<SpacePeer> {
     val o = JSONObject(get("/api/space/peers"))

@@ -66,9 +66,15 @@ export function messageSnippet(m: SpaceMessage, max = 60): string {
   return runes.length > max ? `${runes.slice(0, max).join('')}…` : text
 }
 
-/** 消息是否由本机设备发出(按 deviceId 判断;没有设备标识的旧消息按对端处理)。 */
+/**
+ * 消息是否由本机设备发出。
+ * 优先按 deviceId 精确匹配；deviceId 变化（清了 localStorage / 换浏览器）时，
+ * 用持久化在 clientId 里的设备前缀兜底，避免「我发的消息也跑左边」。
+ */
 export function isMine(m: SpaceMessage, myDeviceId: string): boolean {
-  return !!myDeviceId && !!m.deviceId && m.deviceId === myDeviceId
+  if (!myDeviceId) return false
+  if (m.deviceId && m.deviceId === myDeviceId) return true
+  return clientIdIsMine(m.clientId, myDeviceId)
 }
 
 /** 来源端展示文案,例如「PC · Chrome · Windows」「Android · Pixel 7」。 */
@@ -86,4 +92,20 @@ export function newClientId(): string {
   const c = globalThis.crypto as Crypto | undefined
   if (c && typeof c.randomUUID === 'function') return c.randomUUID()
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/**
+ * 本机发出的 clientId 前缀：把稳定设备 ID 编进 clientId 一起持久化到服务端，
+ * 这样即使浏览器 localStorage 被清、deviceId 变化，历史消息仍能靠 clientId 认出「我发的」。
+ * 用冒号分隔且只取前 12 位，避免过长；设备 ID 本身是 UUID/随机串，冒号不会出现在其中。
+ */
+export function clientIdForDevice(myDeviceId: string): string {
+  return `d:${myDeviceId.slice(0, 12)}:${newClientId()}`
+}
+
+/** clientId 是否由指定本机发出（兼容旧格式：不含设备前缀时不误判）。 */
+export function clientIdIsMine(clientId: string | undefined, myDeviceId: string): boolean {
+  if (!clientId || !myDeviceId) return false
+  const prefix = `d:${myDeviceId.slice(0, 12)}:`
+  return clientId.startsWith(prefix)
 }

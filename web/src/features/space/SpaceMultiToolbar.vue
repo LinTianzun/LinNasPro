@@ -34,7 +34,8 @@ const emit = defineEmits<{
 </template>
 
 <style scoped>
-.mtool { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; background: var(--l-ink); color: var(--l-on-primary); padding: 6px 10px 6px 14px; border-radius: var(--radius-pill); border: 1px solid var(--l-outline); box-shadow: var(--sh-ink-3); z-index: 40; font-size: var(--fs-xs); max-width: calc(100% - 32px); overflow-x: auto; }
+/* 文档流内工具条:放在聊天头与消息列表之间,不再用绝对定位浮在消息上遮住选中 checkbox。 */
+.mtool { position: relative; display: flex; align-items: center; gap: 6px; margin: 8px 12px 0; background: var(--l-ink); color: var(--l-on-primary); padding: 6px 10px 6px 14px; border-radius: var(--radius-pill); border: 1px solid var(--l-outline); box-shadow: var(--sh-ink-3); font-size: var(--fs-xs); max-width: calc(100% - 24px); overflow-x: auto; flex: none; }
 .mtool__count { white-space: nowrap; margin-right: 2px; }
 .mtool__count b { color: var(--l-primary); }
 .mtool [role="button"] { border: none; background: var(--l-surface-high); color: var(--l-text); padding: 5px 10px; border-radius: var(--radius-pill); font-size: var(--fs-xs); cursor: pointer; display: flex; align-items: center; gap: 4px; white-space: nowrap; }

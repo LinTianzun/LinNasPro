@@ -1,3 +1,11 @@
+## 服务端 2.0.9 / Web 2.5.70 / Android 2.4.96（2026-12-19）
+
+- **服务端 2.0.9**：对话空间附件落盘目录改为后端真实可配置——`space.db` schema V2 新增 `space_drop_dirs`（每账号一个相对目录）与 `space_attachments.ocr_text` 列；新 API `GET/POST /api/space/drop-dir`。落盘目录相对 `DataDir/space/drop/<owner>`，不在任何存储库下，因此 Windows 资源管理器可见但不进 Nas 文件浏览 / 媒体索引 / 搜索；发送的真实附件复制一份到该目录（原文件名，重名追加 `-2`），复制失败只记日志不丢消息。新增可选 OCR：系统装了 tesseract 时异步识别图片写入 `ocr_text`，搜索 SQL 同步命中，未装静默降级、不引入新依赖；OCR 并发用信号量限制为 2，避免批量图片打满 CPU。新增 `space_drop_test.go` 3 项、`space_ocr_test.go` 2 项；修复极老库升级无 `space_attachments` 表时补列报错。
+- **Web 2.5.70**：对话空间视觉精致化与细节对齐——会话侧栏顶部与主对话顶部对齐、补会话计数与「筛选会话」输入（标题/成员/最近消息摘要匹配）；消息按天插入日期 pill；多选按钮改为顶部常驻、多选工具条改文档流内元素不再遮住选中框；输入区改整体圆角卡；附件落盘路径显示为可点击 pill，点开编辑落盘目录并调用新 API；进入对话空间默认定位最新会话（按 updated/last.created）；消息左右分栏增加 `clientId` 设备前缀兜底，修复双方都跑左边。`spaceModel.ts` 新增 `filterConversations` / `pickDefaultConvId` / `dayDividers`，`space.ts` 新增 `clientIdForDevice` / `clientIdIsMine` / `isMine` 及落盘目录 API，补纯函数单测与 e2e「会话筛选 / 日期分隔 / 落盘编辑」1 项。
+- **Android 2.4.96（versionCode 307）**：对话空间视觉对齐 Web 新设计语言——顶栏补会话头像、输入区加相册多选图片入口（`PickMultipleVisualMedia`）；图片附件改为站内看图 `ImageActivity`（不再跳系统浏览器），图片卡片锁定高度不再撑破气泡；进入对话空间默认定位最新会话；账号落盘目录可通过设置入口编辑（`ClientSpace.kt` 新增 drop-dir API）。站内看图 URL 不拼令牌、走 Coil 的 X-Token 拦截器，符合 B7 安全约定。新增 `SpaceConvLogicTest` 2 项，补齐中英字符串资源。
+- **版本与发版**：服务端 **2.0.9**、Web **2.5.70**、Android **2.4.96（versionCode 307）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.9-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.96-release.apk` 与 `android-version.json`。
+- **测试**：Web Vitest **118 文件 / 873 例**全绿、`npm run build` 通过、`e2e` 281 项全绿（含 `space-redesign.spec.ts` 会话筛选 / 日期分隔 / 落盘编辑）；`go test ./...` / `go vet ./...` 通过；Android `:app:testDebugUnitTest` 1126 例全绿。
+
 ## 服务端 2.0.8 / Web 2.5.69 / Android 2.4.95（2026-12-19）
 
 - **服务端 2.0.8**：对话空间交互态持久化——`space.db` schema V2 扩展：`space_messages` 新增 `starred/pinned/recalled/deleted/reactions/deleted_at` 列（旧库补列迁移），新增 `space_conv_flags` 表按账号+设备+会话保存会话置顶与强制未读。新 API（`space_interactions.go` / `routes.go`）：`POST /api/space/messages/star|pin|reaction|recall|soft-delete|restore`、`POST /api/space/conversations/flags`、`GET /api/space/message`（seq 定点刷新）。语义：表情回应按设备去重且 `add=true` 幂等、每会话仅一条置顶、撤回限本人 2 分钟内、软删除/撤回 5 分钟内可撤销、软删除消息不进入普通列表与搜索、撤回正文替换为「该消息已撤回」。新增 `space_interactions_test.go` 7 项回归。

@@ -340,6 +340,18 @@ internal fun SpaceActivity.SpaceComposer() {
                 .clickable { pickFiles.launch(arrayOf("*/*")) }
                 .padding(6.dp),
         )
+        // 相册多选:系统照片选择器,一次可挑多张图片直发对话空间。
+        Icon(
+            painterResource(R.drawable.ic_image),
+            contentDescription = stringResource(R.string.space_pick_images),
+            tint = lin.primary,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(LinNasRadius.SM.dp))
+                .clickable { pickVisual.launch(androidx.activity.result.PickVisualMediaRequest(
+                    androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                .padding(6.dp),
+        )
         SpaceTextField(
             value = inputText,
             onValueChange = { inputText = it },

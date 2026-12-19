@@ -1,7 +1,7 @@
 {
   "name": "linnaspro-web",
   "private": true,
-  "version": "2.5.69",
+  "version": "2.5.70",
   "type": "module",
   "scripts": {
     "dev": "vite",

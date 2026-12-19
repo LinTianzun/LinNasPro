@@ -28,6 +28,74 @@ export function sumUnread(list: SpaceConversation[]): number {
   return list.reduce((n, c) => n + Math.max(0, Math.floor(c.unread || 0)), 0)
 }
 
+/**
+ * 计算需要在哪条消息之前插入日期分隔条：与本组上一条消息日期不同时为起点。
+ * created 是 Unix 秒；无效值按同一天处理，避免分隔条泛滥。
+ * 返回 Map<message.seq, 展示文案>。
+ */
+export function dayDividers(messages: SpaceMessage[]): Map<number, string> {
+  const out = new Map<number, string>()
+  let lastDay = ''
+  const fmt = new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  })
+  for (const m of messages) {
+    const sec = Number(m.created) || 0
+    const day = sec > 0 ? new Date(sec * 1000).toDateString() : ''
+    if (day && day !== lastDay) {
+      out.set(m.seq, fmt.format(new Date(sec * 1000)))
+      lastDay = day
+    }
+  }
+  return out
+}
+
+/**
+ * 会话筛选（纯前端）：按标题 / 最近消息 / 副标题 / 成员名匹配，大小写不敏感。
+ * 空白关键词返回原列表（保持引用，避免无谓重渲染）。
+ */
+export function filterConversations(list: SpaceConversation[], query: string): SpaceConversation[] {
+  const q = query.trim().toLocaleLowerCase()
+  if (!q) return list
+  return list.filter((c) => {
+    const hay = [
+      conversationTitle(c),
+      lastMessageSnippet(c),
+      conversationSubtitle(c),
+      ...c.members.map((m) => m.name),
+    ]
+      .join(' ')
+      .toLocaleLowerCase()
+    return hay.includes(q)
+  })
+}
+
+/**
+ * 进入对话空间时默认打开的会话：取最近活跃（updated 最大）的一条。
+ * 不再固定选 self——用户的需求是「进来就看到最新的对话」。
+ * updated 相同/缺失时按 last.created、再按数组顺序兜底，保持稳定。
+ */
+export function pickDefaultConvId(list: SpaceConversation[]): string {
+  if (list.length === 0) return ''
+  let best = list[0]
+  let bestUpdated = Number(best.updated) || 0
+  let bestCreated = Number(best.last?.created) || 0
+  for (const c of list.slice(1)) {
+    const updated = Number(c.updated) || 0
+    const created = Number(c.last?.created) || 0
+    const newer = updated > bestUpdated || (updated === bestUpdated && created > bestCreated)
+    if (newer) {
+      best = c
+      bestUpdated = updated
+      bestCreated = created
+    }
+  }
+  return best.id
+}
+
 /** 会话成员展示名：找不到时回落到 accountKey。 */
 export function memberName(members: SpaceConversationMember[], key: string): string {
   const m = members.find((x) => x.key === key)

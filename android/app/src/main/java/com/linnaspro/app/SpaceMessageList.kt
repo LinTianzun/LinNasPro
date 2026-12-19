@@ -12,11 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -396,6 +394,9 @@ internal fun SpaceActivity.attachmentView(a: SpaceAttachment, mine: Boolean) {
     val lin = LocalLinNasColors.current
     val fg = if (mine) lin.onPrimary else lin.text
     if (a.mime.startsWith("image/")) {
+        // 图片卡片必须锁死在气泡内:固定高度 180dp + CENTER_CROP,
+        // 旧实现 fillMaxWidth + aspectRatio(4/3) 遇到长截图会把高度撑破气泡背景板。
+        // 点击查看原图走应用内 ImageActivity(缩放/保存),不再跳系统浏览器。
         AndroidView(
             factory = { ctx ->
                 android.widget.ImageView(ctx).apply {
@@ -412,12 +413,11 @@ internal fun SpaceActivity.attachmentView(a: SpaceAttachment, mine: Boolean) {
             },
             modifier = Modifier
                 .padding(top = 6.dp)
-                .fillMaxWidth()
                 .widthIn(max = 210.dp)
-                .heightIn(max = 210.dp)
-                .aspectRatio(4f / 3f)
+                .height(180.dp)
+                .clip(RoundedCornerShape(LinNasRadius.SM.dp))
                 .combinedClickable(
-                    onClick = { openExternally(a) },
+                    onClick = { openImageAttachment(a) },
                     onLongClick = { showAttachmentActions(a) },
                 ),
         )

@@ -104,6 +104,21 @@ fun sortConversations(items: List<SpaceConversation>): List<SpaceConversation> {
     )
 }
 
+/**
+ * 进入对话空间时默认打开的会话：取最近活跃（updated 最大）的一条，
+ * 而不是固定 self。updated 相同则按最后消息时间兜底，再相同保持第一项。
+ */
+fun pickDefaultConv(items: List<SpaceConversation>): SpaceConversation? {
+    if (items.isEmpty()) return null
+    var best = items[0]
+    for (c in items.drop(1)) {
+        val newer = c.updated > best.updated ||
+            (c.updated == best.updated && (c.last?.created ?: 0L) > (best.last?.created ?: 0L))
+        if (newer) best = c
+    }
+    return best
+}
+
 /** 所有会话未读之和(用于入口角标)。 */
 fun conversationUnreadTotal(items: List<SpaceConversation>): Int =
     items.sumOf { it.unread.coerceAtLeast(0) }

@@ -2303,4 +2303,10 @@
     <string name="space_conv_unpin">取消置顶会话</string>
     <string name="space_conv_mark_unread">标为未读</string>
     <string name="space_delete_undo">消息已删除</string>
+    <string name="space_drop_dir_label">附件落盘：%1$s</string>
+    <string name="space_drop_dir_title">附件落盘目录</string>
+    <string name="space_drop_dir_hint">相对数据目录 space/drop。发送的图片/文件另存一份，Windows 可见但不进 Nas 文件索引。</string>
+    <string name="space_drop_dir_field">相对目录（留空恢复默认）</string>
+    <string name="space_drop_dir_saved">落盘目录已设为 %1$s</string>
+    <string name="space_pick_images">从相册多选图片</string>
 </resources>

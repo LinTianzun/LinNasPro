@@ -23,6 +23,7 @@ import { toast } from '@/stores/toast'
 import {
   conversationSubtitle,
   conversationTitle,
+  filterConversations,
   groupConversations,
   lastMessageSnippet,
   newConversationCandidates,
@@ -42,7 +43,10 @@ const emit = defineEmits<{
   changed: []
 }>()
 
-const grouped = computed(() => groupConversations(props.conversations))
+/** 会话筛选（纯前端）：按标题 / 成员名 / 最近消息摘要匹配，大小写不敏感。 */
+const filterQ = ref('')
+const visibleConversations = computed(() => filterConversations(props.conversations, filterQ.value))
+const grouped = computed(() => groupConversations(visibleConversations.value))
 
 const AV_TONES = [
   'linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #7c3aed))',
@@ -232,13 +236,28 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
 <template>
   <aside class="spc">
     <div class="spc__hd">
-      <span class="spc__hd-title">会话</span>
+      <span class="spc__hd-title">会话 <em class="spc__hd-count">{{ conversations.length }}</em></span>
       <LnBtn size="sm" variant="ghost" icon="plus" title="新建会话" @click="openNew">新建</LnBtn>
+    </div>
+
+    <div class="spc__filter">
+      <LnIcon name="search" :size="14" class="spc__filter-ic" />
+      <input v-model="filterQ" class="spc__filter-in" type="search" placeholder="筛选会话..." />
+      <span v-if="filterQ" role="button" tabindex="0" class="spc__filter-x" title="清空筛选" @click="filterQ = ''" @keydown.enter.stop.prevent="filterQ = ''">
+        <LnIcon name="x" :size="13" />
+      </span>
     </div>
 
     <div class="spc__body">
       <LnEmptyState
-        v-if="!loading && conversations.length === 0"
+        v-if="!loading && visibleConversations.length === 0 && filterQ"
+        compact
+        icon="search"
+        title="没有匹配的会话"
+        hint="换个关键词试试。"
+      />
+      <LnEmptyState
+        v-else-if="!loading && conversations.length === 0"
         compact
         icon="chat"
         title="还没有会话"
@@ -465,7 +484,49 @@ async function toggleConvFlag(cv: SpaceConversation, key: 'pinned' | 'unread'): 
   padding: 8px 10px;
   border-bottom: var(--stroke) solid var(--l-outline);
 }
-.spc__hd-title { font-size: var(--fs-sm); font-weight: 700; }
+.spc__hd-title { font-size: var(--fs-sm); font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.spc__hd-count {
+  font-style: normal;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--l-text-dim);
+  background: var(--l-surface-high);
+  border-radius: var(--radius-pill);
+  padding: 1px 7px;
+}
+.spc__filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 8px 8px 2px;
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high);
+}
+.spc__filter:focus-within { border-color: var(--l-primary); }
+.spc__filter-ic { position: absolute; left: 9px; color: var(--l-text-dim); pointer-events: none; }
+.spc__filter-in {
+  width: 100%;
+  height: 32px;
+  padding: 0 28px 0 30px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--l-text);
+  font-size: var(--fs-sm);
+}
+.spc__filter-x {
+  position: absolute;
+  right: 7px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+  cursor: pointer;
+}
+.spc__filter-x:hover { background: var(--l-surface); color: var(--l-text); }
 .spc__body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .spc__group { display: flex; flex-direction: column; gap: 2px; }
 .spc__group-hd {

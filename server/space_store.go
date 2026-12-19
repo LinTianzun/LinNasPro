@@ -908,8 +908,9 @@ func (st *spaceStore) search(owner, q string, limit int) ([]spaceMessage, error)
 	rows, err := st.db.Query(`SELECT `+spaceMessageColumns+` FROM space_messages m
 		WHERE m.owner = ? AND m.deleted = 0 AND (m.body LIKE ? ESCAPE '\' OR EXISTS (
 			SELECT 1 FROM space_attachments a
-			WHERE a.owner = m.owner AND a.message_seq = m.seq AND a.name LIKE ? ESCAPE '\'))
-		ORDER BY m.seq DESC LIMIT ?`, owner, pattern, pattern, limit)
+			WHERE a.owner = m.owner AND a.message_seq = m.seq
+			  AND (a.name LIKE ? ESCAPE '\' OR a.ocr_text LIKE ? ESCAPE '\')))
+		ORDER BY m.seq DESC LIMIT ?`, owner, pattern, pattern, pattern, limit)
 	if err != nil {
 		return nil, err
 	}

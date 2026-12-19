@@ -18,7 +18,7 @@ const conv = {
 }
 
 const messages = [
-  { seq: 1, kind: 'text', text: '第一条消息：设备互传截图', sender: 'linlin', deviceName: '真我 GT7 Pro', platform: 'android', created: now - 200, replyTo: 0 },
+  { seq: 1, kind: 'text', text: '第一条消息：设备互传截图', sender: 'linlin', deviceName: '真我 GT7 Pro', platform: 'android', created: now - 90000, replyTo: 0 },
   { seq: 2, kind: 'text', text: '收到，我这边也同步一下', sender: 'linlin', deviceName: 'Web 端 Chrome', platform: 'web', created: now - 100, replyTo: 1, replySender: 'linlin', replyText: '第一条消息：设备互传截图' },
   { seq: 3, kind: 'text', text: '链接放这里了 https://github.com/example/repo', sender: 'linlin', deviceName: '真我 GT7 Pro', platform: 'android', created: now - 50, replyTo: 0 },
 ]
@@ -69,6 +69,12 @@ test.describe('对话空间新设计', () => {
     await page.route('**/api/space/conversations/flags', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) }),
     )
+    await page.route('**/api/space/drop-dir', (route) => {
+      if (route.request().method() === 'POST') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, dir: 'Chat/e2e' }) })
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ dir: 'Chat/my_device', default: 'Chat/my_device' }) })
+    })
 
     await login(page)
     await page.goto('/#/space')
@@ -142,6 +148,20 @@ test.describe('对话空间新设计', () => {
     await expect(page.locator('.viewer__card').first()).toBeVisible()
     await page.locator('.viewer__tab').filter({ hasText: '消息引用树' }).click({ force: true })
     await expect(page.locator('.viewer__tree')).toBeVisible()
+  })
+
+  test('会话筛选框与落盘路径入口', async ({ page }) => {
+    // 会话筛选:输入关键词过滤会话列表
+    await expect(page.locator('.spc__filter-in')).toBeVisible()
+    await page.locator('.spc__filter-in').fill('不存在的会话')
+    await expect(page.getByText('没有匹配的会话')).toBeVisible()
+    await page.locator('.spc__filter-x').click()
+    await expect(page.locator('.spc__row').first()).toBeVisible()
+    // 日期分隔条:跨天消息显示日期 pill
+    await expect(page.locator('.msg-day').first()).toBeVisible()
+    // 落盘路径 pill 可点击弹出编辑框
+    await page.locator('.composer__path').click()
+    await expect(page.locator('#drop-dir-input')).toBeVisible()
   })
 
   test('slash 命令菜单', async ({ page }) => {

@@ -318,7 +318,17 @@
   .composer__input { height: 38px; padding: 0 10px; }
   .composer__send { padding: 0 14px; }
 }
-.composer__row { display: flex; align-items: center; gap: var(--sp-2); }
+/* 输入区整体做成一张圆角卡:加号/输入框/发送同处一张卡内,比散落元素更贴近设计稿。 */
+.composer__row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 5px;
+  border-radius: var(--radius-lg);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high);
+}
+.composer__row:focus-within { border-color: var(--l-primary); }
 .composer__send { height: 40px; }
 .composer__attach {
   width: 40px;
@@ -329,10 +339,10 @@
   justify-content: center;
   border-radius: var(--radius-md);
   color: var(--l-text-dim);
-  background: var(--l-surface-high);
-  border: var(--stroke) solid var(--l-outline);
+  background: transparent;
+  border: 0;
 }
-.composer__attach:hover:not(:disabled) { color: var(--l-text); border-color: var(--l-primary); }
+.composer__attach:hover:not(:disabled) { color: var(--l-primary); background: var(--l-surface); }
 .composer__attach:disabled { opacity: 0.5; }
 .composer__input {
   flex: 1;
@@ -340,17 +350,17 @@
   height: 40px;
   padding: 0 12px;
   border-radius: var(--radius-sm);
-  border: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
+  border: 0;
+  background: transparent;
   color: var(--l-text);
   font-size: var(--fs-sm);
   line-height: 20px;
   padding-top: 10px;
   resize: none;
   overflow-y: auto;
+  outline: none;
 }
-.composer__input:focus { border-color: var(--l-primary); outline: none; }
+.composer__input:focus { outline: none; }
 .composer__prog { margin-bottom: var(--sp-2); }
 .composer__prog-text {
   display: block;
@@ -746,6 +756,16 @@
 .spfiles__acts { display: flex; align-items: center; gap: 4px; flex: none; }
 
 /* ===== 一期新设计：消息行包装 / 保存按钮 ===== */
+/* 日期分隔条：跨天时在首条消息前居中显示 */
+.msg-day { display: flex; align-items: center; justify-content: center; margin: 12px 0 8px; }
+.msg-day span {
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  background: var(--l-surface-high);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-pill);
+  padding: 2px 12px;
+}
 .msg-row-wrap { position: relative; display: flex; flex-direction: column; align-self: stretch; }
 .msg-row-wrap > .mrow { align-self: flex-start; }
 .msg-row-wrap:has(.mrow--mine) { align-items: flex-end; }
@@ -786,3 +806,20 @@
 .drop-overlay { position: absolute; inset: 0; background: var(--l-surface-high); border: 2px dashed var(--l-primary); border-radius: var(--radius-lg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--l-primary); font-weight: 500; font-size: var(--fs-md); z-index: 80; opacity: 0; pointer-events: none; transition: 0.2s; }
 .drop-overlay--show { opacity: 1; }
 .drop-overlay small { font-size: var(--fs-xs); font-weight: 400; color: var(--l-text-dim); }
+
+/* 附件落盘目录编辑弹框 */
+.drop-edit { display: flex; flex-direction: column; gap: var(--sp-2); }
+.drop-edit__label { font-size: var(--fs-xs); color: var(--l-text-dim); }
+.drop-edit__input {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high);
+  color: var(--l-text);
+  font-size: var(--fs-sm);
+  outline: none;
+}
+.drop-edit__input:focus { border-color: var(--l-primary); }
+.drop-edit__hint { font-size: var(--fs-xs); color: var(--l-text-dim); line-height: 1.6; }
+.drop-edit__hint code { font-family: monospace; color: var(--l-primary); }
