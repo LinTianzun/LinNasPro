@@ -1,5 +1,5 @@
 // 分块上传引擎 —— 移植旧版 app.js 上传管理器语义:
-// 5MiB 分块、3 并发、暂停/恢复、失败只重传该块、指数退避、409 偏移纠正(向服务端对齐)。
+// 5MiB 分块、并发数跟随服务端 maxUploads(默认 3)、暂停/恢复、失败只重传该块、指数退避、409 偏移纠正(向服务端对齐)。
 // 引擎与 UI 解耦,只通过 onChange 回调通知(节流)。
 import * as up from '@/api/modules/upload'
 import { pauseTask, resumeTask } from '@/api/modules/tasks'
@@ -38,7 +38,8 @@ interface InternalTask {
   retries: number
 }
 
-const CONCURRENCY = 3
+const DEFAULT_CONCURRENCY = 3
+const MAX_CONCURRENCY = 16
 const MAX_RETRIES = 3
 const RETRY_BASE_MS = 1000
 const NOTIFY_MS = 250
@@ -64,6 +65,8 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 export class UploadEngine {
   private tasks = new Map<string, InternalTask>()
   private running = 0
+  /** 并行上传数:跟随服务端设置(传输与限速 → 同时上传数),可运行时调整。 */
+  private concurrency = DEFAULT_CONCURRENCY
   private notifyTimer: number | null = null
   private seq = 0
 
@@ -71,6 +74,18 @@ export class UploadEngine {
 
   get activeCount(): number {
     return this.running
+  }
+
+  getConcurrency(): number {
+    return this.concurrency
+  }
+
+  /** 更新并行上传数(1..16)。调高立即多起排队任务;调低不再开新任务,已在传的跑完为止。 */
+  setConcurrency(n: number): void {
+    const next = Number.isFinite(n) ? Math.min(MAX_CONCURRENCY, Math.max(1, Math.floor(n))) : DEFAULT_CONCURRENCY
+    if (next === this.concurrency) return
+    this.concurrency = next
+    void this.pump()
   }
 
   /** 当前 pending(排队等待调度)的任务数,用于背压判断。 */
@@ -221,7 +236,7 @@ export class UploadEngine {
   // ---- 内部 ----
 
   private async pump(): Promise<void> {
-    while (this.running < CONCURRENCY) {
+    while (this.running < this.concurrency) {
       const next = Array.from(this.tasks.values()).find((t) => t.status === 'pending')
       if (!next) return
       next.status = 'uploading'

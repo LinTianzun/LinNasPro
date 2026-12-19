@@ -70,10 +70,17 @@ class P1RegressionTest {
     @Test
     fun 出队后暂停或取消要生效() {
         val s = readMain("upload/UploadService.kt")
+        // 动态并发下不再有 Semaphore 槽位:出队后先检查暂停/取消,再占用 active 名额,
+        // 保证被暂停/取消的任务既不会被改回「上传中」,也不会白占一个并行名额。
+        val dispatch = s.substringAfter("val task = queue.poll()")
+            .substringBefore("队列空且没有在跑的任务")
+        val guard = "if (task.state == ST_CANCELLED || task.state == ST_PAUSED) continue"
+        assertTrue("出队后必须重新检查暂停/取消", dispatch.contains(guard))
         assertTrue(
-            "拿到并发槽后必须重新检查暂停/取消",
-            s.contains("if (task.state == ST_CANCELLED || task.state == ST_PAUSED) {\n                slots.release()"),
+            "暂停/取消检查必须在占用并发槽之前",
+            dispatch.indexOf(guard) < dispatch.indexOf("active.incrementAndGet()"),
         )
+        assertFalse("动态并发不应再遗留 Semaphore 槽位释放", s.contains("slots.release()"))
         assertTrue(
             "uploadTask 入口也必须拒绝暂停/取消",
             s.contains("if (task.state == ST_CANCELLED || task.state == ST_PAUSED) return"),

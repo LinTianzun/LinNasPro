@@ -61,5 +61,9 @@ class UploadQueuePolicyTest {
         assertEquals(8, UploadQueuePolicy.clampConcurrency("8"))
         assertEquals(1, UploadQueuePolicy.clampConcurrency("0"))
         assertEquals(16, UploadQueuePolicy.clampConcurrency("99"))
+        // 下载并发缺省跟随服务端 maxDownloads(3),非法值归一到 1..16。
+        assertEquals(3, UploadQueuePolicy.clampConcurrency(null, 3))
+        assertEquals(6, UploadQueuePolicy.clampConcurrency("6", 3))
+        assertEquals(1, UploadQueuePolicy.clampConcurrency("-2", 3))
     }
 }

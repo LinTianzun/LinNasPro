@@ -59,12 +59,10 @@ export const OVERVIEW = {
     memSys: 134_217_728,
     upBps: 1_310_720,
     downBps: 3_355_443,
-    gc: 3,
-    heapMB: 20,
-    sysMB: 40,
-    nextGC: 60,
-    procCount: 1,
+    gcCount: 3,
+    startAt: now - 3600,
   },
+  uploads: { active: 0 },
 }
 
 /** 文件浏览：/api/ls 的三条固定条目（与 server.ts 保持一致，便于断言）。modTime 是 unix 秒（与 LsEntry 契约一致）。 */

@@ -1,10 +1,39 @@
 {
-    "versionName":  "2.4.92",
-    "versionCode":  303,
-    "file":  "linNasPro-2.4.92-release.apk",
-    "sha256":  "c3503c874602e917a91da27fab0910c1b20ea172921c6d62c20ca3de1c0538ee",
-    "notes":  "LinNasPro Android 2.4.92",
+    "versionName":  "2.4.94",
+    "versionCode":  305,
+    "file":  "linNasPro-2.4.94-release.apk",
+    "sha256":  "c5f8c23818244f046c21151248d5c5988882922ee9238bb629a1d77bc380003e",
+    "notes":  "**Web 2.5.68**：对话空间按新设计稿完成一期改造（视觉 + 纯前端功能，不动后端，配色映射到项目十主题 token）——三栏骨架（会话列表 / 聊天主区 / 右侧「空间与落盘信息」抽屉），消息行 `SpaceMessageRow.vue` 按设计重做（左右气泡、设备标签、引用块、链接卡、附件/图片/音视频、表情回应 pill、悬浮操作条、多选 checkbox、thread badge），新增置顶条 `SpacePinnedBanner.vue`、多选工具条 `SpaceMultiToolbar.vue`、详情抽屉 `SpaceContextDrawer.vue`、合并记录/引用树查看器 `SpaceForwardViewer.vue`；纯前端功能含表情回应、收藏、只看收藏、置顶、引用树/合并记录、slash 命令、拖拽/粘贴上传、导出 MD、回到底部。新增 `useSpaceReactions.ts` / `spaceTree.ts`（含环形引用兜底）及单测，`SpaceView.vue` 的 743 行 scoped CSS 抽到 `spaceView.css`（1219 行，低于 1800 守卫）；新增图标 `pin`；新增 `e2e/space-redesign.spec.ts` 8 项。\n**服务端 2.0.7 / Android 2.4.94（versionCode 305）**：随 Web 内嵌 UI 更新递增版本并重新打包；无服务端与 Android 行为改动。\n**版本与发版**：服务端 **2.0.7**、Web **2.5.68**、Android **2.4.94（versionCode 305）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.7-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.94-release.apk` 与 `android-version.json`。\n**测试**：Web Vitest **118 文件 / 862 例**全绿、`npm run build` 通过、`e2e` 279 项全绿（含 `space-redesign.spec.ts` 8 项）；`go test ./...` / `go vet ./...` 通过；Android `:app:testDebugUnitTest` 1121 例全绿。",
     "history":  [
+                    {
+                        "version":  "2.4.94",
+                        "notes":  [
+                                      "**Web 2.5.68**：对话空间按新设计稿完成一期改造（视觉 + 纯前端功能，不动后端，配色映射到项目十主题 token）——三栏骨架（会话列表 / 聊天主区 / 右侧「空间与落盘信息」抽屉），消息行 `SpaceMessageRow.vue` 按设计重做（左右气泡、设备标签、引用块、链接卡、附件/图片/音视频、表情回应 pill、悬浮操作条、多选 checkbox、thread badge），新增置顶条 `SpacePinnedBanner.vue`、多选工具条 `SpaceMultiToolbar.vue`、详情抽屉 `SpaceContextDrawer.vue`、合并记录/引用树查看器 `SpaceForwardViewer.vue`；纯前端功能含表情回应、收藏、只看收藏、置顶、引用树/合并记录、slash 命令、拖拽/粘贴上传、导出 MD、回到底部。新增 `useSpaceReactions.ts` / `spaceTree.ts`（含环形引用兜底）及单测，`SpaceView.vue` 的 743 行 scoped CSS 抽到 `spaceView.css`（1219 行，低于 1800 守卫）；新增图标 `pin`；新增 `e2e/space-redesign.spec.ts` 8 项。",
+                                      "**服务端 2.0.7 / Android 2.4.94（versionCode 305）**：随 Web 内嵌 UI 更新递增版本并重新打包；无服务端与 Android 行为改动。",
+                                      "**版本与发版**：服务端 **2.0.7**、Web **2.5.68**、Android **2.4.94（versionCode 305）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.7-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.94-release.apk` 与 `android-version.json`。",
+                                      "**测试**：Web Vitest **118 文件 / 862 例**全绿、`npm run build` 通过、`e2e` 279 项全绿（含 `space-redesign.spec.ts` 8 项）；`go test ./...` / `go vet ./...` 通过；Android `:app:testDebugUnitTest` 1121 例全绿。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.93",
+                        "notes":  [
+                                      "**服务端 2.0.6**：播放历史修复——`/api/playback/recent` 改为「先过滤隐藏媒体再按 limit 截断」，隐藏条目不再占用配额导致 Web「继续观看」只剩 1 条（`playback.go`，`hidden_test.go` 增 `TestHiddenDoesNotConsumePlaybackLimit`）。上传幂等——新增 `completedUpload` 完成记录，`complete` 响应丢失后同一 `uploadId` 重试 init/complete 幂等返回原结果，不再重新上传或产生 `(1)` 副本（`upload.go` / `upload_test.go`）。",
+                                      "**Web 2.5.67**：总览页改版——新增系统监控卡（CPU / 内存折线趋势、实时网络速率、运行指标条，5 秒轮询 `overviewFresh()` 绕过缓存）、继续观看对齐 Android 口径（取 20 条、只留视频、按更新时间取 3，回前台刷新）、KPI 数值语义色、运行中呼吸小点、卡片悬停统一、最近活动卡内滚动、左右两列 `subgrid` 逐排对齐、媒体与内容统计补第六张「全部文件」卡；纯逻辑抽到 `overviewResume.ts` / `overviewMonitor.ts` 并补单测。传输——上传引擎动态并发（`uploader.ts` 支持运行时调并发、设置保存即推送），e2e mock 补齐系统字段。修复守卫测试与并行探针的 ENOENT 竞态。",
+                                      "**Android 2.4.93（versionCode 304）**：传输——上传/下载并发改为每轮读取服务端设置、调高立即生效、调低不再开新任务（去掉固定 Semaphore / worker），失败重试复用 `uploadId` 续传 `.part`，服务端配合完成记录避免重传；上传行新增常驻「删除」按钮（取消在途、清理服务端未完成分片、移除本地记录）；设置页缓存上传/下载并发。`P1RegressionTest` 守卫改为校验动态并发语义。",
+                                      "**版本与发版**：服务端 **2.0.6**、Web **2.5.67**、Android **2.4.93（versionCode 304）**；`npm run build:embed` → `release.ps1 -ServerOnly` 产出 `release/linNasPro-server-2.0.6-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`；`release.ps1 -AndroidOnly` 产出 `release/linNasPro-2.4.93-release.apk` 与 `android-version.json`。",
+                                      "**测试**：`go test ./...` / `go vet ./...` 通过；Web Vitest **116 文件 / 852 例**全绿、`npm run build`、`e2e/overview.spec.ts` 5 项通过；Android `:app:testDebugUnitTest` **1121 例全绿**。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.92",
+                        "notes":  [
+                                      "**服务端 2.0.5**：重新构建 exe（PE GUI Subsystem=2 校验通过），`npm run build:embed` 刷新 server/ui/dist（Web 第5批 God 文件拆分后内容哈希变化）。",
+                                      "**Web 2.5.66**：第5批 God 文件拆分——BrowseView/MediaView/VaultView 各抽 1~2 个组合式函数（useBrowseAggOps / useMediaDeepLink / useMediaGroups / useVaultTransfer），纯重构不改行为，三个视图行数 3735/2599/3975 → 3308/2316/3610，均远低于 SplitGuard 上限；web build（vue-tsc+vite）通过，Vitest 115 文件 / 845 例全绿。",
+                                      "**Android 2.4.92（versionCode 303）**：`:app:testDebugUnitTest` 全绿；`release.ps1 -AndroidOnly` 产出 `release/linNasPro-2.4.92-release.apk`（+sha256）与 `android-version.json`。",
+                                      "**版本与发版**：服务端 **2.0.5**、Web **2.5.66**、Android **2.4.92（versionCode 303）**；`release.ps1 -ServerOnly` 产出 `release/linNasPro-server-2.0.5-windows-amd64.exe`（PE GUI）与 `.sha256`。",
+                                      "**测试**：`go test ./...` 全绿、`go vet ./...` 通过；Web Vitest **115 文件 / 845 例**全绿、`npm run build` 通过（vue-tsc）；Android `:app:testDebugUnitTest` 全绿（0 失败）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.90",
                         "notes":  [
@@ -95,38 +124,6 @@
                                       "**修复**：`TransferService` 新增 `suspend fun restore(ctx): Int`——启动时扫 `TransferStore.all(ctx)`，把 `ST_RUNNING` / `ST_QUEUED` 改回 `ST_QUEUED`、清 cancelled/paused 标记、去重入队并 kick；`LinNasApp.onCreate` 起 `transfer-restore` 线程调用它（与 `UploadService.restore()` 并列）。`resume()` 放宽到也接受 `ST_QUEUED` / `ST_RUNNING`（进程被杀后 DB 残留状态可直接「继续」）。判定抽成纯函数 `restorePlan` / `canResume`。",
                                       "**测试**：新增 `TransferRestoreTest` 3 例（只重建 running/queued 两类、空列表全终态返回空、canResume 状态集），`P2RegressionTest` 加「进程被杀后下载队列在应用启动时重建」源码守卫；Android 全量单测 993 例 0 失败。",
                                       "**发版**：已发 `release/linNasPro-2.4.82-release.apk`（7,729,187 字节，`versionCode` 293，sha256 `adb1dcb9fea09c251884cf1cf58290a5ee634ed0e53fde75b7c2e27feaf68fe1`，App 内「检查更新」可发现）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.81",
-                        "notes":  [
-                                      "**2.4.80 后复验的新根因**：装了 2.4.80 后用户仍报「播放失败」——日志里 `/api/info` 之后没有任何 `/api/raw` 或 `/api/stream` 请求，说明播放器根本没走网络。`OfflineStore.localFileCached`（主线程热路径）只看 `isFile` 不核对长度：被截断/损坏的离线缓存仍被当成有效缓存，`prepareMedia` 直接把它当 `file://` 交给 ExoPlayer，Media3 的 Matroska 提取器在坏容器上直接 `ERROR_CODE_PARSING_CONTAINER_MALFORMED`，服务端一条请求都看不到。",
-                                      "**修复**：`OfflineStore.localFileCached` 命中内存索引 `doneIndex` 后再比 `f.length() != size`（登记的 size）→ 不一致就当作无缓存返回 null（调用方回落服务端地址），并异步删掉坏文件；`localFilesCached` 复用同一路径。新增 `OfflineStoreCachedTest`（4 例，Robolectric）：长度一致才有效、截断被拒并清理、未知 vpath 返回 null、批量映射同样剔除截断文件。",
-                                      "**测试**：Android 全量单测 **989 例** 0 失败（2.4.80 的 985 例 + 新增 4 例）。",
-                                      "**发版**：已发 `release/linNasPro-2.4.81-release.apk`（7,729,187 字节，`versionCode` 292，sha256 `1526c20e39eeea9d2947d20cd8b500a2b68c4783969c76bed8a4e63f7382b18d`，App 内「检查更新」可发现）；2.4.80 的 APK 不含此修复。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.80",
-                        "notes":  [
-                                      "**② Android 视频播放失败（AV1 mkv 转码黑屏）**：`server/transcode.go` 老实现拼 ffmpeg 命令时用 `-map 0:v?`（「不带编号的 v 选择器」）配 `-map 0:s?`，**一旦映射了任何流，ffmpeg 的自动流选择就被关闭**，而 `0:v` 会把 mkv 里排在流表最前面的 attached_pic 封面图当成「主视频」——真实视频轨与音频轨全被丢弃，产出**只有字幕（mov_text + bin_data）没有画面**的 mp4，而 ffmpeg 退出码仍是 0，这个坏产物还被提升进转码缓存，之后每次秒开都播不了。另外源是 10-bit `yuv420p10le` 时走硬件编码也会失败。**修复**：新增 `probeSourceStreams()`（ffprobe 一次读出「真实视频轨像素格式（排除 attached_pic 封面）+ 有无音视频 + 各字幕轨编码」，按路径/大小/mtime 缓存）；`transcodeMapArgs()` 改用**大写 V 选择器** `-map 0:V:0?`（排除封面）+ `-map 0:a?` 带全部音轨（Android 支持切多音轨，不再丢）+ 只映射**文本字幕**轨（`textSubtitleCodec` 挡掉 PGS/DVD/DVB 位图字幕，mov_text 编不了它们），`-c:s mov_text`；新增 `transcodeOutputHasVideo()` **缓存前校验产物确实含视频轨**，ffmpeg 非零退出或产物无视频一律不进缓存并删除 `.part`；转码缓存键版本 v2→v3，旧坏缓存整体失效。新增 `server/transcode_map_test.go`（封面流不进映射/位图字幕被跳过/文本字幕带原始序号）与 `server/transcode_intact_test.go`（ffmpeg 失败不产缓存）。",
-                                      "**④ Web 宽屏两侧大片空白**：`--page-max-fluid` 原为 `clamp(1120px, 84vw, 1600px)`，固定 1600px 上限让 2K/4K 屏两侧各空出两三百像素（`web/src/styles/tokens.css`、`design/tokens.json` `pageMaxFluid` 同步改为 `clamp(1280px, 96vw, 2560px)`）；只有超宽屏（\u003e2560px）才留上限，行宽由各页自身的栅格/换行控制。`web/e2e/layout.spec.ts` 断言同步（1920 正文随视口放宽且左右居中、2560 两侧留白 ≤40px）。",
-                                      "**① Android 播放失败弹层正文不可见**：`android/.../ui/player/PlayerSheets.kt` 的 `PlayerMessageSections` 正文原写死 `Color(0xB3FFFFFF)`（半透明白），浅色主题下在白玻璃上完全看不见；改走播放页配色 token `TextBody`（跟随深浅主题）。",
-                                      "**③ Android「当前离线，正在显示缓存内容」横幅常驻**：`android/.../ui/offline/NetworkStatus.kt` 的 `recordSuccess()` 原先只清失败计数、不把 `online` 拉回 true——系统网络回调误报 `onLost`（Wi-Fi 切网、VPN 抢占等）后，横幅永久挂着。现在「任意请求拿到响应 = 链路真的通」，直接复位 `online = true`。新增 `NetworkStatusRecoveryTest`（响应即恢复在线）。",
-                                      "**⑤ Web「新建会话」设备不显示别名**：设备管理里改过名后，`GET /api/space/peers` 列出的设备仍是消息表里的旧名（甚至 UA 派生的默认名）。`server/space_conversations.go` 新增 `applyPeerAliases()`：在 `handleSpacePeers` 输出前对所有账号的所有设备套用与 `applySpaceAliases` 同源的取值口径（**别名 \u003e 设备管理里记录的最新客户端名 \u003e 原值**，取不到保留原名）。新增 `TestSpacePeersUsesDeviceAlias` 回归。",
-                                      "**测试**：服务端 `go test ./...` 全绿；Web Vitest **84 文件 / 655 例**全绿 + layout e2e 6 例通过；Android 全量单测 **985 例** 0 失败。",
-                                      "**发版**：已发 `release/linNasPro-server-1.18.93-windows-amd64.exe`（18,088,448 字节，subsystem=2，sha256 `32b3058761ff0b70ef6692606ad3d0ec72b7f620ef72a0d5e590195e01dcc457`）与 `release/linNasPro-2.4.80-release.apk`（`versionCode` 291，App 内「检查更新」可通过 `release/android-version.json` 发现新版本）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.79",
-                        "notes":  [
-                                      "**根因**：`SaveConfig()` 把 JSON 写到**固定名** `config.json.tmp` 再 rename，自身无锁；同时 `settings.go`（约 30 处裸写 `s.cfg.X`）、`wol.go`、`fsops.go`、`vault.go`、`media_hide.go` 五个写 handler 全程不持 `cfgMu`。管理员在设置页保存的同时另一请求加/删库、改库路径、建保险箱或加 WoL 主机，两个 goroutine 会**同时 O_TRUNC 同一个 tmp 并各自 rename**，可能把半写文件提升为 `config.json`——存储库列表、端口、口令签发时间丢失。这是配置命门（审查报告 P0-2 + 复审新增 N-S-2）。",
-                                      "**SaveConfig 随机临时名（N-S-2 主修）**：`server/config_store.go` 的 `SaveConfig()` 改用 `os.CreateTemp(c.DataDir, configFileName+\"-*.tmp\")`（文件名互不覆盖，两个并发保存者再也不会互相踩同一个 tmp），落盘后 `Chmod(0o600)` + Sync + rename；新增 `startupCleanupConfigTmp(dataDir)`——启动时清理 `config.json-*.tmp` 残件（跳过目录与 1 分钟内新建的，防误删别的进程正在写的），`server/main.go` 在 LoadConfig 后调用。",
-                                      "**五处裸写点补锁（写-写序列化）**：`handleSettingsUpdate`（readJSON 后整段持锁，含 Port/Tray/Token/TokenSetAt 等全部字段改写）、`handleWolAdd` / `handleWolDelete`（append/keep + SaveConfig 段）、`handleLibUpdate`（LibraryByID 拿指针后整段持锁，锁住 Path/Name/ReadOnly/Enabled/Exclude/MediaHide 裸写）、`handleMediaHide`（Resolve 拿 lib 指针后持锁）、`handleVaultSetup`（VaultDir 写入 + vaultRoot 同步 + SaveConfig 整段持锁，SaveConfig 失败从吞错 `_ =` 改为 500）。`api.go` 的 cfgMu 注释同步改为「保护 cfg 所有可变字段」。",
-                                      "**新增并发回归用例 `server/config_write_race_test.go`（3 例）**：五类写 handler ×12 轮并发 + 裸 SaveConfig 并发后 config.json 仍是完整 JSON 且字段无撕裂值；两个 Config 同 DataDir 并发 SaveConfig 后产物必须是某一方的完整内容（随机临时名不互踩）；并发 vault setup ×20 + lib update ×20 后库列表不丢。`go vet` + 全部 3 例通过。",
-                                      "**发版**：已发 `release/linNasPro-server-1.18.92-windows-amd64.exe`（18,082,816 字节，subsystem=2，sha256 `77802d551107b9bfa6aef73364213fcb4283bb054b193261e82cca21098d2a50`）。",
-                                      "本轮无用户可见功能变化，Android 与 Web 均无功能改动，不递增 Android `versionCode`、不改 Web 版本号。"
                                   ]
                     }
                 ]

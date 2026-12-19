@@ -123,6 +123,24 @@ class TransferUiDataTest {
     }
 
     @Test
+    fun uploadRows_everyUnfinishedRowHasDelete() {
+        fun rowOf(state: String) = TransferUiData.uploadRows(listOf(uploadInput(state))).single()
+        for (state in listOf(
+            UploadService.ST_RUNNING,
+            UploadService.ST_QUEUED,
+            UploadService.ST_PAUSED,
+            UploadService.ST_FAILED + ": 网络中断",
+            UploadService.ST_CANCELLED,
+        )) {
+            val row = rowOf(state)
+            assertEquals("上传行要有删除按钮: $state", RowAction.DELETE, row.clear)
+            assertEquals(RowText.Res(R.string.action_delete), row.clearText)
+        }
+        // 已取消不再显示「取消」主按钮,只留删除
+        assertNull(rowOf(UploadService.ST_CANCELLED).action)
+    }
+
+    @Test
     fun uploadRows_doneRowKeepsOnlyClear() {
         val row = TransferUiData.uploadRows(
             listOf(uploadInput(state = UploadService.ST_DONE)),

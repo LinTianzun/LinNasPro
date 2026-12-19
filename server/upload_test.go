@@ -1067,3 +1067,63 @@ func TestUploadCleanupConcurrentWithChunkNoRace(t *testing.T) {
 		t.Fatalf("received = %d, want %d", got, chunks)
 	}
 }
+
+// complete 的响应在网络里丢了:客户端拿着同一个 uploadId 重试,
+// 必须拿到「已收全 + 幂等成功」,不能另起会话把整份文件重传一遍。
+func TestUploadCompleteRetryIsIdempotent(t *testing.T) {
+	s := newUploadTestServer(t)
+	sess, _, err := startTestUpload(s, "retry-complete.bin", 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chunk := httptest.NewRequest(http.MethodPost,
+		fmt.Sprintf("/api/upload/chunk?id=%s&offset=0", sess.ID), bytes.NewReader([]byte("abcd")))
+	if rec := httptest.NewRecorder(); func() bool {
+		s.handleUploadChunk(rec, chunk)
+		return rec.Code != http.StatusOK
+	}() {
+		t.Fatalf("chunk failed")
+	}
+
+	completeBody, _ := json.Marshal(map[string]any{"uploadId": sess.ID})
+	complete := func() (int, map[string]string) {
+		req := httptest.NewRequest(http.MethodPost, "/api/upload/complete", bytes.NewReader(completeBody))
+		rec := httptest.NewRecorder()
+		s.handleUploadComplete(rec, req)
+		var out map[string]string
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	code, first := complete()
+	if code != http.StatusOK || first["vpath"] == "" {
+		t.Fatalf("first complete: %d %+v", code, first)
+	}
+
+	// 模拟客户端重试:init 必须把字节数报满,complete 返回同一个结果。
+	retryBody, _ := json.Marshal(map[string]any{
+		"vpath": "/lib1", "name": "retry-complete.bin", "size": 4, "uploadId": sess.ID,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/upload/init", bytes.NewReader(retryBody))
+	rec := httptest.NewRecorder()
+	s.handleUploadInit(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("retry init: %d %s", rec.Code, rec.Body.String())
+	}
+	var initResp struct {
+		UploadID string `json:"uploadId"`
+		Received int64  `json:"received"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &initResp); err != nil {
+		t.Fatal(err)
+	}
+	if initResp.UploadID != sess.ID || initResp.Received != 4 {
+		t.Fatalf("retry init = %+v, want same uploadId and received=4", initResp)
+	}
+	code, second := complete()
+	if code != http.StatusOK || second["vpath"] != first["vpath"] {
+		t.Fatalf("retry complete: %d %+v", code, second)
+	}
+	if _, err := os.Stat(filepath.Join(s.cfg.Libraries[0].Path, "retry-complete (1).bin")); !os.IsNotExist(err) {
+		t.Fatalf("不应出现重传副本,stat err = %v", err)
+	}
+}

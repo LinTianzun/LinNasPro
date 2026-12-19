@@ -207,6 +207,26 @@ class UploadService : Service() {
             persist(force = true)
         }
 
+        /**
+         * 删除一条上传任务(传输页行内「删除」):取消在途协程并清掉服务端 .part,
+         * 同时移除本地记录。只从 map 里 remove 会让正在跑的协程继续传完,所以必须先置取消。
+         */
+        fun remove(ctx: Context, id: String) {
+            val t = progress[id] ?: return
+            queue.remove(t)
+            t.ctrl?.cancelled = true
+            t.state = ST_CANCELLED
+            val uploadId = t.uploadId
+            progress.remove(id)
+            persist(force = true)
+            // 服务端 .part 清理:abort 是幂等的(会话已不在则 404),后台做不阻塞 UI。
+            if (uploadId.isNotBlank()) {
+                CoroutineScope(Dispatchers.IO).launch {
+                    runCatching { LinNasProClient().abortUpload(uploadId) }
+                }
+            }
+        }
+
         /** 清掉已完成/已取消的记录。 */
         fun clearFinished() {
             progress.entries.removeAll { it.value.state == ST_DONE || it.value.state == ST_CANCELLED }
@@ -360,51 +380,42 @@ class UploadService : Service() {
 
     private suspend fun runQueue() = supervisorScope {
         val client = testClientFactory?.invoke() ?: LinNasProClient()
-        val slots = kotlinx.coroutines.sync.Semaphore(concurrency())
         while (true) {
-            val task = queue.poll()
-            if (task == null) {
-                // 队列空:等正在上传的任务结束;期间有新任务入队则继续调度。
-                if (active.get() == 0) {
-                    // 退出判定与 onStartCommand 的启动判定共用一把锁:
-                    // 若判定为空后立刻有新任务入队,onStartCommand 会看到 running=false
-                    // 重新启动循环;若新任务在判定前入队,这里会看到队列非空而继续。
-                    val stopId = synchronized(schedulerLock) {
-                        if (queue.isEmpty() && active.get() == 0) {
-                            running = false
-                            lastStartId
-                        } else -1
-                    }
-                    if (stopId >= 0) {
-                        // 退出前保留一条最终状态通知(DETACH),用户可下拉看到结果并划掉。
-                        keepNotificationOnStop = true
-                        // 退出后若又收到新的启动命令,startId 不匹配则服务不会被停掉。
-                        stopSelf(stopId)
-                        break
+            // 并发上限每轮重新读取:设置页保存 maxUploads 后立即生效 —— 调高马上多起排队任务,
+            // 调低则不再开新任务(已在传的让它跑完,避免半片回滚)。不缓存 Semaphore。
+            val limit = concurrency()
+            if (active.get() < limit) {
+                val task = queue.poll()
+                if (task != null) {
+                    // 拿到槽前用户点了暂停/取消:直接让位,不要把它改回「上传中」。
+                    if (task.state == ST_CANCELLED || task.state == ST_PAUSED) continue
+                    active.incrementAndGet()
+                    launch {
+                        try {
+                            uploadTask(client, task)
+                        } finally {
+                            active.decrementAndGet()
+                        }
                     }
                     continue
                 }
-                delay(100)
-                continue
             }
-            if (task.state == ST_CANCELLED) continue
-            slots.acquire()
-            // 评审 P1:任务已出队、正卡在 slots.acquire() 等并发槽时用户点了暂停/取消,
-            // 那时 queue.remove 返回 false 且 ctrl 还是 null(还没进 uploadTask),请求会落空。
-            // 拿到槽后重新看一眼状态,是暂停/取消就直接让位,不要把它改回「上传中」。
-            if (task.state == ST_CANCELLED || task.state == ST_PAUSED) {
-                slots.release()
-                continue
-            }
-            active.incrementAndGet()
-            launch {
-                try {
-                    uploadTask(client, task)
-                } finally {
-                    active.decrementAndGet()
-                    slots.release()
+            // 队列空且没有在跑的任务:退出(与新入队的启动判定共用调度锁)。
+            if (active.get() == 0) {
+                val stopId = synchronized(schedulerLock) {
+                    if (queue.isEmpty() && active.get() == 0) {
+                        running = false
+                        lastStartId
+                    } else -1
+                }
+                if (stopId >= 0) {
+                    // 退出前保留最终状态通知,用户可下拉看到结果并划掉。
+                    keepNotificationOnStop = true
+                    stopSelf(stopId)
+                    break
                 }
             }
+            delay(100)
         }
     }
 
@@ -473,6 +484,8 @@ class UploadService : Service() {
                 task.state = ST_PAUSED
             }
         } catch (e: Exception) {
+            // 无论异常发生在分块 / init / complete,都记下会话 ID:重试必须接回原 .part。
+            ctrl.uploadId?.let { task.uploadId = it }
             if (task.state == ST_CANCELLED) {
                 ctrl.uploadId?.let { id -> runCatching { client.abortUpload(id) } }
             } else {

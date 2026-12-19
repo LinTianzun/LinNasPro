@@ -10,6 +10,11 @@ import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
 import SpaceConversations from './SpaceConversations.vue'
+import SpaceMessageRow from './SpaceMessageRow.vue'
+import SpacePinnedBanner from './SpacePinnedBanner.vue'
+import SpaceMultiToolbar from './SpaceMultiToolbar.vue'
+import SpaceContextDrawer, { type DrawerFile, type DrawerDevice } from './SpaceContextDrawer.vue'
+import SpaceForwardViewer from './SpaceForwardViewer.vue'
 import {
   conversations,
   deleteSpaceMessage,
@@ -22,13 +27,11 @@ import {
   type SpaceConversation,
   type SpaceMessage,
 } from '@/api/modules/space'
-import { fmtSize, fmtTime, fileIcon } from '@/lib/format'
+import { fmtTime, fileIcon } from '@/lib/format'
 import { highlightParts } from '@/lib/highlight'
 import {
-  isAudioAttachment,
   isImageAttachment,
   isMine,
-  isVideoAttachment,
   maxSeq,
   mergeMessages,
   messageCopyText,
@@ -49,6 +52,9 @@ import { formatFileSize, thumbUrlOf } from './spaceFiles'
 import { useSpaceBatch } from './useSpaceBatch'
 import { useSpaceFiles } from './useSpaceFiles'
 import { useSpaceSearch } from './useSpaceSearch'
+import { useSpaceReactions } from './useSpaceReactions'
+import { buildQuoteTree, linearRecords, type TreeNode } from './spaceTree'
+import type { ReactionEntry } from './spaceMessageTypes'
 
 const PAGE = 50
 const POLL_MS = 10000
@@ -124,6 +130,7 @@ function clearThread(): void {
   resetSearch()
   failed.value = []
   exitSelect()
+  rx.reset()
 }
 
 function selectConv(id: string): void {
@@ -191,7 +198,7 @@ interface FailedSend {
 }
 const failed = ref<FailedSend[]>([])
 
-let nearBottom = true
+const nearBottom = ref(true)
 let reportedSeq = 0
 let sseCtrl: AbortController | null = null
 let sseRetryTimer: number | undefined
@@ -255,6 +262,153 @@ const {
   dropSearchHits,
 })
 
+// ---------- 一期纯前端增强（收藏 / 表情 / 置顶 / 抽屉 / 查看器 / slash） ----------
+const rx = useSpaceReactions()
+/** 表情条目按 seq 取，喂给消息行。 */
+function reactionsOf(seq: number): ReactionEntry[] {
+  return rx.reactionEntries(seq)
+}
+/** 引用子枝计数：用于消息行的 thread badge。 */
+function threadCountOf(seq: number): number {
+  return msgs.value.filter((m) => m.replyTo === seq).length
+}
+/** 被删除的原消息 seq（引用块显示「原消息已删除」）。 */
+function quoteDeletedIds(): number[] {
+  const alive = new Set(msgs.value.map((m) => m.seq))
+  const ids = new Set<number>()
+  for (const m of msgs.value) if (m.replyTo && !alive.has(m.replyTo)) ids.add(m.replyTo)
+  return [...ids]
+}
+
+const drawerOpen = ref(false)
+const viewerOpen = ref(false)
+const viewerTab = ref<'linear' | 'tree'>('linear')
+const viewerTitle = ref('聊天记录')
+const viewerSub = ref('')
+const viewerRecords = ref<SpaceMessage[]>([])
+const viewerTree = ref<TreeNode[]>([])
+
+function openViewer(title: string, records: SpaceMessage[], sub = ''): void {
+  viewerTitle.value = title
+  viewerSub.value = sub
+  viewerRecords.value = records
+  viewerTree.value = buildQuoteTree(records).forest
+  viewerTab.value = 'linear'
+  viewerOpen.value = true
+}
+function openThreadViewer(seq: number): void {
+  const tree = buildQuoteTree(msgs.value, seq)
+  viewerTitle.value = '消息引用树'
+  viewerSub.value = `定位 #${seq}`
+  viewerTree.value = tree.forest
+  viewerRecords.value = []
+  viewerTab.value = 'tree'
+  viewerOpen.value = true
+}
+
+/** 右侧抽屉的近期文件 / 在线设备，从当前消息与会话派生。 */
+const drawerFiles = computed<DrawerFile[]>(() => {
+  const seen = new Set<string>()
+  const out: DrawerFile[] = []
+  for (const m of msgs.value) {
+    for (const a of m.attachments ?? []) {
+      if (seen.has(a.id)) continue
+      seen.add(a.id)
+      out.push({ name: a.name, size: a.size, created: a.created, kind: a.mime || '' })
+    }
+  }
+  return out.sort((a, b) => b.created - a.created).slice(0, 8)
+})
+const drawerDevices = computed<DrawerDevice[]>(() => {
+  const map = new Map<string, DrawerDevice>()
+  for (const m of msgs.value) {
+    const name = (m.deviceName || '').trim()
+    if (!name) continue
+    const platform = (m.platform || '').toLowerCase().includes('android') || /真我|手机|android/i.test(name) ? 'android' : 'pc'
+    if (!map.has(name)) map.set(name, { name, platform, online: true })
+  }
+  const list = [...map.values()]
+  if (list.length === 0) list.push({ name: '本机 · Web', platform: 'pc', online: true, current: true })
+  return list
+})
+const myDeviceName = 'my_device'
+const dropPath = computed(() => {
+  const t = activeConv.value?.title || myDeviceName
+  return `/Storage/Chat/${t || 'my_device'}/`
+})
+const archivedBytes = computed(() => drawerFiles.value.reduce((n, f) => n + f.size, 0))
+const retentionDays = 90
+const quotaBytes = computed(() => 0)
+
+/** 只看收藏：在消息渲染处过滤。 */
+const visibleMsgs = computed(() => (rx.starOnly.value ? msgs.value.filter((m) => rx.isStarred(m.seq)) : msgs.value))
+
+// slash 命令
+const slashOpen = ref(false)
+const SLASH = [
+  { cmd: '/backup', desc: '触发增量备份快照' },
+  { cmd: '/share', desc: '生成本会话分享链接' },
+  { cmd: '/status', desc: '插入 NAS 运行状态' },
+] as const
+function onDraftInput(): void {
+  slashOpen.value = draft.value.startsWith('/') && !draft.value.includes(' ')
+}
+function applySlash(cmd: string): void {
+  draft.value = ''
+  slashOpen.value = false
+  if (cmd === '/backup') {
+    void copyText('/backup', '已插入 /backup（一期演示，未触达后端）')
+  } else if (cmd === '/share') {
+    void copyText(`${window.location.origin}/#/space?conv=${encodeURIComponent(activeConvId.value)}`, '已复制本会话链接')
+  } else if (cmd === '/status') {
+    const s = 'NAS 运行状态：正常（一期演示占位）'
+    draft.value = s
+    void nextTick(() => draftEl.value?.focus())
+  }
+}
+
+// 拖拽 / 粘贴上传
+const dragOver = ref(false)
+function onDrop(e: DragEvent): void {
+  dragOver.value = false
+  const files = Array.from(e.dataTransfer?.files ?? [])
+  for (const f of files) void uploadAndSend(f)
+}
+function onPaste(e: ClipboardEvent): void {
+  const files = Array.from(e.clipboardData?.files ?? [])
+  const images = files.filter((f) => f.type.startsWith('image/'))
+  for (const f of images) void uploadAndSend(f)
+}
+
+function selectAllMessages(): void {
+  const all = visibleMsgs.value.map((m) => m.seq)
+  for (const seq of all) if (!selectedSeqs.value.includes(seq)) toggleSelect(seq)
+}
+
+// 导出 MD（纯前端）
+function exportMd(): void {
+  const rows = msgs.value.filter((m) => selectedSeqs.value.includes(m.seq)).sort((a, b) => a.created - b.created)
+  if (rows.length === 0) return
+  const lines = rows.map((m) => `### ${senderLabel(m)} · ${fmtTime(m.created)}\n\n${m.text || '[附件]'}\n`)
+  const blob = new Blob([`# ${chatTitle.value}\n\n${lines.join('\n')}`], { type: 'text/markdown;charset=utf-8' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `${chatTitle.value}-${Date.now()}.md`
+  a.click()
+  URL.revokeObjectURL(a.href)
+  toast(`已导出 ${rows.length} 条消息`, 'ok')
+}
+
+function openExternal(url: string): void {
+  window.open(url, '_blank', 'noopener')
+}
+function previewDrawerFile(f: DrawerFile): void {
+  const m = msgs.value.find((x) => x.attachments?.some((a) => a.name === f.name))
+  const att = m?.attachments?.find((a) => a.name === f.name)
+  if (att) openImage(att)
+  else toast('该文件暂无在线预览', 'info')
+}
+
 function errText(e: unknown, fallback = '操作失败'): string {
   return e instanceof Error && e.message ? e.message : fallback
 }
@@ -275,14 +429,14 @@ async function reportRead(seq: number) {
 function onScroll() {
   const el = listEl.value
   if (!el) return
-  nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+  nearBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 120
 }
 
 function scrollToBottom(force = false) {
   void nextTick(() => {
     const el = listEl.value
     if (!el) return
-    if (force || nearBottom) el.scrollTop = el.scrollHeight
+    if (force || nearBottom.value) el.scrollTop = el.scrollHeight
   })
 }
 
@@ -423,7 +577,7 @@ function connectEvents() {
 function applySent(m: SpaceMessage) {
   msgs.value = mergeMessages(msgs.value, [m])
   cursor.value = Math.max(cursor.value, m.seq)
-  nearBottom = true
+  nearBottom.value = true
   scrollToBottom(true)
   void reportRead(cursor.value)
 }
@@ -624,11 +778,6 @@ function openImage(a: SpaceAttachment) {
   window.open(attachmentUrl(a), '_blank', 'noopener')
 }
 
-/** 音视频直接走附件流(带 token 查询参数),保留 Range 拖动,避免大文件整读进内存。 */
-function mediaSrc(a: SpaceAttachment): string {
-  return attachmentUrl(a)
-}
-
 async function confirmDelete() {
   const m = deleteTarget.value
   if (!m || deleting.value) return
@@ -703,6 +852,9 @@ onBeforeUnmount(() => {
                 <LnIcon name="x" :size="13" />
               </button>
             </label>
+            <button class="sp2__icon" :class="{ on: rx.starOnly.value }" type="button" title="只看收藏" @click="rx.toggleStarOnly()">
+              <LnIcon name="star" :size="16" />
+            </button>
             <button class="sp2__icon" type="button" title="会话成员" @click="showMembers">
               <LnIcon name="users" :size="16" />
             </button>
@@ -710,9 +862,37 @@ onBeforeUnmount(() => {
               <LnIcon name="file" :size="15" />
               文件
             </LnBtn>
+            <LnBtn class="sp2__files" variant="ghost" size="sm" title="合并记录" @click="openViewer(chatTitle, linearRecords(msgs), `共 ${msgs.length} 条`)">
+              <LnIcon name="list" :size="15" />
+              记录
+            </LnBtn>
+            <button class="sp2__icon" :class="{ on: drawerOpen }" type="button" title="空间信息" @click="drawerOpen = !drawerOpen">
+              <LnIcon name="info" :size="16" />
+            </button>
           </div>
         </div>
-        <div class="space__panel">
+        <SpacePinnedBanner
+          v-if="rx.pinnedSeq.value > 0"
+          :text="messageSnippet(msgs.find((m) => m.seq === rx.pinnedSeq.value) ?? ({} as SpaceMessage), 60)"
+          @jump="jumpToSeq(rx.pinnedSeq.value)"
+          @unpin="rx.unpin()"
+        />
+        <SpaceMultiToolbar
+          v-if="selectMode"
+          :count="selectedSeqs.length"
+          :busy="batchBusy"
+          @select-all="selectAllMessages"
+          @copy="copySelected"
+          @forward="openForward"
+          @export-md="exportMd"
+          @download="batchDownloadSelected"
+          @del="openBatchDelete"
+          @cancel="exitSelect"
+        />
+        <button class="back-bottom" :class="{ 'back-bottom--show': !nearBottom }" type="button" title="回到底部" @click="scrollToBottom(true)">
+          <LnIcon name="arrow-down" :size="18" />
+        </button>
+        <div class="space__panel" @dragover.prevent="dragOver = true" @dragleave="dragOver = false" @drop.prevent="onDrop">
       <div ref="listEl" class="space__list" @scroll="onScroll">
         <!-- 消息搜索 -->
         <div v-if="searchMode" class="space__search-list">
@@ -779,97 +959,56 @@ onBeforeUnmount(() => {
           />
 
           <template v-else>
-            <article
-              v-for="m in msgs"
+            <div
+              v-for="m in visibleMsgs"
               :key="m.seq"
-              :ref="(el) => setMsgRef(m.seq, el)"
-              class="msg"
-              :class="[
-                isMine(m, myDeviceId) ? 'msg--mine' : 'msg--other',
-                {
-                  'msg--flash': flashSeq === m.seq,
-                  'msg--select': selectMode,
-                  'msg--selected': selectMode && selectedSeqs.includes(m.seq),
-                },
-              ]"
-              @click="selectMode && toggleSelect(m.seq)"
+              :ref="(el) => setMsgRef(m.seq, el as HTMLElement)"
+              class="msg-row-wrap"
             >
-              <div class="msg__bubble">
+              <SpaceMessageRow
+                :msg="m"
+                :mine="isMine(m, myDeviceId)"
+                :who="metaWho(m)"
+                :flash="flashSeq === m.seq"
+                :selected="selectedSeqs.includes(m.seq)"
+                :select-mode="selectMode"
+                :starred="rx.isStarred(m.seq)"
+                :pinned="rx.pinnedSeq.value === m.seq"
+                :reactions="reactionsOf(m.seq)"
+                :thread-count="threadCountOf(m.seq)"
+                :quote-deleted-ids="quoteDeletedIds()"
+                :copy-image-supported="copyImageSupported"
+                :thumb-failed="thumbFailed"
+                :search-hit="flashSeq === m.seq"
+                @check="toggleSelect(m.seq)"
+                @react="(e) => { rx.toggleReaction(m.seq, e); toast(e, 'ok') }"
+                @copy="copyMessage(m)"
+                @reply="beginReply(m)"
+                @star="rx.toggleStar(m.seq)"
+                @pin="rx.pinnedSeq.value === m.seq ? rx.unpin() : rx.pin(m.seq)"
+                @multi="enterSelect(m.seq)"
+                @del="deleteTarget = m"
+                @quote-jump="jumpToSeq(m.replyTo ?? 0)"
+                @thread="openThreadViewer(m.seq)"
+                @image="openImage"
+                @copy-image="copyImage"
+                @thumb-error="onThumbError"
+                @open-link="openExternal"
+              />
+              <!-- 保存到存储库：消息行未放该按钮，保留在悬浮区外的一行小工具栏 -->
+              <div class="msg-row-wrap__acts" v-if="!selectMode && m.attachments?.length">
                 <button
-                  v-if="m.replyTo || m.replyText"
-                  class="msg__quote"
+                  v-for="a in m.attachments.filter((x) => !isImageAttachment(x))"
+                  :key="a.id"
+                  class="msg-row-wrap__save"
                   type="button"
-                  title="跳转到原消息"
-                  @click.stop="jumpToSeq(m.replyTo ?? 0)"
+                  title="保存到存储库"
+                  @click="beginSave(a)"
                 >
-                  <span class="msg__quote-who">回复 {{ m.replySender || '消息' }}</span>
-                  <span class="msg__quote-text">{{ m.replyText }}</span>
-                </button>
-                <p v-if="m.text" class="msg__text">{{ m.text }}</p>
-
-                <div v-if="m.attachments?.length" class="msg__atts">
-                  <template v-for="a in m.attachments" :key="a.id">
-                    <button v-if="isImageAttachment(a)" class="att-img" type="button" @click="openImage(a)">
-                      <img decoding="async" :src="attachmentUrl(a)" :alt="a.name" loading="lazy" />
-                    </button>
-                    <div v-else-if="isAudioAttachment(a)" class="att-media" :title="a.name">
-                      <audio controls preload="metadata" :src="mediaSrc(a)" />
-                    </div>
-                    <div v-else-if="isVideoAttachment(a)" class="att-media att-media--video" :title="a.name">
-                      <video controls playsinline preload="metadata" :src="mediaSrc(a)" :poster="thumbUrlOf(a)" />
-                    </div>
-                    <div v-else class="att-file">
-                      <img
-                        v-if="!thumbFailed[a.id]"
-                        class="att-file__thumb"
-                        decoding="async"
-                        :src="thumbUrlOf(a)"
-                        :alt="a.name"
-                        loading="lazy"
-                        @error="onThumbError(a.id)"
-                      />
-                      <LnIcon v-else :name="fileIcon(a.name, false)" :size="22" />
-                      <span class="att-file__meta">
-                        <span class="att-file__name" :title="a.name">{{ a.name }}</span>
-                        <span class="att-file__size">{{ fmtSize(a.size) }}</span>
-                      </span>
-                    </div>
-                    <div class="att-actions">
-                      <a class="att-act" :href="attachmentUrl(a, true)" :download="a.name" title="下载">
-                        <LnIcon name="download" :size="15" />
-                      </a>
-                      <button
-                        v-if="isImageAttachment(a)"
-                        class="att-act"
-                        type="button"
-                        :title="copyImageSupported ? '复制图片' : '复制图片链接'"
-                        @click="copyImage(a)"
-                      >
-                        <LnIcon name="copy" :size="15" />
-                      </button>
-                      <button class="att-act" type="button" title="保存到存储库" @click="beginSave(a)">
-                        <LnIcon name="folder-plus" :size="15" />
-                      </button>
-                    </div>
-                  </template>
-                </div>
-              </div>
-              <div class="msg__meta">
-                <span class="msg__time">{{ metaWho(m) }} · {{ fmtTime(m.created) }}</span>
-                <button v-if="!selectMode" class="msg__act" type="button" title="复制" @click.stop="copyMessage(m)">
-                  <LnIcon name="copy" :size="14" />
-                </button>
-                <button v-if="!selectMode" class="msg__act" type="button" title="多选复制" @click.stop="enterSelect(m.seq)">
-                  <LnIcon name="check-square" :size="14" />
-                </button>
-                <button v-if="!selectMode" class="msg__act" type="button" title="回复" @click.stop="beginReply(m)">
-                  <LnIcon name="chat" :size="14" />
-                </button>
-                <button v-if="!selectMode" class="msg__del" type="button" title="删除消息" @click.stop="deleteTarget = m">
-                  <LnIcon name="trash" :size="14" />
+                  <LnIcon name="folder-plus" :size="13" /> 保存
                 </button>
               </div>
-            </article>
+            </div>
 
             <!-- 发送失败待重试 -->
             <article v-for="f in failed" :key="f.clientId" class="msg msg--mine msg--failed">
@@ -887,29 +1026,29 @@ onBeforeUnmount(() => {
       </div>
 
       <footer class="composer">
-        <div v-if="selectMode" class="composer__select">
-          <span class="composer__select-n">已选 {{ selectedSeqs.length }} 条</span>
-          <LnBtn size="sm" variant="tonal" :disabled="!selectedSeqs.length" @click="copySelected">复制</LnBtn>
-          <LnBtn size="sm" variant="tonal" :disabled="!selectedSeqs.length" @click="openForward">转发</LnBtn>
-          <LnBtn size="sm" variant="tonal" :loading="batchBusy" :disabled="!selectedSeqs.length" @click="batchDownloadSelected">批量下载</LnBtn>
-          <LnBtn size="sm" variant="danger" :disabled="!selectedSeqs.length" @click="openBatchDelete">删除</LnBtn>
-          <LnBtn size="sm" variant="ghost" @click="exitSelect">取消</LnBtn>
-        </div>
         <div v-if="uploading" class="composer__prog">
           <span class="composer__prog-text">正在上传 {{ uploading.name }} · {{ Math.round(uploading.pct * 100) }}%</span>
           <span class="composer__bar"><i :style="{ width: `${Math.round(uploading.pct * 100)}%` }" /></span>
         </div>
-        <div v-if="replyTarget" class="composer__reply">
-          <div class="composer__reply-main">
-            <span class="composer__reply-who">回复 {{ senderLabel(replyTarget) }}</span>
-            <span class="composer__reply-text">{{ messageSnippet(replyTarget) }}</span>
+        <div class="composer__strip">
+          <button class="composer__path" type="button" title="附件默认落盘目录" @click="copyText(dropPath)">
+            <LnIcon name="drive" :size="14" />
+            <span>附件落盘：{{ dropPath }}</span>
+            <LnIcon name="link" :size="11" />
+          </button>
+          <div v-if="replyTarget" class="composer__reply">
+            <span class="composer__reply-text">回复 {{ senderLabel(replyTarget) }}：{{ messageSnippet(replyTarget) }}</span>
+            <button class="composer__reply-x" type="button" title="取消引用" @click="replyTarget = null"><LnIcon name="x" :size="14" /></button>
           </div>
-          <button class="composer__reply-x" type="button" title="取消引用" @click="replyTarget = null">
-            <LnIcon name="x" :size="15" />
+        </div>
+        <div class="slash" :class="{ 'slash--show': slashOpen }">
+          <div class="slash__title">快捷指令（按 Enter 执行）</div>
+          <button v-for="s in SLASH" :key="s.cmd" class="slash__item" type="button" @click="applySlash(s.cmd)">
+            <code>{{ s.cmd }}</code><span>{{ s.desc }}</span>
           </button>
         </div>
         <div class="composer__row">
-          <button class="composer__attach" type="button" title="发送文件" :disabled="!!uploading" @click="pickFiles">
+          <button class="composer__attach" type="button" title="发送文件（也可拖拽/粘贴截图）" :disabled="!!uploading" @click="pickFiles">
             <LnIcon name="plus" :size="20" />
           </button>
           <textarea
@@ -919,7 +1058,9 @@ onBeforeUnmount(() => {
             rows="2"
             :placeholder="composerPlaceholder"
             :title="fullHint"
-            @keydown.enter.exact.prevent="sendText"
+            @input="onDraftInput"
+            @paste="onPaste"
+            @keydown.enter.exact.prevent="slashOpen ? applySlash(draft.trim()) : sendText()"
           />
           <LnBtn class="composer__send" variant="primary" :loading="sending" :disabled="!draft.trim() || sending" @click="sendText">
             发送
@@ -929,7 +1070,33 @@ onBeforeUnmount(() => {
       </footer>
         </div>
       </div>
+      <SpaceContextDrawer
+        :open="drawerOpen"
+        :drop-path="dropPath"
+        :archived-bytes="archivedBytes"
+        :retention-days="retentionDays"
+        :quota-bytes="quotaBytes"
+        :files="drawerFiles"
+        :devices="drawerDevices"
+        @close="drawerOpen = false"
+        @copy="copyText"
+        @preview="previewDrawerFile"
+      />
+      <div class="drop-overlay" :class="{ 'drop-overlay--show': dragOver }">
+        <LnIcon name="upload" :size="36" />
+        <span>松手即上传并自动落盘至 {{ dropPath }}</span>
+        <small>支持图片、视频、文档</small>
+      </div>
     </div>
+
+    <SpaceForwardViewer
+      :open="viewerOpen"
+      :title="viewerTitle"
+      :sub="viewerSub"
+      :records="viewerRecords"
+      :tree="viewerTree"
+      @update:open="viewerOpen = $event"
+    />
 
     <LnModal :model-value="!!deleteTarget" title="删除消息" width="400px" @update:model-value="deleteTarget = null">
       <p class="space__confirm">删除后这条消息及其附件会一并移除，其他设备也会同步消失。</p>
@@ -1048,748 +1215,5 @@ onBeforeUnmount(() => {
   </section>
 </template>
 
-<style scoped>
-.space {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  height: calc(100vh - var(--header-h) - var(--sp-8) - var(--sp-4) - 56px);
-  min-height: 420px;
-}
-.space__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-4);
-}
-.space__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
-.space__sub {
-  margin-top: var(--sp-1);
-  font-size: var(--fs-sm);
-  color: var(--l-text-dim);
-}
-.space__side {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex: none;
-}
-.space__search { width: 190px; }
-.space__state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
-.space__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--l-success);
-}
-.space__state--syncing .space__dot { background: var(--l-primary); }
-.space__state--offline { color: var(--l-danger); }
-.space__state--offline .space__dot { background: var(--l-danger); }
+<style scoped src="./spaceView.css"></style>
 
-.space__panel {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-.space__list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--sp-4) var(--sp-5);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-  background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 35%, var(--l-surface));
-}
-.space__older { display: flex; justify-content: center; }
-.space__inline-err {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border: var(--stroke) solid var(--l-danger);
-  border-radius: var(--radius-md);
-  color: var(--l-danger);
-  font-size: var(--fs-caption);
-}
-.space__inline-err span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.space__center {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--sp-8);
-}
-
-/* 消息搜索 */
-.space__search-list { display: flex; flex-direction: column; gap: var(--sp-2); }
-.space__search-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-}
-.space__search-empty {
-  padding: var(--sp-6) 0;
-  text-align: center;
-  font-size: var(--fs-sm);
-  color: var(--l-text-dim);
-}
-.sh {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-md);
-  border: var(--stroke) solid transparent;
-  text-align: left;
-}
-.sh:hover { background: var(--l-surface-high); border-color: var(--l-outline); }
-.sh__top { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--l-text-dim); }
-.sh__who { font-weight: 600; }
-.sh__text {
-  font-size: var(--fs-sm);
-  line-height: 1.5;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-}
-.hit {
-  background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 32%, transparent);
-  color: var(--l-text);
-  border-radius: 3px;
-  padding: 0 2px;
-}
-
-.msg {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-width: 76%;
-}
-.msg--mine { align-self: flex-end; align-items: flex-end; }
-.msg--other { align-self: flex-start; align-items: flex-start; }
-
-.msg__bubble {
-  padding: 10px 14px;
-  border-radius: var(--radius-lg);
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  box-shadow: var(--sh-ink-1);
-  transition: box-shadow var(--dur-fast) var(--ease);
-}
-.msg--mine .msg__bubble {
-  border-bottom-right-radius: 6px;
-  background: var(--l-primary);
-  color: var(--l-on-primary);
-}
-.msg--other .msg__bubble {
-  border-bottom-left-radius: 6px;
-  background: var(--l-surface-high);
-  color: var(--l-text);
-  border: var(--stroke) solid var(--l-outline);
-}
-.msg--flash .msg__bubble {
-  box-shadow: var(--sh-ring-primary-strong);
-}
-.msg__text { white-space: pre-wrap; font-size: var(--fs-md); line-height: 1.55; }
-
-.msg__quote {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  width: 100%;
-  margin-bottom: 6px;
-  padding: 5px 8px;
-  border-radius: var(--radius-sm);
-  border-left: 3px solid currentColor;
-  text-align: left;
-  background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 12%, transparent);
-}
-.msg__quote:hover { background: rgb(15 23 42 / 0.22); background: color-mix(in srgb, var(--l-ink) 22%, transparent); }
-.msg__quote-who { font-size: var(--fs-xs); font-weight: 600; opacity: 0.85; }
-.msg__quote-text {
-  font-size: var(--fs-xs);
-  opacity: 0.8;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
-}
-
-.msg__atts { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); }
-.msg__atts:first-child { margin-top: 0; }
-.msg__meta {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 0 4px;
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
-}
-.msg__src {
-  display: inline-flex;
-  align-items: center;
-  max-width: 240px;
-  padding: 1px 7px;
-  border-radius: var(--radius-pill);
-  background: var(--l-surface-high);
-  border: var(--stroke) solid var(--l-outline);
-  font-size: var(--fs-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.msg__time { flex: none; }
-.msg__act,
-.msg__del {
-  color: var(--l-text-dim);
-  padding: 2px;
-  border-radius: var(--radius-sm);
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-}
-.msg:hover .msg__act,
-.msg:hover .msg__del { opacity: 1; }
-.msg__act:hover { color: var(--l-primary); background: var(--l-surface-high); }
-.msg__del:hover { color: var(--l-danger); background: var(--l-surface-high); }
-/* 多选模式:整条消息可点选,气泡内的按钮暂时失效,避免误触打开附件。 */
-.msg--select { cursor: pointer; }
-.msg--select .msg__bubble { pointer-events: none; }
-.msg--selected .msg__bubble {
-  box-shadow: var(--sh-ring-primary-inset);
-}
-
-/* 发送失败 */
-.msg--failed .msg__bubble {
-  background: var(--l-danger); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-danger) 14%, var(--l-surface));
-  border: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
-  border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 45%, var(--l-outline));
-  color: var(--l-text);
-}
-.msg__fail { margin-top: 4px; font-size: var(--fs-xs); color: var(--l-danger); }
-.msg__fail-acts { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
-
-.att-img {
-  display: block;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  background: var(--l-ink);
-  max-width: 320px;
-}
-.att-img img {
-  display: block;
-  width: 100%;
-  max-height: 320px;
-  object-fit: cover;
-}
-.att-media { max-width: 320px; }
-.att-media audio { width: 100%; min-width: 240px; }
-.att-media video {
-  display: block;
-  width: 100%;
-  max-width: 320px;
-  max-height: 320px;
-  border-radius: var(--radius-md);
-  background: var(--l-ink);
-}
-.att-file {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 220px;
-  max-width: 340px;
-  padding: var(--sp-2);
-  border-radius: var(--radius-md);
-  background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 10%, var(--l-surface));
-  border: var(--stroke) solid var(--l-outline);
-}
-.msg--mine .att-file {
-  background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 26%, var(--l-primary));
-  border-color: transparent;
-}
-.att-file__meta { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
-.att-file__name {
-  font-size: var(--fs-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.att-file__size { font-size: var(--fs-xs); opacity: 0.8; }
-.att-actions { display: flex; gap: 6px; justify-content: flex-end; }
-.att-act {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-sm);
-  color: inherit;
-  background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 18%, transparent);
-}
-.att-act:hover { background: rgb(15 23 42 / 0.32); background: color-mix(in srgb, var(--l-ink) 32%, transparent); }
-
-.composer {
-  border-top: var(--stroke) solid var(--l-outline);
-  /* 之前右侧留 76px 给任务悬浮球让位,现在 /space 上不再显示悬浮球 */
-  padding: 10px 12px;
-  background: var(--l-surface);
-}
-@media (max-width: 720px) {
-  .composer { padding: 8px 10px; }
-  .composer__input { height: 38px; padding: 0 10px; }
-  .composer__send { padding: 0 14px; }
-}
-.composer__row { display: flex; align-items: center; gap: var(--sp-2); }
-.composer__send { height: 40px; }
-.composer__attach {
-  width: 40px;
-  height: 40px;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-md);
-  color: var(--l-text-dim);
-  background: var(--l-surface-high);
-  border: var(--stroke) solid var(--l-outline);
-}
-.composer__attach:hover:not(:disabled) { color: var(--l-text); border-color: var(--l-primary); }
-.composer__attach:disabled { opacity: 0.5; }
-.composer__input {
-  flex: 1;
-  min-width: 0;
-  height: 40px;
-  padding: 0 12px;
-  border-radius: var(--radius-sm);
-  border: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
-  color: var(--l-text);
-  font-size: var(--fs-sm);
-  line-height: 20px;
-  padding-top: 10px;
-  resize: none;
-  overflow-y: auto;
-}
-.composer__input:focus { border-color: var(--l-primary); outline: none; }
-.composer__prog { margin-bottom: var(--sp-2); }
-.composer__prog-text {
-  display: block;
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-  margin-bottom: 4px;
-}
-.composer__bar {
-  display: block;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--l-surface-high);
-  overflow: hidden;
-}
-.composer__bar i {
-  display: block;
-  height: 100%;
-  background: var(--l-primary);
-  transition: width var(--dur-fast) linear;
-}
-.composer__reply {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-2);
-  padding: 6px 8px 6px 10px;
-  border-radius: var(--radius-md);
-  background: var(--l-surface-high);
-  border-left: 3px solid var(--l-primary);
-}
-.composer__reply-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.composer__reply-who { font-size: var(--fs-xs); font-weight: 600; color: var(--l-primary); }
-.composer__reply-text {
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.composer__reply-x {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-sm);
-  color: var(--l-text-dim);
-}
-.composer__reply-x:hover { color: var(--l-text); background: var(--l-outline); }
-.composer__select {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-2);
-  padding: 6px 8px 6px 12px;
-  border-radius: var(--radius-md);
-  background: var(--l-surface-high);
-  border-left: 3px solid var(--l-primary);
-}
-.composer__select-n { flex: 1; font-size: var(--fs-caption); color: var(--l-text-dim); }
-.space__confirm {
-  font-size: var(--fs-sm);
-  color: var(--l-text-dim);
-  line-height: 1.6;
-}
-
-/* 转发目标会话列表 */
-.fwd-list { display: flex; flex-direction: column; gap: 4px; margin-top: var(--sp-2); max-height: 320px; overflow-y: auto; }
-.fwd-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  border: var(--stroke) solid var(--l-outline);
-  cursor: pointer;
-  outline: none;
-  color: var(--l-text);
-}
-.fwd-row:hover { background: var(--l-surface-high); }
-.fwd-row.on {
-  border-color: var(--l-primary);
-  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
-}
-.fwd-row:focus-visible { border-color: var(--l-primary); }
-.fwd-check {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  border: var(--stroke) solid var(--l-outline);
-  display: grid;
-  place-items: center;
-  color: var(--l-on-primary);
-}
-.fwd-check.on { background: var(--l-primary); border-color: var(--l-primary); }
-.fwd-main { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
-.fwd-main b { font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fwd-main small { font-size: var(--fs-xs); color: var(--l-text-dim); }
-
-@media (max-width: 900px) {
-  .space { height: calc(100vh - var(--header-h) - var(--sp-3) * 2); }
-  .msg { max-width: 88%; }
-  .space__sub { display: none; }
-  .space__search { width: 140px; }
-}
-@media (hover: none) {
-  .msg__act,
-  .msg__del { opacity: 1; }
-}
-
-/* ---------- 聊天:单卡两栏(对齐 v9 原型) ---------- */
-.sp2 {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 210px minmax(0, 1fr);
-  gap: 0;
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
-  background: var(--l-surface);
-  overflow: hidden;
-  box-shadow: var(--card-shadow);
-  height: min(calc(100vh - var(--header-h) - 150px), 680px);
-  min-height: 480px;
-}
-.sp2__list {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-right: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
-  padding: 10px 8px;
-}
-.sp2__list-hd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: 2px 6px 8px;
-}
-.sp2__list-hd > span { font-size: var(--fs-sm); font-weight: 600; }
-.sp2__add {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-sm);
-  color: var(--l-text-dim);
-}
-.sp2__add:hover { background: var(--l-surface-high); color: var(--l-text); }
-.sp2__threads { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-.sp2__thread {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  min-width: 0;
-  padding: 8px;
-  border-radius: var(--radius-sm);
-  text-align: left;
-  color: var(--l-text);
-}
-.sp2__thread:hover { background: var(--l-surface-high); }
-.sp2__thread.on { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface)); }
-.sp2__av {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--radius-sm);
-  display: grid;
-  place-items: center;
-  color: #fff;
-  font-size: var(--fs-sm);
-  font-weight: 700;
-}
-.sp2__tx { display: flex; flex-direction: column; min-width: 0; }
-.sp2__tx b {
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sp2__tx small {
-  font-size: var(--fs-xs);
-  color: var(--l-text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sp2__chat {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-}
-.sp2__chat-hd {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border-bottom: var(--stroke) solid var(--l-outline);
-}
-.sp2__chat-hd .sp2__tx b { font-size: var(--fs-md); }
-.sp2__acts { margin-left: auto; display: flex; align-items: center; gap: var(--sp-2); }
-.sp2__search {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 200px;
-  height: 32px;
-  border-radius: var(--radius-md);
-  border: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface-high);
-}
-.sp2__search:focus-within { border-color: var(--l-primary); box-shadow: var(--sh-ring-primary); }
-.sp2__search-ic { position: absolute; left: 9px; color: var(--l-text-dim); pointer-events: none; }
-.sp2__search-in {
-  width: 100%;
-  height: 100%;
-  padding: 0 28px 0 30px;
-  border: 0;
-  background: none;
-  font-size: var(--fs-caption);
-  color: var(--l-text);
-  outline: none;
-  -webkit-appearance: none;
-}
-.sp2__search-in::-webkit-search-cancel-button { display: none; }
-.sp2__search-x {
-  position: absolute;
-  right: 5px;
-  width: 20px;
-  height: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  color: var(--l-text-dim);
-}
-.sp2__search-x:hover { background: var(--l-surface); color: var(--l-text); }
-.sp2__state { display: inline-flex; align-items: center; }
-.sp2__state i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--l-success);
-}
-.sp2__state--syncing i { background: var(--l-primary); }
-.sp2__state--offline i { background: var(--l-danger); }
-.sp2__icon {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-sm);
-  color: var(--l-text-dim);
-}
-.sp2__icon:hover,
-.sp2__icon.on { background: var(--l-surface-high); color: var(--l-text); }
-.sp2__searchbar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 8px 12px;
-  border-bottom: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface-high);
-}
-.sp2__searchbar-x {
-  flex: none;
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
-}
-.sp2__searchbar-x:hover { background: var(--l-surface); color: var(--l-text); }
-
-/* 聊天卡内部沿用原来的面板,去掉重复边框与底色 */
-.sp2__chat .space__panel {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  flex: 1;
-  min-height: 0;
-}
-.sp2__chat .space__list {
-  background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface) 92%, var(--l-ink));
-  padding: 16px 14px;
-}
-.sp2__chat .msg__bubble { border-radius: var(--radius-md); padding: 9px 12px; }
-.sp2__chat .msg--mine .msg__bubble { border-color: transparent; }
-.sp2__chat .msg--other .msg__bubble {
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-}
-.sp2__chat .msg__text { font-size: var(--fs-sm); line-height: 1.6; }
-.sp2__chat .msg__meta { padding: 0 2px; font-size: var(--fs-xs); }
-.sp2__chat .composer { padding: 10px 12px; }
-
-@media (max-width: 900px) {
-  .sp2 { grid-template-columns: minmax(0, 1fr); height: auto; }
-  .sp2__list { display: none; }
-}
-
-/* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
-@media (max-width: 720px) {
-  .space__title { font-size: var(--fs-xl); }
-}
-
-/* 非图片附件缩略图(视频首帧 / 文档缩略),加载失败回落类型图标 */
-.att-file__thumb {
-  width: 40px;
-  height: 40px;
-  flex: none;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  border: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface-high, var(--l-surface));
-}
-.sp2__files { flex: none; gap: 4px; }
-
-/* 会话内「文件」聚合视图 */
-.spfiles { display: flex; flex-direction: column; gap: 14px; max-height: 68vh; overflow-y: auto; }
-.spfiles__summary { margin: 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
-.spfiles__group { display: flex; flex-direction: column; gap: 8px; }
-.spfiles__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  color: var(--l-text);
-}
-.spfiles__count {
-  min-width: 20px;
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--l-surface-high, var(--l-surface));
-  color: var(--l-text-dim);
-  font-size: var(--fs-xs);
-  text-align: center;
-}
-.spfiles__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
-.spfiles__item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px;
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-sm);
-  background: var(--l-surface);
-}
-.spfiles__preview {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1 1 auto;
-  min-width: 0;
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-}
-.spfiles__preview:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
-.spfiles__thumb {
-  width: 44px;
-  height: 44px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: var(--l-surface-high, var(--l-surface));
-  color: var(--l-text-dim);
-}
-.spfiles__thumb img { width: 100%; height: 100%; object-fit: cover; }
-.spfiles__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.spfiles__name {
-  font-size: var(--fs-sm);
-  color: var(--l-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.spfiles__meta,
-.spfiles__who { font-size: var(--fs-xs); color: var(--l-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.spfiles__acts { display: flex; align-items: center; gap: 4px; flex: none; }
-</style>

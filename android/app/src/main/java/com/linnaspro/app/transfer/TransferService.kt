@@ -14,8 +14,10 @@ import android.webkit.MimeTypeMap
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import com.linnaspro.app.SpeedMeter
+import com.linnaspro.app.Prefs
 import com.linnaspro.app.TlsTrust
 import com.linnaspro.app.TransferStore
+import com.linnaspro.app.upload.UploadQueuePolicy
 import com.linnaspro.app.UiPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -63,9 +66,6 @@ object TransferHttp {
     /** 读写缓冲 1MB:千兆局域网下更少系统调用,单任务仅多占约 1MB 内存。 */
     const val BUFFER_SIZE = 1024 * 1024
 
-    /** 同时下载的任务数:局域网带宽足够,2 路并行可明显提升多文件总吞吐。 */
-    const val MAX_PARALLEL_DOWNLOADS = 2
-
     val client: OkHttpClient = TlsTrust.configure(OkHttpClient.Builder())
         // 下载/打包也带上与主客户端一致的设备身份,避免设备管理里多出一条「未知设备」。
         .addInterceptor(com.linnaspro.app.deviceIdentityInterceptor())
@@ -92,6 +92,16 @@ class TransferService : Service() {
     companion object {
         const val CHANNEL_ID = "download"
         const val NOTIF_ID = 210
+
+        /** 兜底同时下载数(服务端 maxDownloads 缺省 3,未同步过设置时用它)。 */
+        const val MAX_PARALLEL_DOWNLOADS = 3
+
+        /** 服务端 maxDownloads 的本地缓存键(设置页加载/保存时写入)。 */
+        const val PREF_MAX_DOWNLOADS = "max_downloads"
+
+        /** 当前下载并发数:读服务端设置缓存,实时生效(设置页保存后立即改变调度)。 */
+        fun downloadConcurrency(): Int =
+            UploadQueuePolicy.clampConcurrency(Prefs.get(PREF_MAX_DOWNLOADS, ""), MAX_PARALLEL_DOWNLOADS)
 
         private val queue = ConcurrentLinkedQueue<String>()
         private val cancelled = ConcurrentHashMap.newKeySet<String>()
@@ -197,6 +207,9 @@ class TransferService : Service() {
     /** 本 Service 实例是否已有调度循环在跑(实例级,服务重建后可重新启动)。 */
     @Volatile private var running = false
 
+    /** 正在下载的文件数:上限每轮重读设置,不用固定 worker 数。 */
+    private val active = java.util.concurrent.atomic.AtomicInteger(0)
+
     /** 最近一次 onStartCommand 的 startId,用于安全停止(有新启动时不停止)。 */
     @Volatile private var lastStartId = 0
 
@@ -233,34 +246,40 @@ class TransferService : Service() {
 
     private suspend fun runQueue() = coroutineScope {
         while (true) {
-            // 并行 worker:每个任务仍按单连接顺序下载,多个文件之间并发。
-            val workers = (1..TransferHttp.MAX_PARALLEL_DOWNLOADS).map {
-                async(Dispatchers.IO) {
-                    while (true) {
-                        val id = queue.poll() ?: break
-                        val item = TransferStore.get(applicationContext, id) ?: continue
-                        if (item.state != TransferStore.ST_QUEUED) continue
-                        if (cancelled.contains(id)) continue
-                        runCatching { downloadOne(item) }
-                        cancelled.remove(id)
-                        paused.remove(id)
+            // 并发上限每轮重新读取:设置页改 maxDownloads 后立即生效,不再固定 2 个 worker。
+            val limit = downloadConcurrency()
+            if (active.get() < limit) {
+                val id = queue.poll()
+                if (id != null) {
+                    val item = TransferStore.get(applicationContext, id)
+                    if (item == null || item.state != TransferStore.ST_QUEUED || cancelled.contains(id)) continue
+                    active.incrementAndGet()
+                    launch(Dispatchers.IO) {
+                        try {
+                            runCatching { downloadOne(item) }
+                        } finally {
+                            cancelled.remove(id)
+                            paused.remove(id)
+                            active.decrementAndGet()
+                        }
                     }
+                    continue
                 }
             }
-            workers.awaitAll()
-            // 退出判定与 onStartCommand 的启动判定共用一把锁:
-            // 若 worker 取空队列后又进了新任务,这里能看到队列非空并重新拉起 worker。
-            val stopId = synchronized(schedulerLock) {
-                if (queue.isEmpty()) {
-                    running = false
-                    lastStartId
-                } else -1
+            // 队列空且没有在跑的任务:退出(退出判定与入队启动共用调度锁)。
+            if (active.get() == 0) {
+                val stopId = synchronized(schedulerLock) {
+                    if (queue.isEmpty() && active.get() == 0) {
+                        running = false
+                        lastStartId
+                    } else -1
+                }
+                if (stopId >= 0) {
+                    stopSelf(stopId)
+                    break
+                }
             }
-            if (stopId >= 0) {
-                // 退出后若又收到新的启动命令,startId 不匹配则服务不会被停掉。
-                stopSelf(stopId)
-                break
-            }
+            delay(100)
         }
     }
 

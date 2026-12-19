@@ -47,6 +47,9 @@ const CONTAINER_BREAKPOINTS = new Set([559])
 
 function collect(dir: string, exts: string[], out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
+    // 跳过 `__` 开头的测试临时目录(如 __splitGuardProbe):splitGuard.test.ts 会并行
+    // 创建/删除探针文件,扫描期间文件消失会让 readFileSync 抛 ENOENT;且探针不是项目源码。
+    if (name.startsWith('__')) continue
     const full = join(dir, name)
     if (statSync(full).isDirectory()) collect(full, exts, out)
     else if (exts.some((e) => name.endsWith(e))) out.push(full)

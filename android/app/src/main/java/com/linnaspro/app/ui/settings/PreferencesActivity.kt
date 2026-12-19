@@ -44,6 +44,7 @@ import com.linnaspro.app.VaultActivity
 import com.linnaspro.app.VersionCheckActivity
 import com.linnaspro.app.WolActivity
 import com.linnaspro.app.compose.LinNasTheme
+import com.linnaspro.app.transfer.TransferService
 import com.linnaspro.app.data.NasRepository
 import com.linnaspro.app.domain.SettingsState
 import com.linnaspro.app.spaceUnreadBadge
@@ -268,8 +269,9 @@ class PreferencesActivity : ComponentActivity() {
             runCatching { withContext(Dispatchers.IO) { repo.settingsInfo() } }.getOrNull()?.let { j ->
                 val transfer = serverTransferValues(j)
                 state.serverTransfer.apply(transfer)
-                // 缓存并行上传数:上传服务直接读服务端 maxUploads(缺省 3 路)。
+                // 缓存并行上传/下载数:两个服务每轮调度都会重读,保存后立即生效。
                 Prefs.set(UploadService.PREF_MAX_UPLOADS, transfer.maxUploads.toString())
+                Prefs.set(TransferService.PREF_MAX_DOWNLOADS, transfer.maxDownloads.toString())
             }
             val name = Prefs.serverNameFor(ServerConfig.baseUrl)
             val view = SettingsState.view(
@@ -424,6 +426,7 @@ class PreferencesActivity : ComponentActivity() {
                 }
                 state.serverTransfer.apply(v)
                 Prefs.set(UploadService.PREF_MAX_UPLOADS, v.maxUploads.toString())
+                Prefs.set(TransferService.PREF_MAX_DOWNLOADS, v.maxDownloads.toString())
                 toast(getString(R.string.settings_transfer_saved))
             } catch (e: Exception) {
                 toast(getString(R.string.settings_token_failed, e.message ?: ""))

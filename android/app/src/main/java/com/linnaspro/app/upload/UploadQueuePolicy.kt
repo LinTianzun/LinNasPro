@@ -24,6 +24,6 @@ object UploadQueuePolicy {
      * 把服务端传输策略的 maxUploads(可能是空串 / 非法值)归一成 1..16 的并行数。
      * 必须保持纯函数:上传服务启动时读 Prefs 得字符串,这里只做字符串→整数。
      */
-    fun clampConcurrency(raw: String?): Int =
-        (raw?.toIntOrNull() ?: DEFAULT_UPLOAD_CONCURRENCY).coerceIn(1, 16)
+    fun clampConcurrency(raw: String?, default: Int = DEFAULT_UPLOAD_CONCURRENCY): Int =
+        (raw?.toIntOrNull() ?: default).coerceIn(1, 16)
 }

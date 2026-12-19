@@ -1,3 +1,18 @@
+## 服务端 2.0.7 / Web 2.5.68 / Android 2.4.94（2026-12-19）
+
+- **Web 2.5.68**：对话空间按新设计稿完成一期改造（视觉 + 纯前端功能，不动后端，配色映射到项目十主题 token）——三栏骨架（会话列表 / 聊天主区 / 右侧「空间与落盘信息」抽屉），消息行 `SpaceMessageRow.vue` 按设计重做（左右气泡、设备标签、引用块、链接卡、附件/图片/音视频、表情回应 pill、悬浮操作条、多选 checkbox、thread badge），新增置顶条 `SpacePinnedBanner.vue`、多选工具条 `SpaceMultiToolbar.vue`、详情抽屉 `SpaceContextDrawer.vue`、合并记录/引用树查看器 `SpaceForwardViewer.vue`；纯前端功能含表情回应、收藏、只看收藏、置顶、引用树/合并记录、slash 命令、拖拽/粘贴上传、导出 MD、回到底部。新增 `useSpaceReactions.ts` / `spaceTree.ts`（含环形引用兜底）及单测，`SpaceView.vue` 的 743 行 scoped CSS 抽到 `spaceView.css`（1219 行，低于 1800 守卫）；新增图标 `pin`；新增 `e2e/space-redesign.spec.ts` 8 项。
+- **服务端 2.0.7 / Android 2.4.94（versionCode 305）**：随 Web 内嵌 UI 更新递增版本并重新打包；无服务端与 Android 行为改动。
+- **版本与发版**：服务端 **2.0.7**、Web **2.5.68**、Android **2.4.94（versionCode 305）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.7-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.94-release.apk` 与 `android-version.json`。
+- **测试**：Web Vitest **118 文件 / 862 例**全绿、`npm run build` 通过、`e2e` 279 项全绿（含 `space-redesign.spec.ts` 8 项）；`go test ./...` / `go vet ./...` 通过；Android `:app:testDebugUnitTest` 1121 例全绿。
+
+## 服务端 2.0.6 / Web 2.5.67 / Android 2.4.93（2026-12-19）
+
+- **服务端 2.0.6**：播放历史修复——`/api/playback/recent` 改为「先过滤隐藏媒体再按 limit 截断」，隐藏条目不再占用配额导致 Web「继续观看」只剩 1 条（`playback.go`，`hidden_test.go` 增 `TestHiddenDoesNotConsumePlaybackLimit`）。上传幂等——新增 `completedUpload` 完成记录，`complete` 响应丢失后同一 `uploadId` 重试 init/complete 幂等返回原结果，不再重新上传或产生 `(1)` 副本（`upload.go` / `upload_test.go`）。
+- **Web 2.5.67**：总览页改版——新增系统监控卡（CPU / 内存折线趋势、实时网络速率、运行指标条，5 秒轮询 `overviewFresh()` 绕过缓存）、继续观看对齐 Android 口径（取 20 条、只留视频、按更新时间取 3，回前台刷新）、KPI 数值语义色、运行中呼吸小点、卡片悬停统一、最近活动卡内滚动、左右两列 `subgrid` 逐排对齐、媒体与内容统计补第六张「全部文件」卡；纯逻辑抽到 `overviewResume.ts` / `overviewMonitor.ts` 并补单测。传输——上传引擎动态并发（`uploader.ts` 支持运行时调并发、设置保存即推送），e2e mock 补齐系统字段。修复守卫测试与并行探针的 ENOENT 竞态。
+- **Android 2.4.93（versionCode 304）**：传输——上传/下载并发改为每轮读取服务端设置、调高立即生效、调低不再开新任务（去掉固定 Semaphore / worker），失败重试复用 `uploadId` 续传 `.part`，服务端配合完成记录避免重传；上传行新增常驻「删除」按钮（取消在途、清理服务端未完成分片、移除本地记录）；设置页缓存上传/下载并发。`P1RegressionTest` 守卫改为校验动态并发语义。
+- **版本与发版**：服务端 **2.0.6**、Web **2.5.67**、Android **2.4.93（versionCode 304）**；`npm run build:embed` → `release.ps1 -ServerOnly` 产出 `release/linNasPro-server-2.0.6-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`；`release.ps1 -AndroidOnly` 产出 `release/linNasPro-2.4.93-release.apk` 与 `android-version.json`。
+- **测试**：`go test ./...` / `go vet ./...` 通过；Web Vitest **116 文件 / 852 例**全绿、`npm run build`、`e2e/overview.spec.ts` 5 项通过；Android `:app:testDebugUnitTest` **1121 例全绿**。
+
 ## 服务端 2.0.5 / Web 2.5.66 / Android 2.4.92（2026-12-19）
 - **服务端 2.0.5**：重新构建 exe（PE GUI Subsystem=2 校验通过），`npm run build:embed` 刷新 server/ui/dist（Web 第5批 God 文件拆分后内容哈希变化）。
 - **Web 2.5.66**：第5批 God 文件拆分——BrowseView/MediaView/VaultView 各抽 1~2 个组合式函数（useBrowseAggOps / useMediaDeepLink / useMediaGroups / useVaultTransfer），纯重构不改行为，三个视图行数 3735/2599/3975 → 3308/2316/3610，均远低于 SplitGuard 上限；web build（vue-tsc+vite）通过，Vitest 115 文件 / 845 例全绿。

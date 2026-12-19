@@ -123,3 +123,24 @@ describe('UploadEngine', () => {
     expect(ids.length).toBe(50)
   })
 })
+
+describe('上传并发数动态跟随服务端设置', () => {
+  it('调高立即起更多排队任务,调低后新任务按新上限排队', async () => {
+    // init 永不返回 → 领走的任务停在 uploading,方便数并发。
+    fetchMock = () => new Promise(() => {})
+    const engine = new UploadEngine(() => {})
+    engine.setConcurrency(1)
+    engine.add(Array.from({ length: 4 }, (_, i) => fakeFile(64, `c${i}.bin`)), '/lib1')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(engine.snapshot().filter((t) => t.status === 'uploading')).toHaveLength(1)
+
+    engine.setConcurrency(3)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(engine.snapshot().filter((t) => t.status === 'uploading')).toHaveLength(3)
+    expect(engine.getConcurrency()).toBe(3)
+
+    // 非法值不把队列卡死
+    engine.setConcurrency(0)
+    expect(engine.getConcurrency()).toBe(1)
+  })
+})

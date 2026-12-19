@@ -88,4 +88,6 @@ export const ICONS: Record<string, IconDef> = {
   // 选集升/降序:一条带箭头的竖排序符号,正序箭头向上,反序向下。
   'sort-asc': { d: '<path d="M7 20V5M4 8l3-3 3 3"/><path d="M14 7h6M14 12h4M14 17h2"/>' },
   'sort-desc': { d: '<path d="M7 4v15M4 16l3 3 3-3"/><path d="M14 7h2M14 12h4M14 17h6"/>' },
+  // 对话空间：置顶（图钉）。
+  pin: { d: '<path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z"/>' },
 }

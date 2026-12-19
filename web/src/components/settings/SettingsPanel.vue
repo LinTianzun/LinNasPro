@@ -23,6 +23,7 @@ import {
 } from '@/api/modules/admin'
 import { toast } from '@/stores/toast'
 import { useLocalTaskStore } from '@/stores/localTasks'
+import { useUploadStore } from '@/stores/upload'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { cleanupSpace, getSpaceStatus, type SpaceStatus } from '@/api/modules/space'
@@ -84,6 +85,7 @@ const clearBackupPassword = ref(false)
 const backupState = ref<BackupStatus | null>(null)
 const backupRunning = ref(false)
 const localTasks = useLocalTaskStore()
+const uploadStore = useUploadStore()
 const backupVerifying = ref(false)
 const verifyReport = ref<BackupVerifyResult | null>(null)
 let backupPoll: number | null = null
@@ -301,6 +303,8 @@ async function save() {
     if (backupPassword.value.trim()) patch.backupPassword = backupPassword.value.trim()
     if (clearBackupPassword.value) patch.clearBackupPassword = true
     await settingsUpdate(patch)
+    // 传输并发改完立即生效:把新的 maxUploads 推给上传执行器,排队任务按新上限起跑。
+    uploadStore.setMaxUploads(maxUploads.value)
     toast('设置已保存(口令修改立即生效)', 'ok')
     token.value = ''
     backupPassword.value = ''

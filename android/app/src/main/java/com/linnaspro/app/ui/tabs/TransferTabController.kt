@@ -432,9 +432,10 @@ class TransferTabController(
         when (action) {
             RowAction.PAUSE -> UploadService.pause(ctx, id)
             RowAction.RESUME, RowAction.RETRY -> UploadService.resume(ctx, id)
-            RowAction.CANCEL -> UploadService.cancel(ctx, id)
-            RowAction.CLEAR, RowAction.REMOVE -> {
-                UploadService.progress.remove(id)
+            // 删除:先取消在途并清服务端 .part,再从进度表移除;
+            // 早期实现只 remove map,任务还在后台继续传,用户以为删掉了。
+            RowAction.CANCEL, RowAction.CLEAR, RowAction.REMOVE, RowAction.DELETE -> {
+                UploadService.remove(ctx, id)
                 uploadSpeeds.remove(id)
             }
             else -> return

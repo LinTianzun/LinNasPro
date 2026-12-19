@@ -85,13 +85,58 @@ func (s *uploadSession) closePart() {
 	s.part = nil
 }
 
+// completedUpload 记下最近完成的上传会话:客户端发完 complete 后若响应丢失,
+// 会用同一个 uploadId 重试。没有这份记录时 init 会另起会话,把整份文件再传一遍
+// (还容易被同名冲突改成「名字 (1)」)。只留内存,重启后走正常的同名探测逻辑。
+type completedUpload struct {
+	OwnerKey string
+	VPath    string
+	Name     string
+	Size     int64
+	TaskID   string
+	At       time.Time
+}
+
 type uploadSessionStore struct {
-	mu       sync.RWMutex
-	sessions map[string]*uploadSession
+	mu        sync.RWMutex
+	sessions  map[string]*uploadSession
+	completed map[string]completedUpload
 }
 
 func newUploadSessionStore() *uploadSessionStore {
-	return &uploadSessionStore{sessions: make(map[string]*uploadSession)}
+	return &uploadSessionStore{
+		sessions:  make(map[string]*uploadSession),
+		completed: make(map[string]completedUpload),
+	}
+}
+
+/** 记住一次成功完成,供 complete 响应丢失后的幂等重试。 */
+func (us *uploadSessionStore) markComplete(sess *uploadSession, ownerKey, vpath, name string) {
+	us.mu.Lock()
+	defer us.mu.Unlock()
+	if us.completed == nil {
+		us.completed = make(map[string]completedUpload)
+	}
+	us.completed[sess.ID] = completedUpload{
+		OwnerKey: ownerKey, VPath: vpath, Name: name,
+		Size: sess.Size, TaskID: sess.TaskID, At: time.Now(),
+	}
+	// 上限 + 24h 清理,避免长时间运行后无限增长(内存里的轻量记录)。
+	if len(us.completed) > 512 {
+		for id, c := range us.completed {
+			if time.Since(c.At) > 24*time.Hour || len(us.completed) > 512 {
+				delete(us.completed, id)
+			}
+		}
+	}
+}
+
+/** 查已完成的会话;仅同账号可用,避免把别人的上传结果泄露出去。 */
+func (us *uploadSessionStore) completedBy(id, ownerKey string) (completedUpload, bool) {
+	us.mu.RLock()
+	defer us.mu.RUnlock()
+	c, ok := us.completed[id]
+	return c, ok && c.OwnerKey == ownerKey
 }
 
 // Count 返回当前活跃上传会话数量。
@@ -424,6 +469,17 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 			sess = old
 		}
 	}
+	if sess == nil && req.UploadID != "" {
+		// complete 的响应丢了:客户端拿着同一个 uploadId 重试。告诉它字节已全收,
+		// 它随后重发 complete 会拿到幂等成功,而不是另起会话把整份文件重传。
+		if done, ok := s.uploads.completedBy(req.UploadID, owner); ok {
+			writeJSON(w, 200, map[string]any{
+				"uploadId": req.UploadID, "received": done.Size,
+				"chunkSize": chunkSize, "taskId": done.TaskID,
+			})
+			return
+		}
+	}
 	if sess == nil {
 		var err error
 		sess, err = s.uploads.reserve(owner, lib.ID, dirAbs, req.Name, req.Size)
@@ -662,6 +718,11 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	sess, ok := s.uploads.get(req.UploadID)
 	if !ok {
+		// 已完成过的会话(complete 响应丢失后重试):幂等返回原结果,不再从头上传。
+		if done, ok := s.uploads.completedBy(req.UploadID, playbackUserKey(r)); ok {
+			writeJSON(w, 200, map[string]string{"vpath": done.VPath, "name": done.Name})
+			return
+		}
 		writeErr(w, 404, "上传会话不存在")
 		return
 	}
@@ -772,6 +833,7 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "完成失败: "+err.Error())
 		return
 	}
+	s.uploads.markComplete(sess, playbackUserKey(r), VirtualPath(lib, sess.DestAbs), filepath.Base(sess.DestAbs))
 	s.uploads.remove(sess)
 	// 上传完成:任务置 done(保留在中心供历史 / 移除)。
 	if sess.TaskID != "" {

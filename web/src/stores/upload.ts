@@ -5,9 +5,12 @@
 // 按服务端 taskId 驱动的本地动作(暂停 / 续传 / 取消要落到真正在跑的协程上)。
 import { defineStore } from 'pinia'
 import { UploadEngine, type UploadTaskView } from '@/lib/uploader'
+import { settingsInfo } from '@/api/modules/admin'
 import { setLocalTaskDriver, useTaskStore } from '@/stores/tasks'
 
 let engine: UploadEngine | null = null
+let concurrencySyncedAt = 0
+const CONCURRENCY_SYNC_MS = 10_000
 
 function getEngine(): UploadEngine {
   if (!engine) {
@@ -51,7 +54,26 @@ export const useUploadStore = defineStore('upload', {
       const ids = getEngine().add(files, dir, names)
       this.sync()
       useTaskStore().panelOpen = true
+      // 并发数跟随服务端「传输与限速 → 同时上传数」:每次入队时刷新一次(10 秒内复用结果),
+      // 设置页保存后会立刻调 setMaxUploads 推送,这里兜住其它标签页/设备改设置的情况。
+      void this.refreshConcurrency()
       return ids.length
+    },
+    /** 设置页保存后立即推送新的并行上传数(当前排队任务马上按新上限起跑)。 */
+    setMaxUploads(n: number) {
+      concurrencySyncedAt = Date.now()
+      getEngine().setConcurrency(n)
+    },
+    /** 从服务端拉取当前 maxUploads 并应用到执行器(失败保留原值)。 */
+    async refreshConcurrency() {
+      if (Date.now() - concurrencySyncedAt < CONCURRENCY_SYNC_MS) return
+      concurrencySyncedAt = Date.now()
+      try {
+        const s = await settingsInfo()
+        getEngine().setConcurrency(s.maxUploads ?? 3)
+      } catch {
+        /* 读取失败保留当前并发数,下次入队再试 */
+      }
     },
     // ---- 本地执行器动作(任务中心里按本地任务操作的入口) ----
     pause(id: string) {

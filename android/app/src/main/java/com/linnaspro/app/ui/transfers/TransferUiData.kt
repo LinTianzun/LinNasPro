@@ -171,12 +171,14 @@ object TransferUiData {
     /** 上传段:文案与进度由 [com.linnaspro.app.transfer.UploadRows] 算好,这里只决定按钮语义。 */
     fun uploadRows(items: List<UploadInput>): List<TransferRowUi> = items.map { input ->
         val row = input.row
+        val done = input.state == UploadService.ST_DONE
+        val cancelled = input.state == UploadService.ST_CANCELLED
         val action = when {
             input.state == UploadService.ST_RUNNING || input.state == UploadService.ST_QUEUED ->
                 RowAction.PAUSE
             input.state == UploadService.ST_PAUSED ||
                 input.state.startsWith(UploadService.ST_FAILED) -> RowAction.RESUME
-            else -> RowAction.CANCEL
+            else -> null // 已取消 / 已完成:不再有暂停 / 继续,只留删除
         }
         TransferRowUi(
             key = input.id,
@@ -189,11 +191,13 @@ object TransferUiData {
             progress = row.pct,
             showProgress = row.showBar,
             action = if (row.showAction) action else null,
-            actionText = if (row.showAction) RowText.Lit(row.actionLabel) else null,
+            actionText = if (row.showAction && action != null) RowText.Lit(row.actionLabel) else null,
             secondary = null,
             secondaryText = null,
-            clear = if (row.showAction) null else RowAction.CLEAR,
-            clearText = if (row.showAction) null else RowText.Res(R.string.action_clear),
+            // 上传行常驻「删除」:进行中/暂停/失败都能删(取消在途 + 清服务端 .part + 移除记录),
+            // 完成态保持原来的「清除」。以前只有完成态才有按钮,用户看到进行中只有「暂停」。
+            clear = if (done) RowAction.CLEAR else RowAction.DELETE,
+            clearText = if (done) RowText.Res(R.string.action_clear) else RowText.Res(R.string.action_delete),
             longPress = null,
         )
     }

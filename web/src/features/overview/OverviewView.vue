@@ -15,6 +15,7 @@ import { useAppStore } from '@/stores/app'
 import { fmtSize, fmtTime, fmtInt } from '@/lib/format'
 import { fmtSpeed } from '@/lib/speedmeter'
 import { resumeRowsOf } from './overviewResume'
+import { MON_HIST, netScale, pushSample, sparkArea, sparkLine } from './overviewMonitor'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
@@ -46,6 +47,7 @@ async function load() {
   loadError.value = ''
   try {
     data.value = await overview()
+    sampleMonitor()
   } catch (e) {
     const msg = e instanceof Error ? e.message : '读取总览失败'
     loadError.value = msg
@@ -113,6 +115,7 @@ async function pollSystem() {
   try {
     // 绕过 5 秒 TTL 缓存,否则网络速率可能拿到上一轮的值。
     data.value = await overviewFresh()
+    sampleMonitor()
   } catch {
     /* 单次采样失败忽略,下一轮继续 */
   }
@@ -219,12 +222,18 @@ const barSegments = computed(() => {
 // ---- KPI:文件索引 / 媒体统计 ----
 const mediaTiles = computed(() => {
   const k = data.value?.kinds
+  const video = k?.video ?? 0
+  const image = k?.image ?? 0
+  const audio = k?.audio ?? 0
+  const other = k?.other ?? 0
   return [
-    { key: 'video', icon: 'film', label: '视频', value: fmtInt(k?.video ?? 0) },
-    { key: 'image', icon: 'image', label: '图片', value: fmtInt(k?.image ?? 0) },
-    { key: 'audio', icon: 'music', label: '音频', value: fmtInt(k?.audio ?? 0) },
-    { key: 'other', icon: 'file', label: '其他文件', value: fmtInt(k?.other ?? 0) },
+    { key: 'video', icon: 'film', label: '视频', value: fmtInt(video) },
+    { key: 'image', icon: 'image', label: '图片', value: fmtInt(image) },
+    { key: 'audio', icon: 'music', label: '音频', value: fmtInt(audio) },
+    { key: 'other', icon: 'file', label: '其他文件', value: fmtInt(other) },
     { key: 'dir', icon: 'folder', label: '文件夹', value: fmtInt(k?.dir ?? 0) },
+    // 第六张:汇总前四类文件(不含文件夹),补齐 3×2 网格并给出一眼可见的总量
+    { key: 'all', icon: 'list', label: '全部文件', value: fmtInt(video + image + audio + other) },
   ]
 })
 const indexRows = computed(() => {
@@ -307,7 +316,21 @@ const resumeRows = computed(() => resumeRowsOf(resumed.value, 3))
 // 口径说明:cpuPct 是服务端按 goroutine 调度密度估算的活跃度(不是整机 CPU),
 // memPct 是 Go 堆 Alloc/HeapSys 占比(不是整机内存),网络是进程实际收发的最近 5 秒均值。
 // 硬盘温度 / 转速 / SMART 服务端没有数据源,不在这里编造。
+const SPARK_VB = '0 0 100 40'
 const sys = computed(() => data.value?.system ?? null)
+// 时序采样:每 5 秒轮询追加一个点,保留最近 2 分钟(24 点)。只搬真实值,不做随机抖动。
+const histCpu = ref<number[]>([])
+const histMem = ref<number[]>([])
+const histUp = ref<number[]>([])
+const histDown = ref<number[]>([])
+function sampleMonitor() {
+  const s = data.value?.system
+  if (!s) return
+  pushSample(histCpu.value, s.cpuPct ?? 0, MON_HIST)
+  pushSample(histMem.value, s.memPct ?? 0, MON_HIST)
+  pushSample(histUp.value, s.upBps ?? 0, MON_HIST)
+  pushSample(histDown.value, s.downBps ?? 0, MON_HIST)
+}
 const monBars = computed(() => {
   const s = sys.value
   const cpu = Math.max(0, Math.min(100, s?.cpuPct ?? 0))
@@ -315,28 +338,44 @@ const monBars = computed(() => {
   return [
     {
       key: 'cpu',
+      icon: 'chart',
       label: '服务进程负载',
       value: s ? Math.round(cpu) + '%' : '—',
       pct: cpu,
       high: cpu >= 85,
       sub: s ? (s.numCpu > 0 ? s.numCpu + ' 核 · 调度密度估算' : '调度密度估算') : '等待采样',
+      line: sparkLine(histCpu.value),
+      area: sparkArea(histCpu.value),
     },
     {
       key: 'mem',
+      icon: 'server',
       label: '服务进程内存',
       value: s ? Math.round(mem) + '%' : '—',
       pct: mem,
       high: mem >= 85,
       sub: s ? fmtSize(s.memAlloc) + ' / ' + fmtSize(s.memHeapSys) + ' 堆' : '等待采样',
+      line: sparkLine(histMem.value),
+      area: sparkArea(histMem.value),
     },
   ]
 })
 const netUp = computed(() => fmtSpeed(sys.value?.upBps ?? 0))
 const netDown = computed(() => fmtSpeed(sys.value?.downBps ?? 0))
-const monFoot = computed(() => {
+const netMax = computed(() => netScale(histUp.value, histDown.value))
+const netUpLine = computed(() => sparkLine(histUp.value, netMax.value))
+const netDownLine = computed(() => sparkLine(histDown.value, netMax.value))
+const netDownArea = computed(() => sparkArea(histDown.value, netMax.value))
+/** 监控卡底部的运行指标条(补足卡片信息密度,不再只有一行 goroutine)。 */
+const monStats = computed(() => {
   const s = sys.value
-  if (!s) return '等待服务端采样'
-  return 'goroutine ' + fmtInt(s.goroutine) + ' · 每 5 秒刷新'
+  const active = data.value?.uploads?.active ?? 0
+  return [
+    { key: 'goroutine', label: 'Goroutines', value: s ? fmtInt(s.goroutine) : '—', hot: false },
+    { key: 'gc', label: 'GC 次数', value: s ? fmtInt(s.gcCount ?? 0) : '—', hot: false },
+    { key: 'uptime', label: '运行时长', value: s ? uptimeText.value : '—', hot: false },
+    { key: 'uploads', label: '活跃上传', value: fmtInt(active), hot: active > 0 },
+  ]
 })
 
 // ---- 最近活动 ----
@@ -538,17 +577,39 @@ function actTargetText(target: string): string {
           </header>
           <div class="ovpanel__bd ovpanel__bd--monitor">
             <div class="ovmon">
-              <div v-for="m in monBars" :key="m.key" class="ovmon__cell">
+              <div v-for="m in monBars" :key="m.key" class="ovmon__cell" :class="{ 'ovmon__cell--high': m.high }">
                 <div class="ovmon__top">
-                  <span class="ovmon__lbl">{{ m.label }}</span>
+                  <span class="ovmon__lbl">
+                    <span class="ovmon__ic" :class="`ovmon__ic--${m.key}`"><LnIcon :name="m.icon" :size="12" /></span>
+                    {{ m.label }}
+                  </span>
                   <span class="ovmon__val" :class="[`ovmon__val--${m.key}`, { 'ovmon__val--high': m.high }]">{{ m.value }}</span>
+                </div>
+                <div class="ovmon__chart">
+                  <svg v-if="m.line" :viewBox="SPARK_VB" preserveAspectRatio="none" class="ovmon__spark" aria-hidden="true">
+                    <path class="ovmon__area" :class="`ovmon__area--${m.key}`" :d="m.area" />
+                    <path class="ovmon__line" :class="[`ovmon__line--${m.key}`, { 'ovmon__line--high': m.high }]" :d="m.line" />
+                  </svg>
+                  <span v-else class="ovmon__wait">采样中…</span>
                 </div>
                 <div class="ovmon__bar"><i :class="[`ovmon__bar--${m.key}`, { 'ovmon__bar--high': m.high }]" :style="{ width: m.pct + '%' }" /></div>
                 <div class="ovmon__sub">{{ m.sub }}</div>
               </div>
               <div class="ovmon__cell ovmon__cell--net">
                 <div class="ovmon__top">
-                  <span class="ovmon__lbl">实时网络</span>
+                  <span class="ovmon__lbl">
+                    <span class="ovmon__ic ovmon__ic--net"><LnIcon name="wifi" :size="12" /></span>
+                    实时网络
+                  </span>
+                  <span class="ovmon__live"><i class="ln-breathe" />实时</span>
+                </div>
+                <div class="ovmon__chart">
+                  <svg v-if="netDownLine" :viewBox="SPARK_VB" preserveAspectRatio="none" class="ovmon__spark" aria-hidden="true">
+                    <path class="ovmon__area ovmon__area--net" :d="netDownArea" />
+                    <path class="ovmon__line ovmon__line--up" :d="netUpLine" />
+                    <path class="ovmon__line ovmon__line--down" :d="netDownLine" />
+                  </svg>
+                  <span v-else class="ovmon__wait">采样中…</span>
                 </div>
                 <div class="ovmon__net">
                   <span class="ovmon__net-item ovmon__net-item--up">
@@ -558,10 +619,15 @@ function actTargetText(target: string): string {
                     <LnIcon name="download" :size="12" />{{ netDown }}
                   </span>
                 </div>
-                <div class="ovmon__sub">最近 5 秒平均</div>
+                <div class="ovmon__sub">最近 5 秒均值 · 上行 / 下行</div>
               </div>
             </div>
-            <div class="ovmon__foot">{{ monFoot }}</div>
+            <div class="ovmon__stats">
+              <div v-for="st in monStats" :key="st.key" class="ovmon__stat">
+                <span class="ovmon__stat-k">{{ st.label }}</span>
+                <span class="ovmon__stat-v" :class="{ 'ovmon__stat-v--hot': st.hot }">{{ st.value }}</span>
+              </div>
+            </div>
           </div>
         </article>
 
@@ -648,7 +714,7 @@ function actTargetText(target: string): string {
           </header>
           <div class="ovpanel__bd">
             <div class="ovtiles">
-              <div v-for="t in mediaTiles" :key="t.key" class="ovtile">
+              <div v-for="t in mediaTiles" :key="t.key" class="ovtile" :class="{ 'ovtile--total': t.key === 'all' }">
                 <span class="ovtile__ic"><LnIcon :name="t.icon" :size="13" /></span>
                 <span class="ovtile__v">{{ t.value }}</span>
                 <span class="ovtile__l">{{ t.label }}</span>
@@ -1137,7 +1203,7 @@ function actTargetText(target: string): string {
 }
 
 /* 系统监控 */
-/* 监控卡被同行卡片拉高时:三格跟着撑满、内容垂直居中,不留半截空白 */
+/* 监控卡被同行卡片拉高时:三格跟着撑满,折线区域自动长高填满空间,不留大片空白 */
 .ovpanel__bd--monitor {
   display: flex;
   flex-direction: column;
@@ -1149,32 +1215,69 @@ function actTargetText(target: string): string {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--sp-3);
   flex: 1;
+  min-height: 0;
 }
 .ovmon__cell {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 6px;
-  padding: 10px;
+  gap: 8px;
+  padding: 12px;
   border: 1px solid var(--l-outline);
   border-radius: var(--radius-md);
-  background: var(--l-surface-high);
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface-high) 62%, var(--l-surface));
   min-width: 0;
+  min-height: 0;
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.ovmon__cell:hover {
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
+  border-color: color-mix(in srgb, var(--l-primary) 38%, var(--l-outline));
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
+}
+.ovmon__cell--high {
+  border-color: var(--l-danger); /* fallback: color-mix 不支持时 */
+  border-color: color-mix(in srgb, var(--l-danger) 46%, var(--l-outline));
 }
 .ovmon__top {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
 }
 .ovmon__lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.ovmon__ic {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  color: var(--l-primary);
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+}
+.ovmon__ic--mem {
+  color: var(--l-mint);
+  background: var(--l-mint); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-mint) 16%, transparent);
+}
+.ovmon__ic--net {
+  color: var(--l-amber);
+  background: var(--l-amber); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-amber) 16%, transparent);
 }
 .ovmon__val {
   flex: none;
@@ -1185,10 +1288,67 @@ function actTargetText(target: string): string {
 .ovmon__val--cpu { color: var(--l-primary); }
 .ovmon__val--mem { color: var(--l-mint); }
 .ovmon__val--high { color: var(--l-danger); }
+.ovmon__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  color: var(--l-success);
+  background: var(--l-success); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-success) 14%, transparent);
+}
+.ovmon__live > i {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--l-success);
+}
+.ovmon__chart {
+  position: relative;
+  display: flex;
+  flex: 1 1 44px;
+  min-height: 0;
+}
+.ovmon__spark {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ovmon__line {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.ovmon__line--cpu { stroke: var(--l-primary); }
+.ovmon__line--mem { stroke: var(--l-mint); }
+.ovmon__line--up { stroke: var(--l-amber); }
+.ovmon__line--down { stroke: var(--l-primary); }
+.ovmon__line--high { stroke: var(--l-danger); }
+.ovmon__area {
+  stroke: none;
+  fill-opacity: 0.14;
+}
+.ovmon__area--cpu { fill: var(--l-primary); }
+.ovmon__area--mem { fill: var(--l-mint); }
+.ovmon__area--net {
+  fill: var(--l-primary);
+  fill-opacity: 0.08;
+}
+.ovmon__wait {
+  margin: auto;
+  font-size: var(--fs-xs);
+  color: var(--l-text-dim);
+}
 .ovmon__bar {
   height: 5px;
   border-radius: var(--radius-pill);
-  background: var(--l-text-dim);
+  background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
   overflow: hidden;
 }
@@ -1210,8 +1370,8 @@ function actTargetText(target: string): string {
 }
 .ovmon__net {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 3px 10px;
   font-size: var(--fs-caption);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -1224,11 +1384,45 @@ function actTargetText(target: string): string {
 }
 .ovmon__net-item--up { color: var(--l-amber); }
 .ovmon__net-item--down { color: var(--l-primary); }
-.ovmon__foot {
+/* 底部运行指标条:4 个等宽小格,补足信息密度 */
+.ovmon__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--l-text-dim); /* fallback: color-mix 不支持时 */
+  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
+}
+.ovmon__stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 8px;
+  min-width: 0;
+}
+.ovmon__stat + .ovmon__stat {
+  border-left: 1px solid var(--l-outline);
+  border-left: 1px solid color-mix(in srgb, var(--l-outline) 70%, transparent);
+}
+.ovmon__stat-k {
+  max-width: 100%;
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.ovmon__stat-v {
+  max-width: 100%;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ovmon__stat-v--hot { color: var(--l-amber); }
 
 /* 存储摘要 */
 .ovlib {
@@ -1407,6 +1601,20 @@ function actTargetText(target: string): string {
   color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+}
+/* 第六张「全部文件」:汇总卡,底色/描边带一点主色,和其余五张区分开 */
+.ovtile--total {
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
+  border-color: color-mix(in srgb, var(--l-primary) 30%, var(--l-outline));
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
+}
+.ovtile--total .ovtile__ic {
+  background: var(--l-primary); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-primary) 20%, transparent);
+}
+.ovtile--total .ovtile__v {
+  color: var(--l-primary);
 }
 .ovtile__v {
   font-size: var(--fs-md);
@@ -1607,6 +1815,13 @@ function actTargetText(target: string): string {
   }
   .ovmon {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .ovmon__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--sp-2);
+  }
+  .ovmon__stat:nth-child(odd) {
+    border-left: 0;
   }
   .ovhero {
     flex-direction: column;
