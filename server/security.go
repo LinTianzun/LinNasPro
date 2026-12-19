@@ -783,16 +783,86 @@ const sharePageHTML = `<!doctype html><html lang="zh"><head><meta charset="utf-8
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LinNasPro 分享</title>
 <style>
-/* 分享落地页：采用 LinNasPro 新 UI 设计语言（浅色/卡片式）。
-   色板取自 design/tokens.json 的「云白(cloud)」浅色主题，品牌主色保留项目橙 #e8a33d；
+/* 分享落地页：采用 LinNasPro 新 UI 设计语言（卡片式）。
+   色板按 data-theme 与 web/ 端 tokens.css 同源（10 套主题 + 跟随系统兜底），
    圆角 / 间距 / 字体系统与 web/ 端 DESIGN.md 1.2-1.6 一致。 */
 :root{
   color-scheme:light;
   --ink:#F4F6FA; --surface:#FFFFFF; --surface-high:#ECEFF5; --outline:#DCE1EA;
-  --text:#12161C; --text-dim:#5A6472; --primary:#e8a33d; --on-primary:#201503;
-  --radius-sm:8px; --radius-md:12px; --radius-lg:16px;
+  --text:#12161C; --text-dim:#5A6472; --primary:#285BC8; --on-primary:#FFFFFF;
+  --radius-sm:8px; --radius-md:12px; --radius-lg:16px; --radius-pill:999px;
   --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px;
   --fs-sm:13px; --fs-md:15px; --fs-lg:17px;
+  --card-shadow:0 1px 3px rgba(0,0,0,.05);
+}
+/* ---- 主题 1:墨蓝(默认深色,跟随系统深色兜底) ---- */
+:root[data-theme='blue']{
+  color-scheme:dark;
+  --ink:#0B0D11; --surface:#14181F; --surface-high:#1C222C; --outline:#2A323E;
+  --text:#E9EDF5; --text-dim:#98A2B3; --primary:#6EA8FE; --on-primary:#071021;
+  --card-shadow:none;
+}
+/* ---- 主题 2:墨绿(深色) ---- */
+:root[data-theme='green']{
+  color-scheme:dark;
+  --ink:#06100C; --surface:#0E1A15; --surface-high:#15241D; --outline:#23352B;
+  --text:#E6F2EB; --text-dim:#8FA79A; --primary:#59D3A6; --on-primary:#04140D;
+  --card-shadow:none;
+}
+/* ---- 主题 3:琥珀(深色) ---- */
+:root[data-theme='amber']{
+  color-scheme:dark;
+  --ink:#100D08; --surface:#1A150E; --surface-high:#241D13; --outline:#3A2F22;
+  --text:#F4EDE1; --text-dim:#B3A491; --primary:#E7B368; --on-primary:#1A1206;
+  --card-shadow:none;
+}
+/* ---- 主题 4:青瓷(浅色) ---- */
+:root[data-theme='celadon']{
+  color-scheme:light;
+  --ink:#E8F1ED; --surface:#FFFFFF; --surface-high:#D9E8E1; --outline:#C6D9D1;
+  --text:#0E1A16; --text-dim:#4C615A; --primary:#2E7D6B; --on-primary:#FFFFFF;
+  --card-shadow:0 1px 3px rgba(0,0,0,.06);
+}
+/* ---- 主题 5:云白(浅色,默认) ---- */
+:root[data-theme='cloud']{
+  color-scheme:light;
+  --ink:#F4F6FA; --surface:#FFFFFF; --surface-high:#ECEFF5; --outline:#DCE1EA;
+  --text:#12161C; --text-dim:#5A6472; --primary:#285BC8; --on-primary:#FFFFFF;
+  --card-shadow:0 1px 3px rgba(0,0,0,.05);
+}
+/* ---- 主题 6:暖沙(浅色) ---- */
+:root[data-theme='sand']{
+  color-scheme:light;
+  --ink:#FAF6F1; --surface:#FFFFFF; --surface-high:#F1EADF; --outline:#E3D8C8;
+  --text:#1B1712; --text-dim:#6B6157; --primary:#A0521B; --on-primary:#FFFFFF;
+  --card-shadow:0 1px 3px rgba(0,0,0,.06);
+}
+/* ---- 主题 7:玫紫(深色) ---- */
+:root[data-theme='rose']{
+  color-scheme:dark;
+  --ink:#120B14; --surface:#1B1220; --surface-high:#251A2E; --outline:#38283F;
+  --text:#F1E8F5; --text-dim:#A791B0; --primary:#C08BD9; --on-primary:#160A1E;
+  --card-shadow:none;
+}
+/* ---- 主题 8:深湖(深色) ---- */
+:root[data-theme='teal']{
+  color-scheme:dark;
+  --ink:#07131A; --surface:#0E1D24; --surface-high:#152831; --outline:#24404C;
+  --text:#E3F2F5; --text-dim:#8AA9B2; --primary:#4FB8C9; --on-primary:#051219;
+  --card-shadow:none;
+}
+/* ---- 主题 9:丁香(浅色) ---- */
+:root[data-theme='lilac']{
+  color-scheme:light;
+  --ink:#F5F4FA; --surface:#FFFFFF; --surface-high:#ECEAF6; --outline:#D8D5EC;
+  --text:#1A1626; --text-dim:#605C74; --primary:#6C5CE7; --on-primary:#FFFFFF;
+  --card-shadow:0 1px 3px rgba(0,0,0,.05);
+}
+/* ---- 主题 10:桃粉(浅色) ---- */
+:root[data-theme='blush']{
+  color-scheme:light;
+  --ink:#FAF1F3; --surface:#FFFFFF; --surface-high:#F5E2E7; --outline:#E4C6CD;
+  --text:#241519; --text-dim:#6E5A5F; --primary:#C25E75; --on-primary:#FFFFFF;
   --card-shadow:0 1px 3px rgba(0,0,0,.05);
 }
 *{box-sizing:border-box}
@@ -887,5 +957,17 @@ function renderDir(d,p){
   app.querySelectorAll("[data-open]").forEach(a=>{a.onclick=(ev)=>{ev.preventDefault();load(a.getAttribute("data-open")||"");};});
   app.querySelectorAll("[data-p]").forEach(a=>{a.onclick=(ev)=>{ev.preventDefault();dl(a.getAttribute("data-p"));};});
 }
+/* 首帧主题预置(N-W-3 同源):读 localStorage 的 linnas_theme,与 web/ 端 tokens.css
+   的 10 套主题 + 跟随系统兜底保持一致;JS 前先设 data-theme,避免「先默认后主题」闪烁。
+   主题不在白名单则按系统深浅选 blue/cloud。 */
+(function(){
+  var t=null;
+  try{ t=localStorage.getItem('linnas_theme'); }catch(e){}
+  var dark=['blue','green','amber','rose','teal'];
+  var id;
+  if(t && t!=='system'){ id=t; }
+  else { id=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'blue':'cloud'; }
+  document.documentElement.dataset.theme=id;
+})();
 load("");
 </script></body></html>`

@@ -83,25 +83,23 @@ func TestSharePageEscapesSingleQuote(t *testing.T) {
 	}
 }
 
-// TestSharePageMatchesNewUILanguage 校验分享落地页采用新 UI 设计语言(浅色/卡片式),
-// 而非旧的深色简陋样式;品牌色沿用项目橙 #e8a33d,卡片圆角/间距/字体系统与 web/ 端一致。
+// TestSharePageMatchesNewUILanguage 校验分享落地页采用新 UI 设计语言(卡片式),
+// 色板按 data-theme 与 web/ 端 tokens.css 同源(10 套主题 + 跟随系统兜底),
+// 圆角/间距/字体系统与 web/ 端一致。
 func TestSharePageMatchesNewUILanguage(t *testing.T) {
-	if strings.Contains(sharePageHTML, `color-scheme:dark`) {
-		t.Error("分享页仍声明 color-scheme:dark —— 应改用浅色主题")
-	}
+	// 必须声明 color-scheme:light(默认云白浅色主题)。
 	if !strings.Contains(sharePageHTML, `color-scheme:light`) {
 		t.Error("分享页未声明 color-scheme:light")
 	}
-	// 浅色云白主题底色 + 白色卡片。
+	// 主题 5:云白(浅色,默认)底色 + 白色卡片 + 主题主色。
 	if !strings.Contains(sharePageHTML, `--ink:#F4F6FA`) {
 		t.Error("未采用云白主题页面底色 --ink:#F4F6FA")
 	}
 	if !strings.Contains(sharePageHTML, `--surface:#FFFFFF`) {
 		t.Error("未采用白色卡片表面 --surface:#FFFFFF")
 	}
-	// 品牌橙保留为主色。
-	if !strings.Contains(sharePageHTML, `--primary:#e8a33d`) {
-		t.Error("未保留品牌橙 #e8a33d 作为主色")
+	if !strings.Contains(sharePageHTML, `--primary:#285BC8`) {
+		t.Error("未采用云白主题主色 --primary:#285BC8")
 	}
 	// 卡片式层次:圆角 + 轻阴影。
 	if !strings.Contains(sharePageHTML, `--card-shadow:0 1px 3px rgba(0,0,0,.05)`) {
@@ -109,5 +107,17 @@ func TestSharePageMatchesNewUILanguage(t *testing.T) {
 	}
 	if !strings.Contains(sharePageHTML, `--radius-lg:16px`) {
 		t.Error("缺少新 UI 的大圆角 token")
+	}
+	// 必须支持全部 10 套主题的 data-theme 块 + 跟随系统兜底(读 localStorage linnas_theme)。
+	for _, theme := range []string{"blue", "green", "amber", "rose", "teal", "celadon", "cloud", "sand", "lilac", "blush"} {
+		if !strings.Contains(sharePageHTML, `[data-theme='`+theme+`']`) {
+			t.Errorf("分享页缺少 data-theme='%s' 的主题色板块", theme)
+		}
+	}
+	if !strings.Contains(sharePageHTML, `localStorage.getItem('linnas_theme')`) {
+		t.Error("分享页未读取 localStorage 的 linnas_theme(无法跟随当前主题)")
+	}
+	if !strings.Contains(sharePageHTML, `document.documentElement.dataset.theme`) {
+		t.Error("分享页未写 data-theme 到 documentElement")
 	}
 }
