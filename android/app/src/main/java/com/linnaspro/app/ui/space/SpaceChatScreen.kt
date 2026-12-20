@@ -3,7 +3,6 @@
 package com.linnaspro.app.ui.space
 
 import android.view.View
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,15 +62,16 @@ import com.linnaspro.app.compose.LinNasAccents
 import com.linnaspro.app.compose.LinNasRadius
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.copyAttachmentLink
 import com.linnaspro.app.copySelected
 import com.linnaspro.app.copyToClipboard
 import com.linnaspro.app.currentReplyPreviewFor
 import com.linnaspro.app.deleteSelected
 import com.linnaspro.app.destroyBurnMessage
+import com.linnaspro.app.downloadAttachment
 import com.linnaspro.app.exitSelect
 import com.linnaspro.app.exportSelectedMessages
 import com.linnaspro.app.fmtSize
-import com.linnaspro.app.moveDraftToVault
 import com.linnaspro.app.fmtTime
 import com.linnaspro.app.highlightMatches
 import com.linnaspro.app.isMine
@@ -80,6 +80,7 @@ import com.linnaspro.app.openImageAttachment
 import com.linnaspro.app.openSearch
 import com.linnaspro.app.openSpaceUrl
 import com.linnaspro.app.pinMessage
+import com.linnaspro.app.pickLibrary
 import com.linnaspro.app.reactMessage
 import com.linnaspro.app.retryPending
 import com.linnaspro.app.revealMessage
@@ -418,8 +419,10 @@ private fun SpaceProtoMessageList(
     searchActive: Boolean,
 ) {
     val lin = LocalLinNasColors.current
-    val rows = remember(a.messages, a.pending, a.sendingPreview, pool, matches, searchActive) {
-        val base = buildProtoRows(a.messages, a.pending, a.sendingPreview)
+    val rows = remember(a.messages, a.pending, a.sendingPreview, pool, matches, searchActive, a.showSystemMessages) {
+        // 「折叠系统消息」与 Web 一致：关闭后不再显示撤回 / 系统占位消息。
+        val shown = if (a.showSystemMessages) a.messages else a.messages.filterNot { it.recalled }
+        val base = buildProtoRows(shown, a.pending, a.sendingPreview)
         if (!searchActive) base
         else {
             val visible = matches.map { it.seq }.toSet()
@@ -527,7 +530,8 @@ private fun SpaceProtoMessageRow(a: SpaceActivity, m: SpaceMessage, searching: B
     val selected = a.selecting && m.seq in a.selectedSeqs
     val shape = RoundedCornerShape(14.dp)
     val rowModifier = Modifier
-        .fillMaxWidth(0.88f)
+        // 整行占满：右侧发出的消息头像贴屏幕右边缘（此前 0.88f 会在头像右侧留一条空缺）。
+        .fillMaxWidth()
         .then(if (selected) Modifier.background(lin.primary.copy(alpha = 0.14f), shape) else Modifier)
         .combinedClickable(
             onClick = {
@@ -734,9 +738,9 @@ private fun SpaceProtoAttachment(a: SpaceActivity, att: SpaceAttachment, mine: B
                     .clip(RoundedCornerShape(9.dp)),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                SpaceIconButton(R.drawable.ic_download, stringResource(R.string.ui_download_to_phone), { a.showAttachmentActions(att) }, tint = lin.textDim, buttonSize = 28.dp)
-                SpaceIconButton(R.drawable.ic_file, stringResource(R.string.ui_save_to_library), { a.showAttachmentActions(att) }, tint = lin.textDim, buttonSize = 28.dp)
-                SpaceIconButton(R.drawable.ic_link, stringResource(R.string.space_action_copy), { a.copyToClipboard(att.name) }, tint = lin.textDim, buttonSize = 28.dp)
+                SpaceIconButton(R.drawable.ic_download, stringResource(R.string.ui_download_to_phone), { a.downloadAttachment(att) }, tint = lin.textDim, buttonSize = 28.dp)
+                SpaceIconButton(R.drawable.ic_file, stringResource(R.string.ui_save_to_library), { a.pickLibrary(att) }, tint = lin.textDim, buttonSize = 28.dp)
+                SpaceIconButton(R.drawable.ic_link, stringResource(R.string.space_action_copy_link), { a.copyAttachmentLink(att) }, tint = lin.textDim, buttonSize = 28.dp)
             }
         }
     } else {
@@ -798,7 +802,7 @@ private fun SpacePendingRow(a: SpaceActivity, p: SpaceActivity.PendingSend) {
     val lin = LocalLinNasColors.current
     Column(
         Modifier
-            .fillMaxWidth(0.88f)
+            .fillMaxWidth()
             .clickable { a.retryPending(p) },
         horizontalAlignment = Alignment.End,
     ) {
@@ -822,7 +826,7 @@ private fun SpacePendingRow(a: SpaceActivity, p: SpaceActivity.PendingSend) {
 @Composable
 private fun SpaceSendingRow(text: String) {
     val lin = LocalLinNasColors.current
-    Column(Modifier.fillMaxWidth(0.88f), horizontalAlignment = Alignment.End) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         Text(
             text,
             style = LinNasType.bodySmall.copy(color = lin.onPrimary),
@@ -842,8 +846,8 @@ private fun SpaceProtoComposer(a: SpaceActivity) {
     val lin = LocalLinNasColors.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
+        // 进入会话不自动弹键盘:只登记焦点入口,用户点输入框或点「回复」时再请求焦点。
         a.composerFocus = focus
-        focus.requestFocus()
     }
     val mentionQuery = spaceMentionQuery(a.inputText)
     val candidates = if (mentionQuery != null) {
@@ -861,6 +865,8 @@ private fun SpaceProtoComposer(a: SpaceActivity) {
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         if (isSensitiveDraft(a.inputText)) {
+            // 与 Web 一致:这里只做风险提示,不提供「转入保险箱」这类没有真实落地的入口
+            // (旧实现只清空草稿并弹提示,既丢内容又误导用户以为已安全保存)。
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -874,7 +880,6 @@ private fun SpaceProtoComposer(a: SpaceActivity) {
                     style = LinNasType.overline.copy(color = lin.danger),
                     modifier = Modifier.weight(1f),
                 )
-                SpaceTextButton(stringResource(R.string.space_composer_to_vault), { a.moveDraftToVault() }, color = lin.danger)
             }
         }
         Row(
@@ -948,13 +953,6 @@ private fun SpaceProtoComposer(a: SpaceActivity) {
                 R.drawable.ic_upload,
                 stringResource(R.string.space_upload_attachment),
                 { a.pickFiles.launch(arrayOf("*/*")) },
-                tint = lin.primary,
-                modifier = Modifier.size(34.dp),
-            )
-            SpaceIconButton(
-                R.drawable.ic_image,
-                stringResource(R.string.space_pick_images),
-                { a.pickVisual.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 tint = lin.primary,
                 modifier = Modifier.size(34.dp),
             )

@@ -183,6 +183,9 @@ internal fun PlayerController.prepareMediaEx(
         val p = player ?: return
         // 评审 P2:换视频时清掉音轨覆盖,否则上一集选的音轨会串到本集。
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().build()
+        // 换片即作废还在路上的保险箱导出结果,避免旧临时源串到新视频上。
+        vaultExportGen++
+        vaultTempVPath = ""
         playbackKey = vp
         currentSubtitleUrl = sub
         transcodeMode = false
@@ -191,23 +194,15 @@ internal fun PlayerController.prepareMediaEx(
         val qProfile = qualityStreamProfileId()
         val wantTranscode = force || forceTranscode || qualityProfileTranscode
 
-        // 保险箱视频:进入播放前就把文件导出成一次性临时地址并强制转码,否则直链只发
-        // 原生字节(见 vaultMediaFallbackUrl)。导出失败时不打断播放,退回原直链与错误提示。
-        if (!ignoreLocal && isVaultVpath(vp)) {
-            val exported = vaultMediaFallbackUrl(vp)
-            if (exported.isNotBlank()) {
-                prepareMediaEx(
-                    exported,
-                    startMs,
-                    sub,
-                    ignoreLocal = true,
-                    force = true,
-                    autoPlay = autoPlay,
-                    preserveKey = vp,
-                    keepTranscodeSession = true,
-                )
-                return
-            }
+        // 保险箱视频:直链 /api/vault/raw 只发解密原生字节,HEVC/MKV/AVI 等容器 ExoPlayer
+        // 解不了,必须先在后台线程导出一次性临时源,再交给 /api/stream?force=1 走转码。
+        // 导出是网络 + 解密落盘,此前在 bind() 主线程同步调用抛 NetworkOnMainThreadException
+        // 被吞成空串 → 转码桥从未生效 → 非原生容器全部「播放失败」。现在改为异步,
+        // 成功走转码会话,失败(未解锁/过期/413/501)才退回保险箱直链。
+        // 保险箱音频(native 容器)不需要转码桥,直接走直链。
+        if (!ignoreLocal && isVaultVpath(vp) && !isVaultAudioKey(vp)) {
+            startVaultTranscode(vp, startMs, sub, autoPlay)
+            return
         }
 
         val direct = vp.startsWith("http://") || vp.startsWith("https://") || vp.startsWith("file://")
@@ -261,7 +256,8 @@ internal fun PlayerController.prepareMediaEx(
     }
 
     /**
-     * 播放错误自动兜底:先原地重试一次;本地缓存失败改在线;直连失败改强制转码。
+     * 播放错误自动兜底:先原地重试一次;本地缓存失败改在线;直连失败改强制转码;
+     * 保险箱走异步导出临时源后强制转码。
      * 返回 false 表示已无可用兜底,交给界面报错。
      */
 internal fun PlayerController.tryPlaybackFallback(): Boolean {
@@ -271,35 +267,47 @@ internal fun PlayerController.tryPlaybackFallback(): Boolean {
         when (playbackFallbacks) {
             0 -> {
                 playbackFallbacks = 1
-                toast("播放出错,正在重试…")
-                prepareMedia(vp, pos, currentSubtitleUrl)
+                toast(host.context.getString(R.string.ui_playback_error_retrying))
+                if (isVaultVpath(vp) && transcodeMode && vaultTempVPath.isNotBlank()) {
+                    // 保险箱转码会话失败:用同一临时源从当前位置重新起转,不重复导出。
+                    reloadTranscode(pos)
+                } else {
+                    prepareMedia(vp, pos, currentSubtitleUrl)
+                }
                 return true
             }
             1 -> {
                 playbackFallbacks = 2
+                if (isVaultVpath(vp) && !isVaultAudioKey(vp)) {
+                    // 保险箱:后台导出临时源后走 /api/stream?force=1 转码;已有临时源则直接重来。
+                    if (vaultTempVPath.isNotBlank()) {
+                        prepareVaultTranscode(vp, vaultTempVPath, pos, currentSubtitleUrl)
+                    } else {
+                        startVaultTranscode(vp, pos, currentSubtitleUrl)
+                    }
+                    return true
+                }
                 if (currentMediaUrl.startsWith("file://")) {
-                    toast("本地缓存播放失败,改用在线播放")
+                    toast(host.context.getString(R.string.ui_playback_local_cache_failed_online))
                     prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true)
                     return true
                 }
                 if (!transcodeMode && vp.startsWith("/")) {
-                    // 保险箱键(vault:...)不是服务端虚拟路径:导出临时地址再走强制转码。
-                    val fallback = if (isVaultVpath(vp)) vaultMediaFallbackUrl(vp) else ""
                     forceTranscode = true
-                    prepareMedia(fallback.ifBlank { vp }, pos, currentSubtitleUrl, ignoreLocal = true)
+                    prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true)
                     return true
                 }
-                // 保险箱视频的主路径已在进入播放前导出临时地址(见 vaultMediaFallbackUrl),
-                // 上面的分支负责后续重试时复用同一套导出。
             }
         }
         return false
     }
 
-    /** 转码流没有容器时长,异步从 /api/info 取真实时长供进度条使用。 */
+    /** 转码流没有容器时长,异步从 /api/info 取真实时长供进度条使用。保险箱用临时源查询。 */
 internal fun PlayerController.loadMediaDuration(vp: String) {
         host.scope.launch {
-            val info = withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
+            val infoVp = if (isVaultVpath(vp)) vaultTempVPath else vp
+            if (infoVp.isBlank()) return@launch
+            val info = withContext(Dispatchers.IO) { runCatching { client.info(infoVp) }.getOrNull() }
             if (playbackKey != vp || transcodeReloading) return@launch
             val ms = ((info?.duration ?: 0.0) * 1000).toLong()
             if (ms > 0) {
@@ -335,7 +343,12 @@ internal fun PlayerController.reloadTranscode(targetMs: Long) {
         val wasPlaying = p.isPlaying
         val tSec = targetMs / 1000
         transcodeBaseMs = tSec * 1000
-        currentMediaUrl = client.streamUrl(vp, tSec, forceTranscode = forceTranscode, profileId = qualityStreamProfileId())
+        val vaultSession = isVaultVpath(vp)
+        // 保险箱转码会话的源是临时地址(/api/temp?sid=...),不能拿 vault: 键去拼 /api/stream
+        // (服务端 Resolve 会 400 存储库不存在,此前拖进度条/重试就会报播放失败)。
+        val srcVp = if (vaultSession && vaultTempVPath.isNotBlank()) vaultTempVPath else vp
+        val profile = if (vaultSession) "" else qualityStreamProfileId()
+        currentMediaUrl = client.streamUrl(srcVp, tSec, forceTranscode = forceTranscode || vaultSession, profileId = profile)
         p.setMediaItem(buildMediaItem(currentMediaUrl, currentSubtitleUrl))
         p.prepare()
         val local = targetMs - transcodeBaseMs
@@ -345,19 +358,70 @@ internal fun PlayerController.reloadTranscode(targetMs: Long) {
         updateProgress()
     }
 
-/** vaultMediaFallbackUrl 给保险箱视频备一个可转码的地址。
+/** 保险箱音频等原生容器直接走直链,不进转码桥。 */
+internal fun isVaultAudioKey(vp: String): Boolean =
+    vp.substringAfterLast('.', "").lowercase() in setOf(
+        "mp3", "flac", "m4a", "aac", "wav", "ogg", "opus", "wma",
+    )
+
+/**
+ * startVaultTranscode 保险箱视频的转码桥入口(异步):
+ * 在 IO 线程调 /api/vault/temp 把加密文件导出为一次性临时源(/api/temp?sid=...),
+ * 成功则交给 /api/stream?vpath=<临时源>&force=1 走与普通文件相同的转码流水线;
+ * 失败(未解锁 / 会话过期 / 服务端未启用 501 / 文件过大 413 / 网络错误)退回保险箱直链。
  *
- * 保险箱直链(/api/vault/raw)只发解密后的原生字节:浏览器与 ExoPlayer 解不了的
- * 容器(盘点多帧 MKV、HEVC、AVI/WMV/RMVB 等)必然播不出来。普通文件走 /api/stream
- * 会自动转码,保险箱没有这条通路,所以这里退而求其次:先用已解锁会话的令牌把文件
- * 导出为一次性临时地址(/api/vault/temp -> /api/temp?sid=...),再交给 /api/stream
- * 走与普通文件完全相同的转码流水线。返回空串表示无法兜底(未解锁 / 导出失败),
- * 此时调用方保留原来的直连播放与错误提示。
+ * 注意:必须异步。此前在 bind() 主线程同步导出会被 NetworkOnMainThreadException 直接打回,
+ * 异常又被吞成空串,等于保险箱转码桥从未生效。
  */
-internal fun PlayerController.vaultMediaFallbackUrl(vp: String): String {
-    if (!isVaultVpath(vp)) return ""
+internal fun PlayerController.startVaultTranscode(
+    vp: String,
+    startMs: Long,
+    sub: String?,
+    autoPlay: Boolean = true,
+) {
+    val gen = ++vaultExportGen
+    vaultTempVPath = ""
+    transcodeMode = false
+    transcodeBaseMs = 0L
+    mediaDurationMs = 0L
+    playbackKey = vp
+    currentMediaUrl = ""
     val vt = VaultSession.token().orEmpty()
-    if (vt.isBlank()) return ""
-    // 导出失败(网络 / 令牌过期 / 服务端 501)时不打断播放:保留原有错误提示。
-    return client.vaultTranscodeUrl(vt, vp.removePrefix(VAULT_PREFIX))
+    host.scope.launch {
+        val temp = withContext(Dispatchers.IO) {
+            if (vt.isBlank()) "" else client.vaultTempUrl(vt, vp.removePrefix(VAULT_PREFIX))
+        }
+        if (gen != vaultExportGen || playbackKey != vp) return@launch
+        if (temp.isNotBlank()) {
+            prepareVaultTranscode(vp, temp, startMs, sub, autoPlay)
+        } else {
+            // 导出不可用:退回保险箱直链,保留原有错误提示。
+            prepareMediaEx(vaultUrlFor(vp), startMs, sub, ignoreLocal = true, autoPlay = autoPlay, preserveKey = vp)
+        }
+    }
+}
+
+/** prepareVaultTranscode 用已导出的临时源装载保险箱转码会话(调用方须在主线程)。 */
+internal fun PlayerController.prepareVaultTranscode(
+    vp: String,
+    temp: String,
+    startMs: Long,
+    sub: String?,
+    autoPlay: Boolean = true,
+) {
+    val p = player ?: return
+    p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().build()
+    vaultTempVPath = temp
+    playbackKey = vp
+    currentSubtitleUrl = sub
+    transcodeMode = true
+    transcodeBaseMs = 0L
+    mediaDurationMs = 0L
+    currentMediaUrl = client.streamUrl(temp, forceTranscode = true)
+    loadMediaDuration(vp)
+    p.setMediaItem(buildMediaItem(currentMediaUrl, sub))
+    p.prepare()
+    if (startMs > 0) p.seekTo(startMs)
+    p.playWhenReady = autoPlay
+    updateProgress()
 }

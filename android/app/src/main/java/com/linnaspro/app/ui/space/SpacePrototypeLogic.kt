@@ -144,6 +144,58 @@ fun spaceThreadMessages(messages: List<SpaceMessage>, seq: Long): List<SpaceMess
     return out.values.sortedBy { it.seq }
 }
 
+/** 引用树节点(与 Web spaceTree.ts 口径一致:孤儿视为根,环自动断开)。 */
+data class SpaceQuoteNode(
+    val seq: Long,
+    val message: SpaceMessage,
+    val children: List<SpaceQuoteNode>,
+    val depth: Int,
+)
+
+/** 用当前会话消息构建引用森林:顶层与子节点均按创建时间升序;首尾成环时取最早一条作根。 */
+fun buildSpaceQuoteForest(messages: List<SpaceMessage>): List<SpaceQuoteNode> {
+    val bySeq = messages.filter { it.seq > 0 }.associateBy { it.seq }
+    if (bySeq.isEmpty()) return emptyList()
+    val childrenOf = HashMap<Long, MutableList<Long>>()
+    val roots = ArrayList<Long>()
+    for (m in messages) {
+        if (m.seq <= 0) continue
+        val parent = m.replyTo.takeIf { it > 0 && it != m.seq && bySeq.containsKey(it) }
+        if (parent != null) {
+            childrenOf.getOrPut(parent) { ArrayList() }.add(m.seq)
+        } else if (!roots.contains(m.seq)) {
+            roots.add(m.seq)
+        }
+    }
+    fun build(seq: Long, depth: Int, seen: Set<Long>): SpaceQuoteNode? {
+        val msg = bySeq[seq] ?: return null
+        val nextSeen = seen + seq
+        val kids = (childrenOf[seq] ?: emptyList())
+            .filter { it !in nextSeen }
+            .sortedBy { bySeq[it]?.created ?: 0L }
+            .mapNotNull { build(it, depth + 1, nextSeen) }
+        return SpaceQuoteNode(seq, msg, kids, depth)
+    }
+    if (roots.isEmpty()) {
+        val earliest = messages.filter { it.seq > 0 }.minByOrNull { it.created }?.seq ?: return emptyList()
+        roots.add(earliest)
+        val parent = bySeq[earliest]?.replyTo ?: 0L
+        if (parent > 0) childrenOf[parent]?.remove(earliest)
+    }
+    return roots.distinct().sortedBy { bySeq[it]?.created ?: 0L }.mapNotNull { build(it, 0, emptySet()) }
+}
+
+/** 某条消息的祖先 seq 集合(用于在引用树里高亮当前链)。 */
+fun spaceQuoteAncestors(messages: List<SpaceMessage>, seq: Long): Set<Long> {
+    val bySeq = messages.associateBy { it.seq }
+    val out = LinkedHashSet<Long>()
+    var cur = bySeq[seq]
+    while (cur != null && cur.replyTo > 0 && out.add(cur.replyTo)) {
+        cur = bySeq[cur.replyTo]
+    }
+    return out
+}
+
 /** 会话卡片时间:服务端给 ISO8601,列表只显示 HH:mm 或 MM-dd。 */
 fun spaceConvTimeLabel(updated: String): String {
     if (updated.isBlank()) return ""

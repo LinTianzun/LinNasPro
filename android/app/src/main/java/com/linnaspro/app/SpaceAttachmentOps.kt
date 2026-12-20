@@ -73,6 +73,26 @@ internal fun SpaceActivity.openImageAttachment(a: SpaceAttachment) {
     )
 }
 
+/** 附件操作条「下载」:直接加入系统下载队列,不再绕一次动作面板。 */
+internal fun SpaceActivity.downloadAttachment(a: SpaceAttachment) {
+    Downloads.enqueue(
+        this,
+        client.spaceAttachmentUrl(a.id, true),
+        a.name,
+        "LinNasPro/Space",
+    )
+    toast(getString(R.string.ui_added_to_the_download_list))
+}
+
+/**
+ * 附件操作条「复制链接」:复制带签名的绝对地址(与服务端下发的 attachment.url 同源,TTL 30 分钟);
+ * 旧响应没有 url 时回落到按 id 拼的绝对地址。不再复制附件文件名。
+ */
+internal fun SpaceActivity.copyAttachmentLink(a: SpaceAttachment) {
+    copyToClipboard(client.spaceAttachmentUrl(a))
+    toast(getString(R.string.space_link_copied))
+}
+
 internal fun SpaceActivity.showAttachmentActions(a: SpaceAttachment) {
     sheets.show {
         ActionSheet(
@@ -81,16 +101,13 @@ internal fun SpaceActivity.showAttachmentActions(a: SpaceAttachment) {
                 subtitle = fmtSize(a.size),
                 items = listOf(
                     ActionItem(getString(R.string.ui_download_to_phone), iconRes = R.drawable.ic_download) {
-                        Downloads.enqueue(
-                            this@showAttachmentActions,
-                            client.spaceAttachmentUrl(a.id, true),
-                            a.name,
-                            "LinNasPro/Space",
-                        )
-                        toast(getString(R.string.ui_added_to_the_download_list))
+                        downloadAttachment(a)
                     },
                     ActionItem(getString(R.string.ui_save_to_library), iconRes = R.drawable.ic_library) {
                         pickLibrary(a)
+                    },
+                    ActionItem(getString(R.string.space_action_copy_link), iconRes = R.drawable.ic_link) {
+                        copyAttachmentLink(a)
                     },
                 ),
             ),

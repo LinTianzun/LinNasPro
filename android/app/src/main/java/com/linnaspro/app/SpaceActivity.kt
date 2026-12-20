@@ -79,6 +79,8 @@ class SpaceActivity : AppCompatActivity() {
     /** 默认进入三 Tab 会话首页,点会话卡片才进入聊天页。 */
     internal var route by mutableStateOf(SpaceScreenRoute.HOME)
     internal var homeTab by mutableStateOf(SpaceHomeTab.SESSIONS)
+    /** 会话列表筛选词（与 Web 对齐：按标题 / 成员名 / 最近消息摘要匹配）。 */
+    internal var sessionFilter by mutableStateOf("")
 
     // ---- 聊天页交互态 ----
     internal var searchFilter by mutableStateOf(SpaceSearchFilter.ALL)
@@ -92,6 +94,10 @@ class SpaceActivity : AppCompatActivity() {
 
     // ---- 全历史收藏 / 本地归档 / 成员与落盘 ----
     internal var starredMessages by mutableStateOf<List<SpaceMessage>>(emptyList())
+    /** 收藏是否已成功加载过 / 是否加载中 / 最近一次错误（收藏 Tab 据此展示错误与重试）。 */
+    internal var starredLoaded by mutableStateOf(false)
+    internal var starredLoading by mutableStateOf(false)
+    internal var starredError by mutableStateOf("")
     internal var archives by mutableStateOf<List<SpaceArchive>>(emptyList())
     internal var peers by mutableStateOf<List<SpacePeer>>(emptyList())
     internal var dropDir by mutableStateOf("")

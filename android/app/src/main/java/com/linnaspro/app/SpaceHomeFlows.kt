@@ -2,6 +2,9 @@ package com.linnaspro.app
 
 import android.os.Environment
 import androidx.lifecycle.lifecycleScope
+import com.linnaspro.app.ui.sheet.ActionItem
+import com.linnaspro.app.ui.sheet.ActionSheet
+import com.linnaspro.app.ui.sheet.ActionSheetState
 import com.linnaspro.app.ui.sheet.ConfirmSheet
 import com.linnaspro.app.ui.sheet.ConfirmSheetState
 import com.linnaspro.app.ui.space.SpaceArchive
@@ -53,7 +56,7 @@ internal suspend fun SpaceActivity.refreshHomeData(silent: Boolean = false) {
     } catch (_: Exception) {
         dropDir
     }
-    if (activeConv.isNotBlank()) loadStarred(silent = true) else starredMessages = emptyList()
+    loadStarred(silent = true)
     loadArchives()
 }
 
@@ -101,19 +104,21 @@ internal fun SpaceActivity.toggleSpaceTheme() {
     recreate()
 }
 
-/** 从服务端拉当前会话全历史收藏(不受首屏 50 条限制)。 */
+/** 从服务端拉当前会话全历史收藏(不受首屏 50 条限制)。空会话 id 即「我的设备」，同样要拉。 */
 internal suspend fun SpaceActivity.loadStarred(silent: Boolean = false) {
-    if (activeConv.isBlank()) {
-        starredMessages = emptyList()
-        return
-    }
+    starredLoading = true
     try {
         val r = withContext(Dispatchers.IO) {
             client.spaceMessages(limit = 1000, conv = activeConv, starred = true)
         }
         starredMessages = r.messages.filter { it.starred }.sortedBy { it.created }
+        starredError = ""
+        starredLoaded = true
     } catch (e: Exception) {
+        starredError = e.message ?: ""
         if (!silent) toast(getString(R.string.space_action_failed, e.message ?: ""))
+    } finally {
+        starredLoading = false
     }
 }
 
@@ -132,9 +137,15 @@ internal fun SpaceActivity.refreshConversationsQuiet() {
     }
 }
 
-// ---- 本地归档(与 Web 端一致,按会话持久化) ----
+// ---- 归档合集(服务端同步 + 本地缓存,与 Web 共用同一份) ----
+
+private const val ARCHIVE_DEL_PREFS_KEY = "space_android_archives_del_v2"
 
 private fun archiveKey(conv: String): String = "space_android_archives_v2_" + conv.ifBlank { "self" }
+
+/** 服务端会话键:自会话(self:<owner> 或空)统一为空串,其他原样。 */
+private fun canonicalConvId(conv: String): String =
+    if (conv.startsWith("${SpaceConversation.SELF}:")) "" else conv.trim()
 
 private fun JSONObject.toArchiveItem(): SpaceArchiveItem = SpaceArchiveItem(
     seq = optLong("seq"),
@@ -145,6 +156,32 @@ private fun JSONObject.toArchiveItem(): SpaceArchiveItem = SpaceArchiveItem(
     quote = optString("quote"),
 )
 
+/** 宽松解析:同时兼容 Android 旧格式 {seq,sender,device,time,text,quote} 与 Web 的 SpaceMessage 快照。 */
+private fun SpaceActivity.toArchiveItemLoose(o: JSONObject): SpaceArchiveItem {
+    val device = o.optString("device").ifBlank { o.optString("deviceName") }
+    val time = o.optString("time").ifBlank {
+        val created = o.optLong("created", 0L)
+        if (created > 0) fmtTime(created) else ""
+    }
+    val rawText = o.optString("text")
+    val text = rawText.ifBlank {
+        val atts = o.optJSONArray("attachments")
+        val names = (0 until (atts?.length() ?: 0)).mapNotNull { i ->
+            atts?.optJSONObject(i)?.optString("name")?.takeIf { it.isNotBlank() }
+        }
+        if (names.isNotEmpty()) names.joinToString(" · ") else o.optString("kind")
+    }
+    val quote = o.optString("quote").ifBlank { o.optString("replyText") }
+    return SpaceArchiveItem(
+        seq = o.optLong("seq"),
+        sender = o.optString("sender"),
+        device = device,
+        time = time,
+        text = text,
+        quote = quote,
+    )
+}
+
 private fun SpaceArchiveItem.toJson(): JSONObject = JSONObject()
     .put("seq", seq)
     .put("sender", sender)
@@ -153,16 +190,70 @@ private fun SpaceArchiveItem.toJson(): JSONObject = JSONObject()
     .put("text", text)
     .put("quote", quote)
 
-internal fun SpaceActivity.loadArchives() {
-    val key = archiveKey(activeConv)
-    val raw = Prefs.get(key, "")
-    if (raw.isBlank()) {
-        archives = emptyList()
-        return
+/** 上传结构:与 Web 的 SpaceArchive 同构(条目额外带 time/device/quote 供 Android 无损还原)。 */
+private fun SpaceArchive.toSyncJson(convParam: String, targetName: String): JSONObject {
+    val arr = JSONArray()
+    items.forEach { i ->
+        arr.put(
+            JSONObject()
+                .put("seq", i.seq)
+                .put("kind", "text")
+                .put("sender", i.sender)
+                .put("deviceName", i.device)
+                .put("text", i.text)
+                .put("replyTo", 0)
+                .put("replyText", i.quote)
+                .put("time", i.time)
+                .put("device", i.device)
+                .put("quote", i.quote),
+        )
     }
-    try {
+    return JSONObject()
+        .put("id", id)
+        .put("conv", convParam)
+        .put("title", title)
+        .put("targetName", targetName)
+        .put("type", "archive")
+        .put("created", created)
+        .put("items", arr)
+}
+
+private fun SpaceActivity.archiveTargetName(conv: String): String {
+    val hit = conversations.firstOrNull { it.id == conv } ?: conversations.firstOrNull { it.isSelf }
+    return if (hit != null) conversationTitle(hit, getString(R.string.space_self_devices))
+    else getString(R.string.space_self_devices)
+}
+
+private fun pendingArchiveDeletes(): List<String> {
+    val raw = Prefs.get(ARCHIVE_DEL_PREFS_KEY, "")
+    if (raw.isBlank()) return emptyList()
+    return try {
         val arr = JSONArray(raw)
-        archives = (0 until arr.length()).mapNotNull { i ->
+        (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
+
+private fun savePendingArchiveDeletes(ids: List<String>) {
+    Prefs.set(ARCHIVE_DEL_PREFS_KEY, JSONArray(ids.distinct()).toString())
+}
+
+private fun SpaceActivity.addPendingArchiveDelete(id: String) {
+    savePendingArchiveDeletes(pendingArchiveDeletes() + id)
+}
+
+private fun SpaceActivity.removePendingArchiveDelete(id: String) {
+    val cur = pendingArchiveDeletes()
+    if (id in cur) savePendingArchiveDeletes(cur.filterNot { it == id })
+}
+
+private fun SpaceActivity.readLocalArchives(conv: String): List<SpaceArchive> {
+    val raw = Prefs.get(archiveKey(conv), "")
+    if (raw.isBlank()) return emptyList()
+    return try {
+        val arr = JSONArray(raw)
+        (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val items = o.optJSONArray("items") ?: JSONArray()
             SpaceArchive(
@@ -176,13 +267,13 @@ internal fun SpaceActivity.loadArchives() {
             )
         }.filter { it.id.isNotBlank() }
     } catch (_: Exception) {
-        archives = emptyList()
+        emptyList()
     }
 }
 
-internal fun SpaceActivity.saveArchives() {
+private fun SpaceActivity.writeLocalArchives(conv: String, list: List<SpaceArchive>) {
     val arr = JSONArray()
-    archives.forEach { a ->
+    list.forEach { a ->
         val items = JSONArray()
         a.items.forEach { items.put(it.toJson()) }
         arr.put(
@@ -194,7 +285,168 @@ internal fun SpaceActivity.saveArchives() {
                 .put("items", items),
         )
     }
-    Prefs.set(archiveKey(activeConv), arr.toString())
+    Prefs.set(archiveKey(conv), arr.toString())
+}
+
+/** 立即显示本地缓存,再异步与服务端对齐。 */
+internal fun SpaceActivity.loadArchives() {
+    archives = readLocalArchives(activeConv)
+    lifecycleScope.launch { syncArchives() }
+}
+
+internal fun SpaceActivity.saveArchives() {
+    writeLocalArchives(activeConv, archives)
+}
+
+/** 上传单个归档(新建 / 重命名 / 撤销删除)。离线失败时保留本地,下次 syncArchives 补传。 */
+internal fun SpaceActivity.uploadArchive(archive: SpaceArchive) {
+    val conv = archive.targetConv.ifBlank { activeConv }
+    val convParam = canonicalConvId(conv)
+    val targetName = archiveTargetName(conv)
+    val payload = JSONArray().put(archive.toSyncJson(convParam, targetName))
+    lifecycleScope.launch {
+        try {
+            withContext(Dispatchers.IO) { client.spaceSaveArchives(payload) }
+            removePendingArchiveDelete(archive.id)
+        } catch (_: Exception) {
+            // 离线:本地已落盘,等下次同步重传。
+        }
+    }
+}
+
+private fun SpaceActivity.enqueueArchiveDelete(id: String) {
+    lifecycleScope.launch {
+        try {
+            withContext(Dispatchers.IO) { client.spaceDeleteArchive(id) }
+            removePendingArchiveDelete(id)
+        } catch (_: Exception) {
+            addPendingArchiveDelete(id)
+        }
+    }
+}
+
+/**
+ * 归档跨端同步:先重放离线删除,再拉服务端;本地有而服务端没有的补传,
+ * 服务端有而本地没有的回填到本地缓存。失败时保持本地缓存可用。
+ */
+internal suspend fun SpaceActivity.syncArchives() {
+    val convAtStart = activeConv
+    // 1) 重放待删除(离线删过的归档不能复活)。
+    val pending = pendingArchiveDeletes()
+    if (pending.isNotEmpty()) {
+        val left = mutableListOf<String>()
+        for (id in pending) {
+            try {
+                withContext(Dispatchers.IO) { client.spaceDeleteArchive(id) }
+            } catch (_: Exception) {
+                left += id
+            }
+        }
+        if (left.size != pending.size) savePendingArchiveDeletes(left)
+    }
+    // 2) 拉服务端全部归档,只合并当前会话对应的那一部分。
+    val remote = try {
+        withContext(Dispatchers.IO) { client.spaceArchives() }
+    } catch (_: Exception) {
+        return
+    }
+    val convParam = canonicalConvId(convAtStart)
+    val serverList = remote.filter { canonicalConvId(it.conv) == convParam }
+    val serverIds = serverList.map { it.id }.toSet()
+    val deleting = pendingArchiveDeletes().toSet()
+    val localList = readLocalArchives(convAtStart)
+    // 3) 本地独有条目补传(旧版本地归档 / 离线新建)。
+    val localOnly = localList.filter { it.id !in serverIds && it.id !in deleting }
+    if (localOnly.isNotEmpty()) {
+        val arr = JSONArray()
+        localOnly.forEach { arr.put(it.toSyncJson(convParam, archiveTargetName(it.targetConv.ifBlank { convAtStart }))) }
+        try {
+            withContext(Dispatchers.IO) { client.spaceSaveArchives(arr) }
+        } catch (_: Exception) {
+            // 失败留到下次同步。
+        }
+    }
+    // 4) 合并:服务端为准 + 本地尚未同步成功的。
+    val fromServer = serverList.map { r ->
+        SpaceArchive(
+            id = r.id,
+            title = r.title.ifBlank { getString(R.string.space_archive_title, r.items.size) },
+            targetConv = r.conv,
+            created = r.created,
+            items = r.items.map { toArchiveItemLoose(it) },
+        )
+    }
+    val merged = (fromServer + localOnly).distinctBy { it.id }.sortedByDescending { it.created }
+    writeLocalArchives(convAtStart, merged)
+    if (activeConv == convAtStart) archives = merged
+}
+
+/**
+ * 导入归档 JSON(Web 导出的 archives_*.json / Android 导出或服务端快照均可):
+ * 数组元素支持 {id,title,targetName,type,created,items} + 可选 conv/targetConv。
+ * 没有会话字段的旧文件落到当前会话;id 冲突时自动换新 id。
+ */
+internal fun SpaceActivity.importSpaceArchivesJson(text: String) {
+    val rows: JSONArray? = try {
+        val trimmed = text.trim()
+        when {
+            trimmed.startsWith("[") -> JSONArray(trimmed)
+            trimmed.startsWith("{") -> JSONObject(trimmed).optJSONArray("archives")
+            else -> null
+        }
+    } catch (_: Exception) {
+        null
+    }
+    if (rows == null || rows.length() == 0) {
+        toast(getString(R.string.space_archive_import_invalid))
+        return
+    }
+    val selfConvId = conversations.firstOrNull { it.isSelf }?.id.orEmpty()
+    val activeParam = canonicalConvId(activeConv)
+    val payload = JSONArray()
+    var count = 0
+    for (i in 0 until rows.length()) {
+        val o = rows.optJSONObject(i) ?: continue
+        val hasConv = o.has("conv") || o.has("targetConv")
+        val targetRaw = if (hasConv) o.optString("conv").ifBlank { o.optString("targetConv") } else activeConv
+        val targetParam = canonicalConvId(targetRaw)
+        val targetConv = if (targetParam.isEmpty()) selfConvId else targetParam
+        val itemsArr = o.optJSONArray("items") ?: JSONArray()
+        val items = (0 until itemsArr.length()).mapNotNull { j ->
+            itemsArr.optJSONObject(j)?.let { toArchiveItemLoose(it) }
+        }.filter { it.text.isNotBlank() || it.sender.isNotBlank() }
+        if (items.isEmpty()) continue
+        val existing = readLocalArchives(targetConv).map { it.id }.toMutableSet()
+        if (targetConv == activeConv) archives.forEach { existing += it.id }
+        var id = o.optString("id").trim()
+        if (id.isBlank() || id in existing) id = "arc-${System.currentTimeMillis()}-$i"
+        val archive = SpaceArchive(
+            id = id,
+            title = o.optString("title").trim().ifBlank { getString(R.string.space_archive_title, items.size) },
+            targetConv = targetConv,
+            created = o.optLong("created").takeIf { it > 0 } ?: (System.currentTimeMillis() / 1000),
+            items = items,
+        )
+        val localList = readLocalArchives(targetConv).filterNot { it.id == archive.id }
+        writeLocalArchives(targetConv, (listOf(archive) + localList).sortedByDescending { it.created })
+        payload.put(archive.toSyncJson(targetParam, archiveTargetName(targetConv)))
+        count++
+    }
+    if (count == 0) {
+        toast(getString(R.string.space_archive_import_invalid))
+        return
+    }
+    archives = readLocalArchives(activeConv)
+    toast(getString(R.string.space_archive_imported, count))
+    if (payload.length() > 0) {
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { client.spaceSaveArchives(payload) }
+            } catch (_: Exception) {
+                // 离线:本地已保存,下次 syncArchives 补传。
+            }
+        }
+    }
 }
 
 internal fun SpaceActivity.archiveSelectedMessages() {
@@ -222,14 +474,41 @@ internal fun SpaceActivity.archiveSelectedMessages() {
     )
     archives = listOf(archive) + archives
     saveArchives()
+    uploadArchive(archive)
     exitSelect()
     toast(getString(R.string.space_archive_created, items.size))
 }
 
 internal fun SpaceActivity.deleteSpaceArchive(id: String) {
+    val idx = archives.indexOfFirst { it.id == id }
+    if (idx < 0) return
+    val removed = archives[idx]
     archives = archives.filterNot { it.id == id }
     saveArchives()
-    toast(getString(R.string.space_archive_deleted))
+    enqueueArchiveDelete(id)
+    // 与 Web 对齐：删除后提供撤销入口，撤销时把归档按原位置放回。
+    sheets.show {
+        ActionSheet(
+            state = ActionSheetState(
+                title = getString(R.string.space_archive_deleted),
+                items = listOf(
+                    ActionItem(
+                        label = getString(R.string.space_undo),
+                        onClick = {
+                            sheets.dismiss()
+                            val list = archives.toMutableList()
+                            list.add(idx.coerceIn(0, list.size), removed)
+                            archives = list
+                            saveArchives()
+                            uploadArchive(removed)
+                            toast(getString(R.string.space_undo_done))
+                        },
+                    ),
+                ),
+            ),
+            onDismiss = { sheets.dismiss() },
+        )
+    }
 }
 
 internal fun SpaceActivity.renameSpaceArchive(id: String, title: String) {
@@ -237,6 +516,7 @@ internal fun SpaceActivity.renameSpaceArchive(id: String, title: String) {
     if (next.isBlank()) return
     archives = archives.map { if (it.id == id) it.copy(title = next) else it }
     saveArchives()
+    archives.firstOrNull { it.id == id }?.let { uploadArchive(it) }
     toast(getString(R.string.space_archive_renamed))
 }
 
@@ -264,24 +544,68 @@ internal fun SpaceActivity.exportSpaceStars() {
         toast(getString(R.string.space_archive_export_none))
         return
     }
+    // 与 Web rowsToMarkdown 一致：标题 + 发言人/设备/时间 + 引用 + 正文 + 附件清单。
     val body = starredMessages.joinToString("\n\n") { m ->
-        "### ${fmtTime(m.created)} · ${senderName(m)}\n${summaryOf(m)}"
+        val who = listOf(senderName(m), m.deviceName).filter { it.isNotBlank() }.joinToString(" · ")
+        val reply = if (m.replyTo > 0) {
+            val detail = if (m.replyText.isNotBlank()) {
+                getString(R.string.space_export_reply_ref_detail, m.replyText)
+            } else ""
+            getString(R.string.space_export_reply_ref, m.replyTo, detail)
+        } else ""
+        val atts = m.attachments.joinToString("\n") { getString(R.string.space_export_attachment_line, it.name) }
+        val text = m.text
+        buildString {
+            append("### $who · ${fmtTime(m.created)}\n\n")
+            if (reply.isNotEmpty()) append("$reply\n\n")
+            if (text.isNotEmpty()) append(text)
+            if (atts.isNotEmpty()) append(if (text.isEmpty()) "" else "\n").append(atts)
+        }
     }
     val path = writeSpaceExport("stars_${activeConv.ifBlank { "self" }}.md", "# ${getString(R.string.space_export_stars_header)}\n\n$body")
     toast(getString(R.string.space_archive_export_done, path))
 }
 
+/** 单条归档导出为 Markdown（与 Web exportArchive 一致）。 */
+internal fun SpaceActivity.exportSpaceArchive(archive: SpaceArchive) {
+    if (archive.items.isEmpty()) {
+        toast(getString(R.string.space_archive_export_none))
+        return
+    }
+    val body = archive.items.joinToString("\n\n") { i ->
+        val reply = if (i.quote.isNotBlank()) getString(R.string.space_export_reply_quote, i.quote) + "\n\n" else ""
+        val who = listOf(i.sender, i.device).filter { it.isNotBlank() }.joinToString(" · ")
+        "### $who · ${i.time}\n\n$reply${i.text}"
+    }
+    val path = writeSpaceExport("${archive.title}.md", "# ${archive.title}\n\n$body")
+    toast(getString(R.string.space_archive_export_done, path))
+}
+
+/** 导出全部归档为 JSON 快照（与 Web exportAllArchives 一致）。 */
 internal fun SpaceActivity.exportSpaceArchives() {
     if (archives.isEmpty()) {
         toast(getString(R.string.space_archive_export_none))
         return
     }
-    val body = archives.joinToString("\n\n") { a ->
-        "## ${a.title}\n" + a.items.joinToString("\n") { i ->
-            "- [${i.time}] ${i.sender} · ${i.device}: ${i.text}"
-        }
+    val arr = JSONArray()
+    archives.forEach { a ->
+        val items = JSONArray()
+        a.items.forEach { items.put(it.toJson()) }
+        val conv = a.targetConv.ifBlank { activeConv }
+        arr.put(
+            JSONObject()
+                .put("id", a.id)
+                .put("title", a.title)
+                .put("targetConv", a.targetConv)
+                // conv/targetName/type 与 Web 导出口径一致,方便跨端导入知道归属会话。
+                .put("conv", canonicalConvId(conv))
+                .put("targetName", archiveTargetName(conv))
+                .put("type", "archive")
+                .put("created", a.created)
+                .put("items", items),
+        )
     }
-    val path = writeSpaceExport("archives_${activeConv.ifBlank { "self" }}.md", "# ${getString(R.string.space_export_archives_header)}\n\n$body")
+    val path = writeSpaceExport("archives_${activeConv.ifBlank { "self" }}.json", arr.toString(2))
     toast(getString(R.string.space_archive_export_done, path))
 }
 
@@ -365,11 +689,6 @@ internal fun SpaceActivity.toggleBurnMode() {
     toast(getString(if (burnMode) R.string.space_composer_burn_on else R.string.space_composer_burn_off))
 }
 
-/** 敏感凭据「转入保险箱」:原型级交互,清空明文草稿并提示,不真的发送。 */
-internal fun SpaceActivity.moveDraftToVault() {
-    inputText = ""
-    toast(getString(R.string.space_composer_sensitive_moved))
-}
 
 /** /status /backup /share 只回本地提示,不写入消息表。 */
 internal fun SpaceActivity.handleSpaceSlash(text: String): Boolean {

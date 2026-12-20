@@ -16,6 +16,8 @@ import com.linnaspro.app.ui.space.bulkProgress
 import com.linnaspro.app.ui.space.conversationSubtitle
 import com.linnaspro.app.ui.space.conversationTitle
 import com.linnaspro.app.ui.space.conversationUnreadTotal
+import com.linnaspro.app.ui.space.filterConversations
+import com.linnaspro.app.ui.space.groupConversations
 import com.linnaspro.app.ui.space.newConversationMembers
 import com.linnaspro.app.ui.space.nextBulkProgress
 import com.linnaspro.app.ui.space.peerDeviceSummary
@@ -214,4 +216,32 @@ class SpaceConvLogicTest {
         assertEquals("b", pickDefaultConv(listOf(a, b))?.id)
     }
 
+    @Test
+    fun filterConversationsMatchesTitleSubtitleAndMembersIgnoringCase() {
+        val self = conv("self:me", SpaceConversation.SELF, title = "我的设备", updated = "2026-12-19T12:00:00Z")
+        val direct = conv(
+            "direct:a", SpaceConversation.DIRECT, updated = "2026-12-19T13:00:00Z",
+            members = listOf(member("u1", "Alice"), member("u2", "Bob")),
+        )
+        val group = conv("group:1", SpaceConversation.GROUP, title = "项目群", updated = "2026-12-19T11:00:00Z")
+        val all = listOf(self, direct, group)
+        assertEquals(all, filterConversations(all, "  ", "我的设备"))
+        assertEquals(listOf("direct:a"), filterConversations(all, "ALICE", "我的设备").map { it.id })
+        assertEquals(listOf("group:1"), filterConversations(all, "项目", "我的设备").map { it.id })
+        assertTrue(filterConversations(all, "不存在", "我的设备").isEmpty())
+    }
+
+    @Test
+    fun groupConversationsOrdersSelfDirectGroupAndSortsByRecent() {
+        val self = conv("self:me", SpaceConversation.SELF, updated = "2026-01-01T00:00:00Z")
+        val directOld = conv("direct:a", SpaceConversation.DIRECT, updated = "2026-02-01T09:00:00Z")
+        val directNew = conv("direct:b", SpaceConversation.DIRECT, updated = "2026-03-01T09:00:00Z")
+        val group = conv("group:1", SpaceConversation.GROUP, updated = "2026-02-15T09:00:00Z")
+        val groups = groupConversations(listOf(directOld, group, directNew, self))
+        assertEquals(listOf(SpaceConversation.SELF, SpaceConversation.DIRECT, SpaceConversation.GROUP), groups.map { it.kind })
+        assertEquals(listOf("direct:b", "direct:a"), groups[1].items.map { it.id })
+        // 空组不返回
+        val onlySelf = groupConversations(listOf(self))
+        assertEquals(listOf(SpaceConversation.SELF), onlySelf.map { it.kind })
+    }
 }

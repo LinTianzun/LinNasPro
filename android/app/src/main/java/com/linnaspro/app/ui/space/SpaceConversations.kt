@@ -172,3 +172,50 @@ fun newConversationMembers(selected: Collection<String>): List<String> {
 /** 设备名拼接(账号行的副标题)。 */
 fun peerDeviceSummary(peer: SpacePeer): String =
     peer.devices.map { it.name.ifBlank { it.platform } }.filter { it.isNotBlank() }.joinToString(" · ")
+
+/**
+ * 会话筛选（纯前端，与 Web filterConversations 对齐）：按标题 / 最近消息摘要 / 成员名匹配，
+ * 大小写不敏感；空白关键词返回原列表（保持引用）。
+ */
+fun filterConversations(
+    items: List<SpaceConversation>,
+    query: String,
+    selfLabel: String,
+): List<SpaceConversation> {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return items
+    return items.filter { c ->
+        val hay = buildString {
+            append(conversationTitle(c, selfLabel)).append(' ')
+            append(conversationSubtitle(c)).append(' ')
+            c.members.forEach { append(it.name).append(' ') }
+        }.lowercase()
+        hay.contains(q)
+    }
+}
+
+/** 一个会话分组：kind 取 self / direct / group，组内按最近更新时间倒序。 */
+data class ConversationGroup(val kind: String, val items: List<SpaceConversation>)
+
+/**
+ * 按「我的设备 / 单聊 / 群聊」分组，组内按最近更新时间倒序（updated 降序，时间相同再看最后消息时间），
+ * 空组不返回，顺序固定 self → direct → group（与 Web groupConversations 一致）。
+ */
+fun groupConversations(items: List<SpaceConversation>): List<ConversationGroup> {
+    val byRecent = Comparator<SpaceConversation> { a, b ->
+        when {
+            a.updated == b.updated -> {
+                val ca = a.last?.created ?: 0L
+                val cb = b.last?.created ?: 0L
+                cb.compareTo(ca)
+            }
+            a.updated.isEmpty() -> 1
+            b.updated.isEmpty() -> -1
+            else -> b.updated.compareTo(a.updated)
+        }
+    }
+    return listOf(SpaceConversation.SELF, SpaceConversation.DIRECT, SpaceConversation.GROUP).mapNotNull { kind ->
+        val part = items.filter { it.kind == kind }.sortedWith(byRecent)
+        if (part.isEmpty()) null else ConversationGroup(kind, part)
+    }
+}

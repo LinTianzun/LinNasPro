@@ -185,6 +185,46 @@ internal fun LinNasProClient.spaceForward(fromConv: String, seqs: List<Long>, to
     post("/api/space/messages/forward", body.toString())
 }
 
+// ---------- 归档合集(服务端同步,按账号隔离;Web 与 Android 共用同一份) ----------
+
+/** 服务端归档条目:字段与 Web SpaceArchive 对齐,items 原样保留 JSON 对象。 */
+internal data class RemoteSpaceArchive(
+    val id: String,
+    val conv: String,
+    val title: String,
+    val targetName: String,
+    val type: String,
+    val created: Long,
+    val items: List<JSONObject>,
+)
+
+internal fun LinNasProClient.spaceArchives(): List<RemoteSpaceArchive> {
+    val o = JSONObject(get("/api/space/archives"))
+    val arr = o.optJSONArray("archives") ?: JSONArray()
+    return (0 until arr.length()).mapNotNull { i ->
+        val a = arr.optJSONObject(i) ?: return@mapNotNull null
+        val itemsArr = a.optJSONArray("items") ?: JSONArray()
+        val items = (0 until itemsArr.length()).mapNotNull { j -> itemsArr.optJSONObject(j) }
+        RemoteSpaceArchive(
+            id = a.optString("id"),
+            conv = a.optString("conv"),
+            title = a.optString("title"),
+            targetName = a.optString("targetName"),
+            type = a.optString("type", "archive"),
+            created = a.optLong("created"),
+            items = items,
+        )
+    }.filter { it.id.isNotBlank() }
+}
+
+internal fun LinNasProClient.spaceSaveArchives(archives: JSONArray) {
+    post("/api/space/archives", JSONObject().put("archives", archives).toString())
+}
+
+internal fun LinNasProClient.spaceDeleteArchive(id: String) {
+    post("/api/space/archives/delete", JSONObject().put("id", id).toString())
+}
+
 /**
  * POST /api/space/attachments/zip {conv, seqs:[]}:把所选消息的附件在服务端打包成 zip,
  * 以字节流写进 [out]。非 2xx 抛 [ApiException]。

@@ -1,5 +1,12 @@
 package com.linnaspro.app.ui.space
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,17 +46,22 @@ import com.linnaspro.app.compose.LinNasRadius
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.deleteSpaceArchive
+import com.linnaspro.app.exportSpaceArchive
 import com.linnaspro.app.exportSpaceArchives
 import com.linnaspro.app.exportSpaceStars
+import com.linnaspro.app.fmtTime
+import com.linnaspro.app.importSpaceArchivesJson
+import com.linnaspro.app.loadArchives
+import com.linnaspro.app.loadStarred
 import com.linnaspro.app.openChatFromHome
 import com.linnaspro.app.openNewConversationSheet
 import com.linnaspro.app.openProtoArchiveViewer
 import com.linnaspro.app.openProtoRenameArchiveSheet
 import com.linnaspro.app.revealMessage
+import com.linnaspro.app.senderName
 import com.linnaspro.app.showProtoSessionMoreSheet
 import com.linnaspro.app.starMessage
 import com.linnaspro.app.summaryOf
-import com.linnaspro.app.toggleSpaceTheme
 import com.linnaspro.app.showManage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,10 +74,26 @@ internal fun SpaceHomeScreen(a: SpaceActivity) {
         SpaceHomeAppBar(a)
         SpaceHomeTabs(a)
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (a.homeTab) {
-                SpaceHomeTab.SESSIONS -> SpaceSessionList(a)
-                SpaceHomeTab.STARS -> SpaceStarList(a)
-                SpaceHomeTab.ARCHIVES -> SpaceArchiveList(a)
+            // Tab 切换带横滑转场:收藏 / 归档退回会话 Tab 时与预测性返回的跟手方向一致(从右往左滑回)。
+            AnimatedContent(
+                targetState = a.homeTab,
+                transitionSpec = {
+                    val backToSessions = targetState == SpaceHomeTab.SESSIONS
+                    if (backToSessions) {
+                        (slideInHorizontally(tween(220)) { -it / 4 } + fadeIn(tween(160))) togetherWith
+                            (slideOutHorizontally(tween(220)) { it / 3 } + fadeOut(tween(160)))
+                    } else {
+                        (slideInHorizontally(tween(220)) { it / 4 } + fadeIn(tween(160))) togetherWith
+                            (slideOutHorizontally(tween(220)) { -it / 3 } + fadeOut(tween(160)))
+                    }
+                },
+                label = "spaceHomeTab",
+            ) { tab ->
+                when (tab) {
+                    SpaceHomeTab.SESSIONS -> SpaceSessionList(a)
+                    SpaceHomeTab.STARS -> SpaceStarList(a)
+                    SpaceHomeTab.ARCHIVES -> SpaceArchiveList(a)
+                }
             }
             if (a.homeTab == SpaceHomeTab.SESSIONS) {
                 Box(Modifier.fillMaxSize().padding(end = 18.dp, bottom = 20.dp), contentAlignment = Alignment.BottomEnd) {
@@ -109,7 +137,6 @@ private fun SpaceHomeAppBar(a: SpaceActivity) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        SpaceIconButton(R.drawable.ic_theme, stringResource(R.string.space_action_theme), { a.toggleSpaceTheme() })
         SpaceIconButton(R.drawable.ic_gear, stringResource(R.string.space_action_settings), { a.showManage() })
         Box(
             Modifier
@@ -151,14 +178,22 @@ private fun SpaceHomeTabs(a: SpaceActivity) {
             active = a.homeTab == SpaceHomeTab.STARS,
             badge = a.starredMessages.size.takeIf { it > 0 }?.toString().orEmpty(),
             modifier = Modifier.weight(1f),
-        ) { a.homeTab = SpaceHomeTab.STARS }
+        ) {
+            a.homeTab = SpaceHomeTab.STARS
+            // 与 Web 对齐：切到收藏页时实时向服务端拉一次，避免只看到进入首页时的旧快照。
+            a.lifecycleScope.launch { a.loadStarred(silent = true) }
+        }
         SpaceHomeTabItem(
             label = stringResource(R.string.space_tab_archives),
             icon = R.drawable.ic_archive,
             active = a.homeTab == SpaceHomeTab.ARCHIVES,
             badge = a.archives.size.takeIf { it > 0 }?.toString().orEmpty(),
             modifier = Modifier.weight(1f),
-        ) { a.homeTab = SpaceHomeTab.ARCHIVES }
+        ) {
+            a.homeTab = SpaceHomeTab.ARCHIVES
+            a.loadArchives()
+            a.lifecycleScope.launch { a.loadStarred(silent = true) }
+        }
     }
 }
 
@@ -202,19 +237,70 @@ private fun SpaceHomeTabItem(
 
 @Composable
 private fun SpaceSessionList(a: SpaceActivity) {
+    val lin = LocalLinNasColors.current
     if (a.conversations.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.space_conv_no_peers), style = LinNasType.caption.copy(color = LocalLinNasColors.current.textDim))
+            Text(stringResource(R.string.space_conv_no_peers), style = LinNasType.caption.copy(color = lin.textDim))
         }
         return
     }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(items = a.conversations, key = { it.id }) { conv ->
-            SpaceSessionCard(a, conv)
+    val selfLabel = stringResource(R.string.space_self_devices)
+    val visible = filterConversations(a.conversations, a.sessionFilter, selfLabel)
+    val groups = groupConversations(visible)
+    Column(Modifier.fillMaxSize()) {
+        // 会话筛选(与 Web 对齐):按标题 / 成员名 / 最近消息摘要匹配,大小写不敏感。
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SpaceTextField(
+                value = a.sessionFilter,
+                onValueChange = { a.sessionFilter = it },
+                hint = stringResource(R.string.space_sessions_filter_hint),
+                modifier = Modifier.weight(1f),
+            )
+            if (a.sessionFilter.isNotBlank()) {
+                Spacer(Modifier.width(6.dp))
+                SpaceTextButton(
+                    stringResource(R.string.space_sessions_filter_clear),
+                    { a.sessionFilter = "" },
+                )
+            }
+        }
+        if (visible.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(R.string.space_sessions_no_match),
+                    style = LinNasType.caption.copy(color = lin.textDim),
+                )
+            }
+            return@Column
+        }
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            groups.forEach { group ->
+                item(key = "hdr-${group.kind}") {
+                    Text(
+                        stringResource(
+                            when (group.kind) {
+                                SpaceConversation.SELF -> R.string.space_sessions_group_self
+                                SpaceConversation.DIRECT -> R.string.space_sessions_group_direct
+                                else -> R.string.space_sessions_group_group
+                            },
+                        ),
+                        style = LinNasType.overline.copy(color = lin.textDim),
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                    )
+                }
+                items(items = group.items, key = { it.id }) { conv ->
+                    SpaceSessionCard(a, conv)
+                }
+            }
         }
     }
 }
@@ -315,9 +401,19 @@ private fun SpaceStarList(a: SpaceActivity) {
     if (a.starredMessages.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.space_home_stars_empty), style = LinNasType.bodySmall.copy(color = lin.text))
-                Spacer(Modifier.height(6.dp))
-                Text(stringResource(R.string.space_home_star_hint), style = LinNasType.overline.copy(color = lin.textDim))
+                if (a.starredError.isNotBlank()) {
+                    // 读取失败时给出原因与重试入口，不再静默显示成「暂无收藏」。
+                    Text(
+                        stringResource(R.string.space_stars_load_failed, a.starredError),
+                        style = LinNasType.bodySmall.copy(color = lin.text),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    SpaceTextButton(stringResource(R.string.home_retry), { a.lifecycleScope.launch { a.loadStarred() } })
+                } else {
+                    Text(stringResource(R.string.space_home_stars_empty), style = LinNasType.bodySmall.copy(color = lin.text))
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.space_home_star_hint), style = LinNasType.overline.copy(color = lin.textDim))
+                }
             }
         }
         return
@@ -340,7 +436,8 @@ private fun SpaceStarList(a: SpaceActivity) {
         items(items = a.starredMessages, key = { it.seq }) { m ->
             SpaceSideCard(
                 icon = R.drawable.ic_star,
-                text = a.summaryOf(m),
+                text = a.summaryOf(m).ifBlank { stringResource(R.string.ui_attachment) },
+                meta = a.senderName(m) + " · " + a.fmtTime(m.created),
                 onOpen = { openStarredMessage(a, m) },
                 actions = {
                     SpaceIconButton(R.drawable.ic_star, stringResource(R.string.space_action_unstar), { a.starMessage(m, false) }, tint = LinNasAccents.amber)
@@ -353,44 +450,78 @@ private fun SpaceStarList(a: SpaceActivity) {
 @Composable
 private fun SpaceArchiveList(a: SpaceActivity) {
     val lin = LocalLinNasColors.current
-    if (a.archives.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.space_home_archive_empty), style = LinNasType.bodySmall.copy(color = lin.text))
-                Spacer(Modifier.height(6.dp))
-                Text(stringResource(R.string.space_home_archive_hint), style = LinNasType.overline.copy(color = lin.textDim))
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val importer = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            a.lifecycleScope.launch {
+                val text = try {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        ctx.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    }
+                } catch (_: Exception) {
+                    null
+                }
+                if (text != null) a.importSpaceArchivesJson(text)
+                else a.toast(a.getString(R.string.space_archive_import_invalid))
             }
         }
-        return
     }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.space_home_current_archives, a.archives.size),
-                    style = LinNasType.bodySmall.copy(color = lin.text),
-                    modifier = Modifier.weight(1f),
-                )
-                SpaceTextButton(stringResource(R.string.space_action_export_all), { a.exportSpaceArchives() })
-            }
-        }
-        items(items = a.archives, key = { it.id }) { archive ->
-            SpaceSideCard(
-                icon = R.drawable.ic_archive,
-                text = archive.title + " (${archive.items.size})",
-                onOpen = { openProtoArchiveViewer(a, archive) },
-                actions = {
-                    SpaceIconButton(R.drawable.ic_edit, stringResource(R.string.action_rename), { openProtoRenameArchiveSheet(a, archive.id) }, tint = lin.textDim)
-                    SpaceIconButton(R.drawable.ic_upload, stringResource(R.string.action_export), { a.exportSpaceArchives() }, tint = lin.textDim)
-                    SpaceIconButton(R.drawable.ic_trash_bin, stringResource(R.string.action_delete), { a.deleteSpaceArchive(archive.id) }, tint = lin.danger)
-                },
+    Column(Modifier.fillMaxSize()) {
+        // 标题栏常驻:没有归档时也能导入(Web 导出 / Android 导出的 JSON 互通)。
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.space_home_current_archives, a.archives.size),
+                style = LinNasType.bodySmall.copy(color = lin.text),
+                modifier = Modifier.weight(1f),
             )
+            SpaceTextButton(stringResource(R.string.space_archive_import), {
+                importer.launch(arrayOf("application/json", "text/plain", "*/*"))
+            })
+            SpaceTextButton(stringResource(R.string.space_action_export_all), { a.exportSpaceArchives() })
+        }
+        if (a.archives.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.space_home_archive_empty), style = LinNasType.bodySmall.copy(color = lin.text))
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.space_home_archive_hint), style = LinNasType.overline.copy(color = lin.textDim))
+                }
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(items = a.archives, key = { it.id }) { archive ->
+                    SpaceSideCard(
+                        icon = R.drawable.ic_archive,
+                        text = archive.title + " (${archive.items.size})",
+                        meta = spaceArchiveTimeLabel(archive.created),
+                        onOpen = { openProtoArchiveViewer(a, archive) },
+                        actions = {
+                            SpaceIconButton(R.drawable.ic_edit, stringResource(R.string.action_rename), { openProtoRenameArchiveSheet(a, archive.id) }, tint = lin.textDim)
+                            SpaceIconButton(R.drawable.ic_upload, stringResource(R.string.action_export), { a.exportSpaceArchive(archive) }, tint = lin.textDim)
+                            SpaceIconButton(R.drawable.ic_trash_bin, stringResource(R.string.action_delete), { a.deleteSpaceArchive(archive.id) }, tint = lin.danger)
+                        },
+                    )
+                }
+            }
         }
     }
+}
+
+/** 归档创建时间标签（与 Web 侧栏 prettyTime 一致：M/d）。 */
+private fun spaceArchiveTimeLabel(sec: Long): String {
+    if (sec <= 0) return ""
+    return java.text.SimpleDateFormat("M/d", java.util.Locale.getDefault()).format(java.util.Date(sec * 1000))
 }
 
 @Composable
@@ -399,6 +530,7 @@ private fun SpaceSideCard(
     text: String,
     onOpen: () -> Unit,
     actions: @Composable () -> Unit,
+    meta: String = "",
 ) {
     val lin = LocalLinNasColors.current
     Row(
@@ -412,13 +544,27 @@ private fun SpaceSideCard(
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = lin.primary, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
-        Text(
-            text,
-            style = LinNasType.bodySmall.copy(color = lin.text),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).clickable(onClick = onOpen),
-        )
+        Column(
+            Modifier
+                .weight(1f)
+                .clickable(onClick = onOpen),
+        ) {
+            Text(
+                text,
+                style = LinNasType.bodySmall.copy(color = lin.text),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (meta.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    meta,
+                    style = LinNasType.overline.copy(color = lin.textDim),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             actions()
         }

@@ -87,6 +87,36 @@ class SpacePrototypeLogicTest {
     }
 
     @Test
+    fun quoteForestBuildsNestedTreeAndAncestors() {
+        val messages = listOf(
+            msg(1, "根消息"),
+            msg(2, "回复根", replyTo = 1),
+            msg(3, "回复二级", replyTo = 2),
+            msg(4, "无关消息"),
+            msg(5, "孤儿回复", replyTo = 999),
+        )
+        val forest = buildSpaceQuoteForest(messages)
+        assertEquals(listOf(1L, 4L, 5L), forest.map { it.seq })
+        assertEquals(listOf(2L), forest[0].children.map { it.seq })
+        assertEquals(listOf(3L), forest[0].children[0].children.map { it.seq })
+        assertEquals(2, forest[0].children[0].children[0].depth)
+        assertEquals(setOf(1L, 2L), spaceQuoteAncestors(messages, 3))
+        assertTrue(spaceQuoteAncestors(messages, 1).isEmpty())
+    }
+
+    @Test
+    fun quoteForestBreaksCyclesWithoutLosingMessages() {
+        val messages = listOf(
+            msg(1, "A", replyTo = 2),
+            msg(2, "B", replyTo = 1),
+        )
+        val forest = buildSpaceQuoteForest(messages)
+        assertEquals(1, forest.size)
+        assertEquals(1L, forest[0].seq)
+        assertEquals(listOf(2L), forest[0].children.map { it.seq })
+    }
+
+    @Test
     fun conversationTimeLabelUsesPrototypeFormat() {
         assertEquals("13:36", spaceConvTimeLabel("2026-12-11T13:36:00Z"))
         assertEquals("12-11", spaceConvTimeLabel("2026-12-11"))

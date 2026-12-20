@@ -2406,4 +2406,26 @@
     <string name="space_search_previous">Previous</string>
     <string name="space_search_next">Next</string>
     <string name="space_reply_prefix">Reply to %1$s</string>
+    <string name="space_stars_load_failed">Failed to load starred messages: %1$s</string>
+    <string name="space_export_reply_ref">> Reply #%1$d%2$s</string>
+    <string name="space_export_reply_ref_detail">: %1$s</string>
+    <string name="space_export_reply_quote">> Reply: %1$s</string>
+    <string name="space_export_attachment_line">- [Attachment] %1$s</string>
+    <string name="ui_playback_local_cache_failed_online">Local cache playback failed, trying online playback</string>
+    <string name="space_link_copied">Link copied</string>
+    <string name="space_action_copy_link">Copy link</string>
+    <string name="space_sessions_filter_hint">Filter conversations…</string>
+    <string name="space_sessions_filter_clear">Clear</string>
+    <string name="space_sessions_no_match">No matching conversations</string>
+    <string name="space_sessions_group_self">My devices</string>
+    <string name="space_sessions_group_direct">Direct</string>
+    <string name="space_sessions_group_group">Group</string>
+    <string name="space_merge_records">Merged records</string>
+    <string name="space_thread_tree_title">Quote tree</string>
+    <string name="space_thread_locate">Focused on #%1$d</string>
+    <string name="space_thread_empty">No messages to show</string>
+    <string name="space_archive_import">Import</string>
+    <string name="space_archive_import_invalid">No archives to import (pick an archives_*.json file)</string>
+    <string name="space_archive_imported">Imported %1$d archives</string>
 </resources>
+

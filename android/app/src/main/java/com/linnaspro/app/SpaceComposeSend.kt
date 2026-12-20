@@ -336,8 +336,8 @@ internal fun SpaceActivity.SpaceComposer() {
     val lin = LocalLinNasColors.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
+        // 进入会话不自动弹键盘:只登记焦点入口,需要时(如点「回复」)由调用方 requestFocus。
         composerFocus = focus
-        focus.requestFocus()
     }
     Row(
         Modifier

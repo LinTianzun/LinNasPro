@@ -484,7 +484,11 @@ private fun SpaceActivity.saveZipToDownloads(
 
 /** 多选工具条「转发」:弹出目标会话选择,选中后把消息转发过去并切到目标会话。 */
 internal fun SpaceActivity.forwardSelected() {
-    val seqs = bulkSelectedSeqs(messages, selectedSeqs)
+    forwardSeqs(bulkSelectedSeqs(messages, selectedSeqs))
+}
+
+/** 把指定消息转发到目标会话(多选工具条与单条「合并转发」共用)。 */
+internal fun SpaceActivity.forwardSeqs(seqs: List<Long>) {
     if (seqs.isEmpty()) {
         toast(getString(R.string.space_bulk_nothing))
         return

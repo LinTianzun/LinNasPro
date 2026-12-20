@@ -241,6 +241,10 @@ class PlayerController(internal val host: PlayerHost) {
     internal var transcodeBaseMs = 0L
     internal var mediaDurationMs = 0L
     internal var transcodeReloading = false
+    /** 保险箱转码桥的临时源路径(/api/temp?sid=...);非空时保险箱会话的 seek/重转码必须沿用它。 */
+    internal var vaultTempVPath = ""
+    /** 保险箱临时源异步导出的代次:切集/换片/重进后旧导出结果直接丢弃。 */
+    internal var vaultExportGen = 0
     private var subtitleUrl: String? = null
     internal var currentMediaUrl = ""
     internal var currentSubtitleUrl: String? = null

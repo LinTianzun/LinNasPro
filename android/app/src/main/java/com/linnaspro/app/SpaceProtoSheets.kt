@@ -41,14 +41,17 @@ import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
 import com.linnaspro.app.ui.space.SpaceArchive
 import com.linnaspro.app.ui.space.SpaceBottomSheet
+import com.linnaspro.app.ui.space.SpaceHomeTab
 import com.linnaspro.app.ui.space.SpaceConversation
 import com.linnaspro.app.ui.space.SpaceSheetAction
 import com.linnaspro.app.ui.space.SpaceSheetSection
+import com.linnaspro.app.ui.space.SpaceQuoteNode
+import com.linnaspro.app.ui.space.buildSpaceQuoteForest
 import com.linnaspro.app.ui.space.collectSpaceFileEntries
 import com.linnaspro.app.ui.space.conversationTitle
 import com.linnaspro.app.ui.space.formatFileSize
 import com.linnaspro.app.ui.space.parseDeviceMember
-import com.linnaspro.app.ui.space.spaceThreadMessages
+import com.linnaspro.app.ui.space.spaceQuoteAncestors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,6 +71,14 @@ internal fun showProtoSessionMoreSheet(a: SpaceActivity, conv: SpaceConversation
                 iconRes = R.drawable.ic_history,
                 onClick = { a.sheets.dismiss(); a.markConvUnread(conv) },
             )
+            if (!conv.isSelf) {
+                // 与 Web 会话菜单对齐：重命名 / 退出 / 删除（self 会话不提供这三项）。
+                SpaceSheetAction(
+                    label = a.getString(R.string.action_rename),
+                    iconRes = R.drawable.ic_edit,
+                    onClick = { a.sheets.dismiss(); a.renameConversation(conv) },
+                )
+            }
             SpaceSheetAction(
                 label = a.getString(R.string.action_export),
                 iconRes = R.drawable.ic_upload,
@@ -79,6 +90,20 @@ internal fun showProtoSessionMoreSheet(a: SpaceActivity, conv: SpaceConversation
                 destructive = true,
                 onClick = { a.sheets.dismiss(); a.confirmClearConversation(conv) },
             )
+            if (!conv.isSelf) {
+                SpaceSheetAction(
+                    label = a.getString(R.string.space_conv_leave),
+                    iconRes = R.drawable.ic_rotate,
+                    destructive = true,
+                    onClick = { a.sheets.dismiss(); a.leaveConversation(conv) },
+                )
+                SpaceSheetAction(
+                    label = a.getString(R.string.action_delete),
+                    iconRes = R.drawable.ic_trash_bin,
+                    destructive = true,
+                    onClick = { a.sheets.dismiss(); a.deleteConversation(conv) },
+                )
+            }
         }
     }
 }
@@ -89,13 +114,23 @@ internal fun showProtoChatMoreSheet(a: SpaceActivity) {
     a.sheets.show {
         SpaceBottomSheet(title, a.getString(R.string.ui_attachment_actions), { a.sheets.dismiss() }) {
             SpaceSheetAction(a.getString(R.string.space_more_storage), R.drawable.ic_folder, { showProtoStorageSheet(a) })
+            // 与 Web 顶栏「文件」对齐：按类型分组列出本会话所有附件。
+            SpaceSheetAction(a.getString(R.string.space_files_title), R.drawable.ic_library, { a.sheets.dismiss(); a.openFiles() })
             SpaceSheetAction(a.getString(R.string.space_more_members), R.drawable.ic_users, { showProtoMembersSheet(a) })
+            // 与 Web 顶栏「合并记录」对齐:整会话线性记录 + 引用树查看器。
+            SpaceSheetAction(a.getString(R.string.space_merge_records), R.drawable.ic_history, { a.sheets.dismiss(); showSpaceRecordsSheet(a) })
             SpaceSheetAction(
                 a.getString(if (a.showSystemMessages) R.string.space_more_system_hide else R.string.space_more_system_show),
                 R.drawable.ic_list,
                 { a.showSystemMessages = !a.showSystemMessages; a.sheets.dismiss() },
             )
-            SpaceSheetAction(a.getString(R.string.space_more_stars_archives), R.drawable.ic_star, { showProtoStarsArchivesSheet(a) })
+            // 收藏 / 归档统一走首页的收藏 Tab（与 Web 侧栏面板同一套信息与操作），不再维护第二份只读列表。
+            SpaceSheetAction(a.getString(R.string.space_more_stars_archives), R.drawable.ic_star, {
+                a.sheets.dismiss()
+                a.backToSpaceHome()
+                a.homeTab = SpaceHomeTab.STARS
+                a.lifecycleScope.launch { a.loadStarred(silent = true) }
+            })
             SpaceSheetAction(a.getString(R.string.space_action_settings), R.drawable.ic_gear, { a.sheets.dismiss(); a.showManage() })
         }
     }
@@ -150,7 +185,7 @@ internal fun showProtoMessageActions(a: SpaceActivity, m: SpaceMessage) {
     }
 }
 
-/** 合并转发这轮只做 UI + toast,不生成假消息。 */
+/** 合并转发:确认所选消息后选择目标会话真正转发(复用服务端 /api/space/messages/forward)。 */
 internal fun showProtoMergeForwardSheet(a: SpaceActivity, seqs: List<Long> = a.messages.filter { it.seq in a.selectedSeqs }.map { it.seq }) {
     val picked = a.messages.filter { it.seq in seqs }
     if (picked.isEmpty()) {
@@ -170,37 +205,138 @@ internal fun showProtoMergeForwardSheet(a: SpaceActivity, seqs: List<Long> = a.m
                 }
             }
             SpaceSheetAction(
-                a.getString(R.string.space_more_merge_forward),
+                a.getString(R.string.space_multi_merge_forward),
                 R.drawable.ic_transfer,
-                { a.sheets.dismiss(); a.toast(a.getString(R.string.space_more_merge_forward)) },
+                { a.sheets.dismiss(); a.forwardSeqs(picked.map { it.seq }) },
             )
         }
     }
 }
 
-/** 引用树:真实读取当前会话里的引用关系。 */
-internal fun showProtoThreadSheet(a: SpaceActivity, m: SpaceMessage) {
-    val chain = spaceThreadMessages(a.messages, m.seq)
+/** 合并记录查看器:线性记录 + 引用树两个 Tab(与 Web「合并记录」同一套数据口径)。 */
+internal fun showSpaceRecordsSheet(a: SpaceActivity) {
+    val records = a.messages.sortedBy { it.seq }
+    val forest = buildSpaceQuoteForest(a.messages)
     a.sheets.show {
-        SpaceBottomSheet(a.getString(R.string.space_thread_badge), a.getString(R.string.space_count_items, chain.size), { a.sheets.dismiss() }) {
-            chain.forEach { item ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(LinNasRadius.SM.dp))
-                        .background(if (item.seq == m.seq) LocalLinNasColors.current.primary.copy(alpha = 0.12f) else LocalLinNasColors.current.surfaceHigh)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                ) {
+        var tree by remember { mutableStateOf(false) }
+        SpaceBottomSheet(
+            a.getString(R.string.space_merge_records),
+            a.getString(R.string.space_count_messages, records.size),
+            { a.sheets.dismiss() },
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ProtoViewerTab(a.getString(R.string.space_merge_records), !tree) { tree = false }
+                ProtoViewerTab(a.getString(R.string.space_thread_badge), tree) { tree = true }
+            }
+            Spacer(Modifier.height(8.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (records.isEmpty()) {
                     Text(
-                        "${a.senderName(item)} · ${a.fmtTime(item.created)}",
-                        style = LinNasType.overline.copy(color = LocalLinNasColors.current.primary),
+                        a.getString(R.string.space_thread_empty),
+                        style = LinNasType.overline.copy(color = LocalLinNasColors.current.textDim),
                     )
-                    Text(a.summaryOf(item), style = LinNasType.bodySmall.copy(color = LocalLinNasColors.current.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                } else if (tree) {
+                    forest.forEach { node -> QuoteTreeNode(a, node, 0L, emptySet()) }
+                } else {
+                    records.forEach { m ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(LinNasRadius.SM.dp))
+                                .background(LocalLinNasColors.current.surfaceHigh)
+                                .clickable { a.sheets.dismiss(); a.revealMessage(m.seq) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                "#${m.seq} · ${a.senderName(m)} · ${a.fmtTime(m.created)}",
+                                style = LinNasType.overline.copy(color = LocalLinNasColors.current.primary),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                a.summaryOf(m),
+                                style = LinNasType.bodySmall.copy(color = LocalLinNasColors.current.text),
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
                 }
-                Spacer(Modifier.height(6.dp))
             }
         }
     }
+}
+
+/** 引用树:构建当前会话的完整引用森林,高亮当前消息及其祖先链,点击节点可定位到原消息。 */
+internal fun showProtoThreadSheet(a: SpaceActivity, m: SpaceMessage) {
+    val forest = buildSpaceQuoteForest(a.messages)
+    val ancestors = spaceQuoteAncestors(a.messages, m.seq)
+    a.sheets.show {
+        SpaceBottomSheet(
+            a.getString(R.string.space_thread_tree_title),
+            a.getString(R.string.space_thread_locate, m.seq),
+            { a.sheets.dismiss() },
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (forest.isEmpty()) {
+                    Text(
+                        a.getString(R.string.space_thread_empty),
+                        style = LinNasType.overline.copy(color = LocalLinNasColors.current.textDim),
+                    )
+                } else {
+                    forest.forEach { node -> QuoteTreeNode(a, node, m.seq, ancestors) }
+                }
+            }
+        }
+    }
+}
+
+/** 引用树单行:按层级缩进;当前节点主色高亮,祖先链浅高亮。 */
+@Composable
+private fun QuoteTreeNode(a: SpaceActivity, node: SpaceQuoteNode, focusSeq: Long, ancestors: Set<Long>) {
+    val lin = LocalLinNasColors.current
+    val isFocus = node.seq == focusSeq
+    val isAncestor = node.seq in ancestors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = (node.depth.coerceAtMost(6) * 14).dp, bottom = 6.dp)
+            .clip(RoundedCornerShape(LinNasRadius.SM.dp))
+            .background(
+                when {
+                    isFocus -> lin.primary.copy(alpha = 0.14f)
+                    isAncestor -> lin.primary.copy(alpha = 0.06f)
+                    else -> lin.surfaceHigh
+                },
+            )
+            .clickable { a.sheets.dismiss(); a.revealMessage(node.seq) }
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+    ) {
+        Text(
+            "#${node.seq} · ${a.senderName(node.message)} · ${a.fmtTime(node.message.created)}",
+            style = LinNasType.overline.copy(color = if (isFocus || isAncestor) lin.primary else lin.textDim),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            a.summaryOf(node.message),
+            style = LinNasType.bodySmall.copy(color = lin.text),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    node.children.forEach { child -> QuoteTreeNode(a, child, focusSeq, ancestors) }
 }
 
 /** 归档查看器:线性记录 + 引用树两个 Tab(树视图为只读展示)。 */
@@ -208,29 +344,36 @@ internal fun openProtoArchiveViewer(a: SpaceActivity, archive: SpaceArchive) {
     a.sheets.show {
         var tree by remember { mutableStateOf(false) }
         SpaceBottomSheet(archive.title, a.getString(R.string.space_count_items, archive.items.size), { a.sheets.dismiss() }) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                ProtoViewerTab(a.getString(R.string.space_bulk_forward), !tree) { tree = false }
-                ProtoViewerTab(a.getString(R.string.space_thread_badge), tree) { tree = true }
-            }
-            Spacer(Modifier.height(8.dp))
-            archive.items.forEach { item ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(LinNasRadius.SM.dp))
-                        .background(LocalLinNasColors.current.surfaceHigh)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                ) {
-                    Text("${item.sender} · ${item.device} · ${item.time}", style = LinNasType.overline.copy(color = LocalLinNasColors.current.primary))
-                    Text(item.text, style = LinNasType.bodySmall.copy(color = LocalLinNasColors.current.text))
-                    if (tree) {
-                        Text(
-                            a.getString(R.string.space_thread_badge) + " · " + item.quote.ifBlank { "-" },
-                            style = LinNasType.overline.copy(color = LocalLinNasColors.current.textDim),
-                        )
-                    }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ProtoViewerTab(a.getString(R.string.space_bulk_forward), !tree) { tree = false }
+                    ProtoViewerTab(a.getString(R.string.space_thread_badge), tree) { tree = true }
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
+                archive.items.forEach { item ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(LinNasRadius.SM.dp))
+                            .background(LocalLinNasColors.current.surfaceHigh)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text("${item.sender} · ${item.device} · ${item.time}", style = LinNasType.overline.copy(color = LocalLinNasColors.current.primary))
+                        Text(item.text, style = LinNasType.bodySmall.copy(color = LocalLinNasColors.current.text))
+                        if (tree) {
+                            Text(
+                                a.getString(R.string.space_thread_badge) + " · " + item.quote.ifBlank { "-" },
+                                style = LinNasType.overline.copy(color = LocalLinNasColors.current.textDim),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
             }
         }
     }
