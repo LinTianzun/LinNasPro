@@ -378,7 +378,10 @@ func writePlainFile(dst string, src io.Reader) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	n, cerr := io.Copy(f, src)
+	// 512 KiB 缓冲:io.Copy 默认 32 KiB 会把每个 64 KiB 加密块拆成两次读取;
+	// 大缓冲一次读过多块,减少 syscall 与块边界往返,大文件导出明显更快。
+	buf := make([]byte, 512<<10)
+	n, cerr := io.CopyBuffer(f, src, buf)
 	if cerr == nil {
 		cerr = f.Sync()
 	}

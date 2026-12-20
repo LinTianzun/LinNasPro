@@ -273,6 +273,10 @@ func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
 	deviceID := spaceDeviceOf(r).ID
 
 	batch := len(req.Seqs) > 0
+	if batch && len(req.Seqs) > spaceMaxSeqsPerRequest {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("单次最多处理 %d 条消息", spaceMaxSeqsPerRequest))
+		return
+	}
 	if !batch && req.Seq <= 0 {
 		writeErr(w, http.StatusBadRequest, "消息序号无效")
 		return
@@ -323,35 +327,42 @@ func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
 		seqs = []int64{req.Seq}
 	}
 	seen := map[int64]bool{}
-	deleted := make([]int64, 0, len(seqs))
+	uniq := make([]int64, 0, len(seqs))
 	for _, seq := range seqs {
 		if seq <= 0 || seen[seq] {
 			continue
 		}
 		seen[seq] = true
-		var c, o, did string
-		err := sp.db.QueryRow(`SELECT conv_id, owner, device_id FROM space_messages WHERE seq = ?`, seq).
-			Scan(&c, &o, &did)
-		if errors.Is(err, sql.ErrNoRows) {
+		uniq = append(uniq, seq)
+	}
+	// 一次 IN 查询取回全部待删消息的归属,替代原先循环内逐条 QueryRow。
+	metas, merr := sp.messagesMetaBySeqs(uniq)
+	if merr != nil {
+		writeErr(w, http.StatusInternalServerError, "读取消息失败: "+merr.Error())
+		return
+	}
+	// 先整批校验,任一不通过则一条都不删。
+	for _, seq := range uniq {
+		meta, ok := metas[seq]
+		if !ok {
 			writeErr(w, http.StatusNotFound, "消息不存在")
 			return
 		}
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, "读取消息失败: "+err.Error())
-			return
-		}
-		if o != owner {
+		if meta.Owner != owner {
 			writeErr(w, http.StatusForbidden, "无权删除该消息")
 			return
 		}
-		if c != cid {
+		if meta.Conv != cid {
 			writeErr(w, http.StatusBadRequest, "消息不属于该会话")
 			return
 		}
-		if scoped && !devSet[did] {
+		if scoped && !devSet[meta.Device] {
 			writeErr(w, http.StatusForbidden, "无权删除该消息")
 			return
 		}
+	}
+	deleted := make([]int64, 0, len(uniq))
+	for _, seq := range uniq {
 		ids, derr := sp.delete(owner, seq)
 		if derr != nil {
 			writeErr(w, http.StatusInternalServerError, "删除失败: "+derr.Error())
@@ -375,6 +386,82 @@ func (s *Server) handleSpaceDelete(w http.ResponseWriter, r *http.Request) {
 	s.addAudit(r, auditActionSpaceDeleteMessage, http.StatusOK,
 		fmt.Sprintf("conv=%s seqs=%s", spaceAuditConvLabel(cid), spaceAuditSeqs(deleted)))
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "deleted": deleted})
+}
+
+// spaceMaxSeqsPerRequest 是批量接口（删除 / 转发 / 打包）单次请求允许的最大消息序号数,
+// 防止构造超大 seqs 放大 SQLite 往返与内存占用。
+const spaceMaxSeqsPerRequest = 500
+
+// spaceSeqPlaceholders 返回 n 个逗号分隔的 SQL 占位符（"?,?,?"）。
+func spaceSeqPlaceholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?,", n), ",")
+}
+
+// spaceSeqArgs 把序号切片转成 []any,便于展开到 IN (?,?,...) 参数里。
+func spaceSeqArgs(seqs []int64) []any {
+	out := make([]any, len(seqs))
+	for i, s := range seqs {
+		out[i] = s
+	}
+	return out
+}
+
+// spaceMsgMeta 是批量校验消息归属所需的轻量字段。
+type spaceMsgMeta struct {
+	Seq    int64
+	Conv   string
+	Owner  string
+	Device string
+}
+
+// messagesMetaBySeqs 一次性按 seq 批量读取消息归属（替代循环内逐条 QueryRow）。
+// 返回 map 中缺少的 seq 表示消息不存在。
+func (sp *spaceStore) messagesMetaBySeqs(seqs []int64) (map[int64]spaceMsgMeta, error) {
+	out := make(map[int64]spaceMsgMeta, len(seqs))
+	if len(seqs) == 0 {
+		return out, nil
+	}
+	rows, err := sp.db.Query(`SELECT seq, conv_id, owner, device_id FROM space_messages WHERE seq IN (`+
+		spaceSeqPlaceholders(len(seqs))+`)`, spaceSeqArgs(seqs)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m spaceMsgMeta
+		if err := rows.Scan(&m.Seq, &m.Conv, &m.Owner, &m.Device); err != nil {
+			return nil, err
+		}
+		out[m.Seq] = m
+	}
+	return out, rows.Err()
+}
+
+// messageAttachmentsBySeqs 一次性读取多条消息的附件（含 vpath）,按 message_seq 分组,
+// 组内保持 created ASC, id ASC 的稳定顺序。
+func (sp *spaceStore) messageAttachmentsBySeqs(owner string, seqs []int64) (map[int64][]spaceAttachment, error) {
+	out := make(map[int64][]spaceAttachment, len(seqs))
+	if len(seqs) == 0 {
+		return out, nil
+	}
+	args := append([]any{owner}, spaceSeqArgs(seqs)...)
+	rows, err := sp.db.Query(`SELECT message_seq, id, name, size, mime, created, vpath FROM space_attachments
+		WHERE owner = ? AND message_seq IN (`+spaceSeqPlaceholders(len(seqs))+`)
+		ORDER BY message_seq ASC, created ASC, id ASC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var msgSeq int64
+		var a spaceAttachment
+		if err := rows.Scan(&msgSeq, &a.ID, &a.Name, &a.Size, &a.Mime, &a.Created, &a.VPath); err != nil {
+			return nil, err
+		}
+		sp.stamp(&a)
+		out[msgSeq] = append(out[msgSeq], a)
+	}
+	return out, rows.Err()
 }
 
 // spaceAuditConvLabel 返回审计目标里的会话标识:普通会话用 conv id,
@@ -456,41 +543,71 @@ func (s *Server) forwardMessages(sp *spaceStore, owner, deviceID, fromConv, toCo
 		m    spaceMessage
 		atts []spaceAttachment
 	}
-	var srcs []fwdSrc
+	// 去重并保序,一次查询取回全部源消息(替代逐条 QueryRow)。
+	seen := map[int64]bool{}
+	uniq := make([]int64, 0, len(seqs))
 	for _, seq := range seqs {
-		if seq <= 0 {
+		if seq <= 0 || seen[seq] {
 			continue
 		}
+		seen[seq] = true
+		uniq = append(uniq, seq)
+	}
+	if len(uniq) == 0 {
+		return nil, errSpaceForwardMissing
+	}
+	bySeq := make(map[int64]spaceMessage, len(uniq))
+	rows, qerr := sp.db.Query(`SELECT `+spaceMessageColumns+` FROM space_messages WHERE seq IN (`+
+		spaceSeqPlaceholders(len(uniq))+`)`, spaceSeqArgs(uniq)...)
+	if qerr != nil {
+		return nil, qerr
+	}
+	for rows.Next() {
 		var m spaceMessage
-		if err := sp.db.QueryRow(`SELECT `+spaceMessageColumns+` FROM space_messages WHERE seq = ?`, seq).
-			Scan(scanTargets(&m)...); err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil, errSpaceForwardMissing
-			}
+		if err := rows.Scan(scanTargets(&m)...); err != nil {
+			_ = rows.Close()
 			return nil, err
 		}
 		if err := decodeSpaceMessageFlags(&m); err != nil {
+			_ = rows.Close()
 			return nil, err
 		}
-		var conv, ownr string
-		if err := sp.db.QueryRow(`SELECT conv_id, owner FROM space_messages WHERE seq = ?`, seq).
-			Scan(&conv, &ownr); err != nil {
-			return nil, err
+		bySeq[m.Seq] = m
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, err
+	}
+	_ = rows.Close()
+
+	// 归属校验先用一次 IN 查询整批做完,避免转发到一半才发现无权。
+	metas, merr := sp.messagesMetaBySeqs(uniq)
+	if merr != nil {
+		return nil, merr
+	}
+	for _, seq := range uniq {
+		if _, ok := bySeq[seq]; !ok {
+			return nil, errSpaceForwardMissing
 		}
-		if ownr != owner {
+		meta, ok := metas[seq]
+		if !ok {
+			return nil, errSpaceForwardMissing
+		}
+		if meta.Owner != owner {
 			return nil, errSpaceConvForbidden
 		}
-		if conv != fromCID {
+		if meta.Conv != fromCID {
 			return nil, errSpaceForwardNotInConv
 		}
-		atts, err := sp.messageAttachmentsFull(owner, seq)
-		if err != nil {
-			return nil, err
-		}
-		srcs = append(srcs, fwdSrc{m: m, atts: atts})
 	}
-	if len(srcs) == 0 {
-		return nil, errSpaceForwardMissing
+	// 一次查询取回全部源消息的附件(替代逐条 messageAttachmentsFull)。
+	attBySeq, aerr := sp.messageAttachmentsBySeqs(owner, uniq)
+	if aerr != nil {
+		return nil, aerr
+	}
+	var srcs []fwdSrc
+	for _, seq := range uniq {
+		srcs = append(srcs, fwdSrc{m: bySeq[seq], atts: attBySeq[seq]})
 	}
 
 	// 配额校验:统计需要复制的真实文件字节数(vpath 链接不复制、不占配额)。
@@ -614,6 +731,10 @@ func (s *Server) handleSpaceForward(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "缺少待转发的消息序号")
 		return
 	}
+	if len(req.Seqs) > spaceMaxSeqsPerRequest {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("单次最多转发 %d 条消息", spaceMaxSeqsPerRequest))
+		return
+	}
 	owner := spaceOwner(r)
 	deviceID := spaceDeviceOf(r).ID
 	for _, cv := range []string{req.FromConv, req.ToConv} {
@@ -697,6 +818,10 @@ func (s *Server) handleSpaceAttachmentsZip(w http.ResponseWriter, r *http.Reques
 		writeErr(w, http.StatusBadRequest, "缺少待打包的消息序号")
 		return
 	}
+	if len(req.Seqs) > spaceMaxSeqsPerRequest {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("单次最多打包 %d 条消息", spaceMaxSeqsPerRequest))
+		return
+	}
 	owner := spaceOwner(r)
 	deviceID := spaceDeviceOf(r).ID
 	conv := strings.TrimSpace(req.Conv)
@@ -709,26 +834,40 @@ func (s *Server) handleSpaceAttachmentsZip(w http.ResponseWriter, r *http.Reques
 	}
 	cid := spaceNormConvID(conv, owner)
 
-	var entries []spaceAttachment
+	// 去重保序后一次查询校验归属、一次查询取回全部附件(替代循环内逐条 QueryRow)。
+	seen := map[int64]bool{}
+	uniq := make([]int64, 0, len(req.Seqs))
 	for _, seq := range req.Seqs {
-		var c, o string
-		err := sp.db.QueryRow(`SELECT conv_id, owner FROM space_messages WHERE seq = ?`, seq).Scan(&c, &o)
-		if errors.Is(err, sql.ErrNoRows) {
+		if seq <= 0 || seen[seq] {
 			continue
 		}
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, "读取消息失败: "+err.Error())
-			return
+		seen[seq] = true
+		uniq = append(uniq, seq)
+	}
+	metas, merr := sp.messagesMetaBySeqs(uniq)
+	if merr != nil {
+		writeErr(w, http.StatusInternalServerError, "读取消息失败: "+merr.Error())
+		return
+	}
+	valid := make([]int64, 0, len(uniq))
+	for _, seq := range uniq {
+		meta, ok := metas[seq]
+		if !ok {
+			continue
 		}
-		if o != owner || c != cid {
+		if meta.Owner != owner || meta.Conv != cid {
 			continue // 只打包本会话、本人消息的附件
 		}
-		atts, err := sp.messageAttachmentsFull(owner, seq)
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, "读取附件失败: "+err.Error())
-			return
-		}
-		entries = append(entries, atts...)
+		valid = append(valid, seq)
+	}
+	attBySeq, aerr := sp.messageAttachmentsBySeqs(owner, valid)
+	if aerr != nil {
+		writeErr(w, http.StatusInternalServerError, "读取附件失败: "+aerr.Error())
+		return
+	}
+	var entries []spaceAttachment
+	for _, seq := range valid {
+		entries = append(entries, attBySeq[seq]...)
 	}
 	if len(entries) == 0 {
 		http.Error(w, "没有可打包的附件", http.StatusNotFound)

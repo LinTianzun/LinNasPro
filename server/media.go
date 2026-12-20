@@ -468,6 +468,36 @@ func generateSeekFrame(ff, abs, out string, width int, seek float64, modNano int
 	return nil
 }
 
+// streamSource 解析 /api/stream 的播放源:
+//   - 保险箱转码桥临时源(/api/temp?sid=...)按归属/过期校验;
+//   - 普通虚拟路径走 resolveReadable 的保险箱/排除目录/回收站守卫。
+//
+// 单独抽出来是为了锁死「普通路径 abs 必须真正落到外层」这一契约:
+// 2.0.15 曾在 else 块里用 `:=` 重新声明 abs,遮蔽了外层变量 → ffmpeg 收到空输入,
+// 所有需要转码的普通视频都返回 200 空流,客户端报「播放失败」。
+// 返回 status==0 表示通过;非 0 时调用方直接 writeErr。
+func (s *Server) streamSource(r *http.Request, vp string) (abs string, info os.FileInfo, status int, msg string) {
+	if ent, ok := transcodeTemps.tempStreamSource(vp, transcodeTempOwner(r)); ok {
+		st, serr := os.Stat(ent.path)
+		if serr != nil || st.IsDir() || st.Size() != ent.size {
+			return "", nil, http.StatusNotFound, "临时地址无效或已过期"
+		}
+		return ent.path, st, 0, ""
+	}
+	if isTempVPath(vp) {
+		return "", nil, http.StatusNotFound, "临时地址无效或已过期"
+	}
+	_, abs, status, msg = s.resolveReadable(vp)
+	if status != 0 {
+		return "", nil, status, msg
+	}
+	st, serr := os.Stat(abs)
+	if serr != nil || st.IsDir() {
+		return "", nil, http.StatusNotFound, "文件不存在"
+	}
+	return abs, st, 0, ""
+}
+
 // ---- 转码流 ----
 
 // handleStream serves a video: native formats are proxied to handleRaw
@@ -497,33 +527,13 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		}
 		vp = tv
 	}
-	var abs string
-	var info os.FileInfo
 	// 保险箱视频转码桥:vpath=/api/temp?sid=<token> 是 /api/vault/temp 导出的临时源,
 	// 不走 cfg.Resolve,只对导出者本人、未过期的条目放行(见 vault_temp.go)。
 	// 之前这里直接 resolveReadable → 400「存储库不存在」,导致保险箱转码兜底整条链路失效。
-	if ent, ok := transcodeTemps.tempStreamSource(vp, transcodeTempOwner(r)); ok {
-		st, serr := os.Stat(ent.path)
-		if serr != nil || st.IsDir() || st.Size() != ent.size {
-			writeErr(w, http.StatusNotFound, "临时地址无效或已过期")
-			return
-		}
-		abs, info = ent.path, st
-	} else if isTempVPath(vp) {
-		writeErr(w, http.StatusNotFound, "临时地址无效或已过期")
+	abs, info, status, msg := s.streamSource(r, vp)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
-	} else {
-		_, abs, status, msg := s.resolveReadable(vp)
-		if status != 0 {
-			writeErr(w, status, msg)
-			return
-		}
-		st, serr := os.Stat(abs)
-		if serr != nil || st.IsDir() {
-			writeErr(w, 404, "文件不存在")
-			return
-		}
-		info = st
 	}
 	ext := fileExt(abs)
 	force := r.URL.Query().Get("force") == "1"

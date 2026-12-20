@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"sync"
 )
 
 // encryptedFile:在 .lvault 容器上提供随机访问读取,
@@ -18,6 +19,14 @@ type encryptedFile struct {
 	plainSize int64
 	blockSize int
 	pos       int64 // 顺序读取位置(Read/Seek 使用)
+
+	// 单块解密缓存:上层(io.Copy / http.ServeContent)常用 32KB 缓冲,
+	// 一个 64KB 密块会被拆成两次 ReadAt;没有缓存时整块要解密两遍。
+	// 缓存只追加不改写旧切片,命中时调用方仅读取,无需复制。
+	mu          sync.Mutex
+	cachedIndex uint64
+	cachedPlain []byte
+	hasCache    bool
 }
 
 var _ io.ReaderAt = (*encryptedFile)(nil)
@@ -95,13 +104,27 @@ func (e *encryptedFile) ReadAt(p []byte, off int64) (int, error) {
 }
 
 func (e *encryptedFile) readBlock(index uint64, plainLen int64) ([]byte, error) {
+	e.mu.Lock()
+	if e.hasCache && e.cachedIndex == index && int64(len(e.cachedPlain)) == plainLen {
+		plain := e.cachedPlain
+		e.mu.Unlock()
+		return plain, nil
+	}
+	e.mu.Unlock()
 	off := blockOffset(e.dataStart, index, e.plainSize, e.blockSize)
 	encodedLen := lvaultNonceSize + int(plainLen) + lvaultTagSize
 	buf := make([]byte, encodedLen)
 	if _, err := e.f.ReadAt(buf, off); err != nil {
 		return nil, err
 	}
-	return decryptBlock(e.cek, index, buf)
+	plain, err := decryptBlock(e.cek, index, buf)
+	if err != nil {
+		return nil, err
+	}
+	e.mu.Lock()
+	e.cachedIndex, e.cachedPlain, e.hasCache = index, plain, true
+	e.mu.Unlock()
+	return plain, nil
 }
 
 // Seek 实现 io.Seeker(相对明文流,语义与 os.File 一致)。

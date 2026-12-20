@@ -25,9 +25,11 @@ func (s *Server) handleBackupExists(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "参数无效")
 		return
 	}
-	lib, _, err := s.cfg.Resolve(dir)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+	// 统一走写入侧路径守卫(保险箱 → 排除目录 → 回收站),避免一旦索引口径变化
+	// 这里变成对受保护目录的路径探针(与 P1-1 的写接口收口保持一致)。
+	lib, _, status, msg := s.resolveWritable(dir)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	existing := make([]bool, len(req.Items))

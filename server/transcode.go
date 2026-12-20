@@ -30,6 +30,8 @@ var (
 	// sourceProbeCache 缓存 ffprobe 的汇总结果(像素格式/有无音视频/字幕编码),
 	// 键含路径/大小/修改时间,避免同一文件的多次 seek 转码重复跑 ffprobe。
 	sourceProbeCache sync.Map
+	// streamFFmpeg 是 streamVideo 查找 ffmpeg 的入口,单测可替换为假 ffmpeg 记录参数。
+	streamFFmpeg = findFFmpeg
 )
 
 // sourceProbe 是对源文件的一次 ffprobe 汇总结果。
@@ -184,18 +186,30 @@ func pickVideoEncoder(ff string) videoEncoder {
 	return encoderPicked
 }
 
+// encoderProbeArgs 拼出编码器可用性探测的完整参数。
+//
+// 关键:必须带 `-pix_fmt yuv420p`(与实际转码流一致)。testsrc 默认是 rgb24,
+// AMD AMF 等硬件编码器直接吃 rgb24 会在 Init() 阶段报错(错误码 5),探测因此
+// 永远失败、退回 libx264 软件编码 —— 1080p→1440p 的 2K 增强转码在 6 核 CPU 上
+// 跟不上实时,表现为「局域网也慢、卡顿」。探测参数与真实转码对齐才能测出真实能力。
+func encoderProbeArgs(args []string) []string {
+	probeArgs := []string{
+		"-v", "error", "-nostdin",
+		// 720p / 25fps:128x72 这类过小或 1fps 的测试源会被 AMF 以 Init error 5 拒绝,
+		// 探测必须用硬件编码器真正支持的分辨率与帧率。
+		"-f", "lavfi", "-i", "testsrc=size=1280x720:rate=25:duration=1",
+		"-frames:v", "5",
+	}
+	probeArgs = append(probeArgs, args...)
+	probeArgs = append(probeArgs, "-pix_fmt", "yuv420p", "-f", "null", "-")
+	return probeArgs
+}
+
 // encoderWorks 用 1 秒测试图案实际编码一次,避免「encoders 列表里有、运行时却失败」。
 func encoderWorks(ff string, args []string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	probeArgs := []string{
-		"-v", "error", "-nostdin",
-		"-f", "lavfi", "-i", "testsrc=size=128x72:rate=1:duration=1",
-		"-frames:v", "3",
-	}
-	probeArgs = append(probeArgs, args...)
-	probeArgs = append(probeArgs, "-f", "null", "-")
-	cmd := exec.CommandContext(ctx, ff, probeArgs...)
+	cmd := exec.CommandContext(ctx, ff, encoderProbeArgs(args)...)
 	cmd.SysProcAttr = hiddenProcAttr()
 	return cmd.Run() == nil
 }
@@ -435,7 +449,7 @@ func transcodeSourceDuration(abs string) float64 {
 // re-transcoding. Seek requests (?t=) are cached under a t-specific key, so
 // dragging back to the same time point is instant on the second visit.
 func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string, info os.FileInfo, t string, profiles ...*QualityProfile) {
-	ff := findFFmpeg()
+	ff := streamFFmpeg()
 	if ff == "" {
 		writeErr(w, 503, "未安装 ffmpeg,无法转码该格式")
 		return
