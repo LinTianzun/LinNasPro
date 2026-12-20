@@ -71,6 +71,10 @@
     <string name="player_settings_title">Playback settings</string>
     <string name="player_quality_title">Quality</string>
     <string name="player_quality_auto">Auto</string>
+    <string name="player_quality_original">Original</string>
+    <string name="ui_quality_lan_original_hint">On LAN, playing Original quality by default. Pick “%1$s” in the quality menu if needed</string>
+    <string name="ui_quality_lan_transcode_hint">Transcoding over LAN may be slower. Switch back to Original if it stutters</string>
+    <string name="ui_playback_downgraded_original">Transcoded stream failed; switched back to Original</string>
     <string name="player_quality_loading">Loading quality profiles…</string>
     <string name="player_quality_empty">No quality profiles available</string>
     <string name="player_quality_retry">Retry</string>
@@ -2413,6 +2417,8 @@
     <string name="space_export_attachment_line">- [Attachment] %1$s</string>
     <string name="ui_playback_local_cache_failed_online">Local cache playback failed, trying online playback</string>
     <string name="ui_playback_vault_preparing">Preparing this vault video for transcoding, please wait…</string>
+    <string name="ui_playback_vault_export_progress">Preparing transcode source %1$d%% (tap to cancel)</string>
+    <string name="ui_playback_vault_export_cancelled">Export cancelled</string>
     <string name="space_link_copied">Link copied</string>
     <string name="space_action_copy_link">Copy link</string>
     <string name="space_sessions_filter_hint">Filter conversations…</string>

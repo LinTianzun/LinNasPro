@@ -71,6 +71,10 @@
     <string name="player_settings_title">播放设置</string>
     <string name="player_quality_title">清晰度</string>
     <string name="player_quality_auto">自动</string>
+    <string name="player_quality_original">原画</string>
+    <string name="ui_quality_lan_original_hint">局域网已默认原画播放；需要「%1$s」可在清晰度菜单手动切换</string>
+    <string name="ui_quality_lan_transcode_hint">局域网内转码可能较慢；如卡顿可切回原画</string>
+    <string name="ui_playback_downgraded_original">转码播放失败，已自动切回原画</string>
     <string name="player_quality_loading">正在获取清晰度档位…</string>
     <string name="player_quality_empty">暂无可用的清晰度档位</string>
     <string name="player_quality_retry">重试</string>
@@ -2413,6 +2417,8 @@
     <string name="space_export_attachment_line">- [附件] %1$s</string>
     <string name="ui_playback_local_cache_failed_online">本地缓存播放失败，改用在线播放</string>
     <string name="ui_playback_vault_preparing">视频需要转码，正在导出保险箱临时源，请稍候…</string>
+    <string name="ui_playback_vault_export_progress">正在导出临时源 %1$d%%（轻触取消）</string>
+    <string name="ui_playback_vault_export_cancelled">已取消导出</string>
     <string name="space_link_copied">已复制链接</string>
     <string name="space_action_copy_link">复制链接</string>
     <string name="space_sessions_filter_hint">筛选会话…</string>

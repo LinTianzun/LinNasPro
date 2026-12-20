@@ -265,4 +265,34 @@ class QualityMenuTest {
         assertTrue(QualityWhitelist.isValidSuperRes(SuperResSpec("ai", "realesrgan-x4", 4.0)))
         assertTrue(QualityWhitelist.isValidSuperRes(SuperResSpec("ai", "a", 2.0)))
     }
+
+    @Test
+    fun lanServerUrlDetectsPrivateNetworks() {
+        assertTrue(isLanServerUrl("http://192.168.1.10:52780"))
+        assertTrue(isLanServerUrl("192.168.1.10:52780"))
+        assertTrue(isLanServerUrl("http://10.0.0.8:52780"))
+        assertTrue(isLanServerUrl("http://172.16.5.2"))
+        assertTrue(isLanServerUrl("http://172.31.255.1"))
+        assertTrue(isLanServerUrl("http://localhost:52780"))
+        assertTrue(isLanServerUrl("http://nas.local:8080"))
+        assertTrue(isLanServerUrl("http://[fe80::1]:52780"))
+        assertFalse(isLanServerUrl("http://172.32.0.1"))
+        assertFalse(isLanServerUrl("https://nas.example.com"))
+        assertFalse(isLanServerUrl("http://8.8.8.8"))
+        assertFalse(isLanServerUrl(""))
+        assertFalse(isLanServerUrl("http://999.1.1.1"))
+    }
+
+    @Test
+    fun lanDefaultsToOriginalWithoutDroppingRememberedPref() {
+        // 局域网:记忆的转码档不自动套用,统一回原画
+        assertEquals("original", qualityInitialPreferred("", "enhance-2k", true))
+        assertEquals("original", qualityInitialPreferred("", "", true))
+        // 外网:沿用记忆的档位;空/原画交给服务端默认档
+        assertEquals("enhance-2k", qualityInitialPreferred("", "enhance-2k", false))
+        assertEquals("", qualityInitialPreferred("", "", false))
+        assertEquals("", qualityInitialPreferred("", "original", false))
+        // 深链显式指定:任何时候都优先
+        assertEquals("p720", qualityInitialPreferred("p720", "enhance-2k", true))
+    }
 }

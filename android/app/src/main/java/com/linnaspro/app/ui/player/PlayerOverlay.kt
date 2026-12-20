@@ -94,6 +94,11 @@ class PlayerUiState {
     var qualityError by mutableStateOf("")
     var qualitySwitchingTo by mutableStateOf("")
     var qualitySwitchError by mutableStateOf("")
+    /** 本次播放页会话是否已提示过「局域网默认原画」(只提示一次,避免每集都弹)。 */
+    var qualityLanHintShown by mutableStateOf(false)
+
+    /** 保险箱临时源异步导出进度(0-100);-1 表示当前没有导出任务,中央气泡显示取消提示。 */
+    var vaultExportPercent by mutableStateOf(-1)
 
     /** 滤镜(T08):本地滑杆参数、应用状态 / 错误 / 请求代号,以及本集弱网提示是否已展示。 */
     var filterParams by mutableStateOf(defaultFilterParams())

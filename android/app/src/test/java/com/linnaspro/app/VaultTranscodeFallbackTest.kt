@@ -85,6 +85,54 @@ class VaultTranscodeFallbackTest {
     }
 
     @Test
+    fun `保险箱导出改为异步任务,轮询进度并可取消`() {
+        val src = readMain("PlayerProgressTranscode.kt")
+        val start = src.indexOf("internal fun PlayerController.startVaultTranscode(")
+        val end = src.indexOf("private suspend fun PlayerController.cancelRemoteVaultExport(")
+        assertTrue("找不到 startVaultTranscode / cancelRemoteVaultExport", start >= 0 && end > start)
+        val body = src.substring(start, end)
+        assertTrue("必须通过异步接口建任务", body.contains("client.vaultTempStart(vt, rel)"))
+        assertTrue("必须轮询任务进度", body.contains("client.vaultTempStatus(vt, jobId)"))
+        assertTrue("完成时必须取 url", body.contains("temp = st.url"))
+        assertTrue("进度要写到 UI 状态供气泡显示", body.contains("uiState.vaultExportPercent"))
+        assertTrue("切走 / 退出时必须通知服务端取消任务", body.contains("cancelRemoteVaultExport(vt, jobId)"))
+        assertTrue("远端取消实现需调用服务端取消接口", src.contains("client.vaultTempCancel(vt, jobId)"))
+        assertTrue("应提供用户主动取消入口", src.contains("internal fun PlayerController.cancelVaultExport()"))
+        val client = readMain("ClientVault.kt")
+        assertTrue(
+            "ClientVault 需提供异步三件套",
+            client.contains("vaultTempStart") && client.contains("vaultTempStatus") && client.contains("vaultTempCancel"),
+        )
+        assertTrue("切换视频时作废旧导出", src.contains("cancelVaultExportJob()"))
+        val root = readMain("ui/player/PlayerRoot.kt")
+        assertTrue("导出进度气泡需可轻触取消", root.contains("R.string.ui_playback_vault_export_progress") && root.contains("onClick = onCancelVaultExport"))
+    }
+
+    @Test
+    fun `画质转码流失败自动降档回原画`() {
+        val src = readMain("PlayerProgressTranscode.kt")
+        val start = src.indexOf("internal fun PlayerController.tryPlaybackFallback(")
+        val end = src.indexOf("internal fun PlayerController.loadMediaDuration(")
+        assertTrue("找不到 tryPlaybackFallback", start >= 0 && end > start)
+        val body = src.substring(start, end)
+        assertTrue("仅当当前是画质档位触发的转码才降档", body.contains("qualityProfileTranscode && qualityProfileId != \"original\""))
+        assertTrue("降档要把档位切回原画", body.contains("applyQualitySelection(\"original\""))
+        assertTrue("降档要提示用户", body.contains("ui_playback_downgraded_original"))
+        assertTrue("降档后按原画重载流", body.contains("prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true, autoPlay = wasPlaying)"))
+        // 不改写已保存偏好:降档分支里不应写 PREF_QUALITY_PROFILE
+        assertFalse(body.contains("PREF_QUALITY_PROFILE"))
+    }
+
+    @Test
+    fun `局域网自动原画,不把记忆的转码档自动套到每个视频`() {
+        val src = readMain("player/QualityMenu.kt")
+        assertTrue("loadQualityProfiles 需识别局域网地址", src.contains("isLanServerUrl(ServerConfig.baseUrl)"))
+        assertTrue("初始档位走统一策略函数", src.contains("qualityInitialPreferred(deepPreferred, remembered, lan)"))
+        assertTrue("手动选转码档时给出局域网提示", src.contains("ui_quality_lan_transcode_hint"))
+        assertTrue("局域网默认原画时提示可手动切换", src.contains("ui_quality_lan_original_hint"))
+    }
+
+    @Test
     fun `保险箱导出请求使用长超时客户端，不再被60秒掐断`() {
         val src = readMain("ClientVault.kt")
         val start = src.indexOf("internal fun LinNasProClient.vaultTempUrl(")

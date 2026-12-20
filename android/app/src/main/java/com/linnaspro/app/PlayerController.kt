@@ -245,6 +245,8 @@ class PlayerController(internal val host: PlayerHost) {
     internal var vaultTempVPath = ""
     /** 保险箱临时源异步导出的代次:切集/换片/重进后旧导出结果直接丢弃。 */
     internal var vaultExportGen = 0
+    /** 在途的保险箱异步导出任务号;切集/退出/用户取消时通知服务端停止并清理残片。 */
+    internal var vaultExportJobId = ""
     private var subtitleUrl: String? = null
     internal var currentMediaUrl = ""
     internal var currentSubtitleUrl: String? = null
@@ -528,6 +530,7 @@ class PlayerController(internal val host: PlayerHost) {
         quality = { showQualitySheet() },
         pickQuality = { id -> pickQualityProfile(id) },
         retryQuality = { loadQualityProfiles() },
+        cancelVaultExport = { cancelVaultExport() },
         filter = { showFilterSheet() },
         pickFilterPreset = { id -> applyFilterPreset(id) },
         setFilter = { kind, value -> setFilterValue(kind, value) },
@@ -877,6 +880,8 @@ class PlayerController(internal val host: PlayerHost) {
 
     /** 宿主在 onDestroy 时调用。 */
     fun onDestroy() {
+        // 页面销毁时在途的保险箱导出不再有人消费:通知服务端取消,避免白解密占磁盘。
+        cancelVaultExportJob()
         // 面板都挂在 Activity 上,销毁前必须收掉,否则会泄漏窗口/动画
         moreSheet?.dismiss()
         moreSheet = null
@@ -908,6 +913,9 @@ class PlayerController(internal val host: PlayerHost) {
      */
     private fun exitPlayerPage() {
         leavingPage = true
+        // 退出播放页即取消在途导出(不留下没人取用的临时明文)。
+        vaultExportGen++
+        cancelVaultExportJob()
         val p = player
         if (p != null && bgShouldKeepPlaying(bgAudio, host.isInPipMode(), p.playWhenReady)) {
             transferToBackground(p)

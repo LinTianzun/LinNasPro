@@ -124,6 +124,66 @@ internal fun vaultTempUrlFrom(request: () -> String): String = try {
 }
 
 /**
+ * 保险箱异步导出任务快照(与服务端 vaultTempJobView 一一对应)。
+ * state: pending / running / done / failed / cancelled。
+ */
+internal data class VaultTempJob(
+    val id: String = "",
+    val state: String = "",
+    val done: Long = 0L,
+    val total: Long = 0L,
+    val percent: Int = 0,
+    val url: String = "",
+    val bytes: Long = 0L,
+    val error: String = "",
+) {
+    val isDone: Boolean get() = state == "done"
+    val isActive: Boolean get() = state == "pending" || state == "running"
+    val isFailed: Boolean get() = state == "failed" || state == "cancelled"
+}
+
+/** 解析 /api/vault/temp 异步接口的任务快照;残缺/非 JSON 一律回落为默认(非活动)对象。 */
+internal fun parseVaultTempJob(text: String): VaultTempJob = try {
+    val o = JSONObject(text)
+    VaultTempJob(
+        id = o.optString("id"),
+        state = o.optString("state"),
+        done = o.optLong("done"),
+        total = o.optLong("total"),
+        percent = o.optInt("percent").coerceIn(0, 100),
+        url = o.optString("url"),
+        bytes = o.optLong("bytes"),
+        error = o.optString("error"),
+    )
+} catch (_: Exception) {
+    VaultTempJob()
+}
+
+/**
+ * 发起保险箱异步导出(POST /api/vault/temp?async=1):立即返回任务快照,后台解密落盘。
+ * 网络 / 权限错误向上抛,由调用方决定是否退回直链;2.4.104 之前是同步接口,
+ * 大文件要等几分钟,期间无法显示进度也无法取消。
+ */
+internal fun LinNasProClient.vaultTempStart(vt: String, path: String): VaultTempJob =
+    parseVaultTempJob(
+        post(
+            "/api/vault/temp",
+            JSONObject().put("path", path).toString(),
+            mapOf("vt" to vt, "path" to path, "async" to "1"),
+        ),
+    )
+
+/** 查询异步导出进度(服务端完成时返回 done + url)。 */
+internal fun LinNasProClient.vaultTempStatus(vt: String, id: String): VaultTempJob =
+    parseVaultTempJob(get("/api/vault/temp/status", mapOf("vt" to vt, "id" to id)))
+
+/** 通知服务端取消导出任务(尽力而为:网络错误忽略,服务端会清理残片明文)。 */
+internal fun LinNasProClient.vaultTempCancel(vt: String, id: String) {
+    if (id.isBlank() || vt.isBlank()) return
+    runCatching { post("/api/vault/temp/cancel", "{}", mapOf("vt" to vt, "id" to id)) }
+}
+
+/**
  * vaultTranscodeUrl 保险箱视频的转码兜底地址:导出一次性临时地址后交给
  * /api/stream?force=1(与普通文件解码失败时的强制转码同一条链路)。
  * 返回空串表示无法兜底,调用方保留原来的直接播放错误。

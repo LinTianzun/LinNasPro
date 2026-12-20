@@ -62,6 +62,7 @@ import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.player.BackgroundPlaybackControls
 import com.linnaspro.app.player.DetachedPlayer
 import com.linnaspro.app.player.PlaybackService
+import com.linnaspro.app.player.applyQualitySelection
 import com.linnaspro.app.player.qualityStreamProfileId
 import com.linnaspro.app.ui.player.EPISODE_ORDER_ASC
 import com.linnaspro.app.ui.player.GESTURE_SENS_FACTORS
@@ -109,6 +110,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -183,8 +185,10 @@ internal fun PlayerController.prepareMediaEx(
         val p = player ?: return
         // 评审 P2:换视频时清掉音轨覆盖,否则上一集选的音轨会串到本集。
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverrides().build()
-        // 换片即作废还在路上的保险箱导出结果,避免旧临时源串到新视频上。
+        // 换片即作废还在路上的保险箱导出结果,避免旧临时源串到新视频上;
+        // 同时通知服务端取消在途导出任务,不让它在后台白解密占临时区。
         vaultExportGen++
+        cancelVaultExportJob()
         vaultTempVPath = ""
         playbackKey = vp
         currentSubtitleUrl = sub
@@ -292,6 +296,17 @@ internal fun PlayerController.tryPlaybackFallback(): Boolean {
                     prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true)
                     return true
                 }
+                // 画质档位(清晰度/超分/烧录)的转码流失败:自动降档回原画再播一次,
+                // 不把用户卡在「播放失败」上;不改写已保存偏好,下一集/下次仍按原设置。
+                if (transcodeMode && vp.startsWith("/") && qualityProfileTranscode && qualityProfileId != "original") {
+                    playbackFallbacks = 3
+                    val wasPlaying = player?.playWhenReady ?: true
+                    forceTranscode = false
+                    applyQualitySelection("original", uiState.qualityProfiles)
+                    toast(host.context.getString(R.string.ui_playback_downgraded_original))
+                    prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true, autoPlay = wasPlaying)
+                    return true
+                }
             }
         }
         return false
@@ -360,13 +375,36 @@ internal fun isVaultAudioKey(vp: String): Boolean =
     )
 
 /**
- * startVaultTranscode 保险箱视频的转码桥入口(异步):
- * 在 IO 线程调 /api/vault/temp 把加密文件导出为一次性临时源(/api/temp?sid=...),
- * 成功则交给 /api/stream?vpath=<临时源>&force=1 走与普通文件相同的转码流水线;
- * 失败(未解锁 / 会话过期 / 服务端未启用 501 / 文件过大 413 / 网络错误)退回保险箱直链。
+ * cancelVaultExportJob 取消在途的保险箱异步导出:清掉本地任务号与进度展示,
+ * 并尽力通知服务端停止解密、删除残片明文。切集 / 换片 / 退出 / 销毁时调用。
+ */
+internal fun PlayerController.cancelVaultExportJob() {
+    val id = vaultExportJobId
+    vaultExportJobId = ""
+    uiState.vaultExportPercent = -1
+    if (id.isBlank()) return
+    val vt = VaultSession.token().orEmpty()
+    if (vt.isBlank()) return
+    host.scope.launch {
+        withContext(Dispatchers.IO) { runCatching { client.vaultTempCancel(vt, id) } }
+    }
+}
+
+/** cancelVaultExport 用户主动取消当前导出(轻触进度气泡):作废轮询并取消服务端任务。 */
+internal fun PlayerController.cancelVaultExport() {
+    vaultExportGen++
+    cancelVaultExportJob()
+    toast(host.context.getString(R.string.ui_playback_vault_export_cancelled))
+}
+
+/**
+ * startVaultTranscode 保险箱视频的转码桥入口(异步任务 + 进度 + 可取消):
+ * 先在 IO 线程 POST /api/vault/temp?async=1 建任务,再轮询 /api/vault/temp/status
+ * 把进度写进 uiState.vaultExportPercent(浮层气泡可轻触取消),完成拿到一次性临时源
+ * (/api/temp?sid=...)后交给 /api/stream?vpath=<临时源>&force=1 走普通转码流水线。
+ * 失败(未解锁 / 会话过期 / 501 / 413 / 网络错误 / 被取消)退回保险箱直链,保留原错误提示。
  *
- * 注意:必须异步。此前在 bind() 主线程同步导出会被 NetworkOnMainThreadException 直接打回,
- * 异常又被吞成空串,等于保险箱转码桥从未生效。
+ * 切集 / 换片 / 退出时通过 vaultExportGen + vaultExportJobId 作废本地轮询并通知服务端取消。
  */
 internal fun PlayerController.startVaultTranscode(
     vp: String,
@@ -374,30 +412,87 @@ internal fun PlayerController.startVaultTranscode(
     sub: String?,
     autoPlay: Boolean = true,
 ) {
-    val gen = ++vaultExportGen
+    vaultExportGen++
+    val gen = vaultExportGen
+    cancelVaultExportJob()
     vaultTempVPath = ""
     transcodeMode = false
     transcodeBaseMs = 0L
     mediaDurationMs = 0L
     playbackKey = vp
     currentMediaUrl = ""
+    uiState.vaultExportPercent = 0
     val vt = VaultSession.token().orEmpty()
-    // 大文件导出要几分钟,先给用户一个明确提示,避免看起来像卡死/播放失败。
+    // 首条提示告诉用户为什么还没起播;后续百分比由中央气泡实时更新。
     toast(host.context.getString(R.string.ui_playback_vault_preparing))
     host.scope.launch {
-        val temp = withContext(Dispatchers.IO) {
-            if (vt.isBlank()) "" else runCatching {
-                client.vaultTempUrl(vt, vp.removePrefix(VAULT_PREFIX))
-            }.getOrDefault("")
+        val rel = vp.removePrefix(VAULT_PREFIX)
+        var temp = ""
+        if (vt.isNotBlank()) {
+            try {
+                val started = withContext(Dispatchers.IO) { client.vaultTempStart(vt, rel) }
+                if (started.isDone) {
+                    temp = started.url
+                } else if (started.isActive && started.id.isNotBlank()) {
+                    val jobId = started.id
+                    vaultExportJobId = jobId
+                    uiState.vaultExportPercent = started.percent
+                    var pollFailures = 0
+                    while (true) {
+                        if (gen != vaultExportGen || playbackKey != vp) {
+                            cancelRemoteVaultExport(vt, jobId)
+                            return@launch
+                        }
+                        delay(500L)
+                        val st = withContext(Dispatchers.IO) {
+                            runCatching { client.vaultTempStatus(vt, jobId) }.getOrNull()
+                        }
+                        if (gen != vaultExportGen || playbackKey != vp) {
+                            cancelRemoteVaultExport(vt, jobId)
+                            return@launch
+                        }
+                        if (st == null) {
+                            // 偶发抖动重试;连续 6 次(约 3 秒)查不到进度就放弃兜底。
+                            pollFailures++
+                            if (pollFailures >= 6) break
+                            continue
+                        }
+                        pollFailures = 0
+                        if (st.isDone) {
+                            temp = st.url
+                            break
+                        }
+                        if (st.isFailed) break
+                        uiState.vaultExportPercent = st.percent
+                    }
+                }
+            } catch (_: Exception) {
+                temp = ""
+            }
         }
-        if (gen != vaultExportGen || playbackKey != vp) return@launch
+        if (gen != vaultExportGen || playbackKey != vp) {
+            if (vaultExportJobId.isNotBlank()) cancelVaultExportJob()
+            return@launch
+        }
+        vaultExportJobId = ""
+        uiState.vaultExportPercent = -1
         if (temp.isNotBlank()) {
             prepareVaultTranscode(vp, temp, startMs, sub, autoPlay)
         } else {
-            // 导出不可用:退回保险箱直链,保留原有错误提示。
+            // 导出不可用 / 被取消:退回保险箱直链,保留原有错误提示。
             prepareMediaEx(vaultUrlFor(vp), startMs, sub, ignoreLocal = true, autoPlay = autoPlay, preserveKey = vp)
         }
     }
+}
+
+/** 在 IO 线程通知服务端取消任务;若仍是当前跟踪的任务号则一并清掉。 */
+private suspend fun PlayerController.cancelRemoteVaultExport(vt: String, jobId: String) {
+    if (jobId.isBlank()) return
+    if (vaultExportJobId == jobId) {
+        vaultExportJobId = ""
+        uiState.vaultExportPercent = -1
+    }
+    withContext(Dispatchers.IO) { runCatching { client.vaultTempCancel(vt, jobId) } }
 }
 
 /** prepareVaultTranscode 用已导出的临时源装载保险箱转码会话(调用方须在主线程)。 */

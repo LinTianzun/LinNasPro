@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.linnaspro.app.PlayerController
 import com.linnaspro.app.R
 import com.linnaspro.app.LinNasProClient
+import com.linnaspro.app.ServerConfig
 import com.linnaspro.app.dismissPlayerSheets
 import com.linnaspro.app.logicalDuration
 import com.linnaspro.app.logicalPosition
@@ -182,6 +183,7 @@ internal fun PlayerController.resetQualityForPlayback() {
     uiState.qualityError = ""
     uiState.qualitySwitchingTo = ""
     uiState.qualitySwitchError = ""
+    uiState.vaultExportPercent = -1
     // T08:换集时清掉上一集的滤镜参数、应用状态与弱网提示标记。
     uiState.filterParams = defaultFilterParams()
     uiState.filterApplying = false
@@ -212,19 +214,30 @@ internal fun PlayerController.loadQualityProfiles() {
         }
         uiState.qualityProfiles = available.profiles
         uiState.qualityDefaultProfile = available.defaultProfile
-        // T08:深链 EXTRA_URL 的 profile 参数优先(仅当该档位在可用列表里);否则沿用记住的档位。
+        // T08:深链 EXTRA_URL 的 profile 参数优先(仅当该档位在可用列表里);
         val deepLink = deepLinkProfileId(activity.intent.getStringExtra(PlayerController.EXTRA_URL))
         val deepPreferred = qualityMenuProfiles(available.profiles)
-            .firstOrNull { it.id == deepLink }?.id
-        val preferred = deepPreferred
-            ?: qualityProfileId.takeIf { it.isNotBlank() && it != "original" }
+            .firstOrNull { it.id == deepLink }?.id.orEmpty()
+        // 局域网自动原画(2.4.105):不再把记忆的转码档位自动套到每个视频上——
+        // 局域网带宽足够直连,自动转码反而让起播变慢并吃服务端 CPU/GPU;
+        // 记忆偏好仍保留,换到外网 / 手动在清晰度菜单选择时照常生效。
+        val lan = isLanServerUrl(ServerConfig.baseUrl)
+        val remembered = qualityProfileId.takeIf { it.isNotBlank() && it != "original" }
             ?: uiPrefs.getString(PREF_QUALITY_PROFILE, "").orEmpty()
+        val preferred = qualityInitialPreferred(deepPreferred, remembered, lan)
         val initial = resolveQualityProfile(available.profiles, preferred, available.defaultProfile)
         if (initial.isNotBlank()) {
             val changed = initial != qualityProfileId
             val wasPlaying = player?.playWhenReady ?: true
             applyQualitySelection(initial, available.profiles)
             maybeSuggestLowData(initial, available.profiles)
+            if (lan && deepPreferred.isBlank() && initial == "original" &&
+                remembered.isNotBlank() && remembered != "original" && !uiState.qualityLanHintShown
+            ) {
+                uiState.qualityLanHintShown = true
+                val label = qualityProfileLabel(available.profiles, remembered, remembered)
+                toast(context.getString(R.string.ui_quality_lan_original_hint, label))
+            }
             // 档位变化(含回退到原画)时按当前逻辑位置重载一次流,不丢进度也不改变播放/暂停状态。
             if (changed) {
                 val pos = qualitySwitchPosition(logicalPosition(), logicalDuration())
@@ -234,15 +247,57 @@ internal fun PlayerController.loadQualityProfiles() {
     }
 }
 
+/**
+ * 当前服务端地址是否在局域网内(私有 IPv4 / 回环 / .local / IPv6 链路本地与 ULA)。
+ * 只用于「局域网默认原画」策略,不参与鉴权;解析失败按非局域网处理(保守走原逻辑)。
+ */
+internal fun isLanServerUrl(base: String): Boolean {
+    val raw = base.trim()
+    if (raw.isEmpty()) return false
+    val host = try {
+        val uri = java.net.URI(if (raw.contains("://")) raw else "http://$raw")
+        uri.host?.lowercase().orEmpty().trim('[', ']')
+    } catch (_: Exception) {
+        return false
+    }
+    if (host.isEmpty()) return false
+    if (host == "localhost" || host.endsWith(".local") || host.endsWith(".lan")) return true
+    if (host.contains(':')) {
+        // IPv6:链路本地 fe80::/10 与唯一本地 fc00::/7
+        return host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")
+    }
+    val parts = host.split('.')
+    if (parts.size != 4) return false
+    val a = parts[0].toIntOrNull() ?: return false
+    val b = parts[1].toIntOrNull() ?: return false
+    if (parts.any { it.isEmpty() || (it.toIntOrNull() ?: -1) !in 0..255 }) return false
+    return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31)
+}
+
+/**
+ * 初始清晰度档位选择(纯函数便于单测):
+ *  - 深链显式指定的档位永远优先;
+ *  - 局域网内无论记忆偏好是什么,都先用原画(避免每个视频都被自动转码);
+ *  - 外网沿用记忆的档位;返回空串表示交给服务端默认档。
+ */
+internal fun qualityInitialPreferred(deepPreferred: String, remembered: String, lan: Boolean): String {
+    if (deepPreferred.isNotBlank()) return deepPreferred
+    if (lan) return "original"
+    return remembered.takeIf { it.isNotBlank() && it != "original" } ?: ""
+}
+
 /** 把选中的档位写入控制器状态、UI 文案与本地偏好。 */
 internal fun PlayerController.applyQualitySelection(profileId: String, profiles: List<PublicProfile>) {
     val profile = profiles.firstOrNull { it.id == profileId }
     qualityProfileId = profileId
     qualityProfileTranscode = qualityProfileNeedsPipeline(profile)
     uiState.qualityProfileId = profileId
-    uiState.quality = qualityProfileLabel(
-        profiles, profileId, context.getString(R.string.player_quality_auto),
-    )
+    val fallback = if (profileId == "original") {
+        context.getString(R.string.player_quality_original)
+    } else {
+        context.getString(R.string.player_quality_auto)
+    }
+    uiState.quality = qualityProfileLabel(profiles, profileId, fallback)
 }
 
 /**
@@ -278,6 +333,10 @@ internal fun PlayerController.pickQualityProfile(profileId: String) {
                 applyQualitySelection(profileId, profiles)
                 maybeSuggestLowData(profileId, profiles)
                 dismissPlayerSheets()
+                // 局域网内手动选了要转码的档位:明确提示可能变慢,可随时切回原画。
+                if (isLanServerUrl(ServerConfig.baseUrl) && qualityProfileNeedsPipeline(profile)) {
+                    toast(context.getString(R.string.ui_quality_lan_transcode_hint))
+                }
                 // 保持进度与播放/暂停状态:激活期间用户 seek 的位置以此刻为准。
                 val pos = qualitySwitchPosition(logicalPosition(), logicalDuration())
                 prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = profileId != "original", autoPlay = wasPlaying)

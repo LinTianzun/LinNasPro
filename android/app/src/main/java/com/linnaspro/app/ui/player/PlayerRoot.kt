@@ -108,7 +108,7 @@ private fun PortraitRoot(
             Box(Modifier.fillMaxWidth().height(videoHeight)) {
                 VideoSurface(videoView, Modifier.fillMaxSize(), onVideoTouch, onVideoSized)
                 if (!ui.pip) PortraitChrome(ui, actions)
-                HintLayer(ui)
+                HintLayer(ui, actions.cancelVaultExport)
             }
         }
         PlayerContentPane(
@@ -194,7 +194,7 @@ private fun LandscapeRoot(
         ) {
             LandControls(ui, actions)
         }
-        HintLayer(ui)
+        HintLayer(ui, actions.cancelVaultExport)
         // 右侧面板:选集(宽 42%,上限 300dp)与「更多」(宽 44%,上限 340dp),两者互斥
         LandPanel(ui.landEpisodesOpen, 0.42f, 300.dp, 160.dp, actions.closeLandEpisodes) {
             PlayerLandEpisodes(
@@ -383,18 +383,28 @@ private fun VideoSurface(
     )
 }
 
-/** 手势提示气泡(原 `gestureHint`):半透明胶囊 + 13sp 白字。 */
+/**
+ * 手势提示气泡(原 `gestureHint`):半透明胶囊 + 13sp 白字。
+ * 保险箱临时源导出进行中时优先显示导出进度,轻触气泡可取消导出(避免大文件一直白等)。
+ */
 @Composable
-private fun BoxScope.HintLayer(ui: PlayerUiState) {
-    val hint = ui.hint ?: return
+private fun BoxScope.HintLayer(ui: PlayerUiState, onCancelVaultExport: () -> Unit) {
+    val exportPercent = ui.vaultExportPercent
+    val exporting = exportPercent >= 0
+    val text = if (exporting) {
+        stringResource(R.string.ui_playback_vault_export_progress, exportPercent)
+    } else {
+        ui.hint
+    } ?: return
     Box(
         modifier = Modifier
             .align(Alignment.Center)
             .clip(RoundedCornerShape(999.dp))
             .background(Color(0xB3000000))
+            .then(if (exporting) Modifier.clickable(onClick = onCancelVaultExport) else Modifier)
             .padding(horizontal = 16.dp, vertical = 9.dp),
     ) {
-        Text(text = hint, color = Color.White, fontSize = LinNasType.BODY_SMALL.sp)
+        Text(text = text, color = Color.White, fontSize = LinNasType.BODY_SMALL.sp)
     }
 }
 
@@ -468,6 +478,8 @@ class PlayerActions(
     val quality: () -> Unit,
     val pickQuality: (String) -> Unit,
     val retryQuality: () -> Unit,
+    /** 取消在途的保险箱异步导出任务(轻触进度气泡)。 */
+    val cancelVaultExport: () -> Unit,
     /** 滤镜(T08):打开面板 / 选预设 / 拖滑杆 / 应用 / 重置。 */
     val filter: () -> Unit,
     val pickFilterPreset: (String) -> Unit,
