@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"io"
@@ -97,6 +98,7 @@ func (t *transcodeTempStore) sweep() {
 	for _, tok := range stale {
 		t.release(tok)
 	}
+	vaultTempJobs.prune(now)
 }
 
 // reserve 为一个新导出登记一个会话令牌;超出并发上限时返回 "" 与 http.StatusServiceUnavailable。
@@ -251,6 +253,8 @@ func (t *transcodeTempStore) release(tok string) {
 
 // purgeAll 删除所有登记项与目录里未登记的残片(启动 / 关机时调用)。
 func (t *transcodeTempStore) purgeAll() {
+	// 先取消所有后台导出任务,避免关机 / 测试清理后协程还在往临时目录写明文。
+	vaultTempJobs.cancelAll()
 	var paths []string
 	t.mu.Lock()
 	for _, e := range t.entries {
@@ -314,6 +318,11 @@ func (s *Server) handleVaultTemp(w http.ResponseWriter, r *http.Request) {
 	}
 	owner := transcodeTempOwner(r)
 	key := owner + "\x00" + path
+	// 异步模式(async=1):立即返回任务快照,客户端轮询进度并可取消。
+	if wantAsyncVaultTemp(r) {
+		s.startVaultTempJob(w, vmk, abs, encrypted, st.Size(), owner, key)
+		return
+	}
 	// 同一登录态重复点播同一文件(重试 / 兜底 / 重进播放页):直接复用已导出的临时地址,
 	// 不重复解密落盘,也不额外占临时区名额。
 	if existing, ok := transcodeTemps.findKey(owner, key); ok {
@@ -324,14 +333,7 @@ func (s *Server) handleVaultTemp(w http.ResponseWriter, r *http.Request) {
 	}
 	tok, code := transcodeTemps.reserve(owner, transcodeTempTTL)
 	if code != 0 {
-		switch code {
-		case http.StatusNotImplemented:
-			writeErr(w, code, "服务端未启用临时导读区")
-		case http.StatusServiceUnavailable:
-			writeErr(w, code, "临时导出数已满,请稍后再试")
-		default:
-			writeErr(w, code, "分配临时地址失败")
-		}
+		writeVaultTempErr(w, code)
 		return
 	}
 	ent, _ := transcodeTemps.lookup(tok, owner)
@@ -371,6 +373,12 @@ func (s *Server) handleVaultTemp(w http.ResponseWriter, r *http.Request) {
 
 // writePlainFile 把 src 写到 dst(0600),写完 fsync,失败删残片。
 func writePlainFile(dst string, src io.Reader) (int64, error) {
+	return writePlainFileCtx(context.Background(), dst, src, nil)
+}
+
+// writePlainFileCtx 同 writePlainFile,支持通过 ctx 取消(每次读前检查),并在每写完一块后回调进度。
+// 取消或失败都会删除残片,不留下半截明文。
+func writePlainFileCtx(ctx context.Context, dst string, src io.Reader, onProgress func(int64)) (int64, error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return 0, err
 	}
@@ -381,7 +389,32 @@ func writePlainFile(dst string, src io.Reader) (int64, error) {
 	// 512 KiB 缓冲:io.Copy 默认 32 KiB 会把每个 64 KiB 加密块拆成两次读取;
 	// 大缓冲一次读过多块,减少 syscall 与块边界往返,大文件导出明显更快。
 	buf := make([]byte, 512<<10)
-	n, cerr := io.CopyBuffer(f, src, buf)
+	var written int64
+	var cerr error
+	for {
+		if e := ctx.Err(); e != nil {
+			cerr = e
+			break
+		}
+		n, rerr := src.Read(buf)
+		if n > 0 {
+			if _, werr := f.Write(buf[:n]); werr != nil {
+				cerr = werr
+				break
+			}
+			written += int64(n)
+			if onProgress != nil {
+				onProgress(written)
+			}
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			cerr = rerr
+			break
+		}
+	}
 	if cerr == nil {
 		cerr = f.Sync()
 	}
@@ -392,7 +425,7 @@ func writePlainFile(dst string, src io.Reader) (int64, error) {
 		_ = os.Remove(dst)
 		return 0, cerr
 	}
-	return n, nil
+	return written, nil
 }
 
 // handleTempMedia GET /api/temp?sid=<token>
