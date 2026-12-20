@@ -78,6 +78,15 @@ export const useQualityStore = defineStore('quality', {
     currentNote(): string {
       return this.currentProfile?.note ?? ''
     },
+    /**
+     * 当前档位的展示名:服务端下发的 label;未加载/加载失败时回退档位 id 本身。
+     * 不在这里拼中文——档位叫什么由服务端（profiles.json / 种子）唯一决定。
+     */
+    currentLabel(state): string {
+      const hit = state.profiles.find((p) => p.id === state.currentProfileId)
+      const label = (hit?.label ?? '').trim()
+      return label || state.currentProfileId
+    },
     /** 当前预览参数映射出的 CSS filter 字符串(空串 = 无滤镜)。 */
     previewCss(state): string {
       return paramsToCss(state.previewFilters)

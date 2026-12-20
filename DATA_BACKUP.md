@@ -2,7 +2,7 @@
 
 ## 备份内容与范围
 
-`scripts/backup-data.ps1` 会备份数据目录（默认 `server/linnaspro-data`，旧版为 `server/linnas-data`）中的应用状态：配置、用户、会话、分享、审计、保险箱配置、告警、巡检历史、播放进度、自动整理规则 / 作业 / 日志、运行日志、SQLite 索引（`index.db` / `space.db`），以及对话空间的 `space/files/` 附件。SQLite 的处理分两种：传 `-SnapshotExe` 时用 `VACUUM INTO` 生成一致快照，产物是**独立单文件**（不再附带 `-wal` / `-shm`）；不传时才按原样复制三个文件。每个文件都会记录大小和 SHA-256，完整清单以 `scripts/linnas-state.ps1` 为唯一来源，备份清单格式为 v2（新增 `snapshotMethod` 字段标明 `vacuum-into` 还是 `direct-copy`）；恢复脚本同时兼容 v1 旧备份。缩略图、转码缓存和媒体文件不会包含在备份中；索引丢失时可在服务端重建。
+`scripts/backup-data.ps1` 会备份数据目录（默认 `server/linnaspro-data`，旧版为 `server/linnas-data`）中的应用状态：配置、用户、会话、分享、审计、保险箱配置、告警、巡检历史、播放进度、自动整理规则 / 作业 / 日志、运行日志、SQLite 索引（`index.db` / `space.db`），以及对话空间的 `space/files/` 附件；外置工具定义（`tools.json`）与画质档位（`profiles.json`）在文件存在时一并备份（未启用外置工具时不会有 `tools.json`，属正常）。SQLite 的处理分两种：传 `-SnapshotExe` 时用 `VACUUM INTO` 生成一致快照，产物是**独立单文件**（不再附带 `-wal` / `-shm`）；不传时才按原样复制三个文件。每个文件都会记录大小和 SHA-256，完整清单以 `scripts/linnas-state.ps1` 为唯一来源，备份清单格式为 v2（新增 `snapshotMethod` 字段标明 `vacuum-into` 还是 `direct-copy`）；恢复脚本同时兼容 v1 旧备份。缩略图、转码缓存和媒体文件不会包含在备份中；索引丢失时可在服务端重建。
 
 保险箱中的实际文件保存在各存储库的 `.linNasVault`，不属于应用状态备份清单，需要另行备份。对话空间附件已随 `space/files/` 纳入备份。建议把备份保存到不同的物理磁盘。
 

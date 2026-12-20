@@ -1,0 +1,135 @@
+{
+  "presetVersion": 1,
+  "minAppVersion": "2.0.11",
+  "presets": [
+    {
+      "id": "preset-duckling-ls",
+      "presetVersion": 1,
+      "name": "小黄鸭 · Lossless Scaling",
+      "type": "A",
+      "clients": ["server-local-pc"],
+      "icon": "sparkles",
+      "description": "本机桌面后处理：缩放与插帧，仅对服务端本机画面生效",
+      "order": 10,
+      "activationTemplate": {
+        "mode": "guide",
+        "popout": true,
+        "hotkeys": ["Alt+Z", "Ctrl+Alt+Shift+S"],
+        "guide": [
+          "点击『独立窗口』打开仅含视频的窗口",
+          "切到小黄鸭，对该窗口按热键开启缩放/帧生成",
+          "回到视频窗口确认画面已被捕获（本工具不解码视频）"
+        ],
+        "note": "本工具只处理「服务端本机浏览器里播放」的画面：先把网页播放器开到服务端本机，再按上面的步骤抓屏。"
+      },
+      "defaultNote": "需自备 Steam 付费授权；仅服务端本机 PC 生效，对手机无效。",
+      "riskLevel": "low",
+      "prerequisites": ["paid-license", "windows-only"],
+      "capabilities": ["screen-capture", "read-only"],
+      "builtinEnabled": true
+    },
+    {
+      "id": "preset-mobile-smooth",
+      "presetVersion": 1,
+      "name": "手机流畅播放",
+      "type": "C",
+      "clients": ["android"],
+      "icon": "phone",
+      "description": "降低码率/分辨率，让手机解码更流畅（非插帧）",
+      "order": 20,
+      "activationTemplate": { "mode": "transcode" },
+      "transcodePresetId": "mobile-lite",
+      "defaultNote": "复用服务端现有 ffmpeg 转码，只降码率/分辨率，不是插帧、不是 AI 增强。",
+      "riskLevel": "low",
+      "prerequisites": ["offline-file-process=false"],
+      "capabilities": ["read-only"],
+      "builtinEnabled": true
+    },
+    {
+      "id": "preset-mpv",
+      "presetVersion": 1,
+      "name": "用 mpv 打开",
+      "type": "B",
+      "clients": ["any-pc", "android"],
+      "icon": "play",
+      "description": "把视频流交给本机播放器打开（短时效只读链接）",
+      "order": 30,
+      "activationTemplate": {
+        "mode": "deeplink",
+        "urlTemplate": "{streamUrl}",
+        "note": "链接 60 秒有效，含只读凭据；请勿转发。"
+      },
+      "defaultNote": "需客户端已安装 mpv；链接含只读凭据、60 秒过期。",
+      "riskLevel": "low",
+      "prerequisites": ["needs-client-app:mpv"],
+      "capabilities": ["network-stream", "read-only", "needs-client-app"],
+      "builtinEnabled": false
+    },
+    {
+      "id": "preset-potplayer",
+      "presetVersion": 1,
+      "name": "用 PotPlayer 打开",
+      "type": "B",
+      "clients": ["any-pc"],
+      "icon": "play",
+      "description": "Windows 播放器，把视频流交给本机 PotPlayer 打开",
+      "order": 40,
+      "activationTemplate": {
+        "mode": "deeplink",
+        "urlTemplate": "{streamUrl}",
+        "note": "链接 60 秒有效，含只读凭据；请勿转发。"
+      },
+      "defaultNote": "需本机已安装 PotPlayer；闭源免费软件，仅传只读链接、不捆绑分发。",
+      "riskLevel": "low",
+      "prerequisites": ["needs-client-app:PotPlayer", "windows-only"],
+      "capabilities": ["network-stream", "read-only", "needs-client-app"],
+      "builtinEnabled": false
+    },
+    {
+      "id": "preset-vlc",
+      "presetVersion": 1,
+      "name": "用 VLC 打开",
+      "type": "B",
+      "clients": ["any-pc", "android"],
+      "icon": "play",
+      "description": "跨平台开源播放器，桌面与手机都可打开视频流",
+      "order": 50,
+      "activationTemplate": {
+        "mode": "deeplink",
+        "urlTemplate": "{streamUrl}",
+        "note": "链接 60 秒有效，含只读凭据；请勿转发。"
+      },
+      "defaultNote": "需客户端已安装 VLC；Android 需已装检测。",
+      "riskLevel": "low",
+      "prerequisites": ["needs-client-app:VLC"],
+      "capabilities": ["network-stream", "read-only", "needs-client-app"],
+      "builtinEnabled": false
+    },
+    {
+      "id": "preset-magpie",
+      "presetVersion": 1,
+      "name": "Magpie 超分",
+      "type": "A",
+      "clients": ["server-local-pc"],
+      "icon": "sparkles",
+      "description": "开源免费的本机窗口超分（抓屏后处理，仅指引）",
+      "order": 60,
+      "activationTemplate": {
+        "mode": "guide",
+        "popout": true,
+        "hotkeys": ["Ctrl+Shift+A"],
+        "guide": [
+          "点击『独立窗口』打开仅含视频的窗口",
+          "切到 Magpie 选择该窗口并按热键超分",
+          "回到视频窗口确认画面已被处理（本工具不解码视频）"
+        ],
+        "note": "本工具只处理「服务端本机浏览器里播放」的画面：先把网页播放器开到服务端本机，再按上面的步骤抓屏。"
+      },
+      "defaultNote": "开源免费；与小黄鸭同为本机抓屏后处理，二者对同一窗口会冲突，二选一。",
+      "riskLevel": "low",
+      "prerequisites": ["windows-only"],
+      "capabilities": ["screen-capture", "read-only"],
+      "builtinEnabled": false
+    }
+  ]
+}

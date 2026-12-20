@@ -374,4 +374,19 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/quality/filters/apply", accessUser, (*Server).handleQualityFilterBurn},
 	{http.MethodGet, "/api/quality/superres/status", accessUser, (*Server).handleSuperResStatus},
 	{http.MethodPost, "/api/quality/superres/generate", accessUser, (*Server).handleSuperResGenerate},
+
+	// 外置工具生态(E01/E02/E03):available/activate 所有登录角色;
+	// 预设库/条目 CRUD 仅管理员。票据兑换在 /api/stream 内由 toolTicketVPath 处理。
+	{http.MethodGet, "/api/tools/available", accessUser, (*Server).handleToolsAvailable},
+	{http.MethodPost, "/api/tools/activate", accessUser, (*Server).handleToolsActivate},
+	{http.MethodGet, "/api/tools", accessAdmin, (*Server).handleToolsList},
+	{http.MethodPost, "/api/tools", accessAdmin, (*Server).handleToolsCreate},
+	{http.MethodPost, "/api/tools/update", accessAdmin, (*Server).handleToolsUpdate},
+	{http.MethodPost, "/api/tools/toggle", accessAdmin, (*Server).handleToolsToggle},
+	{http.MethodPost, "/api/tools/delete", accessAdmin, (*Server).handleToolsDelete},
+	{http.MethodGet, "/api/tools/settings", accessAdmin, (*Server).handleToolsSettingsGet},
+	{http.MethodPost, "/api/tools/settings", accessAdmin, (*Server).handleToolsSettingsUpdate},
+	{http.MethodGet, "/api/tools/presets", accessAdmin, (*Server).handleToolsPresets},
+	{http.MethodPost, "/api/tools/from-preset", accessAdmin, (*Server).handleToolsFromPreset},
+	{http.MethodGet, "/api/tools/schema", accessAdmin, (*Server).handleToolsSchema},
 }

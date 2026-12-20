@@ -17,10 +17,8 @@ const emit = defineEmits<{
 
 const quality = useQualityStore()
 const menu = ref<'quality' | 'filter' | null>(null)
-const label = computed(() => {
-  if (quality.currentProfile) return quality.currentProfile.label
-  return quality.currentProfileId === 'original' ? '原画' : quality.currentProfileId
-})
+// 档位展示名只来自服务端 store(quality.currentLabel):这里不拼任何档位译名。
+const label = computed(() => quality.currentLabel)
 
 function toggle(next: 'quality' | 'filter'): void {
   if (props.switching) return

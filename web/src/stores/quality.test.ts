@@ -287,6 +287,50 @@ describe('quality store 弱网建议 lowProfileSuggestion', () => {
   })
 })
 
+// 档位展示名只来自服务端下发(轻量 QoL):store 不做任何本地译名映射,
+// 服务端没给 label 时回退档位 id 本身,而不是拼一个中文兜底。
+describe('quality store 档位展示名 currentLabel', () => {
+  beforeEach(() => {
+    installStorage()
+    setActivePinia(createPinia())
+    mockAvailable.mockReset()
+  })
+
+  it('未加载时回退当前档位 id(original),不回头拼「原画」', () => {
+    const s = useQualityStore()
+    expect(s.profiles).toHaveLength(0)
+    expect(s.currentLabel).toBe(ORIGINAL_PROFILE_ID)
+  })
+
+  it('返回服务端下发的 label 原样;label 为空/缺失时回退 id', async () => {
+    await loadWith([
+      profile('original', { label: '原始画质' }),
+      profile('enhance-1080p', { label: '1080P 增强' }),
+      profile('mobile-lite', { label: '   ' }),
+    ])
+    const s = useQualityStore()
+    expect(s.currentLabel).toBe('原始画质')
+
+    s.currentProfileId = 'enhance-1080p'
+    expect(s.currentLabel).toBe('1080P 增强')
+
+    s.currentProfileId = 'mobile-lite'
+    expect(s.currentLabel).toBe('mobile-lite')
+
+    // 当前档位不在服务端列表里(被删除/未下发)同样只回退 id。
+    s.currentProfileId = 'ghost-profile'
+    expect(s.currentLabel).toBe('ghost-profile')
+  })
+
+  it('加载失败不影响 currentLabel 回退到 id', async () => {
+    mockAvailable.mockRejectedValueOnce(new Error('offline'))
+    const s = useQualityStore()
+    await s.load('pc')
+    expect(s.loaded).toBe(false)
+    expect(s.currentLabel).toBe(ORIGINAL_PROFILE_ID)
+  })
+})
+
 describe('quality store 预览参数与暗角', () => {
   beforeEach(() => {
     installStorage()

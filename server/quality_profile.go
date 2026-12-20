@@ -177,14 +177,14 @@ func qualitySeedProfiles() []QualityProfile {
 			Note:     "原画：不转码，保持源文件画质", Origin: "seed", Revision: 1,
 		},
 		{
-			ID: "720p", Label: "720p", Enabled: true, UserUsable: true,
+			ID: "720p", Label: "720P 流畅", Enabled: true, UserUsable: true,
 			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
 			Clarity:  ClaritySpec{Mode: ClarityTranscode, MaxWidth: 1280, MaxHeight: 720, VideoBps: 1500000, AudioBps: 160000, Container: "frag-mp4"},
 			SuperRes: SuperResSpec{Mode: SRModeOff},
 			Note:     "720p：降低码率，省流、解码更流畅；画质略降", Origin: "seed", Revision: 1,
 		},
 		{
-			ID: "480p", Label: "480p", Enabled: true, UserUsable: true,
+			ID: "480p", Label: "480P 省流", Enabled: true, UserUsable: true,
 			Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
 			Clarity:  ClaritySpec{Mode: ClarityTranscode, MaxWidth: 854, MaxHeight: 480, VideoBps: 800000, AudioBps: 128000, Container: "frag-mp4"},
 			SuperRes: SuperResSpec{Mode: SRModeOff},

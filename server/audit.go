@@ -98,6 +98,8 @@ func (l *auditLog) Recent(limit int) []AuditEntry {
 }
 
 var auditActions = []struct{ prefix, action string }{
+	// 外置工具必须放最前:前缀匹配顺序敏感,/api/tools/... 不能被其它前缀截走。
+	{"/api/tools", "外置工具"},
 	{"/api/users", "用户管理"},
 	{"/api/auth/profile", "修改个人资料"},
 	{"/api/auth/avatar", "更换头像"},
@@ -175,7 +177,8 @@ func safeAuditQuery(r *http.Request) string {
 	changed := false
 	// vt = 保险箱解锁会话令牌:流式直链(<img>/<video>/下载)无法自定义头,
 	// 只能走 ?vt=,它会随 URL 进各类日志,必须与 token 同等待遇脱敏。
-	for _, key := range []string{"token", "vt", "password", "pw", "secret"} {
+	// ttok = 外置工具激活票据,与 token 同等待遇,不得落审计日志。
+	for _, key := range []string{"token", "vt", "ttok", "password", "pw", "secret"} {
 		if _, ok := q[key]; ok {
 			q.Del(key)
 			changed = true

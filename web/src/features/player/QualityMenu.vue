@@ -1,5 +1,7 @@
 <script setup lang="ts">
-// 清晰度菜单(T04):列出服务端下发的可用档位,显示服务端 note;
+// 清晰度菜单(T04):列出服务端下发的可用档位,显示服务端 label / note;
+// 档位叫什么、为什么不可用都只来自服务端——这里不硬编码任何档位译名,
+// 服务端没给(列表未加载 / 加载失败 / 某档位缺文案)时回退档位 id 本身。
 // 切档只 emit 新 src,由 PlayerModal 替换 <video src> 并在 loadedmetadata 后 seek 回原位置。
 // 不在这里碰播放进度/历史记录,也不调用 persistProgress / shouldClear 一类逻辑。
 import { computed, onMounted, ref } from 'vue'
@@ -20,30 +22,14 @@ const quality = useQualityStore()
 const busy = ref(false)
 const pendingId = ref('')
 
-/** 原画档的兜底条目:列表还没加载 / 加载失败 / 服务端没下发 original 时仍可留在原画。 */
-const FALLBACK_ORIGINAL: PublicQualityProfile = {
-  id: 'original',
-  label: '原画',
-  clarity: { mode: 'direct' },
-  superRes: { mode: 'off' },
-  burnEnabled: false,
-  note: '原画:不转码,保持源文件画质',
-  available: true,
-}
-
+/** 服务端下发的档位原样列出(不再本地补一条兜底 original 文案)。 */
 const entries = computed<PublicQualityProfile[]>(() => {
-  const list = quality.profiles.slice()
-  if (!list.some((p) => p.id === 'original')) list.unshift(FALLBACK_ORIGINAL)
-  return list
+  return quality.profiles.slice()
 })
 
-/** 服务端 note:当前档位优先,没有则回落到原画说明。 */
-const noteText = computed(() => quality.currentNote || FALLBACK_ORIGINAL.note)
-
-function clarityText(p: PublicQualityProfile): string {
-  if (p.clarity.mode === 'direct') return '原画直出'
-  const h = p.clarity.maxHeight
-  return h ? `转码 ≤${h}p` : '转码'
+/** 档位展示名:服务端 label,缺省回退 id(与 store.currentLabel 口径一致)。 */
+function labelText(p: PublicQualityProfile): string {
+  return (p.label ?? '').trim() || p.id
 }
 
 onMounted(() => {
@@ -65,7 +51,8 @@ async function pick(p: PublicQualityProfile) {
     const r = await qualityActivate(props.vpath, p.id, 'pc')
     if (props.vpath !== vpathAtStart) return
     if (r.available === false || !r.url) {
-      toast(r.note || '该清晰度档位当前不可用', 'err')
+      // 不可用原因以服务端 note 为准;没给就退到错误码/HTTP 状态,不自己编文案。
+      toast(r.note || 'profile_unavailable', 'err')
       await quality.load()
       return
     }
@@ -74,11 +61,12 @@ async function pick(p: PublicQualityProfile) {
     emit('select', { profileId: p.id, src })
   } catch (e) {
     const code = e instanceof ApiError ? e.code : ''
-    if (code === 'profile_not_found' || code === 'profile_disabled' || code === 'profile_not_applicable') {
-      toast('该清晰度档位已不可用,已刷新可用列表', 'err')
+    if (code) {
+      // 服务端错误码本身就是「为什么不可用」的唯一来源(中文提示以服务端 message 为准)。
+      toast(e instanceof Error && e.message ? e.message : code, 'err')
       await quality.load()
     } else {
-      toast(e instanceof Error ? e.message : '切换清晰度失败', 'err')
+      toast(e instanceof Error ? e.message : 'quality_switch_failed', 'err')
     }
   } finally {
     busy.value = false
@@ -92,7 +80,10 @@ async function pick(p: PublicQualityProfile) {
     <div class="qm__head">清晰度</div>
     <div v-if="props.switching" class="qm__hint">正在切换清晰度…</div>
     <div v-else-if="quality.loading && !quality.loaded" class="qm__hint">正在读取可用档位…</div>
-    <div v-else-if="quality.error && !quality.loaded" class="qm__hint">档位读取失败,当前按原画播放</div>
+    <!-- 档位被管理员停用/删除时 store 会把 currentProfileId 归回 original,展示名仍取服务端 label -->
+    <div v-else-if="quality.error && !quality.loaded" class="qm__hint">
+      档位读取失败,当前按「{{ quality.currentLabel }}」播放
+    </div>
     <LnBtn
       v-for="p in entries"
       :key="p.id"
@@ -108,12 +99,13 @@ async function pick(p: PublicQualityProfile) {
       @click="pick(p)"
     >
       <span class="qm__main">
-        <span class="qm__label">{{ p.label }}</span>
-        <span class="qm__tag">{{ clarityText(p) }}</span>
-        <span v-if="p.available === false" class="qm__reason">{{ p.reason || '当前不可用' }}</span>
+        <span class="qm__label">{{ labelText(p) }}</span>
+        <!-- 档位说明与不可用原因 ⇒ 服务端下发,前端只渲染 -->
+        <span v-if="p.note" class="qm__tag">{{ p.note }}</span>
+        <span v-if="p.available === false && p.reason" class="qm__reason">{{ p.reason }}</span>
       </span>
     </LnBtn>
-    <div class="qm__note" data-testid="quality-note">{{ noteText }}</div>
+    <div v-if="quality.currentNote" class="qm__note" data-testid="quality-note">{{ quality.currentNote }}</div>
   </div>
 </template>
 

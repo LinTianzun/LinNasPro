@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   FILTER_DEFAULTS,
@@ -367,5 +368,32 @@ describe('streamBaseSeconds / buildSubtitleSrc', () => {
     expect(buildSubtitleSrc(`${sub}&shift=5`, '/api/stream?vpath=%2Flib1%2Fa.mp4&t=42')).toBe(
       `${sub}&shift=5`,
     )
+  })
+})
+
+// 画质档位展示文案的服务端唯一来源:前端只渲染 label/note,缺省回退 id,不拼中文译名。
+// 读源码做棘轮,防止「原画 / 转码 ≤1080p / 当前不可用」这类硬编码档位文案回抄进发布链路。
+describe('画质档位文案只来自服务端', () => {
+  const read = (rel: string): string => readFileSync(new URL(rel, import.meta.url), 'utf8')
+  const PUBLISH_PATH = [
+    '../features/player/QualityMenu.vue',
+    '../features/player/NetworkSuggestBanner.vue',
+    '../features/media/MediaQualityControl.vue',
+  ]
+
+  it('播放器清晰度菜单 / 弱网建议条 / 媒体库画质入口不硬编码档位译名', () => {
+    const banned = ['原画', '流畅', '增强', '省流', '极速', '超清', '转码 ≤', '当前不可用', '该清晰度']
+    for (const rel of PUBLISH_PATH) {
+      const src = read(rel)
+      for (const word of banned) {
+        expect(src.includes(word), `${rel} 不应硬编码档位文案「${word}」`).toBe(false)
+      }
+    }
+  })
+
+  it('QualityMenu 不再自建兜底 original 条目,label 回退档位 id', () => {
+    const src = read('../features/player/QualityMenu.vue')
+    expect(src.includes('FALLBACK_ORIGINAL')).toBe(false)
+    expect(src).toMatch(/\(p\.label \?\? ''\)\.trim\(\) \|\| p\.id/)
   })
 })

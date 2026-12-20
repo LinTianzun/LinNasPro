@@ -9,6 +9,7 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import SettingsPanel from '@/components/settings/SettingsPanel.vue'
 import QualitySettings from '@/components/settings/QualitySettings.vue'
+import ToolsSettings from '@/components/settings/ToolsSettings.vue'
 import SettingsNav from './SettingsNav.vue'
 import { findSettingsNavItem, settingsNavGroupOf, type SettingsNavItem } from './settingsNav'
 import { useAuthStore } from '@/stores/auth'
@@ -91,14 +92,16 @@ watch(
       <!-- 面板不再套一层卡片:分节卡片本身就是容器,少一层描边更干净 -->
       <div class="settings-page__main">
         <SettingsPanel
-          v-if="activeKey !== 'quality'"
+          v-if="activeKey !== 'quality' && activeKey !== 'tools'"
           ref="panel"
           :view="activeKey"
           @dirty="dirty = $event"
           @saving="saving = $event"
         />
         <!-- 画质增强是管理端专属即时保存页(CRUD/toggle/settings),不接入底部草稿式保存条 -->
-        <QualitySettings v-else />
+        <QualitySettings v-else-if="activeKey === 'quality'" />
+        <!-- 外置工具同理:条目/开关/预设各自即时落库,挂的是 schema 驱动的动态表单而不是草稿页 -->
+        <ToolsSettings v-else />
       </div>
     </div>
 

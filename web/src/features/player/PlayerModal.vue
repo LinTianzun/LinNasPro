@@ -12,12 +12,13 @@ import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } f
 import { buildSubtitleSrc, streamBaseSeconds } from '@/lib/qualityFilters'
 import { clampRate, SPEEDS, stepRate } from '@/lib/playerRate'
 import { seekPreviewRatio, seekPreviewTime } from '@/lib/seekPreview'
-import { closeMenu, toggleMenu, type PlayerMenu } from '@/lib/playerMenu'
+import { canOpenExternalTools, closeMenu, externalToolsDisabledHint, toggleMenu, type PlayerMenu } from '@/lib/playerMenu'
 import { useMusicStore } from '@/stores/music'
 import { useQualityStore } from '@/stores/quality'
 import * as engine from '@/lib/audioEngine'
 import QualityMenu from './QualityMenu.vue'
 import FilterPanel from './FilterPanel.vue'
+import ExternalTools from './ExternalTools.vue'
 import NetworkSuggestBanner from './NetworkSuggestBanner.vue'
 
 const player = usePlayerStore()
@@ -87,6 +88,11 @@ const SHORTCUTS: { key: string; label: string }[] = [
 
 const isVideo = computed(() => player.mode === 'video')
 const cur = computed(() => player.current)
+
+// E04 外置工具入口:激活票据绑的是当前文件,拿不到路径就没有可激活的目标。
+// 用 engine 的 ready(已拿到真实时长)判断「已经真正在播」,避免刚点开、还没有画面的空窗期。
+const extToolsReady = computed(() => canOpenExternalTools({ vpath: cur.value?.path, playing: !!duration.value }))
+const extToolsHint = computed(() => externalToolsDisabledHint({ vpath: cur.value?.path, playing: !!duration.value }))
 /** 当前文件所在目录(虚拟路径的父级),标题栏副标题展示 */
 const curDir = computed(() => {
   const p = cur.value?.path ?? ''
@@ -1071,6 +1077,20 @@ onBeforeUnmount(() => {
             data-testid="pl-more-quality"
             @click="setMenu('quality')"
           >清晰度</LnBtn>
+          <!-- E04 外置工具:入口只对视频显示;能列出什么、为什么不适用全由 /api/tools/available 决定。
+               没在播时保持可见但置灰——藏起来用户会以为功能缺失,点了没反应也解释不清。 -->
+          <LnBtn
+            v-if="isVideo"
+            variant="ghost"
+            size="sm"
+            block
+            icon="link"
+            class="pl__menu-ln"
+            data-testid="pl-more-exttools"
+            :disabled="!extToolsReady"
+            :title="extToolsHint"
+            @click="setMenu('exttools')"
+          >外置工具</LnBtn>
           <LnBtn
             variant="ghost"
             size="sm"
@@ -1121,6 +1141,13 @@ onBeforeUnmount(() => {
           :vpath="cur?.path || ''"
           :switching="switchingQuality"
           @select="onFilterSelect"
+          @close="dismissMenu"
+        />
+        <!-- E04 外置工具子页:按类型分派指引 / 深链 / 转码档位;excluded[].notApplicableReason 原样展示 -->
+        <ExternalTools
+          v-if="menuOpen === 'exttools' && isVideo"
+          class="pl__exttools"
+          :vpath="cur?.path || ''"
           @close="dismissMenu"
         />
       </div>
@@ -1392,6 +1419,13 @@ onBeforeUnmount(() => {
   border: 1px solid #2a323e;
   border-radius: var(--radius-md);
 }
+/* E04 外置工具子页:与其它浮层同一个锚点(右下、进度条上方),不自带定位 */
+.pl__exttools {
+  position: absolute;
+  right: var(--sp-4);
+  bottom: 56px;
+  z-index: 12;
+}
 .pl__menu--sub { min-width: 168px; }
 .pl__menu--more { min-width: 176px; }
 .pl__menu--help { min-width: min(320px, 86vw); }
@@ -1497,6 +1531,7 @@ onBeforeUnmount(() => {
   .pl__time { min-width: 38px; font-size: var(--fs-xs); }
   .pl__bar-sep { margin: 0 2px; }
   .pl__menu { right: var(--sp-2); bottom: 48px; }
+  .pl__exttools { right: var(--sp-2); bottom: 48px; }
 }
 
 .pl-enter-active, .pl-leave-active { transition: opacity var(--dur) var(--ease); }

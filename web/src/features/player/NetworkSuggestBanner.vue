@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// 弱网省流量建议条(task-6):
-//   - 只在 quality.lowProfileSuggestion 存在(弱网、已加载、当前档非省流档、有可用低档)时出现;
+// 弱网低流量建议条(task-6):
+//   - 只在 quality.lowProfileSuggestion 存在(弱网、已加载、当前档不在低流量档位清单、有可用低档)时出现;
+//   - 档位名(「XXX」)只渲染服务端下发的 label,缺省回退档位 id,前端不拼中文译名;
 //   - 只做建议,本身绝不调用 setProfile;用户点「切换」时把目标档 id 交给播放器(@apply),
 //     「忽略」只在本次挂载生命周期内隐藏,不写任何持久化。
 import { computed, ref } from 'vue'
@@ -18,6 +19,11 @@ const dismissed = ref(false)
 
 const suggestion = computed(() => quality.lowProfileSuggestion)
 const visible = computed(() => !dismissed.value && suggestion.value !== null)
+/** 建议档位的展示名:服务端 label,缺省回退 id。 */
+const suggestionLabel = computed(() => {
+  const hit = suggestion.value
+  return hit ? (hit.label ?? '').trim() || hit.id : ''
+})
 
 function onApply() {
   const hit = suggestion.value
@@ -34,7 +40,7 @@ function onDismiss() {
 <template>
   <div v-if="visible && suggestion" class="nsb" role="status" data-testid="network-suggest">
     <span class="nsb__text">
-      当前网络较弱，建议切换到「{{ suggestion.label }}」以节省流量
+      当前网络较弱，建议切换到「{{ suggestionLabel }}」以降低带宽占用
     </span>
     <span class="nsb__actions">
       <LnBtn

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // ============================================================
@@ -514,6 +515,61 @@ func TestAdvancedFilterSeedProfiles(t *testing.T) {
 		}
 		if p.Clarity.Mode != ClarityTranscode || !profileNeedsQualityPipeline(p) {
 			t.Errorf("%s 应走转码滤镜烧录管线", id)
+		}
+	}
+}
+
+// 画质档位中文展示文案的服务端唯一来源：种子档位与 /api/quality/available 下发的
+// PublicProfile 都必须带非空的中文 label / note（Web 只渲染，不再本地拼译名）。
+func TestQualitySeedProfilesHaveChineseDisplayText(t *testing.T) {
+	reg := newProfileRegistry(t.TempDir())
+	list, _ := reg.List()
+	if len(list) == 0 {
+		t.Fatal("种子档位为空")
+	}
+	hasHan := func(s string) bool {
+		for _, r := range s {
+			if unicode.Is(unicode.Han, r) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, p := range list {
+		if strings.TrimSpace(p.Label) == "" {
+			t.Errorf("档位 %s 缺少 label", p.ID)
+		} else if !hasHan(p.Label) {
+			t.Errorf("档位 %s 的 label 不是中文文案: %q", p.ID, p.Label)
+		}
+		if strings.TrimSpace(p.Note) == "" {
+			t.Errorf("档位 %s 缺少 note", p.ID)
+		} else if !hasHan(p.Note) {
+			t.Errorf("档位 %s 的 note 不是中文文案: %q", p.ID, p.Note)
+		}
+	}
+
+	// 下发视图：pc / android、user / admin 四种组合都不得出现空 label/note 或缺 key。
+	for _, client := range []string{"pc", "android"} {
+		for _, role := range []string{"user", "admin"} {
+			pub, def := reg.PublicFor(role, client)
+			if def == "" {
+				t.Fatalf("%s/%s 未返回 defaultProfile", role, client)
+			}
+			hasDefault := false
+			for _, p := range pub {
+				if p.ID == def {
+					hasDefault = true
+				}
+				if strings.TrimSpace(p.Label) == "" || !hasHan(p.Label) {
+					t.Errorf("%s/%s 档位 %s 下发 label 缺失/非中文: %q", role, client, p.ID, p.Label)
+				}
+				if strings.TrimSpace(p.Note) == "" || !hasHan(p.Note) {
+					t.Errorf("%s/%s 档位 %s 下发 note 缺失/非中文: %q", role, client, p.ID, p.Note)
+				}
+			}
+			if !hasDefault {
+				t.Errorf("%s/%s defaultProfile=%q 不在下发列表内", role, client, def)
+			}
 		}
 	}
 }

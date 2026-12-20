@@ -482,6 +482,21 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	defer s.playGauge.dec()
 
 	vp := r.URL.Query().Get("vpath")
+	// 外置工具票据（E03）：/api/stream?vpath=...&ttok=... 的 vpath 取自票据绑定，
+	// 只在 @activate 时经 cfg.Resolve 校验过。票据过期或条目 revision 变化
+	// （tools.json 被改）即失效；路径准入四道守卫下面照常执行。
+	if tok := r.URL.Query().Get("ttok"); tok != "" {
+		tv, ok := s.toolVPathFromTicket(tok)
+		if !ok {
+			writeErr(w, http.StatusForbidden, "工具票据无效或已过期")
+			return
+		}
+		if q := r.URL.Query().Get("vpath"); q != "" && q != tv {
+			writeErr(w, http.StatusForbidden, "工具票据与路径不匹配")
+			return
+		}
+		vp = tv
+	}
 	_, abs, status, msg := s.resolveReadable(vp)
 	if status != 0 {
 		writeErr(w, status, msg)

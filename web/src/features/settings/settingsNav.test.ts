@@ -10,18 +10,19 @@ import {
 const KEYS = SETTINGS_NAV.flatMap((g) => g.items.map((it) => it.key))
 
 describe('settingsNav', () => {
-  it('分组与条目不重复,且覆盖 4 个分组 / 16 项', () => {
-    expect(KEYS).toHaveLength(16)
-    expect(new Set(KEYS).size).toBe(16)
+  it('分组与条目不重复,且覆盖 4 个分组 / 17 项', () => {
+    expect(KEYS).toHaveLength(17)
+    expect(new Set(KEYS).size).toBe(17)
     expect(SETTINGS_NAV.map((g) => g.title)).toEqual(['通用', '存储', '访问', '系统'])
   })
 
-  it('管理员看到全部 16 项,普通用户看不到「用户与权限」与「画质增强」', () => {
-    expect(visibleSettingsNav(true).flatMap((g) => g.items)).toHaveLength(16)
+  it('管理员看到全部 17 项,普通用户看不到「用户与权限」「画质增强」与「外置工具」', () => {
+    expect(visibleSettingsNav(true).flatMap((g) => g.items)).toHaveLength(17)
     const viewer = visibleSettingsNav(false).flatMap((g) => g.items)
     expect(viewer).toHaveLength(14)
     expect(viewer.some((it) => it.key === 'users')).toBe(false)
     expect(viewer.some((it) => it.key === 'quality')).toBe(false)
+    expect(viewer.some((it) => it.key === 'tools')).toBe(false)
   })
 
   it('每项都有标签、说明与图标(左侧导航 1:1 渲染的必备字段)', () => {
@@ -43,7 +44,7 @@ describe('settingsNav', () => {
     expect(searchSettingsNav('WOL', true).map((it) => it.key)).toEqual(['wol'])
     expect(searchSettingsNav('指纹', true).map((it) => it.key)).toEqual(['tls'])
     expect(searchSettingsNav('外观', true).map((it) => it.key)).toEqual(['appearance'])
-    expect(searchSettingsNav('   ', true)).toHaveLength(16)
+    expect(searchSettingsNav('   ', true)).toHaveLength(17)
     expect(searchSettingsNav('不存在的词', true)).toHaveLength(0)
   })
 
@@ -58,6 +59,16 @@ describe('settingsNav', () => {
     expect(searchSettingsNav('画质', true).map((it) => it.key)).toEqual(['quality'])
     expect(searchSettingsNav('画质', false)).toHaveLength(0)
     expect(settingsNavGroupOf('quality', true)).toBe('存储')
+  })
+
+  it('外置工具仅管理员可见,可按外置工具/播放器/预设关键词搜到', () => {
+    expect(findSettingsNavItem('tools', true)?.adminOnly).toBe(true)
+    expect(findSettingsNavItem('tools', false)).toBeNull()
+    expect(searchSettingsNav('外置工具', true).map((it) => it.key)).toEqual(['tools'])
+    expect(searchSettingsNav('外部播放器', true).map((it) => it.key)).toEqual(['tools'])
+    expect(searchSettingsNav('预设', true).map((it) => it.key)).toEqual(['tools'])
+    expect(searchSettingsNav('外置工具', false)).toHaveLength(0)
+    expect(settingsNavGroupOf('tools', true)).toBe('存储')
   })
 
   it('findSettingsNavItem 能按 key 取到条目,非管理员取管理项为 null', () => {

@@ -104,6 +104,10 @@ type Server struct {
 	// profiles 是视频画质档位注册表(门 2,DataDir/profiles.json)。
 	profiles    *ProfileRegistry
 	profileOnce sync.Once
+	// tools 是外置工具注册表(E01/E02/E03,DataDir/tools.json);
+	// toolTickets 是激活签发的短时效只读票据池(见 tools_ticket.go)。
+	tools       *ToolRegistry
+	toolTickets *toolTicketStore
 	// rateLimiter 是登录外接口的速率限制(T-11),同样惰性初始化,见 rateLimiterOf。
 	rateLimiter *rateLimiter
 	rlOnce      sync.Once
@@ -156,12 +160,14 @@ func NewServer(cfg *Config) *Server {
 		zipJobs:        newZipJobManager(),
 		dlTickets:      newDLTickets(),
 		slTickets:      newSLTickets(),
+		toolTickets:    newToolTicketStore(),
 		vaultTasks:     newVaultTaskManager(cfg.DataDir),
 		vaultEncryptCh: make(chan struct{}, 1),
 		setup:          newSetupStore(cfg.DataDir),
 		inbox:          newInboxStore(cfg.DataDir),
 		net:            newNetMeter(),
 		profiles:       newProfileRegistry(cfg.DataDir),
+		tools:          LoadTools(cfg.DataDir),
 		upFlow:         &flowLimiter{},
 		downFlow:       &flowLimiter{},
 		upGate:         newDynGate(),
@@ -172,6 +178,23 @@ func NewServer(cfg *Config) *Server {
 	// 会话绝对存活上限(天);0 = 不限制。闲置锁定在 newAuthStore 里已按 IdleLockMinutes 设好。
 	s.auth.SetMaxAge(cfg.SessionMaxDays)
 	s.vaultRoot = resolveVaultDir(cfg)
+	// 外置工具：注入 C 类档位解析回调（避免 Registry 反向依赖 Server）。
+	s.tools.SetProfileResolver(func(id string) (TranscodePreset, bool) {
+		p, err := s.profiles.Resolve(id)
+		if err != nil || p == nil {
+			return TranscodePreset{}, false
+		}
+		return TranscodePreset{
+			ID:        p.ID,
+			Label:     p.Label,
+			MaxWidth:  p.Clarity.MaxWidth,
+			MaxHeight: p.Clarity.MaxHeight,
+			VideoBps:  p.Clarity.VideoBps,
+			AudioBps:  p.Clarity.AudioBps,
+			Container: p.Clarity.Container,
+			Note:      p.Note,
+		}, true
+	})
 	// 保险箱解锁会话落盘(DataDir/vault-sessions.json):绑定数据目录并恢复上次
 	// 仍有效的会话。VMK 以 DPAPI(Windows 当前用户)或 AES-GCM 包裹,不存明文;
 	// 重启后 24 小时内无需再次输入保险箱密码,详见 vault_session_persist.go。
@@ -492,6 +515,9 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/inbox": true, "/api/tasks": true, "/api/favorites": true, "/api/favfolders": true,
 	"/api/quality/profiles": true, "/api/quality/settings": true,
 	"/api/quality/available": true, "/api/quality/superres/status": true,
+	// 外置工具:可用性列表与激活(签发短时效票据)是前台功能,任何登录角色可用;
+	// 管理写接口(/api/tools 增删改、预设库)不在白名单内 → 仅 admin。
+	"/api/tools/available": true,
 }
 
 var nonAdminReadPrefixes = []string{
@@ -509,6 +535,7 @@ var nonAdminWritePaths = map[string]bool{
 	"/api/inbox":             true, "/api/inbox/archive": true, "/api/inbox/discard": true,
 	"/api/zip/extract": true, "/api/zip/extract/cancel": true,
 	"/api/quality/activate": true, "/api/quality/filters/apply": true, "/api/quality/superres/generate": true,
+	"/api/tools/activate": true,
 }
 
 var nonAdminWritePrefixes = []string{
