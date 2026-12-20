@@ -1,4 +1,6 @@
 package com.linnaspro.app
+
+import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.ui.version.VersionPhase
 import com.linnaspro.app.ui.sheet.SheetHost
 import com.linnaspro.app.ui.sheet.FormSheet
@@ -183,7 +185,7 @@ class VersionCheckActivity : ScreenScaffold() {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 })
             } catch (e: Exception) {
-                toast(getString(R.string.vc_share_failed, e.message ?: getString(R.string.vc_unknown)))
+                toast(getString(R.string.vc_share_failed, ErrorText.friendlyText(applicationContext, e, R.string.vc_unknown)))
             }
         }
     }
@@ -199,7 +201,7 @@ class VersionCheckActivity : ScreenScaffold() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(base)))
         } catch (e: Exception) {
-            toast(getString(R.string.vc_cannot_open_browser, e.message ?: getString(R.string.vc_unknown)))
+            toast(getString(R.string.vc_cannot_open_browser, ErrorText.friendlyText(applicationContext, e, R.string.vc_unknown)))
         }
     }
 
@@ -261,7 +263,7 @@ class VersionCheckActivity : ScreenScaffold() {
                     }
                 }
             } catch (e: Exception) {
-                ui.errorLine = e.message ?: getString(R.string.vc_check_failed)
+                ui.errorLine = ErrorText.friendlyText(applicationContext, e, R.string.vc_check_failed)
                 ui.phase = VersionPhase.ERROR
             }
         }
@@ -291,7 +293,7 @@ class VersionCheckActivity : ScreenScaffold() {
                 ui.statusLine = getString(R.string.vc_download_done, file.name, file.length() / 1024 / 1024)
                 installApk(file, ver, null)
             } catch (e: Exception) {
-                ui.statusLine = getString(R.string.vc_download_failed, e.message ?: getString(R.string.vc_unknown))
+                ui.statusLine = getString(R.string.vc_download_failed, ErrorText.friendlyText(applicationContext, e, R.string.vc_unknown))
                 ui.errorLine = ui.statusLine
                 ui.phase = VersionPhase.ERROR
             }
@@ -476,7 +478,7 @@ class VersionCheckActivity : ScreenScaffold() {
                                         ),
                                     )
                                 } catch (e: Exception) {
-                                    toast(getString(R.string.vc_cannot_open_settings, e.message ?: getString(R.string.vc_unknown)))
+                                    toast(getString(R.string.vc_cannot_open_settings, ErrorText.friendlyText(applicationContext, e, R.string.vc_unknown)))
                                 }
                             },
                             FormAction(getString(R.string.vc_cancel), FormActionStyle.Tonal) { _, _ ->
@@ -521,7 +523,7 @@ class VersionCheckActivity : ScreenScaffold() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             })
         } catch (e: Exception) {
-            toast(getString(R.string.vc_cannot_open_installer, e.message ?: getString(R.string.vc_unknown)))
+            toast(getString(R.string.vc_cannot_open_installer, ErrorText.friendlyText(applicationContext, e, R.string.vc_unknown)))
         }
     }
 

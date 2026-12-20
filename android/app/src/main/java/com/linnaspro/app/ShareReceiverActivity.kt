@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -578,7 +580,7 @@ class ShareReceiverActivity : ComponentActivity() {
     // ---- 小工具 ----
 
     private fun readable(e: Exception): String =
-        e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+        ErrorText.reason(this, e)
 
     private fun toast(msg: String) = Snack.show(msg)
 }

@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -137,7 +139,7 @@ internal fun SpaceActivity.scheduleSearch() {
             searchResults = r.messages
             searchMode = true
         } catch (e: Exception) {
-            toast(getString(R.string.space_search_failed, e.message ?: ""))
+            toast(getString(R.string.space_search_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -219,7 +221,7 @@ private fun SpaceActivity.undoDelete(seq: Long) {
             refreshStarred()
             refreshConversationsQuiet()
             toast(getString(R.string.space_undo_done))
-        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e))) }
     }
 }
 
@@ -230,7 +232,7 @@ internal fun SpaceActivity.starMessage(m: SpaceMessage, starred: Boolean) {
             replaceMessage(next)
             refreshStarred()
             toast(getString(if (starred) R.string.space_star_done else R.string.space_unstar_done))
-        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e))) }
     }
 }
 
@@ -241,7 +243,7 @@ internal fun SpaceActivity.pinMessage(m: SpaceMessage, pinned: Boolean) {
             replaceMessage(next)
             // 服务端保证同会话只一条置顶;其余旧置顶项由 SSE 事件或下次拉取统一刷新。
             toast(getString(if (pinned) R.string.space_pin_done else R.string.space_unpin_done))
-        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e))) }
     }
 }
 
@@ -250,7 +252,7 @@ internal fun SpaceActivity.reactMessage(m: SpaceMessage, emoji: String, add: Boo
         try {
             val next = withContext(Dispatchers.IO) { client.spaceReaction(activeConv, m.seq, emoji, add) }
             replaceMessage(next)
-        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e))) }
     }
 }
 
@@ -261,7 +263,7 @@ internal fun SpaceActivity.recallMessage(m: SpaceMessage) {
             val next = withContext(Dispatchers.IO) { client.spaceMessageOne(activeConv, m.seq) }
             replaceMessage(next)
             toast(getString(R.string.space_recall_done))
-        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e))) }
     }
 }
 
@@ -310,7 +312,7 @@ internal fun SpaceActivity.confirmDelete(m: SpaceMessage) {
                                 )
                             }
                         } catch (e: Exception) {
-                            toast(getString(R.string.space_delete_failed, e.message ?: ""))
+                            toast(getString(R.string.space_delete_failed, ErrorText.reason(applicationContext, e)))
                         }
                     }
                 },

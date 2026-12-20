@@ -57,7 +57,7 @@ class AuditActivity : ScreenScaffold() {
                 withContext(Dispatchers.IO) { client.audit(200) }
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                errorState.value = ErrorText.friendlyText(this@AuditActivity, e, R.string.audit_read_failed_body)
+                errorState.value = ErrorText.friendlyText(applicationContext, e, R.string.audit_read_failed_body)
                 loadingState.value = false
                 return@launch
             }

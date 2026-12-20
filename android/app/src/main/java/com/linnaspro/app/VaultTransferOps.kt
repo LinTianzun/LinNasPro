@@ -5,6 +5,8 @@
 
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -86,7 +88,7 @@ import java.io.File
             } catch (ex: kotlinx.coroutines.CancellationException) {
                 throw ex
             } catch (ex: Exception) {
-                toast(getString(R.string.vault_zip_failed, ex.message ?: ""))
+                toast(getString(R.string.vault_zip_failed, ErrorText.reason(applicationContext, ex)))
             } finally {
                 temp.delete()
                 hideProgress()
@@ -116,7 +118,7 @@ import java.io.File
                                 } catch (ex: kotlinx.coroutines.CancellationException) {
                 throw ex
             } catch (ex: Exception) {
-                                    toast(getString(R.string.vault_rename_failed, ex.message ?: ""))
+                                    toast(getString(R.string.vault_rename_failed, ErrorText.reason(applicationContext, ex)))
                                 }
                             }
                         }
@@ -137,7 +139,7 @@ import java.io.File
                 throw ex
             } catch (ex: Exception) {
                 hideProgress()
-                toast(getString(R.string.vault_export_failed, ex.message ?: ""))
+                toast(getString(R.string.vault_export_failed, ErrorText.reason(applicationContext, ex)))
             }
         }
     }
@@ -201,7 +203,7 @@ import java.io.File
                 throw ex
             } catch (ex: Exception) {
                 hideProgress()
-                toast(getString(R.string.vault_zip_failed, ex.message ?: ""))
+                toast(getString(R.string.vault_zip_failed, ErrorText.reason(applicationContext, ex)))
             } finally {
                 temp.delete()
             }
@@ -227,7 +229,7 @@ import java.io.File
                                 loadList()
                             } catch (ex: kotlinx.coroutines.CancellationException) {
                 throw ex
-            } catch (ex: Exception) { toast(getString(R.string.vault_delete_failed, ex.message ?: "")) }
+            } catch (ex: Exception) { toast(getString(R.string.vault_delete_failed, ErrorText.reason(applicationContext, ex))) }
                         }
                     },
                 ),
@@ -326,7 +328,7 @@ import java.io.File
                 throw ex
             } catch (ex: Exception) {
                                     hideProgress()
-                                    toast(getString(R.string.vault_op_failed, ex.message ?: ""))
+                                    toast(getString(R.string.vault_op_failed, ErrorText.reason(applicationContext, ex)))
                                 }
                             }
                             null
@@ -373,7 +375,7 @@ import java.io.File
             } catch (ex: kotlinx.coroutines.CancellationException) {
                 throw ex
             } catch (ex: Exception) {
-                toast(getString(R.string.vault_download_failed) + ": " + (ex.message ?: ""))
+                toast(getString(R.string.vault_download_failed) + ": " + (ErrorText.reason(applicationContext, ex)))
             } finally {
                 temp.delete()
                 hideProgress()
@@ -412,7 +414,7 @@ import java.io.File
                                 loadList()
                             } catch (ex: kotlinx.coroutines.CancellationException) {
                 throw ex
-            } catch (ex: Exception) { toast(getString(R.string.vault_failed_generic, ex.message ?: "")) }
+            } catch (ex: Exception) { toast(getString(R.string.vault_failed_generic, ErrorText.reason(applicationContext, ex))) }
                         }
                     },
                 ),
@@ -446,7 +448,7 @@ import java.io.File
                 throw e
             } catch (e: Exception) {
                 hideProgress()
-                toast(getString(R.string.vault_import_failed, e.message ?: ""))
+                toast(getString(R.string.vault_import_failed, ErrorText.reason(applicationContext, e)))
             }
         }
     }
@@ -520,7 +522,7 @@ internal fun vaultTaskKindRes(kind: String): Int = when (kind) {
                     }
                 } catch (ex: kotlinx.coroutines.CancellationException) {
                 throw ex
-            } catch (ex: Exception) { hideProgress(); toast(getString(R.string.vault_export_failed, ex.message ?: "")) }
+            } catch (ex: Exception) { hideProgress(); toast(getString(R.string.vault_export_failed, ErrorText.reason(applicationContext, ex))) }
             }
         }
     }

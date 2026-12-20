@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import androidx.annotation.RequiresApi
 import android.app.Activity
 import android.app.KeyguardManager
@@ -172,7 +174,7 @@ object BiometricGate {
             }
             prompt.authenticate(CancellationSignal(), executor, callback)
         } catch (e: Exception) {
-            onFail("生物识别不可用:${e.message}")
+            onFail(ErrorText.reason(activity, e))
         }
     }
 
@@ -207,7 +209,7 @@ object BiometricGate {
             }
             fm.authenticate(null, CancellationSignal(), 0, callback, null)
         } catch (e: Exception) {
-            onFail("指纹验证不可用:${e.message}")
+            onFail(ErrorText.reason(activity, e))
         }
     }
 
@@ -238,7 +240,7 @@ object BiometricGate {
             }
             launcher.launch(intent)
         } catch (e: Exception) {
-            onFail("无法发起锁屏确认:${e.message}")
+            onFail(ErrorText.reason(activity, e))
         }
     }
 

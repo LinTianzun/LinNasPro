@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
@@ -141,7 +143,7 @@ class ServerConnectActivity : AppCompatActivity() {
         try {
             qrLauncher.launch(opts)
         } catch (e: Exception) {
-            state.message = getString(R.string.connect_qr_open_failed, e.message ?: "")
+            state.message = getString(R.string.connect_qr_open_failed, ErrorText.reason(applicationContext, e))
             state.error = true
         }
     }

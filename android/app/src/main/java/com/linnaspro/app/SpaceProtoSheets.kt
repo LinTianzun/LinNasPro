@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -543,7 +545,7 @@ internal fun SpaceActivity.destroyBurnMessage(m: SpaceMessage) {
             refreshConversationsQuiet()
             toast(getString(R.string.space_burn_destroyed))
         } catch (e: Exception) {
-            toast(getString(R.string.space_action_failed, e.message ?: ""))
+            toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }

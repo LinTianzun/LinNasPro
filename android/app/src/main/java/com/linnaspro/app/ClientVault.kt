@@ -94,11 +94,26 @@ internal fun LinNasProClient.vaultThumbUrl(vt: String, path: String, width: Int 
  * 由调用方保留原来的直接播放错误提示。
  */
 internal fun LinNasProClient.vaultTempUrl(vt: String, path: String): String = vaultTempUrlFrom {
-    post(
-        "/api/vault/temp",
-        JSONObject().put("path", path).toString(),
-        query = mapOf("vt" to vt, "path" to path),
-    )
+    // /api/vault/temp 会同步把整个加密文件解密导出到临时区,大文件(几 GB)在机械盘上
+    // 可能耗时 3~6 分钟;共享客户端只有 60s 读超时,请求会被 SocketTimeoutException 打断
+    // 并吞成空串,播放随之退回只发原生字节的直链,非原生容器必然「播放失败」。
+    // 这里派生一个只放宽读/写超时的客户端(复用共享连接池与调度器),不再提前放弃。
+    val body = JSONObject().put("path", path).toString()
+        .toRequestBody("application/json; charset=utf-8".toMediaType())
+    val req = Request.Builder()
+        .url(url("/api/vault/temp", mapOf("vt" to vt, "path" to path)))
+        .post(body)
+        .withSession()
+        .build()
+    val longHttp = http.newBuilder()
+        .readTimeout(30, java.util.concurrent.TimeUnit.MINUTES)
+        .writeTimeout(30, java.util.concurrent.TimeUnit.MINUTES)
+        .build()
+    longHttp.newCall(req).execute().use { resp ->
+        val text = resp.body?.string() ?: ""
+        if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code), resp.code)
+        text
+    }
 }
 
 /** vaultTempUrlFrom 解析导出响应:导出失败(网络 / 401 / 404 / 413 / 501)一律给空串。 */

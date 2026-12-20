@@ -2412,6 +2412,7 @@
     <string name="space_export_reply_quote">> 回复：%1$s</string>
     <string name="space_export_attachment_line">- [附件] %1$s</string>
     <string name="ui_playback_local_cache_failed_online">本地缓存播放失败，改用在线播放</string>
+    <string name="ui_playback_vault_preparing">视频需要转码，正在导出保险箱临时源，请稍候…</string>
     <string name="space_link_copied">已复制链接</string>
     <string name="space_action_copy_link">复制链接</string>
     <string name="space_sessions_filter_hint">筛选会话…</string>
@@ -2427,5 +2428,18 @@
     <string name="space_archive_import">导入</string>
     <string name="space_archive_import_invalid">没有可导入的归档（请选择 archives_*.json）</string>
     <string name="space_archive_imported">已导入 %1$d 个归档</string>
-</resources>
+    <!-- P2-2 帮助页 / P2-8 明文连接提示 -->
+    <string name="help_title">帮助与反馈</string>
+    <string name="help_intro">常见问题与使用说明。首次使用建议先看使用引导。</string>
+    <string name="help_connect_title">连接服务器</string>
+    <string name="help_connect_body">首次使用请在「我的 → 连接服务器」扫码配对或手动输入地址。局域网服务器可在服务端开启 TLS 后改用 https:// 连接，避免令牌明文传输。</string>
+    <string name="help_transfer_title">上传与下载</string>
+    <string name="help_transfer_body">文件页支持新建目录、上传、下载、打包与分享；离线缓存可在「我的 → 离线缓存」管理。</string>
+    <string name="help_space_title">对话空间</string>
+    <string name="help_space_body">手机与电脑登录同一账号后，可在「我的 → 对话空间」互发文字与文件；收藏与归档按账号在服务端同步。</string>
+    <string name="help_security_title">隐私与安全</string>
+    <string name="help_security_body">保险箱内容加密保存；开启指纹或生物识别后，进入保险箱需要再次验证。发现异常请到「我的 → 安全中心」查看。</string>
+    <string name="help_open_guide">查看使用引导</string>
+    <string name="settings_cleartext_warn_title">当前为 HTTP 明文连接</string>
+    <string name="settings_cleartext_warn_body">令牌与文件内容在局域网内不加密，建议在服务端开启 TLS 后改用 https:// 地址。</string></resources>
 

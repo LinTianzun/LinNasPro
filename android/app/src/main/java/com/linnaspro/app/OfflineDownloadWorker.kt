@@ -1,4 +1,6 @@
 package com.linnaspro.app
+
+import com.linnaspro.app.ui.errtext.ErrorText
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -137,7 +139,7 @@ class OfflineDownloadWorker(
             item.copy(
                 bytes = bytes.coerceAtLeast(0),
                 status = OfflineStore.ST_FAILED,
-                msg = error.message ?: "下载失败",
+                msg = ErrorText.reason(applicationContext, error),
             ),
             OfflineStore.ST_DOWNLOADING,
             taskId,

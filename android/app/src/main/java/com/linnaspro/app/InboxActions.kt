@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.ClipData
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -93,7 +95,7 @@ internal fun InboxActivity.doDeleteInbox(id: String) {
             toast(getString(R.string.inbox_deleted))
             loadList()
         } catch (e: Exception) {
-            toast(getString(R.string.inbox_action_failed, e.message.orEmpty()))
+            toast(getString(R.string.inbox_action_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -126,7 +128,7 @@ internal fun InboxActivity.doArchive(id: String, names: List<String>) {
             withContext(Dispatchers.IO) { client.inboxArchive(id, names) }
         } catch (e: Exception) {
             ui.busy = false
-            toast(getString(R.string.inbox_action_failed, e.message.orEmpty()))
+            toast(getString(R.string.inbox_action_failed, ErrorText.reason(applicationContext, e)))
             return@launch
         }
         ui.busy = false
@@ -167,7 +169,7 @@ internal fun InboxActivity.doDiscard(id: String, names: List<String>) {
             withContext(Dispatchers.IO) { client.inboxDiscard(id, names) }
         } catch (e: Exception) {
             ui.busy = false
-            toast(getString(R.string.inbox_action_failed, e.message.orEmpty()))
+            toast(getString(R.string.inbox_action_failed, ErrorText.reason(applicationContext, e)))
             return@launch
         }
         ui.busy = false

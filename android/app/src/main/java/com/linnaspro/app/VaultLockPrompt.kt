@@ -5,6 +5,8 @@
 
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -87,7 +89,7 @@ import java.io.File
                                 try {
                                     withContext(Dispatchers.IO) { client.vaultSetup(a) }
                                 } catch (e: Exception) {
-                                    toast(getString(R.string.vault_create_failed, e.message ?: ""))
+                                    toast(getString(R.string.vault_create_failed, ErrorText.reason(applicationContext, e)))
                                     return@launch
                                 }
                                 // 创建成功后直接用刚设置的密码换 token 进入已解锁状态,
@@ -227,7 +229,7 @@ import java.io.File
                     act(tok)
                 }
             } catch (e: Exception) {
-                onError(getString(if (viaBio) R.string.vault_bio_unlock_failed else R.string.vault_unlock_failed, e.message ?: ""))
+                onError(getString(if (viaBio) R.string.vault_bio_unlock_failed else R.string.vault_unlock_failed, ErrorText.reason(applicationContext, e)))
             }
         }
     }

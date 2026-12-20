@@ -5,6 +5,8 @@
 
 package com.linnaspro.app.player
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -153,7 +155,7 @@ internal fun LinNasProClient.activateQuality(vpath: String, profileId: String): 
             }
         }
     } catch (e: Exception) {
-        QualityActivateResult.Error("", e.message.orEmpty())
+        QualityActivateResult.Error("", ErrorText.reason(e))
     }
 }
 

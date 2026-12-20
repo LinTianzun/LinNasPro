@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -371,7 +373,7 @@ object OfflineDownloader {
             ctx,
             item.copy(
                 status = OfflineStore.ST_FAILED,
-                msg = error.message ?: ctx.getString(R.string.offline_queue_start_failed),
+                msg = ErrorText.friendlyText(ctx, error, R.string.offline_queue_start_failed),
             ),
             OfflineStore.ST_DOWNLOADING,
             taskId,

@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -49,7 +51,7 @@ class OfflineCacheActivity : ComponentActivity() {
                 refresh()
                 Snack.show(getString(R.string.prefs_saved_to, state.dirName))
             } catch (e: Exception) {
-                Snack.show(getString(R.string.prefs_dir_failed, e.message ?: ""))
+                Snack.show(getString(R.string.prefs_dir_failed, ErrorText.reason(applicationContext, e)))
             }
         }
 

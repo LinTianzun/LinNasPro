@@ -1,9 +1,4 @@
-# 触控目标护栏基线（2026-12-18 建立）
+# 触控目标护栏基线（2026-12-18 建立，2026-12-21 清零）
 # 每行：<违规数>\t<文件相对路径（相对 app/src/main/java/com/linnaspro/app）>
 # 语义：各文件「可点元素显式尺寸 <48dp」的违规数只减不增（棘轮）。
-# 未列出的文件默认基线为 0。只可下调，不可上调。
-# 说明：以下 3 个文件位于 ui/media / ui/vault，属既有违规、不在批次 2 收敛范围，
-#       按现状登记；后续收敛该目录时再下调。
-1	ui/media/MediaHeader.kt
-2	ui/vault/VaultPanels.kt
-3	ui/vault/VaultScreen.kt
+# 当前全部文件基线为 0：可点元素显式尺寸均已 ≥48dp 或由 padding 撑高。

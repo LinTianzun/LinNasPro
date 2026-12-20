@@ -437,7 +437,7 @@ private fun BottomBar(onUpload: () -> Unit, onImport: () -> Unit, onExport: () -
             onClick = onUpload,
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 44.dp),
+                .heightIn(min = 48.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         ) {
@@ -449,7 +449,7 @@ private fun BottomBar(onUpload: () -> Unit, onImport: () -> Unit, onExport: () -
             onClick = onImport,
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 44.dp),
+                .heightIn(min = 48.dp),
         ) {
             Icon(painterResource(R.drawable.ic_folder), null, tint = colors.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -459,7 +459,7 @@ private fun BottomBar(onUpload: () -> Unit, onImport: () -> Unit, onExport: () -
             onClick = onExport,
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 44.dp),
+                .heightIn(min = 48.dp),
         ) {
             Icon(painterResource(R.drawable.ic_download), null, tint = colors.primary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))

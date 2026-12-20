@@ -73,7 +73,7 @@ class OnboardActivity : ScreenScaffold() {
             result.onSuccess { libraries = it }
                 .onFailure { e ->
                     ErrorText.logError(e)
-                    error = ErrorText.friendlyText(this@OnboardActivity, e, R.string.lib_read_failed_body)
+                    error = ErrorText.friendlyText(applicationContext, e, R.string.lib_read_failed_body)
                 }
             loading = false
         }

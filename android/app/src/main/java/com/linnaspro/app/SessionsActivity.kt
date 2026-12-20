@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -97,7 +99,7 @@ class SessionsActivity : ComponentActivity() {
                             withContext(Dispatchers.IO) { repo.raw.changeMyPassword(old, new) }
                             toast(getString(R.string.ui_password_changed))
                         } catch (e: Exception) {
-                            toast(getString(R.string.vault_modify_failed, e.message ?: ""))
+                            toast(getString(R.string.vault_modify_failed, ErrorText.reason(applicationContext, e)))
                         }
                     }
                 },
@@ -120,7 +122,7 @@ class SessionsActivity : ComponentActivity() {
                                 toast(getString(R.string.ui_revoked))
                                 load()
                             } catch (e: Exception) {
-                                toast("失败: ${e.message}")
+                                toast(ErrorText.reason(applicationContext, e))
                             }
                         }
                     },
@@ -143,7 +145,7 @@ class SessionsActivity : ComponentActivity() {
                 sessions = withContext(Dispatchers.IO) { repo.raw.sessions() }
             } catch (e: Exception) {
                 sessions = emptyList()
-                error = e.message ?: getString(R.string.ui_couldn_t_load_the_session)
+                error = ErrorText.friendlyText(applicationContext, e, R.string.ui_couldn_t_load_the_session)
             } finally {
                 loading = false
             }

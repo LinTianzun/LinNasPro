@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -95,7 +97,7 @@ class InboxActivity : AppCompatActivity() {
                 withContext(Dispatchers.IO) { client.inboxList() }
             } catch (e: Exception) {
                 ui.loading = false
-                ui.error = getString(R.string.inbox_load_failed, e.message.orEmpty())
+                ui.error = getString(R.string.inbox_load_failed, ErrorText.reason(applicationContext, e))
                 toast(ui.error.orEmpty())
                 return@launch
             }
@@ -130,7 +132,7 @@ class InboxActivity : AppCompatActivity() {
             val list = try {
                 withContext(Dispatchers.IO) { client.inboxList() }
             } catch (e: Exception) {
-                toast(getString(R.string.inbox_load_failed, e.message.orEmpty()))
+                toast(getString(R.string.inbox_load_failed, ErrorText.reason(applicationContext, e)))
                 return@launch
             }
             applyItems(list)

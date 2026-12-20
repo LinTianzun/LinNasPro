@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.tabs
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import com.linnaspro.app.vaultParentPath
 import com.linnaspro.app.SearchActivity
 import android.content.Intent
@@ -177,7 +179,7 @@ import java.util.Locale
                     val tok = try {
                         host.repo.vaultUnlock(pw)
                     } catch (e: Exception) {
-                        host.toast(ctx.getString(R.string.vault_unlock_failed, e.message ?: ""))
+                        host.toast(ctx.getString(R.string.vault_unlock_failed, ErrorText.reason(ctx, e)))
                         return@launch
                     }
                     if (tok.isBlank()) { host.toast(ctx.getString(R.string.ft_wrong_password)); return@launch }
@@ -239,7 +241,7 @@ import java.util.Locale
                 loadDir()
                 if (taskId.isNotBlank()) pollVaultTask(token, taskId)
             } catch (e: Exception) {
-                host.toast(ctx.getString(R.string.ft_vault_move_failed, e.message ?: ""))
+                host.toast(ctx.getString(R.string.ft_vault_move_failed, ErrorText.reason(ctx, e)))
             }
         }
     }

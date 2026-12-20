@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -101,7 +103,7 @@ class SharesActivity : AppCompatActivity() {
                 toast(getString(R.string.ui_couldn_t_load_the_share))
                 loaded = emptyList()
                 sharesState.loading = false
-                sharesState.error = e.message ?: getString(R.string.ui_couldn_t_load_the_share)
+                sharesState.error = ErrorText.friendlyText(applicationContext, e, R.string.ui_couldn_t_load_the_share)
                 return@launch
             }
             loaded = items
@@ -230,7 +232,7 @@ class SharesActivity : AppCompatActivity() {
                                     toast("已创建分享:${s.name}")
                                     loadList()
                                 } catch (e: Exception) {
-                                    toast("创建失败: ${e.message}")
+                                    toast(ErrorText.reason(applicationContext, e))
                                 }
                             }
                         },
@@ -258,7 +260,7 @@ class SharesActivity : AppCompatActivity() {
                                 toast(getString(R.string.ui_sharing_cancelled))
                                 loadList()
                             } catch (e: Exception) {
-                                toast("操作失败: ${e.message}")
+                                toast(ErrorText.reason(applicationContext, e))
                             }
                         }
                     },

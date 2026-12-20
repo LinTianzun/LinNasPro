@@ -114,6 +114,13 @@
         <activity
             android:name=".LoginActivity"
             android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- 帮助与反馈(P2-2):静态使用说明 + 引导入口 -->
+        <activity
+            android:name=".HelpActivity"
+            android:exported="false"
+            android:theme="@style/Theme.LinNasPro.Child"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <!-- P2 操作日志(仅管理员可见) -->
         <activity

@@ -1,4 +1,6 @@
 package com.linnaspro.app
+
+import com.linnaspro.app.ui.errtext.ErrorText
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
@@ -138,7 +140,7 @@ internal fun VaultActivity.addToSeries(s: VaultSeries, rels: List<String>) {
             exitVaultSelection()
             loadSeries()
         } catch (e: Exception) {
-            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+            toast(getString(R.string.vault_series_op_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -194,7 +196,7 @@ internal fun VaultActivity.moveSeriesEntry(series: VaultSeries, rel: String, del
             withContext(Dispatchers.IO) { client.vaultSeriesMove(user, token, series.id, rel, delta) }
             refreshSeries(series.id)
         } catch (e: Exception) {
-            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+            toast(getString(R.string.vault_series_op_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -240,7 +242,7 @@ internal fun VaultActivity.removeFromSeries(seriesId: String, name: String, rels
             exitSeriesSelection()
             refreshSeries(seriesId)
         } catch (e: Exception) {
-            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+            toast(getString(R.string.vault_series_op_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }

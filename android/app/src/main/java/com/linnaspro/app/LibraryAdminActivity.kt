@@ -83,7 +83,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                 withContext(Dispatchers.IO) { client.libs() }
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                errorState.value = ErrorText.friendlyText(this@LibraryAdminActivity, e, R.string.lib_read_failed_body)
+                errorState.value = ErrorText.friendlyText(applicationContext, e, R.string.lib_read_failed_body)
                 loadingState.value = false
                 return@launch
             }
@@ -298,7 +298,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                 load()
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                toast(ErrorText.friendlyText(this@LibraryAdminActivity, e, R.string.err_generic))
+                toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
             }
         }
     }
@@ -324,7 +324,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                 toast(getString(R.string.lib_reindex_started))
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                toast(ErrorText.friendlyText(this@LibraryAdminActivity, e, R.string.err_generic))
+                toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
             }
         }
     }
@@ -392,7 +392,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                                     load()
                                 } catch (e: Exception) {
                                     ErrorText.logError(e)
-                                    toast(ErrorText.friendlyText(this@LibraryAdminActivity, e, R.string.err_generic))
+                                    toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
                                 }
                             }
                         },
@@ -421,7 +421,7 @@ class LibraryAdminActivity : ScreenScaffold() {
                                 load()
                             } catch (e: Exception) {
                                 ErrorText.logError(e)
-                                toast(ErrorText.friendlyText(this@LibraryAdminActivity, e, R.string.err_generic))
+                                toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
                             }
                         }
                     },

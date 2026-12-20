@@ -2,6 +2,8 @@
 
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -192,7 +194,7 @@ internal fun SpaceActivity.doSave(a: SpaceAttachment, vpath: String) {
             val name = withContext(Dispatchers.IO) { client.spaceSaveAttachment(a.id, vpath) }
             toast(getString(R.string.space_saved_as, name))
         } catch (e: Exception) {
-            toast(getString(R.string.space_save_failed, e.message ?: ""))
+            toast(getString(R.string.space_save_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -265,7 +267,7 @@ internal fun SpaceActivity.showManage() {
                 )
             }
         } catch (e: Exception) {
-            toast(getString(R.string.space_status_load_failed, e.message ?: ""))
+            toast(getString(R.string.space_status_load_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -314,7 +316,7 @@ internal fun SpaceActivity.showDropDirEdit(current: String) {
                         withContext(Dispatchers.IO) { client.mkdirSpaceDropDir(rel) }
                         null
                     } catch (e: Exception) {
-                        e.message ?: getString(R.string.space_action_failed, "")
+                        ErrorText.reason(applicationContext, e)
                     }
                 },
                 newFolderLabel = getString(R.string.space_drop_dir_new_folder),
@@ -328,7 +330,7 @@ internal fun SpaceActivity.showDropDirEdit(current: String) {
                             val saved = withContext(Dispatchers.IO) { client.setSpaceDropDir(target) }
                             toast(getString(R.string.space_drop_dir_saved, saved))
                         } catch (e: Exception) {
-                            toast(getString(R.string.space_action_failed, e.message ?: ""))
+                            toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e)))
                         }
                     }
                     null
@@ -361,7 +363,7 @@ internal fun SpaceActivity.confirmCleanup() {
                             loaded = true
                             toast(getString(R.string.space_cleanup_done, result.deletedMessages, fmtSize(result.freedBytes)))
                         } catch (e: Exception) {
-                            toast(getString(R.string.space_cleanup_failed, e.message ?: ""))
+                            toast(getString(R.string.space_cleanup_failed, ErrorText.reason(applicationContext, e)))
                         } finally {
                             sending = false
                         }

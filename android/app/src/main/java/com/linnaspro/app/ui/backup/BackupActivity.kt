@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.backup
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import com.linnaspro.app.ui.compose.LinAlertDialog
 import android.Manifest
 import android.content.Intent
@@ -332,7 +334,7 @@ class BackupActivity : ComponentActivity() {
                 repo.serverBackupRun()
                 toast(getString(R.string.backup_server_started))
             } catch (e: Exception) {
-                toast(getString(R.string.backup_server_fail, e.message ?: ""))
+                toast(getString(R.string.backup_server_fail, ErrorText.reason(applicationContext, e)))
             }
             load()
         }
@@ -344,7 +346,7 @@ class BackupActivity : ComponentActivity() {
                 val msg = repo.serverBackupVerify()
                 toast(msg.ifBlank { getString(R.string.backup_verify_ok) })
             } catch (e: Exception) {
-                toast(getString(R.string.backup_verify_fail, e.message ?: ""))
+                toast(getString(R.string.backup_verify_fail, ErrorText.reason(applicationContext, e)))
             }
         }
     }

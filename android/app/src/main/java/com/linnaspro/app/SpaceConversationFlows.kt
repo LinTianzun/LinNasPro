@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.ContentValues
 import android.os.Build
 import android.os.Environment
@@ -77,7 +79,7 @@ internal fun SpaceActivity.openConversationSheet() {
         val loaded = try {
             withContext(Dispatchers.IO) { client.spaceConversations() }
         } catch (e: Exception) {
-            toast(getString(R.string.space_conv_load_failed, e.message ?: ""))
+            toast(getString(R.string.space_conv_load_failed, ErrorText.reason(applicationContext, e)))
             emptyList()
         }
         conversations = sortConversations(loaded)
@@ -170,7 +172,7 @@ internal fun SpaceActivity.openNewConversationSheet() {
         val peers = try {
             withContext(Dispatchers.IO) { client.spacePeers() }
         } catch (e: Exception) {
-            toast(getString(R.string.space_conv_load_failed, e.message ?: ""))
+            toast(getString(R.string.space_conv_load_failed, ErrorText.reason(applicationContext, e)))
             return@launch
         }
         // 「账号」= 其他账号(成员值即账号 key);「我的设备」= 本账号下的各台设备(成员值 dev:<account>:<deviceId>)。
@@ -258,7 +260,7 @@ internal fun SpaceActivity.createConversation(kind: NewConvKind, members: List<S
             toast(getString(R.string.space_conv_created))
             openChatFromHome(conv)
         } catch (e: Exception) {
-            toast(getString(R.string.space_conv_create_failed, e.message ?: ""))
+            toast(getString(R.string.space_conv_create_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -297,7 +299,7 @@ internal fun SpaceActivity.toggleConvPin(conv: SpaceConversation) {
             withContext(Dispatchers.IO) { client.spaceConvFlags(conv.id, pinned = !conv.pinned) }
             conversations = conversations.map { if (it.id == conv.id) it.copy(pinned = !conv.pinned) else it }
             toast(getString(if (conv.pinned) R.string.space_unpin_done else R.string.space_conv_pin))
-        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e))) }
     }
 }
 
@@ -307,7 +309,7 @@ internal fun SpaceActivity.markConvUnread(conv: SpaceConversation) {
             withContext(Dispatchers.IO) { client.spaceConvFlags(conv.id, unread = true) }
             conversations = conversations.map { if (it.id == conv.id) it.copy(unread = 1) else it }
             toast(getString(R.string.space_conv_mark_unread))
-        } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
+        } catch (e: Exception) { toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e))) }
     }
 }
 
@@ -343,7 +345,7 @@ private fun SpaceActivity.doRename(conv: SpaceConversation, title: String) {
             }
             toast(getString(R.string.space_conv_renamed))
         } catch (e: Exception) {
-            toast(getString(R.string.space_conv_rename_failed, e.message ?: ""))
+            toast(getString(R.string.space_conv_rename_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -365,7 +367,7 @@ internal fun SpaceActivity.leaveConversation(conv: SpaceConversation) {
                             if (conv.id == activeConv) goHomeConversation()
                             toast(getString(R.string.space_conv_leave_done))
                         } catch (e: Exception) {
-                            toast(getString(R.string.space_conv_op_failed, e.message ?: ""))
+                            toast(getString(R.string.space_conv_op_failed, ErrorText.reason(applicationContext, e)))
                         }
                     }
                 },
@@ -392,7 +394,7 @@ internal fun SpaceActivity.deleteConversation(conv: SpaceConversation) {
                             if (conv.id == activeConv) goHomeConversation()
                             toast(getString(R.string.space_conv_delete_done))
                         } catch (e: Exception) {
-                            toast(getString(R.string.space_conv_op_failed, e.message ?: ""))
+                            toast(getString(R.string.space_conv_op_failed, ErrorText.reason(applicationContext, e)))
                         }
                     }
                 },
@@ -432,7 +434,7 @@ internal fun SpaceActivity.bulkDownloadSelected() {
             toast(getString(R.string.space_bulk_zip_done, path))
         } catch (e: Exception) {
             hideProgress()
-            toast(getString(R.string.space_bulk_zip_failed, e.message ?: ""))
+            toast(getString(R.string.space_bulk_zip_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -523,7 +525,7 @@ private fun SpaceActivity.doForward(seqs: List<Long>, target: SpaceConversation)
             toast(getString(R.string.space_bulk_forward_done))
             switchConversation(target)
         } catch (e: Exception) {
-            toast(getString(R.string.space_bulk_forward_failed, e.message ?: ""))
+            toast(getString(R.string.space_bulk_forward_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -551,7 +553,7 @@ internal fun SpaceActivity.deleteSelected() {
                             refreshConversationsQuiet()
                             exitSelect()
                         } catch (e: Exception) {
-                            toast(getString(R.string.space_bulk_delete_failed, e.message ?: ""))
+                            toast(getString(R.string.space_bulk_delete_failed, ErrorText.reason(applicationContext, e)))
                         }
                     }
                 },

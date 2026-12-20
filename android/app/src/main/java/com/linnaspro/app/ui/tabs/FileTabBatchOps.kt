@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.tabs
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import com.linnaspro.app.SearchActivity
 import android.content.Intent
 import android.net.Uri
@@ -190,7 +192,7 @@ import java.util.Locale
                 exitSelection()
                 loadDir()
             } catch (e: Exception) {
-                host.toast(ctx.getString(R.string.ft_batch_failed, e.message ?: ""))
+                host.toast(ctx.getString(R.string.ft_batch_failed, ErrorText.reason(ctx, e)))
             }
         }
     }
@@ -229,7 +231,7 @@ import java.util.Locale
             try {
                 host.repo.mkdir(pathState.childPath(name))
                 loadDir()
-            } catch (e: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, e.message ?: "")) }
+            } catch (e: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, ErrorText.reason(ctx, e))) }
         }
     }
 
@@ -252,7 +254,7 @@ import java.util.Locale
             try {
                 host.repo.rename(vp, name)
                 loadDir()
-            } catch (e: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, e.message ?: "")) }
+            } catch (e: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, ErrorText.reason(ctx, e))) }
         }
     }
 
@@ -267,7 +269,7 @@ import java.util.Locale
                     try {
                         host.repo.delete(vp)
                         loadDir(); host.toast(ctx.getString(R.string.state_deleted))
-                    } catch (ex: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, ex.message ?: "")) }
+                    } catch (ex: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, ErrorText.reason(ctx, ex))) }
                 }
             },
         )
@@ -299,7 +301,7 @@ import java.util.Locale
                 if (move) host.repo.move(listOf(vp), dest) else host.repo.copy(listOf(vp), dest)
                 host.toast(if (move) ctx.getString(R.string.ft_moved) else ctx.getString(R.string.ft_copied))
                 loadDir()
-            } catch (e: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, e.message ?: "")) }
+            } catch (e: Exception) { host.toast(ctx.getString(R.string.vault_failed_generic, ErrorText.reason(ctx, e))) }
         }
     }
 
@@ -332,7 +334,7 @@ import java.util.Locale
             val id = try {
                 host.repo.archiveExtract(vp, dest, subdir)
             } catch (ex: Exception) {
-                host.toast(ctx.getString(R.string.ft_extract_failed, ex.message ?: ctx.getString(R.string.vc_unknown)))
+                host.toast(ctx.getString(R.string.ft_extract_failed, ErrorText.friendlyText(ctx, ex, R.string.vc_unknown)))
                 return@launch
             }
             host.toast(ctx.getString(R.string.ft_extract_started, subdir))
@@ -342,7 +344,7 @@ import java.util.Locale
                 val st = try {
                     host.repo.archiveExtractStatus(id)
                 } catch (ex: Exception) {
-                    host.toast(ctx.getString(R.string.ft_extract_status_failed, ex.message ?: ctx.getString(R.string.vc_unknown)))
+                    host.toast(ctx.getString(R.string.ft_extract_status_failed, ErrorText.friendlyText(ctx, ex, R.string.vc_unknown)))
                     return@launch
                 }
                 when (st.state) {
@@ -377,7 +379,7 @@ import java.util.Locale
             val info = try {
                 host.repo.info(vp)
             } catch (ex: Exception) {
-                host.toast(ctx.getString(R.string.ft_info_read_failed, ex.message ?: ""))
+                host.toast(ctx.getString(R.string.ft_info_read_failed, ErrorText.reason(ctx, ex)))
                 return@launch
             }
             val fileRows = mutableListOf(
@@ -433,7 +435,7 @@ import java.util.Locale
                 host.repo.shareSpaceFile(vp, clientId = UUID.randomUUID().toString())
                 host.toast(ctx.getString(R.string.ft_shared_to_space))
             } catch (e: Exception) {
-                host.toast(ctx.getString(R.string.vc_share_failed, e.message ?: ctx.getString(R.string.vc_unknown)))
+                host.toast(ctx.getString(R.string.vc_share_failed, ErrorText.friendlyText(ctx, e, R.string.vc_unknown)))
             } finally {
                 spaceSharing.remove(vp)
             }

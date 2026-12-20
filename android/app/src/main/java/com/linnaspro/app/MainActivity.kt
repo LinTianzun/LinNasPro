@@ -5,6 +5,8 @@
 
 package com.linnaspro.app
 
+import android.os.Build
+
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
@@ -166,7 +168,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 // 纯网络异常(超时 / 连不上)与「码过期」是完全不同的处理动作。
                 toast(getString(R.string.ui_can_t_reach_the_server))
             } catch (e: Exception) {
-                toast(e.message?.takeIf { it.isNotBlank() } ?: getString(R.string.ui_server_error))
+                toast(ErrorText.reason(applicationContext, e))
             }
         }
     }
@@ -182,7 +184,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         try {
             scanLauncher.launch(opts)
         } catch (e: Exception) {
-            toast("无法打开相机:${e.message}")
+            toast(ErrorText.reason(applicationContext, e))
         }
     }
 
@@ -266,7 +268,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 toast("下载将保存到「$name」")
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                toast(ErrorText.friendlyText(this@MainActivity, e, R.string.err_generic))
+                toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
             }
         }
 
@@ -310,7 +312,7 @@ class MainActivity : AppCompatActivity(), TabHost {
                 throw e
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                toast(ErrorText.friendlyText(this@MainActivity, e, R.string.err_generic))
+                toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
             }
         }
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -381,10 +383,25 @@ class MainActivity : AppCompatActivity(), TabHost {
         consumeOpenVpath(intent)
     }
 
-    /** 处理外部带过来的 open_vpath:切到文件页并定位到该目录(仅接受 /libN 前缀)。 */
+    /**
+     * 处理 open_vpath：切到文件页并定位到该目录（仅接受 /libN 前缀）。
+     * P2-8：MainActivity 是 exported 启动入口，外部应用可显式带 extra 拉起它。
+     * 现在只信任同进程内部入口写入的 [InternalNav] 通道；旧的 Intent extra 仅在 Android 14+
+     * 且系统确认来源包名就是本应用时才兼容，其他来源一律忽略。
+     */
     private fun consumeOpenVpath(intent: Intent?) {
-        val vpath = intent?.getStringExtra("open_vpath")?.takeIf { it.startsWith("/lib") } ?: return
-        intent.removeExtra("open_vpath")
+        val fromInternal = InternalNav.consumeOpenVpath()
+        val fromLegacy = if (fromInternal == null && InternalNav.allowLegacyIntentExtra(
+                this,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) launchedFromPackage else null,
+            )
+        ) {
+            InternalNav.legacyVpathFromIntent(intent)
+        } else {
+            null
+        }
+        intent?.removeExtra("open_vpath")
+        val vpath = fromInternal ?: fromLegacy ?: return
         selectTabFor(Tab.Files)
         fileTab.navigateTo(vpath)
     }
@@ -733,6 +750,9 @@ class MainActivity : AppCompatActivity(), TabHost {
             com.linnaspro.app.ui.me.MeItem.About -> AboutActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.Connection -> ServerConnectActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.Profile -> startActivity(Intent(this, ProfileActivity::class.java))
+            // P2-2：新设备提醒复用告警中心（含新设备/空间/健康告警）；帮助页为静态说明 + 引导入口。
+            com.linnaspro.app.ui.me.MeItem.NewDeviceAlert -> startActivity(Intent(this, AlertsActivity::class.java))
+            com.linnaspro.app.ui.me.MeItem.Help -> HelpActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.Password ->
                 com.linnaspro.app.ui.settings.ChangePasswordActivity.start(this)
             else -> toast(getString(R.string.me_soon))

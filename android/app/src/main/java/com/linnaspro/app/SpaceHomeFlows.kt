@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.os.Environment
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.ui.sheet.ActionItem
@@ -34,7 +36,7 @@ internal suspend fun SpaceActivity.refreshHomeData(silent: Boolean = false) {
     val loaded = try {
         withContext(Dispatchers.IO) { client.spaceConversations() }
     } catch (e: Exception) {
-        if (!silent) toast(getString(R.string.space_conv_load_failed, e.message ?: ""))
+        if (!silent) toast(getString(R.string.space_conv_load_failed, ErrorText.reason(applicationContext, e)))
         return
     }
     conversations = sortConversations(loaded)
@@ -115,8 +117,8 @@ internal suspend fun SpaceActivity.loadStarred(silent: Boolean = false) {
         starredError = ""
         starredLoaded = true
     } catch (e: Exception) {
-        starredError = e.message ?: ""
-        if (!silent) toast(getString(R.string.space_action_failed, e.message ?: ""))
+        starredError = ErrorText.reason(applicationContext, e)
+        if (!silent) toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e)))
     } finally {
         starredLoading = false
     }
@@ -636,7 +638,7 @@ internal fun SpaceActivity.exportConversationHistory(conv: SpaceConversation) {
             val path = writeSpaceExport(getString(R.string.space_history_export_name, title), "# $title\n\n$body")
             toast(getString(R.string.space_history_export_done, path))
         } catch (e: Exception) {
-            toast(getString(R.string.space_action_failed, e.message ?: ""))
+            toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -671,7 +673,7 @@ internal fun SpaceActivity.confirmClearConversation(conv: SpaceConversation) {
                             toast(getString(R.string.space_clear_messages_done, seqs.size))
                             refreshConversationsQuiet()
                         } catch (e: Exception) {
-                            toast(getString(R.string.space_action_failed, e.message ?: ""))
+                            toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e)))
                         }
                     }
                 },

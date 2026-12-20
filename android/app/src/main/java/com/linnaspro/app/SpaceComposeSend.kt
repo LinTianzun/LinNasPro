@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.foundation.background
@@ -85,7 +87,7 @@ internal suspend fun SpaceActivity.uploadOne(uri: Uri) {
     val prepared = try {
         prepare(uri)
     } catch (e: Exception) {
-        toast(getString(R.string.space_read_file_failed, e.message ?: ""))
+        toast(getString(R.string.space_read_file_failed, ErrorText.reason(applicationContext, e)))
         return
     }
     val text = inputText.trim()
@@ -179,7 +181,7 @@ internal fun SpaceActivity.retryPending(p: SpaceActivity.PendingSend) {
             cursor = maxOf(cursor, m.seq)
             reportRead()
         } catch (e: Exception) {
-            toast(getString(R.string.space_retry_failed, e.message ?: ""))
+            toast(getString(R.string.space_retry_failed, ErrorText.reason(applicationContext, e)))
         } finally {
             hideProgress()
             sending = false
@@ -295,7 +297,7 @@ internal suspend fun SpaceActivity.loadLatest() {
         loaded = true
         reportRead()
     } catch (e: Exception) {
-        toast(getString(R.string.space_load_failed, e.message ?: ""))
+        toast(getString(R.string.space_load_failed, ErrorText.reason(applicationContext, e)))
     }
 }
 

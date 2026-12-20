@@ -1,4 +1,6 @@
 package com.linnaspro.app.ui.settings
+
+import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.compose.LinNasType
 
 import android.content.Context
@@ -113,7 +115,7 @@ class ChangePasswordActivity : ComponentActivity() {
                 finish()
             } catch (e: Exception) {
                 errorRes = null
-                toast(getString(R.string.me_pw_fail, e.message ?: ""))
+                toast(getString(R.string.me_pw_fail, ErrorText.reason(applicationContext, e)))
             } finally {
                 busy = false
             }

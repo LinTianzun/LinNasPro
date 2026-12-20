@@ -186,7 +186,7 @@ class LoginActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 state.loginEnabled = true
                 ErrorText.logError(e)
-                state.error = ErrorText.friendlyText(this@LoginActivity, e, R.string.err_generic)
+                state.error = ErrorText.friendlyText(applicationContext, e, R.string.err_generic)
             }
         }
     }

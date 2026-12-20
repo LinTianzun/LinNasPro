@@ -97,13 +97,13 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.LibraryAdmin, R.string.me_item_library_admin),
         MeRow(MeItem.Storage, R.string.me_item_storage),
         MeRow(MeItem.Maintenance, R.string.me_item_maintenance),
-        MeRow(MeItem.Tasks, R.string.me_item_tasks, enabled = false),
     )),
     MeGroup(R.string.me_group_account, listOf(
         MeRow(MeItem.Profile, R.string.profile_me_item),
         MeRow(MeItem.Password, R.string.me_item_password),
         MeRow(MeItem.Biometric, R.string.me_item_biometric),
-        MeRow(MeItem.NewDeviceAlert, R.string.me_item_new_device, enabled = false),
+        // P2-2:新设备提醒复用告警中心,不再置灰占位。
+        MeRow(MeItem.NewDeviceAlert, R.string.me_item_new_device),
     )),
     MeGroup(R.string.me_group_appearance, listOf(
         MeRow(MeItem.Appearance, R.string.me_item_appearance),
@@ -115,7 +115,8 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.VersionCheck, R.string.me_item_version_check),
         MeRow(MeItem.About, R.string.me_item_about),
         MeRow(MeItem.Guide, R.string.me_item_guide),
-        MeRow(MeItem.Help, R.string.me_item_help, enabled = false),
+        // P2-2:帮助页改为真实静态说明页,不再置灰占位。
+        MeRow(MeItem.Help, R.string.me_item_help),
     )),
 ).map { g -> if (isAdmin) g else g.copy(rows = g.rows.filter { !it.item.adminOnly }) }
 

@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
@@ -69,7 +71,7 @@ internal fun VaultActivity.loadSeries(after: (List<VaultSeries>) -> Unit = {}) {
         val list = try {
             withContext(Dispatchers.IO) { client.vaultSeriesList(user, token) }
         } catch (e: Exception) {
-            toast(getString(R.string.vault_series_load_failed, e.message ?: ""))
+            toast(getString(R.string.vault_series_load_failed, ErrorText.reason(applicationContext, e)))
             emptyList()
         }
         ui.seriesLoaded = true

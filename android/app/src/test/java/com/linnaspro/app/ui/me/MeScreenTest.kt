@@ -33,12 +33,15 @@ class MeScreenTest {
     }
 
     @Test
-    fun placeholdersAreGreyedOutNotRemoved() {
+    fun noGreyedPlaceholdersAndDeadTasksEntryRemoved() {
+        // P2-2：新设备提醒复用告警中心、帮助改为静态帮助页；后台任务入口暂未实现，从列表移除。
         val rows = buildGroups(isAdmin = true).flatMap { it.rows }
         val disabled = rows.filter { !it.enabled }.map { it.item }.toSet()
-        assertEquals(setOf(MeItem.Tasks, MeItem.NewDeviceAlert, MeItem.Help), disabled)
-        // 置灰项仍在列表里(只显示「即将到来」),功能入口不消失
-        assertTrue(rows.any { it.item == MeItem.Tasks })
+        assertTrue("不应再保留置灰占位入口: $disabled", disabled.isEmpty())
+        val items = rows.map { it.item }
+        assertTrue(items.contains(MeItem.NewDeviceAlert))
+        assertTrue(items.contains(MeItem.Help))
+        assertFalse("未实现的后台任务入口不应出现在成品列表中", items.contains(MeItem.Tasks))
     }
 
     @Test

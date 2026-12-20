@@ -5,6 +5,8 @@
 
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -99,7 +101,7 @@ class VaultActivity : AppCompatActivity() {
                     } catch (e: Exception) {
                         // 单个文件失败不再拖垮整批:记下原因继续下一个。
                         if (e is kotlinx.coroutines.CancellationException) throw e
-                        toast(getString(R.string.vault_upload_failed, "$name: ${e.message ?: ""}"))
+                        toast(getString(R.string.vault_upload_failed, "$name: ${ErrorText.reason(applicationContext, e)}"))
                     } finally {
                         hideProgress()
                     }
@@ -288,7 +290,7 @@ class VaultActivity : AppCompatActivity() {
     private fun enter() {
         lifecycleScope.launch {
             val st = try { withContext(Dispatchers.IO) { client.vaultStatus() } } catch (e: Exception) {
-                toast(getString(R.string.vault_connect_failed, e.message ?: "")); finish(); return@launch
+                toast(getString(R.string.vault_connect_failed, ErrorText.reason(applicationContext, e))); finish(); return@launch
             }
             val exists = st.optBoolean("exists")
             if (!exists) { promptSetup(); return@launch }

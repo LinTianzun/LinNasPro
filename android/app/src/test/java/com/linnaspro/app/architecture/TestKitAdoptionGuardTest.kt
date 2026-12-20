@@ -44,6 +44,7 @@ class TestKitAdoptionGuardTest {
         "ui/version/VersionScreenTest.kt",
         "ui/trash/TrashScreenTest.kt",
         "ui/transfers/TransferScreenRenderTest.kt",
+        "P2FlowsTest.kt",
     )
 
     /**

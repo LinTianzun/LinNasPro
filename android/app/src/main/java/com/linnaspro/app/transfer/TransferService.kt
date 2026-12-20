@@ -1,5 +1,7 @@
 package com.linnaspro.app.transfer
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -411,7 +413,7 @@ class TransferService : Service() {
             if (treeUri.isNotBlank()) {
                 outputUri?.let { runCatching { DocumentsContract.deleteDocument(contentResolver, it) } }
             }
-            val msg = e.message ?: e.javaClass.simpleName
+            val msg = ErrorText.reason(this, e)
             val saved = if (treeUri.isBlank()) (part?.length() ?: 0L) else 0L
             TransferStore.get(this, id)?.let {
                 if (it.state != TransferStore.ST_CANCELLED) {

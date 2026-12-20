@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.home
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Context
 import com.linnaspro.app.Prefs
 import com.linnaspro.app.data.NasRepository
@@ -110,7 +112,7 @@ class HomeTabController(
                     }
                 }
             } catch (e: Exception) {
-                onError(e.message ?: "")
+                onError(ErrorText.reason(ctx, e))
             }
         }
     }

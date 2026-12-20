@@ -61,7 +61,7 @@ class NotificationCenterActivity : ScreenScaffold() {
                 loading = false
             }.onFailure { e ->
                 ErrorText.logError(e)
-                error = ErrorText.friendlyText(this@NotificationCenterActivity, e, R.string.notify_read_failed_body)
+                error = ErrorText.friendlyText(applicationContext, e, R.string.notify_read_failed_body)
                 loading = false
             }
         }

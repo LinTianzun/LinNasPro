@@ -1,4 +1,6 @@
 package com.linnaspro.app
+
+import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState
@@ -53,6 +55,7 @@ class SearchActivity : ComponentActivity() {
             val parent = hit.vpath.substringBeforeLast('/', "")
             if (parent.isNotEmpty()) {
                 items += ActionItem(getString(R.string.search_action_open_parent), iconRes = R.drawable.ic_folder) {
+                    InternalNav.requestOpenVpath(parent)
                     startActivity(
                         Intent(this@SearchActivity, MainActivity::class.java)
                             .putExtra("open_vpath", parent)
@@ -173,7 +176,7 @@ class SearchActivity : ComponentActivity() {
             } catch (e: Exception) {
                 if (token == searchToken) {
                     state.results = emptyList()
-                    state.error = e.message ?: getString(R.string.search_failed)
+                    state.error = ErrorText.friendlyText(applicationContext, e, R.string.search_failed)
                 }
             } finally {
                 if (token == searchToken) state.loading = false
@@ -189,6 +192,8 @@ class SearchActivity : ComponentActivity() {
         }
         // 目录:直接回主页面并定位到该目录(收藏页用的是同一条 open_vpath 通道)。
         // 早期实现只把路径写剪贴板 + Toast,用户以为「点了没反应」。
+        // P2-8: 先写入同进程内部通道,MainActivity 不再信任外部 Intent extra。
+        InternalNav.requestOpenVpath(vpath)
         startActivity(
             Intent(this, MainActivity::class.java)
                 .putExtra("open_vpath", vpath)

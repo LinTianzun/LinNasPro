@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.ui.sheet.FsDirAction
@@ -58,7 +60,7 @@ fun AppCompatActivity.showAddLibrarySheet(onAdded: () -> Unit = {}) {
             client.fsDirs(p)
         } catch (e: Exception) {
             throw IllegalStateException(
-                if (p.isEmpty()) "读取失败: ${e.message}" else "路径不存在或不可读: ${e.message}",
+                if (p.isEmpty()) ErrorText.reason(e) else ErrorText.reason(e),
             )
         }
         val out = ArrayList<FsDirRow>()
@@ -98,7 +100,7 @@ fun AppCompatActivity.showAddLibrarySheet(onAdded: () -> Unit = {}) {
                 toast("已添加 $nm")
                 onAdded()
             } catch (e: Exception) {
-                toast("添加失败: ${e.message}")
+                toast(ErrorText.reason(applicationContext, e))
             }
         }
     }
@@ -118,7 +120,7 @@ fun AppCompatActivity.showAddLibrarySheet(onAdded: () -> Unit = {}) {
                 sheets.dismiss()
                 openPicker(base)
             } catch (e: Exception) {
-                toast("创建失败: ${e.message}")
+                toast(ErrorText.reason(applicationContext, e))
             }
         }
     }

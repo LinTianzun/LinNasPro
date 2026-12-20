@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -98,7 +100,7 @@ class WolActivity : ComponentActivity() {
                             toast(getString(R.string.state_saved))
                             load()
                         } catch (e: Exception) {
-                            toast(getString(R.string.save_failed, e.message))
+                            toast(getString(R.string.save_failed, ErrorText.reason(applicationContext, e)))
                         }
                     }
                 },
@@ -118,7 +120,7 @@ class WolActivity : ComponentActivity() {
                                 toast(getString(R.string.state_deleted))
                                 load()
                             } catch (e: Exception) {
-                                toast(getString(R.string.delete_failed, e.message))
+                                toast(getString(R.string.delete_failed, ErrorText.reason(applicationContext, e)))
                             }
                         }
                     },
@@ -138,7 +140,7 @@ class WolActivity : ComponentActivity() {
                 hosts = repo.wolList()
             } catch (e: Exception) {
                 hosts = emptyList()
-                error = e.message ?: getString(R.string.ui_couldn_t_load_the_wake)
+                error = ErrorText.friendlyText(applicationContext, e, R.string.ui_couldn_t_load_the_wake)
             } finally {
                 loading = false
             }
@@ -151,7 +153,7 @@ class WolActivity : ComponentActivity() {
                 repo.wolSend(h.mac)
                 toast(getString(R.string.wol_sent, h.mac))
             } catch (e: Exception) {
-                toast(getString(R.string.wol_send_failed, e.message))
+                toast(getString(R.string.wol_send_failed, ErrorText.reason(applicationContext, e)))
             }
         }
     }

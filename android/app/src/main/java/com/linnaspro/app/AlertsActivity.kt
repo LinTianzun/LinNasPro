@@ -51,7 +51,7 @@ class AlertsActivity : ScreenScaffold() {
                 withContext(Dispatchers.IO) { client.alerts() }
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                errorState.value = ErrorText.friendlyText(this@AlertsActivity, e, R.string.alerts_read_failed_body)
+                errorState.value = ErrorText.friendlyText(applicationContext, e, R.string.alerts_read_failed_body)
                 loadingState.value = false
                 return@launch
             }
@@ -127,7 +127,7 @@ class AlertsActivity : ScreenScaffold() {
                     load()
                 } catch (e: Exception) {
                     ErrorText.logError(e)
-                    toast(ErrorText.friendlyText(this@AlertsActivity, e, R.string.err_generic))
+                    toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
                 }
             }
             return
@@ -163,7 +163,7 @@ class AlertsActivity : ScreenScaffold() {
                 load()
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                toast(ErrorText.friendlyText(this@AlertsActivity, e, R.string.err_generic))
+                toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
             }
         }
     }

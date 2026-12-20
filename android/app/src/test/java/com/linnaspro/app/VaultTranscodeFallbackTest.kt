@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * 保险箱视频转码兜底(Android 侧)。
@@ -53,5 +54,43 @@ class VaultTranscodeFallbackTest {
         assertTrue(isVaultVpath(VAULT_PREFIX + "movies/a.mkv"))
         assertFalse(isVaultVpath("/lib0/movies/a.mkv"))
         assertFalse(isVaultVpath("/api/temp?sid=abc"))
+    }
+
+    private fun readMain(name: String): String {
+        val candidates = listOf(
+            "src/main/java/com/linnaspro/app",
+            "app/src/main/java/com/linnaspro/app",
+            "../app/src/main/java/com/linnaspro/app",
+        )
+        val dir = candidates.map(::File).firstOrNull { it.isDirectory }
+            ?: error("找不到 Android 主源码目录: " + File(".").absolutePath)
+        return File(dir, name).readText()
+    }
+
+    @Test
+    fun `保险箱视频先走直链，播放失败才在兜底里导出临时源`() {
+        val src = readMain("PlayerProgressTranscode.kt")
+        val start = src.indexOf("internal fun PlayerController.prepareMediaEx(")
+        val end = src.indexOf("internal fun PlayerController.tryPlaybackFallback(")
+        assertTrue("找不到 prepareMediaEx / tryPlaybackFallback", start >= 0 && end > start)
+        val body = src.substring(start, end)
+        // 2.4.103 回归:prepareMediaEx 对保险箱视频一律 startVaultTranscode,大文件导出 5 分钟,
+        // 能直链播的也要等满且 60s 超时后失败。主路径必须不再直接导出。
+        assertFalse("prepareMediaEx 不应再对保险箱视频预先整文件导出", body.contains("startVaultTranscode("))
+        assertTrue("prepareMediaEx 必须解析保险箱直链", body.contains("vaultUrlFor(vp)"))
+        assertTrue(
+            "兜底第二级必须调用 startVaultTranscode 导出临时源",
+            src.contains("startVaultTranscode(vp, pos, currentSubtitleUrl)"),
+        )
+    }
+
+    @Test
+    fun `保险箱导出请求使用长超时客户端，不再被60秒掐断`() {
+        val src = readMain("ClientVault.kt")
+        val start = src.indexOf("internal fun LinNasProClient.vaultTempUrl(")
+        assertTrue("找不到 vaultTempUrl", start >= 0)
+        val body = src.substring(start, start + 1600.coerceAtMost(src.length - start))
+        assertTrue("vaultTempUrl 应使用放宽读超时的派生客户端", body.contains("readTimeout(30,"))
+        assertTrue("vaultTempUrl 应走长超时客户端而不是共享 60s 超时的 http", body.contains("longHttp.newCall(req)"))
     }
 }

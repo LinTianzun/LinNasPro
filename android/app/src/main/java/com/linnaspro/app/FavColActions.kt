@@ -143,6 +143,7 @@ import com.linnaspro.app.compose.LinNasType
     }
 
     internal fun FavColActivity.openInFilePage(vpath: String) {
+        InternalNav.requestOpenVpath(vpath)
         startActivity(
             Intent(this, com.linnaspro.app.MainActivity::class.java)
                 .putExtra("open_vpath", vpath)

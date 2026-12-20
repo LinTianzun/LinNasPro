@@ -5,6 +5,8 @@
 
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -281,7 +283,7 @@ import java.io.File
             val info = try {
                 withContext(Dispatchers.IO) { client.vaultInfo(token, rel) }
             } catch (ex: Exception) {
-                toast(getString(R.string.vault_info_failed, ex.message ?: ""))
+                toast(getString(R.string.vault_info_failed, ErrorText.reason(applicationContext, ex)))
                 return@launch
             }
             val name = info.optString("name").ifBlank { e.name }

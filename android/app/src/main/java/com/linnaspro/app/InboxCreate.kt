@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -127,7 +129,7 @@ internal fun InboxActivity.submitCreate(targetVpath: String, values: List<String
             }
         } catch (e: Exception) {
             ui.busy = false
-            toast(getString(R.string.inbox_create_failed, e.message.orEmpty()))
+            toast(getString(R.string.inbox_create_failed, ErrorText.reason(applicationContext, e)))
             return@launch
         }
         ui.busy = false

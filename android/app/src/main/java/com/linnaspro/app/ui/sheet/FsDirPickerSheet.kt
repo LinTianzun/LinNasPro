@@ -1,5 +1,9 @@
 package com.linnaspro.app.ui.sheet
 
+import com.linnaspro.app.LinNasProApp
+
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -103,7 +107,7 @@ fun FsDirPickerPanel(state: FsDirPickerState, onDismiss: () -> Unit) {
         val loaded = try {
             state.load(path)
         } catch (e: Exception) {
-            error = e.message ?: ""
+            error = ErrorText.reason(LinNasProApp.instance ?: return@LaunchedEffect, e)
             emptyList()
         }
         rows = loaded

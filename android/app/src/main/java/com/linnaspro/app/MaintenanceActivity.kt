@@ -55,7 +55,7 @@ class MaintenanceActivity : ScreenScaffold() {
             } catch (e: Exception) {
                 loadingState.value = false
                 ErrorText.logError(e)
-                errorState.value = ErrorText.friendlyText(this@MaintenanceActivity, e, R.string.maint_read_failed_body)
+                errorState.value = ErrorText.friendlyText(applicationContext, e, R.string.maint_read_failed_body)
                 return@launch
             }
             settings = info
@@ -211,7 +211,7 @@ class MaintenanceActivity : ScreenScaffold() {
                                     load()
                                 } catch (e: Exception) {
                                     ErrorText.logError(e)
-                                    toast(ErrorText.friendlyText(this@MaintenanceActivity, e, R.string.err_generic))
+                                    toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
                                 }
                             }
                         },
@@ -240,7 +240,7 @@ class MaintenanceActivity : ScreenScaffold() {
                 load()
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                toast(ErrorText.friendlyText(this@MaintenanceActivity, e, R.string.err_generic))
+                toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
             }
         }
     }
@@ -253,7 +253,7 @@ class MaintenanceActivity : ScreenScaffold() {
                 load()
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                toast(ErrorText.friendlyText(this@MaintenanceActivity, e, R.string.err_generic))
+                toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
             }
         }
     }

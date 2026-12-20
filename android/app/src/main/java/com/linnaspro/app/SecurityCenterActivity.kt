@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -123,7 +125,7 @@ class SecurityCenterActivity : ComponentActivity() {
                 state.unreadAlerts = unread
                 state.error = null
             } catch (e: Exception) {
-                state.error = e.message ?: getString(R.string.security_load_failed)
+                state.error = ErrorText.friendlyText(applicationContext, e, R.string.security_load_failed)
             } finally {
                 state.loading = false
             }

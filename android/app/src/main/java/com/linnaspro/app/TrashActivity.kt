@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
@@ -75,7 +77,7 @@ class TrashActivity : AppCompatActivity() {
             val items = try {
                 withContext(Dispatchers.IO) { client.trash("") }
             } catch (e: Exception) {
-                toast(getString(R.string.trash_load_failed, e.message.orEmpty()))
+                toast(getString(R.string.trash_load_failed, ErrorText.reason(applicationContext, e)))
                 return@launch
             }
             rawItems = items
@@ -150,7 +152,7 @@ class TrashActivity : AppCompatActivity() {
                 toast(getString(R.string.trash_restored_to, dst.ifBlank { it.name }))
                 loadList()
             } catch (e: Exception) {
-                toast(getString(R.string.trash_restore_failed, e.message.orEmpty()))
+                toast(getString(R.string.trash_restore_failed, ErrorText.reason(applicationContext, e)))
             }
         }
     }
@@ -192,7 +194,7 @@ class TrashActivity : AppCompatActivity() {
                                 toast(getString(R.string.trash_deleted_one, it.name))
                                 loadList()
                             } catch (e: Exception) {
-                                toast(getString(R.string.trash_delete_failed, e.message.orEmpty()))
+                                toast(getString(R.string.trash_delete_failed, ErrorText.reason(applicationContext, e)))
                             }
                         }
                     },
@@ -232,7 +234,7 @@ class TrashActivity : AppCompatActivity() {
                 toast(getString(R.string.trash_emptied, n))
                 loadList()
             } catch (e: Exception) {
-                toast(getString(R.string.trash_empty_failed, e.message.orEmpty()))
+                toast(getString(R.string.trash_empty_failed, ErrorText.reason(applicationContext, e)))
             }
         }
     }

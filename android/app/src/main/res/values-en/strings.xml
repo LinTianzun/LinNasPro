@@ -2412,6 +2412,7 @@
     <string name="space_export_reply_quote">> Reply: %1$s</string>
     <string name="space_export_attachment_line">- [Attachment] %1$s</string>
     <string name="ui_playback_local_cache_failed_online">Local cache playback failed, trying online playback</string>
+    <string name="ui_playback_vault_preparing">Preparing this vault video for transcoding, please wait…</string>
     <string name="space_link_copied">Link copied</string>
     <string name="space_action_copy_link">Copy link</string>
     <string name="space_sessions_filter_hint">Filter conversations…</string>
@@ -2427,5 +2428,18 @@
     <string name="space_archive_import">Import</string>
     <string name="space_archive_import_invalid">No archives to import (pick an archives_*.json file)</string>
     <string name="space_archive_imported">Imported %1$d archives</string>
-</resources>
+    <!-- P2-2 help screen / P2-8 cleartext warning -->
+    <string name="help_title">Help &amp; feedback</string>
+    <string name="help_intro">FAQ and usage notes. Check the onboarding guide first if you are new.</string>
+    <string name="help_connect_title">Connect to server</string>
+    <string name="help_connect_body">On first launch go to Me → Connect to server to pair by QR code or enter the address manually. On a LAN, enable TLS on the server and switch to https:// to avoid sending tokens in plain text.</string>
+    <string name="help_transfer_title">Upload &amp; download</string>
+    <string name="help_transfer_body">The Files tab supports new folders, upload, download, zip and sharing; offline cache lives under Me → Offline cache.</string>
+    <string name="help_space_title">Conversation Space</string>
+    <string name="help_space_body">Sign in with the same account on phone and PC to exchange messages and files via Me → Conversation Space; stars and archives sync on the server per account.</string>
+    <string name="help_security_title">Privacy &amp; security</string>
+    <string name="help_security_body">Vault content is stored encrypted; with fingerprint or biometrics enabled, opening the vault asks for verification again. Check Me → Security Center for anomalies.</string>
+    <string name="help_open_guide">Open onboarding guide</string>
+    <string name="settings_cleartext_warn_title">Using plain HTTP</string>
+    <string name="settings_cleartext_warn_body">Tokens and file contents are unencrypted on the LAN. Enable TLS on the server and use an https:// address.</string></resources>
 

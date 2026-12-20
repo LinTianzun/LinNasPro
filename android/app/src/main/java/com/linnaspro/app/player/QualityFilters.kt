@@ -5,6 +5,8 @@
 
 package com.linnaspro.app.player
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -367,7 +369,7 @@ internal fun LinNasProClient.applyQualityFilters(
             }
         }
     } catch (e: Exception) {
-        FilterApplyResult.Error("", e.message.orEmpty())
+        FilterApplyResult.Error("", ErrorText.reason(e))
     }
 }
 

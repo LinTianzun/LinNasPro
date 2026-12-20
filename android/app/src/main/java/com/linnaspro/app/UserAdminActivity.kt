@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
@@ -64,7 +66,7 @@ class UserAdminActivity : ScreenScaffold() {
             val list = try {
                 withContext(Dispatchers.IO) { client.users() }
             } catch (e: Exception) {
-                errorState.value = e.message ?: getString(R.string.user_read_failed_body)
+                errorState.value = ErrorText.friendlyText(applicationContext, e, R.string.user_read_failed_body)
                 loadingState.value = false
                 return@launch
             }
@@ -139,7 +141,7 @@ class UserAdminActivity : ScreenScaffold() {
                                     toast(getString(R.string.user_created, u))
                                     load()
                                 } catch (e: Exception) {
-                                    toast(getString(R.string.create_failed, e.message ?: ""))
+                                    toast(getString(R.string.create_failed, ErrorText.reason(applicationContext, e)))
                                 }
                             }
                         },
@@ -174,7 +176,7 @@ class UserAdminActivity : ScreenScaffold() {
                                     toast(getString(R.string.state_saved))
                                     load()
                                 } catch (e: Exception) {
-                                    toast(getString(R.string.save_failed, e.message ?: ""))
+                                    toast(getString(R.string.save_failed, ErrorText.reason(applicationContext, e)))
                                 }
                             }
                         },
@@ -189,7 +191,7 @@ class UserAdminActivity : ScreenScaffold() {
                                     }
                                     load()
                                 } catch (e: Exception) {
-                                    toast(getString(R.string.save_failed, e.message ?: ""))
+                                    toast(getString(R.string.save_failed, ErrorText.reason(applicationContext, e)))
                                 }
                             }
                         },
@@ -217,7 +219,7 @@ class UserAdminActivity : ScreenScaffold() {
                                 toast(getString(R.string.state_deleted))
                                 load()
                             } catch (e: Exception) {
-                                toast(getString(R.string.delete_failed, e.message ?: ""))
+                                toast(getString(R.string.delete_failed, ErrorText.reason(applicationContext, e)))
                             }
                         }
                     },

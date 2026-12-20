@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -88,7 +90,7 @@ class ProfileActivity : ScreenScaffold() {
                 cropZoom.value = 1f
                 cropSource.value = bitmap
             } catch (e: Exception) {
-                Snack.show(e.message ?: getString(R.string.profile_local_read_failed))
+                Snack.show(ErrorText.friendlyText(applicationContext, e, R.string.profile_local_read_failed))
             }
         }
     }
@@ -106,7 +108,7 @@ class ProfileActivity : ScreenScaffold() {
             try {
                 profile.value = withContext(Dispatchers.IO) { apiClient.profile() }
             } catch (e: Exception) {
-                Snack.show(e.message ?: getString(R.string.read_failed_title))
+                Snack.show(ErrorText.friendlyText(applicationContext, e, R.string.read_failed_title))
             }
         }
     }
@@ -132,7 +134,7 @@ class ProfileActivity : ScreenScaffold() {
                 load()
                 Snack.show(getString(R.string.profile_saved))
             } catch (e: Exception) {
-                Snack.show(e.message ?: getString(R.string.read_failed_title))
+                Snack.show(ErrorText.friendlyText(applicationContext, e, R.string.read_failed_title))
             } finally {
                 busy.value = false
             }
@@ -153,7 +155,7 @@ class ProfileActivity : ScreenScaffold() {
                 cropSource.value = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 if (cropSource.value == null) Snack.show(getString(R.string.read_failed_title))
             } catch (e: Exception) {
-                Snack.show(e.message ?: getString(R.string.read_failed_title))
+                Snack.show(ErrorText.friendlyText(applicationContext, e, R.string.read_failed_title))
             }
         }
     }
@@ -170,7 +172,7 @@ class ProfileActivity : ScreenScaffold() {
                 load()
                 Snack.show(getString(R.string.profile_upload_done))
             } catch (e: Exception) {
-                Snack.show(e.message ?: getString(R.string.read_failed_title))
+                Snack.show(ErrorText.friendlyText(applicationContext, e, R.string.read_failed_title))
             } finally {
                 busy.value = false
             }
@@ -186,7 +188,7 @@ class ProfileActivity : ScreenScaffold() {
                 load()
                 Snack.show(getString(R.string.profile_reset_done))
             } catch (e: Exception) {
-                Snack.show(e.message ?: getString(R.string.read_failed_title))
+                Snack.show(ErrorText.friendlyText(applicationContext, e, R.string.read_failed_title))
             } finally {
                 busy.value = false
             }

@@ -5,6 +5,8 @@
 
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -138,10 +140,10 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
                         vaultPath = vaultParentPath(vaultPath)
                         loadList()
                     } else {
-                        toast(getString(R.string.vault_read_failed, e.message ?: ""))
+                        toast(getString(R.string.vault_read_failed, ErrorText.reason(applicationContext, e)))
                     }
                 } else {
-                    toast(getString(R.string.vault_read_failed, e.message ?: ""))
+                    toast(getString(R.string.vault_read_failed, ErrorText.reason(applicationContext, e)))
                 }
                 return@launch
             }
@@ -212,7 +214,7 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
                     toast(getString(R.string.vault_session_expired))
                     promptUnlock()
                 } else {
-                    toast(getString(R.string.vault_read_failed, e.message ?: ""))
+                    toast(getString(R.string.vault_read_failed, ErrorText.reason(applicationContext, e)))
                 }
                 return@launch
             }
@@ -346,7 +348,7 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
                                 withContext(Dispatchers.IO) { client.vaultMkdir(token, vaultJoin(vaultPath, nm)) }
                                 toast(getString(R.string.vault_created_named, nm))
                                 loadList()
-                            } catch (e: Exception) { toast(getString(R.string.vault_create_failed, e.message ?: "")) }
+                            } catch (e: Exception) { toast(getString(R.string.vault_create_failed, ErrorText.reason(applicationContext, e))) }
                         }
                     },
                 ),
@@ -390,7 +392,7 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
                                     BiometricGate.clearSecret(this@showChangePassword, vaultPwKey())
                                     showLocked()
                                     promptUnlock()
-                                } catch (e: Exception) { toast(getString(R.string.vault_modify_failed, e.message ?: "")) }
+                                } catch (e: Exception) { toast(getString(R.string.vault_modify_failed, ErrorText.reason(applicationContext, e))) }
                             }
                         },
                         FormAction(getString(R.string.action_cancel)) { _, _ -> sheets.dismiss() },

@@ -61,7 +61,7 @@ class DevicesActivity : ScreenScaffold() {
                 withContext(Dispatchers.IO) { client.devices() }
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                errorState.value = ErrorText.friendlyText(this@DevicesActivity, e, R.string.devices_read_failed_body)
+                errorState.value = ErrorText.friendlyText(applicationContext, e, R.string.devices_read_failed_body)
                 loadingState.value = false
                 return@launch
             }
@@ -213,7 +213,7 @@ class DevicesActivity : ScreenScaffold() {
                 load()
             } catch (e: Exception) {
                 ErrorText.logError(e)
-                toast(ErrorText.friendlyText(this@DevicesActivity, e, R.string.err_generic))
+                toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
             }
         }
     }
@@ -251,7 +251,7 @@ class DevicesActivity : ScreenScaffold() {
                                 load()
                             } catch (e: Exception) {
                                 ErrorText.logError(e)
-                                toast(ErrorText.friendlyText(this@DevicesActivity, e, R.string.err_generic))
+                                toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
                             }
                         }
                     },
@@ -278,7 +278,7 @@ class DevicesActivity : ScreenScaffold() {
                                 load()
                             } catch (e: Exception) {
                                 ErrorText.logError(e)
-                                toast(ErrorText.friendlyText(this@DevicesActivity, e, R.string.err_generic))
+                                toast(ErrorText.friendlyText(applicationContext, e, R.string.err_generic))
                             }
                         }
                     },

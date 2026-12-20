@@ -1,4 +1,6 @@
 package com.linnaspro.app
+
+import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.compose.LinNasAccents
 import com.linnaspro.app.ui.sheet.SheetHost
 import com.linnaspro.app.ui.sheet.InfoSheet
@@ -171,7 +173,7 @@ class StorageActivity : ScreenScaffold() {
                     if (i % 5 == 0) load()
                 }
             } catch (e: Exception) {
-                toast(getString(R.string.storage_scan_start_failed, e.message ?: ""))
+                toast(getString(R.string.storage_scan_start_failed, ErrorText.reason(applicationContext, e)))
             }
         }
     }

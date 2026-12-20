@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.tabs
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import com.linnaspro.app.SearchActivity
 
 import android.content.Intent
@@ -514,7 +516,7 @@ class FileTabController(
                     }
                     return@launch
                 }
-                host.toast(ctx.getString(R.string.ft_load_failed, e.message ?: ""))
+                host.toast(ctx.getString(R.string.ft_load_failed, ErrorText.reason(ctx, e)))
             }
         }
     }
@@ -882,7 +884,7 @@ class FileTabController(
             val hits = try {
                 host.repo.searchContent(q)
             } catch (e: Exception) {
-                host.toast(ctx.getString(R.string.ft_search_failed, e.message ?: ""))
+                host.toast(ctx.getString(R.string.ft_search_failed, ErrorText.reason(ctx, e)))
                 return@launch
             }
             listSheet = ListSheetState(

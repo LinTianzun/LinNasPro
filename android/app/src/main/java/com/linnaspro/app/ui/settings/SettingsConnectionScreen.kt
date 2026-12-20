@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,6 +121,35 @@ fun SettingsConnectionScreen(
             if (onQrPair != null) {
                 HorizontalDivider(color = colors.outline, thickness = 1.dp, modifier = Modifier.padding(start = 72.dp))
                 SettingsChevronRow(R.drawable.ic_grid, stringResource(R.string.settings_qr_pair), onQrPair)
+            }
+        }
+
+        // P2-8：HTTP 明文连接风险提示（tlsEnabled=false 时展示，引导用户改用 https://）。
+        if (!state.tlsEnabled && state.serverTitle.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.danger.copy(alpha = 0.10f))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                SettingsIconTile(R.drawable.ic_shield)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(
+                        stringResource(R.string.settings_cleartext_warn_title),
+                        fontSize = LinNasType.BODY_SMALL.sp,
+                        color = colors.danger,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        stringResource(R.string.settings_cleartext_warn_body),
+                        fontSize = LinNasType.CAPTION.sp,
+                        color = colors.textDim,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
             }
         }
 

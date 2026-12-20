@@ -1,5 +1,7 @@
 package com.linnaspro.app.upload
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -490,7 +492,7 @@ class UploadService : Service() {
                 ctrl.uploadId?.let { id -> runCatching { client.abortUpload(id) } }
             } else {
                 // 只标记这一个任务失败:其余文件继续跑,文件页可批量重试。
-                task.state = "$ST_FAILED: ${e.message ?: e.javaClass.simpleName}"
+                task.state = "$ST_FAILED: ${ErrorText.reason(this, e)}"
             }
         }
         task.ctrl = null

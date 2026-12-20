@@ -182,7 +182,7 @@ fun MediaHeaderBar(
                 IconButton(
                     onClick = { onViewMode(if (state.viewMode == "grid") "list" else "grid") },
                     // 30dp 的点击区偏小,补到 40dp 无障碍下限
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         painter = painterResource(if (state.viewMode == "grid") R.drawable.ic_list else R.drawable.ic_grid),

@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.tabs
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import com.linnaspro.app.SearchActivity
 import android.content.Intent
 import android.net.Uri
@@ -179,7 +181,7 @@ import java.util.Locale
             val entries = try {
                 host.repo.ls(path).entries
             } catch (e: Exception) {
-                if (dirPicker?.path == path) dirPicker = dirPicker?.copy(loading = false, error = e.message)
+                if (dirPicker?.path == path) dirPicker = dirPicker?.copy(loading = false, error = ErrorText.reason(ctx, e))
                 return@launch
             }
             if (dirPicker?.path != path) return@launch

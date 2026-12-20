@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.settings
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import org.json.JSONObject
 
 import android.content.Context
@@ -117,7 +119,7 @@ class PreferencesActivity : ComponentActivity() {
                 state.downloadName = name
                 toast(getString(R.string.prefs_saved_to, name))
             } catch (e: Exception) {
-                toast(getString(R.string.prefs_dir_failed, e.message ?: ""))
+                toast(getString(R.string.prefs_dir_failed, ErrorText.reason(applicationContext, e)))
             }
         }
 
@@ -364,7 +366,7 @@ class PreferencesActivity : ComponentActivity() {
         try {
             scanLauncher.launch(opts)
         } catch (e: Exception) {
-            toast(getString(R.string.settings_qr_open_failed, e.message ?: ""))
+            toast(getString(R.string.settings_qr_open_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 
@@ -383,7 +385,7 @@ class PreferencesActivity : ComponentActivity() {
                     ),
                 )
             } catch (e: Exception) {
-                toast(getString(R.string.settings_token_failed, e.message ?: ""))
+                toast(getString(R.string.settings_token_failed, ErrorText.reason(applicationContext, e)))
             }
         }
     }
@@ -395,7 +397,7 @@ class PreferencesActivity : ComponentActivity() {
                 val json = withContext(Dispatchers.IO) { repo.settingsInfo() }
                 sysInfoGroups = SettingsLogic.sysInfoGroups(SettingsLogic.sysInfoValues(json))
             } catch (e: Exception) {
-                toast(getString(R.string.settings_token_failed, e.message ?: ""))
+                toast(getString(R.string.settings_token_failed, ErrorText.reason(applicationContext, e)))
             }
         }
     }
@@ -429,7 +431,7 @@ class PreferencesActivity : ComponentActivity() {
                 Prefs.set(TransferService.PREF_MAX_DOWNLOADS, v.maxDownloads.toString())
                 toast(getString(R.string.settings_transfer_saved))
             } catch (e: Exception) {
-                toast(getString(R.string.settings_token_failed, e.message ?: ""))
+                toast(getString(R.string.settings_token_failed, ErrorText.reason(applicationContext, e)))
             }
         }
     }

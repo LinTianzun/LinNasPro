@@ -130,7 +130,7 @@ internal fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
             onClick = onUnlock,
             modifier = Modifier
                 .padding(top = 22.dp)
-                .heightIn(min = 46.dp)
+                .heightIn(min = 48.dp)
                 .widthIn(min = 180.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
@@ -239,7 +239,7 @@ internal fun SelectionBar(count: Int, onBatch: () -> Unit, onCancel: () -> Unit)
         Button(
             onClick = onBatch,
             modifier = Modifier
-                .heightIn(min = 38.dp)
+                .heightIn(min = 48.dp)
                 .linPressScale(interaction),
             shape = RoundedCornerShape(13.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),

@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.tabs
 
+import com.linnaspro.app.ui.errtext.ErrorText
+
 import android.content.Intent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -394,7 +396,7 @@ class TransferTabController(
                 }
                 if (toast != 0) host.toast(ctx.getString(toast))
             } else {
-                host.toast(error.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.detail_failed))
+                host.toast(ErrorText.friendlyText(ctx, error, R.string.detail_failed))
             }
             serverTaskSnapshot = null
             fetchServerTasks(force = true)
@@ -621,7 +623,7 @@ class TransferTabController(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             })
         } catch (e: Exception) {
-            host.toast("没有可用的打开方式:${e.message}")
+            host.toast(ErrorText.reason(ctx, e))
         }
     }
 

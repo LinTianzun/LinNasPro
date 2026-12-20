@@ -1,4 +1,6 @@
 package com.linnaspro.app
+
+import com.linnaspro.app.ui.errtext.ErrorText
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
@@ -35,7 +37,7 @@ internal fun VaultActivity.promptCreateSeries() {
                             if (ui.seriesMode == 0) ui.seriesMode = 1
                             loadSeries()
                         } catch (e: Exception) {
-                            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+                            toast(getString(R.string.vault_series_op_failed, ErrorText.reason(applicationContext, e)))
                         }
                     }
                 },
@@ -65,7 +67,7 @@ internal fun VaultActivity.promptRenameSeries(s: VaultSeriesItem) {
                             if (ui.seriesId == s.id) ui.seriesName = nm.trim()
                             loadSeries()
                         } catch (e: Exception) {
-                            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+                            toast(getString(R.string.vault_series_op_failed, ErrorText.reason(applicationContext, e)))
                         }
                     }
                 },
@@ -93,7 +95,7 @@ internal fun VaultActivity.confirmDeleteSeries(s: VaultSeriesItem) {
                             toast(getString(R.string.vault_series_deleted, s.name))
                             if (ui.seriesId == s.id) goSeriesList() else loadSeries()
                         } catch (e: Exception) {
-                            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+                            toast(getString(R.string.vault_series_op_failed, ErrorText.reason(applicationContext, e)))
                         }
                     }
                 },
@@ -187,7 +189,7 @@ internal fun VaultActivity.setSeriesCover(s: VaultSeriesItem, cover: String?, co
             withContext(Dispatchers.IO) { client.vaultSeriesCover(user, token, s.id, cover ?: "", color) }
             loadSeries()
         } catch (e: Exception) {
-            toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+            toast(getString(R.string.vault_series_op_failed, ErrorText.reason(applicationContext, e)))
         }
     }
 }
@@ -219,7 +221,7 @@ internal fun VaultActivity.showAddToSeries(rels: List<String>) {
                                         val s = withContext(Dispatchers.IO) { client.vaultSeriesCreate(user, token, nm.trim()) }
                                         addToSeries(s, rels)
                                     } catch (e: Exception) {
-                                        toast(getString(R.string.vault_series_op_failed, e.message ?: ""))
+                                        toast(getString(R.string.vault_series_op_failed, ErrorText.reason(applicationContext, e)))
                                     }
                                 }
                             },

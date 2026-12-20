@@ -194,16 +194,11 @@ internal fun PlayerController.prepareMediaEx(
         val qProfile = qualityStreamProfileId()
         val wantTranscode = force || forceTranscode || qualityProfileTranscode
 
-        // 保险箱视频:直链 /api/vault/raw 只发解密原生字节,HEVC/MKV/AVI 等容器 ExoPlayer
-        // 解不了,必须先在后台线程导出一次性临时源,再交给 /api/stream?force=1 走转码。
-        // 导出是网络 + 解密落盘,此前在 bind() 主线程同步调用抛 NetworkOnMainThreadException
-        // 被吞成空串 → 转码桥从未生效 → 非原生容器全部「播放失败」。现在改为异步,
-        // 成功走转码会话,失败(未解锁/过期/413/501)才退回保险箱直链。
-        // 保险箱音频(native 容器)不需要转码桥,直接走直链。
-        if (!ignoreLocal && isVaultVpath(vp) && !isVaultAudioKey(vp)) {
-            startVaultTranscode(vp, startMs, sub, autoPlay)
-            return
-        }
+        // 保险箱视频:先走 /api/vault/raw 直链(按块解密 + Range,不落明文,秒开)。
+        // 2.4.103 曾对所有保险箱视频一律先整文件解密导出临时源再转码:一个 5GB 的文件
+        // 光导出就要 5 分钟,期间界面空白/超时,可直链播放的 H.264/MP4 也白白等满。
+        // 现在直链失败(onPlayerError)才在 tryPlaybackFallback 里导出临时源转码,
+        // 兼容 HEVC/MKV/AVI 等 ExoPlayer 解不了的容器。
 
         val direct = vp.startsWith("http://") || vp.startsWith("https://") || vp.startsWith("file://")
         // 保险箱条目用 `vault:相对路径` 作键:既能进选集/续播(键里不含会话串),又能解析成直链。
@@ -387,9 +382,13 @@ internal fun PlayerController.startVaultTranscode(
     playbackKey = vp
     currentMediaUrl = ""
     val vt = VaultSession.token().orEmpty()
+    // 大文件导出要几分钟,先给用户一个明确提示,避免看起来像卡死/播放失败。
+    toast(host.context.getString(R.string.ui_playback_vault_preparing))
     host.scope.launch {
         val temp = withContext(Dispatchers.IO) {
-            if (vt.isBlank()) "" else client.vaultTempUrl(vt, vp.removePrefix(VAULT_PREFIX))
+            if (vt.isBlank()) "" else runCatching {
+                client.vaultTempUrl(vt, vp.removePrefix(VAULT_PREFIX))
+            }.getOrDefault("")
         }
         if (gen != vaultExportGen || playbackKey != vp) return@launch
         if (temp.isNotBlank()) {
