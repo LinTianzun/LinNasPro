@@ -687,11 +687,13 @@ func (st *spaceStore) searchConv(convID, owner, deviceID, q string, limit int) (
 			args = append(args, dargs...)
 		}
 	}
-	args = append(args, pattern, pattern, limit)
+	// 搜索覆盖：正文 + 引用快照 + 附件名 / 落盘路径 / OCR 文本（与设计稿的"正文、路径、文件名、链接、引用"一致）。
+	args = append(args, pattern, pattern, pattern, pattern, pattern, limit)
 	rows, err := st.db.Query(`SELECT `+spaceMessageColumns+` FROM space_messages m
-		WHERE `+cond+` AND m.deleted = 0 AND (m.body LIKE ? ESCAPE '\' OR EXISTS (
+		WHERE `+cond+` AND m.deleted = 0 AND (m.body LIKE ? ESCAPE '\' OR m.reply_text LIKE ? ESCAPE '\' OR EXISTS (
 			SELECT 1 FROM space_attachments a
-			WHERE a.message_seq = m.seq AND a.name LIKE ? ESCAPE '\'))
+			WHERE a.message_seq = m.seq
+			  AND (a.name LIKE ? ESCAPE '\' OR a.path LIKE ? ESCAPE '\' OR a.ocr_text LIKE ? ESCAPE '\')))
 		ORDER BY m.seq DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, err

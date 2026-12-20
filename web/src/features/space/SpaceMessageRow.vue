@@ -8,6 +8,7 @@ import { fmtSize, fmtTime, fileIcon } from '@/lib/format'
 import { isAudioAttachment, isImageAttachment, isVideoAttachment } from '@/lib/space'
 import { attachmentUrl } from './spaceModel'
 import { thumbUrlOf } from './spaceFiles'
+import { richTextParts } from './spaceLocalState'
 import { QUICK_EMOJIS } from './useSpaceReactions'
 import type { ReactionEntry } from './spaceMessageTypes'
 
@@ -26,6 +27,12 @@ const props = withDefaults(defineProps<{
   copyImageSupported?: boolean
   thumbFailed?: Record<string, boolean>
   searchHit?: boolean
+  /** 搜索关键词,用于正文/引用片段内的关键词高亮。 */
+  searchQuery?: string
+  /** 生命周期状态:已落盘 / 已同步设备（发送中由输入区显示,失败由独立重试条目显示）。 */
+  deliveryStatus?: 'saved' | 'synced' | ''
+  /** 已从落盘列表移除的附件 id,不再出现在消息卡片中。 */
+  hiddenIds?: Set<string>
 }>(), {
   flash: false,
   selected: false,
@@ -38,6 +45,9 @@ const props = withDefaults(defineProps<{
   copyImageSupported: false,
   thumbFailed: () => ({}),
   searchHit: false,
+  searchQuery: '',
+  deliveryStatus: '',
+  hiddenIds: () => new Set<string>(),
 })
 
 const emit = defineEmits<{
@@ -56,6 +66,7 @@ const emit = defineEmits<{
   copyImage: [att: SpaceAttachment]
   thumbError: [id: string]
   openLink: [url: string]
+  removeFile: [att: SpaceAttachment]
 }>()
 
 const bubbleText = computed(() => props.msg.text || '')
@@ -76,6 +87,11 @@ const linkDomain = computed(() => {
   }
 })
 const textWithoutLink = computed(() => (linkUrl.value ? bubbleText.value.replace(linkUrl.value, '').trim() : bubbleText.value))
+/** @提及 + 搜索命中的正文切片。 */
+const textParts = computed(() => richTextParts(textWithoutLink.value, props.searchQuery))
+const quoteParts = computed(() => richTextParts(props.msg.replyText || '', props.searchQuery))
+/** 已从落盘列表移除的附件不再渲染（记录按会话持久化，可撤销）。 */
+const visibleAtts = computed(() => (props.msg.attachments ?? []).filter((a) => !props.hiddenIds.has(a.id)))
 
 function deviceKind(): 'android' | 'pc' | '' {
   const p = (props.msg.platform || '').toLowerCase()
@@ -129,10 +145,18 @@ function deviceKind(): 'android' | 'pc' | '' {
       <div class="mrow__bubble">
         <span role="button" tabindex="0" v-if="showQuote" class="mrow__quote" :class="{ 'mrow__quote--deleted': quoteDeleted }" type="button" @click.stop="emit('quoteJump')">
           <span class="mrow__quote-author">{{ quoteDeleted ? '原消息已删除' : `回复 ${msg.replySender || '消息'}` }}</span>
-          <span class="mrow__quote-text">{{ quoteDeleted ? '引用内容不可用' : (msg.replyText || '引用消息') }}</span>
+          <span class="mrow__quote-text">
+            <template v-if="quoteDeleted">引用内容不可用</template>
+            <template v-else-if="quoteParts.length">
+              <template v-for="(p, i) in quoteParts" :key="i"><mark v-if="p.hit" class="hit">{{ p.text }}</mark><span v-else-if="p.mention" class="mrow__mention">{{ p.text }}</span><template v-else>{{ p.text }}</template></template>
+            </template>
+            <template v-else>引用消息</template>
+          </span>
         </span>
 
-        <p v-if="textWithoutLink" class="mrow__text">{{ textWithoutLink }}</p>
+        <p v-if="textParts.length" class="mrow__text">
+          <template v-for="(p, i) in textParts" :key="i"><mark v-if="p.hit" class="hit">{{ p.text }}</mark><span v-else-if="p.mention" class="mrow__mention">{{ p.text }}</span><template v-else>{{ p.text }}</template></template>
+        </p>
 
         <div v-if="linkUrl" class="mrow__link" role="link" tabindex="0" @click.stop="emit('openLink', linkUrl)" @keydown.enter.stop.prevent="emit('openLink', linkUrl)">
           <span class="mrow__link-ic"><LnIcon name="link" :size="16" /></span>
@@ -143,11 +167,14 @@ function deviceKind(): 'android' | 'pc' | '' {
           <LnIcon name="link" :size="12" />
         </div>
 
-        <div v-if="msg.attachments?.length" class="mrow__atts">
-          <template v-for="a in msg.attachments" :key="a.id">
+        <div v-if="visibleAtts.length" class="mrow__atts">
+          <template v-for="a in visibleAtts" :key="a.id">
             <span role="button" tabindex="0" v-if="isImageAttachment(a)" class="mrow__img" type="button" :title="a.name" @click.stop="emit('image', a)">
               <span class="mrow__img-tag">{{ (a.mime || 'image').split('/').pop()?.toUpperCase() }} · {{ fmtSize(a.size) }}</span>
               <img decoding="async" :src="attachmentUrl(a)" :alt="a.name" loading="lazy" />
+              <span role="button" tabindex="0" class="mrow__img-del" title="从落盘列表删除" @click.stop="emit('removeFile', a)" @keydown.enter.stop.prevent="emit('removeFile', a)">
+                <LnIcon name="x" :size="12" />
+              </span>
             </span>
             <div v-else-if="isAudioAttachment(a)" class="mrow__media" :title="a.name">
               <audio controls preload="metadata" :src="attachmentUrl(a)" />
@@ -191,7 +218,11 @@ function deviceKind(): 'android' | 'pc' | '' {
           {{ msg.deviceName || (deviceKind() === 'android' ? 'Android' : 'PC') }}
         </span>
         <span>{{ fmtTime(msg.created) }}</span>
-        <span v-if="msg.attachments?.length" class="mrow__saved"><LnIcon name="check" :size="10" /> 已落盘</span>
+        <span v-if="deliveryStatus" class="mrow__delivery" :class="{ synced: deliveryStatus === 'synced' }">
+          <LnIcon :name="deliveryStatus === 'synced' ? 'check' : 'drive'" :size="10" />
+          {{ deliveryStatus === 'synced' ? '已同步设备' : '已落盘' }}
+        </span>
+        <span v-else-if="msg.attachments?.length" class="mrow__saved"><LnIcon name="check" :size="10" /> 已落盘</span>
         <span v-if="msg.starred" class="mrow__starred"><LnIcon name="star" :size="10" /> 已收藏</span>
         <span role="button" tabindex="0" v-if="threadCount > 0" class="mrow__thread" type="button" :title="`查看 ${threadCount} 条引用`" @click.stop="emit('thread')">
           <LnIcon name="chat" :size="11" /> {{ threadCount }}
@@ -270,4 +301,13 @@ function deviceKind(): 'android' | 'pc' | '' {
 .mrow__thread { border: 1px solid var(--l-outline); background: var(--l-surface); color: var(--l-primary); border-radius: var(--radius-pill); padding: 1px 6px; font-size: var(--fs-caption); cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
 .mrow__saved { display: inline-flex; align-items: center; gap: 2px; color: var(--l-success); }
 .mrow__starred { display: inline-flex; align-items: center; gap: 2px; color: var(--l-amber); }
+.mrow__delivery { display: inline-flex; align-items: center; gap: 2px; color: var(--l-text-dim); }
+.mrow__delivery.synced { color: var(--l-success); }
+.mrow__mention { color: var(--l-primary); font-weight: 600; }
+.mrow--mine .mrow__mention { color: var(--l-on-primary); text-decoration: underline; }
+.mrow mark.hit { background: var(--l-amber); color: var(--l-ink); border-radius: var(--radius-xs); padding: 0 2px; }
+.mrow__img-del { position: absolute; top: 4px; right: 4px; z-index: 3; width: 20px; height: 20px; display: grid; place-items: center; border-radius: var(--radius-xs); background: var(--l-surface); color: var(--l-text-dim); opacity: 0; cursor: pointer; }
+.mrow__img:hover .mrow__img-del, .mrow__img-del:focus-visible { opacity: 1; }
+.mrow__img-del:hover { color: var(--l-danger); }
+@media (hover: none) { .mrow__img-del { opacity: 1; } }
 </style>

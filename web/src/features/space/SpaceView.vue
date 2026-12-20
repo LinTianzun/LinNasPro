@@ -15,6 +15,7 @@ import SpacePinnedBanner from './SpacePinnedBanner.vue'
 import SpaceMultiToolbar from './SpaceMultiToolbar.vue'
 import SpaceContextDrawer, { type DrawerFile, type DrawerDevice } from './SpaceContextDrawer.vue'
 import SpaceForwardViewer from './SpaceForwardViewer.vue'
+import SpaceMembersModal from './SpaceMembersModal.vue'
 import {
   conversations,
   getSpaceDropDir,
@@ -64,7 +65,19 @@ import {
   pickDefaultConvId,
 } from './spaceModel'
 import { formatFileSize, thumbUrlOf } from './spaceFiles'
+import {
+  convKey,
+  loadConvDropDirs,
+  loadPrefs,
+  resetSpaceLocalState,
+  saveConvDropDir,
+  savePrefs,
+  SEARCH_FILTERS,
+  type SpaceArchive,
+} from './spaceLocalState'
+import { useSpaceArchives } from './useSpaceArchives'
 import { useSpaceBatch } from './useSpaceBatch'
+import { useSpaceDelivery } from './useSpaceDelivery'
 import { useSpaceFiles } from './useSpaceFiles'
 import { useSpaceSearch } from './useSpaceSearch'
 import { reactionsFromMessage, useSpaceReactions } from './useSpaceReactions'
@@ -161,21 +174,14 @@ function metaWho(m: SpaceMessage): string {
   return dev ? `${who} · ${dev}` : who
 }
 
-function showMembers(): void {
-  const c = activeConv.value
-  if (!c || c.kind === 'self') {
-    toast('我的设备：同一账号的 Web 与手机共用这条会话', 'ok')
-    return
-  }
-  const names = c.members.map((mm) => mm.name || mm.key).join('、')
-  toast(`${c.kind === 'group' ? '群聊成员' : '单聊'}：${names}`, 'ok')
-}
-
+/** 成员 / 设备弹窗:会话成员 + 在线设备,落盘目录同屏展示。 */
+const membersOpen = ref(false)
 function clearThread(): void {
   msgs.value = []
   cursor.value = 0
   reportedSeq = 0
   resetSearch()
+  delivery.reset()
   failed.value = []
   exitSelect()
   rx.reset()
@@ -185,6 +191,7 @@ function selectConv(id: string): void {
   if (!id || id === activeConvId.value) return
   activeConvId.value = id
   clearThread()
+  void loadDropDir()
   loading.value = true
   void loadLatest()
 }
@@ -257,17 +264,25 @@ let reportedSeq = 0
 let sseCtrl: AbortController | null = null
 let sseRetryTimer: number | undefined
 let pollTimer: number | undefined
+let peersTimer: number | undefined
 
 // ---------- 拆出的组合式（搜索 / 文件 / 批量动作） ----------
 const {
   searchQ,
-  searchHits,
   searching,
   searchMode,
+  searchFilter,
+  filteredHits,
+  searchIndex,
+  searchTotal,
+  activeHitSeq,
   flashSeq,
   setMsgRef,
+  setHitRef,
   jumpToSeq,
   openSearchHit,
+  goHit,
+  setSearchFilter,
   resetSearch,
   dropSearchHits,
 } = useSpaceSearch({ msgs, convParam })
@@ -277,6 +292,9 @@ const {
   filesLoading,
   filesGroups,
   filesTotal,
+  hiddenIds,
+  hideAttachment,
+  restoreHidden,
   thumbFailed,
   saveOpen,
   beginSave,
@@ -284,7 +302,20 @@ const {
   openFiles,
   onThumbError,
   previewFile,
-} = useSpaceFiles({ convParam })
+} = useSpaceFiles({ convParam, activeConvId })
+
+const {
+  archives,
+  addArchive,
+  renameArchive,
+  removeArchive,
+  restoreArchive,
+  exportArchive,
+  exportAllArchives,
+  exportStars,
+} = useSpaceArchives({ activeConvId, chatTitle: () => chatTitle.value })
+
+const delivery = useSpaceDelivery(msgs)
 
 const {
   selectMode,
@@ -431,7 +462,7 @@ const drawerFiles = computed<DrawerFile[]>(() => {
   const out: DrawerFile[] = []
   for (const m of msgs.value) {
     for (const a of m.attachments ?? []) {
-      if (seen.has(a.id)) continue
+      if (seen.has(a.id) || hiddenIds.value.has(a.id)) continue
       seen.add(a.id)
       out.push({ name: a.name, size: a.size, created: a.created, kind: a.mime || '' })
     }
@@ -504,10 +535,11 @@ const dropCrumbs = computed(() => {
   return segs.map((name, i) => ({ name, path: segs.slice(0, i + 1).join('/') }))
 })
 
+const convDropDirs = ref<Record<string, string>>(loadConvDropDirs())
 async function loadDropDir(): Promise<void> {
   try {
     const r = await getSpaceDropDir()
-    dropDir.value = r.dir || r.default || 'Chat/my_device'
+    dropDir.value = convDropDirs.value[convKey(activeConvId.value)] || r.dir || r.default || 'Chat/my_device'
   } catch {
     // 旧服务端没有该接口时保留默认值,不影响其它功能。
   }
@@ -575,6 +607,8 @@ async function saveDropDir(): Promise<void> {
   dropSaving.value = true
   try {
     const r = await setSpaceDropDir((dropSelected.value || '').trim())
+    saveConvDropDir(activeConvId.value, r.dir)
+    convDropDirs.value = loadConvDropDirs()
     dropDir.value = r.dir
     dropEditOpen.value = false
     toast('落盘目录已更新', 'ok')
@@ -588,8 +622,28 @@ const archivedBytes = computed(() => drawerFiles.value.reduce((n, f) => n + f.si
 const retentionDays = 90
 const quotaBytes = computed(() => 0)
 
-/** 只看收藏：从服务端真实 starred 字段过滤。 */
-const visibleMsgs = computed(() => (rx.starOnly.value ? msgs.value.filter((m) => m.starred) : msgs.value))
+/** 界面偏好:系统消息折叠 + 搜索筛选,均持久化在本机。 */
+const prefs = ref(loadPrefs())
+const showSystem = ref(prefs.value.showSystem !== false)
+searchFilter.value = prefs.value.searchFilter ?? 'all'
+watch([showSystem, searchFilter], () => {
+  prefs.value = savePrefs({ showSystem: showSystem.value, searchFilter: searchFilter.value })
+})
+/** 本地状态重置后让侧栏面板重新读取折叠偏好。 */
+const localResetKey = ref(0)
+function resetLocalState(): void {
+  resetSpaceLocalState()
+  localResetKey.value += 1
+  showSystem.value = true
+  searchFilter.value = 'all'
+  toast('已重置本机对话空间设置与归档', 'ok')
+}
+
+/** 只看收藏：从服务端真实 starred 字段过滤；系统消息按偏好折叠（撤回占位）。 */
+const visibleMsgs = computed(() => msgs.value.filter((m) => {
+  if (!showSystem.value && m.recalled) return false
+  return !rx.starOnly.value || m.starred
+}))
 /** 日期分隔条：跨天时在首条消息前插入，与设计稿一致。 */
 const dividers = computed(() => dayDividers(visibleMsgs.value))
 
@@ -655,10 +709,23 @@ function exportMd(): void {
   const rows = msgs.value.filter((m) => selectedSeqs.value.includes(m.seq)).sort((a, b) => a.created - b.created)
   exportRowsAsMd(rows, `${chatTitle.value}-${Date.now()}.md`, `已导出 ${rows.length} 条消息`)
 }
-/** 归档：把选中消息连同引用关系导出为合集 MD，落到 /Storage/Collections/chat_archive.md（设计稿语义）。 */
+/** 归档：把选中消息快照成当前会话的合集（侧栏可重命名/导出/删除），不再只下载一份 MD。 */
 function archiveSelected(): void {
-  const rows = msgs.value.filter((m) => selectedSeqs.value.includes(m.seq)).sort((a, b) => a.created - b.created)
-  exportRowsAsMd(rows, `chat_archive-${Date.now()}.md`, `已将 ${rows.length} 条消息归档到合集`)
+  const rows = visibleMsgs.value.filter((m) => selectedSeqs.value.includes(m.seq)).sort((a, b) => a.created - b.created)
+  const arc = addArchive(rows)
+  toast(arc ? `已归档 ${rows.length} 条消息到「${arc.title}」` : '请先选择消息', arc ? 'ok' : 'info')
+  exitSelect()
+}
+
+/** 从图片卡片删除落盘记录：只从本机会话文件视图移除，消息本身不动，toast 可撤销。 */
+function removeFileFromSession(a: SpaceAttachment): void {
+  hideAttachment(a.id)
+  if (filesOpen.value) void openFiles()
+  toastAction('已从落盘列表移除', '撤销', () => {
+    restoreHidden(a.id)
+    if (filesOpen.value) void openFiles()
+    toast('已恢复该文件', 'ok')
+  })
 }
 
 function openExternal(url: string): void {
@@ -695,15 +762,20 @@ function onScroll() {
 }
 
 function scrollToBottom(force = false) {
-  void nextTick(() => {
+  if (!force && !nearBottom.value) return
+  const stick = () => {
     const el = listEl.value
-    if (!el) return
-    if (!force && !nearBottom.value) return
-    el.scrollTop = el.scrollHeight
-    // 图片 / 视频 / 字体加载后高度会再变一次，下一帧补一次贴底，确保进入会话停在新消息。
+    if (el?.isConnected) el.scrollTop = el.scrollHeight
+  }
+  void nextTick(() => {
+    stick()
+    // 图片 / 字体 / 懒加载内容会让列表在若干帧后继续变高，补几拍确保真正贴到最后一条。
     requestAnimationFrame(() => {
-      if (el.isConnected) el.scrollTop = el.scrollHeight
+      stick()
+      requestAnimationFrame(stick)
     })
+    window.setTimeout(stick, 120)
+    window.setTimeout(stick, 400)
   })
 }
 
@@ -785,12 +857,16 @@ function stopPolling() {
 function startPolling() {
   if (pollTimer !== undefined) return
   pollTimer = window.setInterval(() => {
-    if (!document.hidden) void pull()
+    if (!document.hidden) {
+      void pull()
+      void loadPeers()
+    }
   }, POLL_MS)
 }
 
 function removeLocal(seq: number) {
   msgs.value = msgs.value.filter((x) => x.seq !== seq)
+  delivery.drop(seq)
   dropSearchHits([seq])
   if (deleteTarget.value?.seq === seq) deleteTarget.value = null
 }
@@ -825,6 +901,8 @@ function connectEvents() {
       } else {
         void pull()
       }
+      // 新消息同时刷新会话预览/时间与设备在线状态（设备上线/掉线也走同一条实时流）。
+      void refreshConversations()
       void app.refreshSpaceUnread()
     },
     ctrl.signal,
@@ -855,8 +933,17 @@ function applySent(m: SpaceMessage) {
   msgs.value = mergeMessages(msgs.value, [m])
   cursor.value = Math.max(cursor.value, m.seq)
   nearBottom.value = true
+  delivery.markSent(m.seq)
   scrollToBottom(true)
   void reportRead(cursor.value)
+}
+
+/** Enter 发送；输入法组合期（中文候选）直接放行，避免误发半句。 */
+function onComposerEnter(e: KeyboardEvent): void {
+  if (e.isComposing || e.keyCode === 229) return
+  e.preventDefault()
+  if (slashOpen.value) applySlash(draft.value.trim())
+  else void sendText()
 }
 
 async function sendText() {
@@ -1103,6 +1190,7 @@ function onVisibility() {
     return
   }
   void pull()
+  void loadPeers()
   void reportRead(cursor.value)
   connectEvents()
 }
@@ -1119,12 +1207,14 @@ onMounted(async () => {
   await loadConversations()
   await loadLatest()
   connectEvents()
+  peersTimer = window.setInterval(() => { if (!document.hidden) void loadPeers() }, 15000)
   document.addEventListener('visibilitychange', onVisibility)
 })
 
 onBeforeUnmount(() => {
   closeEvents()
   stopPolling()
+  if (peersTimer !== undefined) window.clearInterval(peersTimer)
   document.removeEventListener('visibilitychange', onVisibility)
 })
 </script>
@@ -1140,6 +1230,9 @@ onBeforeUnmount(() => {
         <LnIcon name="upload" :size="14" />
         拖拽 / 粘贴图片直传落盘
       </span>
+      <span role="button" tabindex="0" class="space__reset" title="重置本机对话空间偏好与归档（不影响服务端消息）" @click="resetLocalState" @keydown.enter.prevent="resetLocalState">
+        <LnIcon name="rotate" :size="14" /> 重置本机设置
+      </span>
     </header>
 
     <div class="sp2">
@@ -1148,8 +1241,19 @@ onBeforeUnmount(() => {
         :active-id="activeConvId"
         :loading="convLoading"
         :my-devices="myDevices"
+        :starred-messages="msgs.filter((m) => m.starred)"
+        :archives="archives"
+        :archive-query="searchQ"
+        :reset-key="localResetKey"
         @select="selectConv"
         @changed="refreshConversations"
+        @unstar="(seq: number) => { const m = msgBySeq(seq); if (m) void doStar(m) }"
+        @export-stars="() => { const n = exportStars(msgs); toast(n ? `已导出 ${n} 条收藏` : '还没有收藏', n ? 'ok' : 'info') }"
+        @export-archives="() => { const n = exportAllArchives(); toast(n ? `已导出 ${n} 个归档` : '还没有归档', n ? 'ok' : 'info') }"
+        @export-archive="(id: string) => { const a = archives.find((x) => x.id === id); if (a) toast(`已导出 ${exportArchive(a)} 条消息`, 'ok') }"
+        @rename-archive="(id: string, title: string) => { const ok = renameArchive(id, title); toast(ok ? '归档已重命名' : '重命名失败', ok ? 'ok' : 'err') }"
+        @remove-archive="(id: string) => { const hit = removeArchive(id); if (hit) toastAction('归档已删除', '撤销', () => { restoreArchive(hit.archive, hit.index); toast('已恢复归档', 'ok') }) }"
+        @open-archive="(a: SpaceArchive) => openViewer(a.title, a.items, `${a.targetName} · ${a.items.length} 条`)"
       />
 
       <div class="sp2__chat">
@@ -1190,7 +1294,7 @@ onBeforeUnmount(() => {
             >
               <span class="sp2__act-lb">多选</span>
             </LnBtn>
-            <LnBtn class="sp2__act" variant="ghost" size="sm" icon="users" title="会话成员" @click="showMembers">
+            <LnBtn class="sp2__act" variant="ghost" size="sm" icon="users" title="会话成员与在线设备" @click="membersOpen = true">
               <span class="sp2__act-lb">成员</span>
             </LnBtn>
             <LnBtn class="sp2__act" variant="ghost" size="sm" icon="list" title="合并记录" @click="openViewer(chatTitle, linearRecords(msgs), `共 ${msgs.length} 条`)">
@@ -1230,15 +1334,41 @@ onBeforeUnmount(() => {
       <div ref="listEl" class="space__list" @scroll="onScroll">
         <!-- 消息搜索 -->
         <div v-if="searchMode" class="space__search-list">
+          <div class="spfilter" role="group" aria-label="搜索结果筛选">
+            <span
+              v-for="f in SEARCH_FILTERS"
+              :key="f.key"
+              role="button"
+              tabindex="0"
+              class="spfilter__chip"
+              :class="{ on: searchFilter === f.key }"
+              :aria-pressed="searchFilter === f.key"
+              @click="setSearchFilter(f.key)"
+              @keydown.enter.prevent="setSearchFilter(f.key)"
+            >{{ f.label }}</span>
+          </div>
           <div class="space__search-head">
-            <span>搜索结果 · {{ searchHits.length }} 条</span>
+            <span>搜索结果 · {{ searchTotal }} 条 <em v-if="searchIndex + 1">{{ searchIndex + 1 }}/{{ searchTotal }}</em></span>
+            <span class="space__search-nav">
+              <span role="button" tabindex="0" title="上一个匹配" @click="goHit(-1)" @keydown.enter.prevent="goHit(-1)"><LnIcon name="chevron-left" :size="13" /></span>
+              <span role="button" tabindex="0" title="下一个匹配" @click="goHit(1)" @keydown.enter.prevent="goHit(1)"><LnIcon name="chevron-right" :size="13" /></span>
+            </span>
             <LnSpinner v-if="searching" />
           </div>
-          <LnEmptyState v-if="!searching && searchHits.length === 0" compact icon="search" class="space__search-empty" title="没有匹配的消息" />
+          <LnEmptyState
+            v-if="!searching && filteredHits.length === 0"
+            compact
+            icon="search"
+            class="space__search-empty"
+            title="没有匹配的消息"
+            hint="换个关键词，或切换上面的筛选条件。"
+          />
           <button
-            v-for="m in searchHits"
+            v-for="m in filteredHits"
             :key="m.seq"
+            :ref="(el) => setHitRef(m.seq, el as HTMLElement)"
             class="sh"
+            :class="{ on: activeHitSeq === m.seq }"
             type="button"
             @click="openSearchHit(m)"
           >
@@ -1247,7 +1377,7 @@ onBeforeUnmount(() => {
               <span class="sh__time">{{ fmtTime(m.created) }}</span>
             </span>
             <span class="sh__text">
-              <template v-for="(p, i) in highlightParts(messageSnippet(m, 120), searchQ)" :key="i">
+              <template v-for="(p, i) in highlightParts(messageSnippet(m, 120) || (m.attachments ?? []).map((a) => a.name).join(' ') || m.replyText || '', searchQ)" :key="i">
                 <mark v-if="p.hit" class="hit">{{ p.text }}</mark>
                 <template v-else>{{ p.text }}</template>
               </template>
@@ -1314,7 +1444,11 @@ onBeforeUnmount(() => {
                 :copy-image-supported="copyImageSupported"
                 :thumb-failed="thumbFailed"
                 :search-hit="flashSeq === m.seq"
+                :search-query="searchQ"
+                :delivery-status="delivery.statusOf(m.seq)"
+                :hidden-ids="hiddenIds"
                 @check="toggleSelect(m.seq)"
+                @remove-file="removeFileFromSession"
                 @react="(e) => doReact(m, e)"
                 @copy="copyMessage(m)"
                 @reply="beginReply(m)"
@@ -1331,9 +1465,9 @@ onBeforeUnmount(() => {
                 @open-link="openExternal"
               />
               <!-- 保存到存储库：消息行未放该按钮，保留在悬浮区外的一行小工具栏 -->
-              <div class="msg-row-wrap__acts" v-if="!selectMode && m.attachments?.length">
+              <div class="msg-row-wrap__acts" v-if="!selectMode && m.attachments?.some((x) => !hiddenIds.has(x.id))">
                 <button
-                  v-for="a in m.attachments.filter((x) => !isImageAttachment(x))"
+                  v-for="a in m.attachments.filter((x) => !hiddenIds.has(x.id))"
                   :key="a.id"
                   class="msg-row-wrap__save"
                   type="button"
@@ -1346,6 +1480,13 @@ onBeforeUnmount(() => {
             </div>
             </template>
 
+            <!-- 发送中（等接口返回后由真实消息替换，带生命周期状态标签） -->
+            <article v-if="sending && draft.trim()" class="msg msg--mine msg--pending">
+              <div class="msg__bubble">
+                <p class="msg__text">{{ draft.trim() }}</p>
+                <span class="msg__pending">发送中…</span>
+              </div>
+            </article>
             <!-- 发送失败待重试 -->
             <article v-for="f in failed" :key="f.clientId" class="msg msg--mine msg--failed">
               <div class="msg__bubble">
@@ -1377,6 +1518,9 @@ onBeforeUnmount(() => {
             <button class="composer__reply-x" type="button" title="取消引用" @click="replyTarget = null"><LnIcon name="x" :size="14" /></button>
           </div>
           <span v-else class="composer__hint">支持 Ctrl+V 粘贴截图直传</span>
+          <span role="button" tabindex="0" class="composer__sys" :class="{ on: showSystem }" :title="showSystem ? '折叠系统/撤回提示' : '显示系统/撤回提示'" @click="showSystem = !showSystem" @keydown.enter.prevent="showSystem = !showSystem">
+            <LnIcon name="bell" :size="12" /> 系统消息{{ showSystem ? '开' : '关' }}
+          </span>
         </div>
         <div class="slash" :class="{ 'slash--show': slashOpen }">
           <div class="slash__title">快捷指令（按 Enter 执行）</div>
@@ -1397,7 +1541,7 @@ onBeforeUnmount(() => {
             :title="fullHint"
             @input="onDraftInput"
             @paste="onPaste"
-            @keydown.enter.exact.prevent="slashOpen ? applySlash(draft.trim()) : sendText()"
+            @keydown.enter.exact="onComposerEnter"
           />
           <LnBtn class="composer__send" size="sm" variant="primary" icon="send" :loading="sending" :disabled="!draft.trim() || sending" @click="sendText">
             发送
@@ -1434,6 +1578,15 @@ onBeforeUnmount(() => {
       :records="viewerRecords"
       :tree="viewerTree"
       @update:open="viewerOpen = $event"
+    />
+
+    <SpaceMembersModal
+      :open="membersOpen"
+      :title="chatTitle"
+      :members="activeConv?.members ?? []"
+      :devices="drawerDevices"
+      :drop-path="dropPath"
+      @update:open="membersOpen = $event"
     />
 
     <LnModal :model-value="!!deleteTarget" title="删除消息" width="400px" @update:model-value="deleteTarget = null">

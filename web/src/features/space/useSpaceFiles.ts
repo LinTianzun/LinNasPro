@@ -1,6 +1,6 @@
 // 对话空间:会话内「文件」聚合视图 + 附件保存到存储库。
 // 从 SpaceView.vue 拆出的组合式(纯重构,行为不变)。
-import { computed, ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 import {
   listSpaceMessages,
   saveSpaceAttachment,
@@ -9,6 +9,7 @@ import {
 } from '@/api/modules/space'
 import { attachmentUrl } from './spaceModel'
 import { groupSpaceFiles, type SpaceFileGroup } from './spaceFiles'
+import { convKey, loadHiddenFiles, saveHiddenFiles } from './spaceLocalState'
 import { toast } from '@/stores/toast'
 
 function errText(e: unknown, fallback: string): string {
@@ -17,8 +18,30 @@ function errText(e: unknown, fallback: string): string {
 
 export function useSpaceFiles(deps: {
   convParam: (id?: string) => string | undefined
+  activeConvId: Ref<string>
 }) {
-  const { convParam } = deps
+  const { convParam, activeConvId } = deps
+
+  // ---------- 已从落盘列表移除的附件（按会话持久化，可从 toast 撤销） ----------
+  const hiddenStore = ref<Record<string, string[]>>(loadHiddenFiles())
+  const hiddenIds = computed<Set<string>>(() => new Set(hiddenStore.value[convKey(activeConvId.value)] ?? []))
+
+  function hideAttachment(id: string): void {
+    if (!id) return
+    const key = convKey(activeConvId.value)
+    const cur = hiddenStore.value[key] ?? []
+    if (cur.includes(id)) return
+    hiddenStore.value = { ...hiddenStore.value, [key]: [...cur, id] }
+    saveHiddenFiles(hiddenStore.value)
+  }
+
+  function restoreHidden(id: string): void {
+    const key = convKey(activeConvId.value)
+    const cur = hiddenStore.value[key] ?? []
+    if (!cur.includes(id)) return
+    hiddenStore.value = { ...hiddenStore.value, [key]: cur.filter((x) => x !== id) }
+    saveHiddenFiles(hiddenStore.value)
+  }
 
   // ---------- 会话内「文件」聚合视图 ----------
   const filesOpen = ref(false)
@@ -77,7 +100,11 @@ export function useSpaceFiles(deps: {
     filesGroups.value = []
     thumbFailed.value = {}
     try {
-      filesGroups.value = groupSpaceFiles(await fetchAllMessagesForFiles())
+      const grouped = groupSpaceFiles(await fetchAllMessagesForFiles())
+      // 已从落盘列表删除的附件不出现在会话文件弹层（删除记录按会话持久化，可撤销）。
+      filesGroups.value = grouped
+        .map((g) => ({ ...g, items: g.items.filter((it) => !hiddenIds.value.has(it.attachment.id)) }))
+        .filter((g) => g.items.length > 0)
     } catch (e) {
       toast(errText(e, '加载文件列表失败'), 'err')
       filesOpen.value = false
@@ -100,6 +127,9 @@ export function useSpaceFiles(deps: {
     filesLoading,
     filesGroups,
     filesTotal,
+    hiddenIds,
+    hideAttachment,
+    restoreHidden,
     thumbFailed,
     saveTarget,
     saveOpen,

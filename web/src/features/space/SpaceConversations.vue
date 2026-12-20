@@ -8,6 +8,8 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
+import SpaceStarArchivePanel from './SpaceStarArchivePanel.vue'
+import type { SpaceArchive } from './spaceLocalState'
 import {
   createConversation,
   deleteConversation,
@@ -42,13 +44,27 @@ const props = withDefaults(
     loading?: boolean
     /** 本账号设备（来自 /api/space/peers），用于在线绿点与侧栏信息。 */
     myDevices?: SpacePeerDevice[]
+    /** 当前会话收藏消息 / 归档合集（均按会话隔离，由父级提供）。 */
+    starredMessages?: SpaceMessage[]
+    archives?: SpaceArchive[]
+    /** 归档按关键词过滤（与消息搜索共用输入框）。 */
+    archiveQuery?: string
+    /** 本地状态重置后递增，令面板重新读取折叠偏好。 */
+    resetKey?: number
   }>(),
-  { loading: false, myDevices: () => [] },
+  { loading: false, myDevices: () => [], starredMessages: () => [], archives: () => [], archiveQuery: '', resetKey: 0 },
 )
 
 const emit = defineEmits<{
   select: [id: string]
   changed: []
+  unstar: [seq: number]
+  exportStars: []
+  exportArchives: []
+  exportArchive: [id: string]
+  renameArchive: [id: string, title: string]
+  removeArchive: [id: string]
+  openArchive: [archive: SpaceArchive]
 }>()
 
 /** 会话筛选（纯前端）：按标题 / 成员名 / 最近消息摘要匹配，大小写不敏感。 */
@@ -396,7 +412,7 @@ async function submitClear(): Promise<void> {
               <span v-if="unreadBadge(cv.unread)" class="spc__badge">{{ unreadBadge(cv.unread) }}</span>
             </span>
           </span>
-          <span class="spc__more" role="button" tabindex="0" title="更多" @click.stop="toggleMenu(cv.id)" @keydown.enter.stop.prevent="toggleMenu(cv.id)">
+          <span class="spc__more" :class="{ on: menuId === cv.id }" role="button" tabindex="0" title="更多" @click.stop="toggleMenu(cv.id)" @keydown.enter.stop.prevent="toggleMenu(cv.id)">
             <LnIcon name="more" :size="15" />
           </span>
           <div v-if="menuId === cv.id" class="spc__menu" @click.stop>
@@ -412,7 +428,7 @@ async function submitClear(): Promise<void> {
             <span role="button" tabindex="0" class="spc__menu-item" @click="exportConversation(cv)">
               <LnIcon name="download" :size="14" />导出聊天记录
             </span>
-            <span role="button" tabindex="0" class="spc__menu-item" @click="askClear(cv)">
+            <span role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" data-testid="spc-clear-item" @click="askClear(cv)">
               <LnIcon name="trash" :size="14" />清空当前消息
             </span>
             <span v-if="cv.kind !== 'self'" role="button" tabindex="0" class="spc__menu-item spc__menu-item--danger" @click="openAction(cv, 'leave'); closeMenu()">
@@ -425,6 +441,20 @@ async function submitClear(): Promise<void> {
         </div>
       </section>
     </div>
+
+    <SpaceStarArchivePanel
+      :stars="starredMessages"
+      :archives="archives"
+      :query="archiveQuery"
+      :reset-key="resetKey"
+      @unstar="emit('unstar', $event)"
+      @export-stars="emit('exportStars')"
+      @export-archives="emit('exportArchives')"
+      @export-archive="emit('exportArchive', $event)"
+      @rename-archive="(id: string, title: string) => emit('renameArchive', id, title)"
+      @remove-archive="emit('removeArchive', $event)"
+      @open-archive="emit('openArchive', $event)"
+    />
 
     <!-- 新建会话 -->
     <LnModal :model-value="newOpen" title="新建会话" width="440px" @update:model-value="newOpen = $event">
@@ -735,10 +765,11 @@ async function submitClear(): Promise<void> {
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
 }
+/* 更多按钮只在鼠标真正移到该行时出现（选中行也不常驻）；键盘焦点与展开态例外。 */
 .spc__row:hover .spc__more,
-.spc__row.on .spc__more { opacity: 1; }
-.spc__row:hover .spc__time,
-.spc__row.on .spc__time { opacity: 0; }
+.spc__more:focus-visible,
+.spc__more.on { opacity: 1; }
+.spc__row:hover .spc__time { opacity: 0; }
 .spc__more:hover { background: var(--l-surface-high); color: var(--l-text); }
 @media (hover: none) {
   .spc__more { opacity: 1; }

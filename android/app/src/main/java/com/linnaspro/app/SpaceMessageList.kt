@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.load
+import kotlinx.coroutines.delay
 import com.linnaspro.app.compose.LinNasAccents
 import com.linnaspro.app.compose.LinNasRadius
 import com.linnaspro.app.compose.LinNasType
@@ -147,7 +148,10 @@ internal fun SpaceActivity.render(modifier: Modifier) {
     // 进入/切换会话一律定位到最新消息;同一会话里新消息到达时,只在用户本来就在底部附近才自动滚底,
     // 避免读历史时被打断。首帧 layoutInfo 为空时也要滚到底(否则会停在最老一条)。
     var scrolledConv by remember { mutableStateOf("") }
-    LaunchedEffect(activeConv, rows.size) {
+    // 除会话与条数外,再把「最后一行 key」纳入 key:切换会话后旧列表可能先以同样条数留在屏上,
+    // 只看 rows.size 会漏掉新消息真正到达的那次重组,导致停在旧位置。
+    val lastRowKey = rows.lastOrNull()?.rowKey ?: ""
+    LaunchedEffect(activeConv, rows.size, lastRowKey) {
         if (rows.isEmpty()) return@LaunchedEffect
         val switched = scrolledConv != activeConv
         val info = listState.layoutInfo
@@ -156,8 +160,14 @@ internal fun SpaceActivity.render(modifier: Modifier) {
             info.totalItemsCount == 0 ||
             lastVisible >= info.totalItemsCount - 3
         if (switched || nearBottom) {
+            val target = rows.lastIndex
+            listState.scrollToItem(target)
+            // 首帧 layout 尚未测量新项时 scrollToItem 会被夹回顶部:等布局稳定后再补两次。
+            delay(40)
+            if (listState.firstVisibleItemIndex < target - 2) listState.scrollToItem(target)
+            delay(120)
+            if (listState.firstVisibleItemIndex < target - 2) listState.scrollToItem(target)
             scrolledConv = activeConv
-            listState.scrollToItem(rows.lastIndex)
         }
     }
     LazyColumn(

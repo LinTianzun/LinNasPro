@@ -98,6 +98,33 @@
   font-size: var(--fs-caption);
   color: var(--l-text-dim);
 }
+.space__search-head em { font-style: normal; color: var(--l-primary); font-weight: 600; }
+.space__search-nav { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.space__search-nav > span {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  border: var(--stroke) solid var(--l-outline);
+  color: var(--l-text-dim);
+  cursor: pointer;
+}
+.space__search-nav > span:hover { color: var(--l-primary); border-color: var(--l-primary); }
+.spfilter { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.spfilter__chip {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface);
+  color: var(--l-text-dim);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  user-select: none;
+}
+.spfilter__chip:hover { color: var(--l-text); border-color: var(--l-primary); }
+.spfilter__chip.on { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); font-weight: 600; }
+.sh.on { background: var(--l-surface-high); border-color: var(--l-primary); }
 .space__search-empty {
   padding: var(--sp-6) 0;
   text-align: center;
@@ -702,11 +729,13 @@
 .sp2__chat .space__list {
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 92%, var(--l-ink));
-  /* 顶部留出悬浮操作条空间；左右随屏伸缩；消息间隔加大，避免 hover 操作条遮住上一条的落款 */
-  padding: 48px clamp(16px, 3vw, 40px) 24px;
+  /* 顶部留出悬浮操作条空间；左右只留窄边距，让消息贴近侧栏与抽屉（之前 40px 居中留白过多） */
+  padding: 48px clamp(12px, 1.4vw, 20px) 24px;
   gap: 30px;
 }
 .sp2__chat .msg__bubble { border-radius: var(--radius-md); padding: 9px 12px; }
+.msg--pending .msg__bubble { opacity: 0.72; }
+.msg__pending { display: inline-block; margin-top: 3px; font-size: var(--fs-caption); color: var(--l-text-dim); }
 .sp2__chat .msg--mine .msg__bubble { border-color: transparent; }
 .sp2__chat .msg--other .msg__bubble {
   background: var(--l-surface);
@@ -815,16 +844,16 @@
   border-radius: var(--radius-pill);
   padding: 2px 12px;
 }
-/* 消息行容器：按最大阅读宽度居中，避免大屏上气泡被拉得过宽。
+/* 消息行容器：铺满列表宽度，左右贴边（不再居中限宽，否则两侧空白过大）。
    注意不要用 `.msg-row-wrap > .mrow { align-self: flex-start }` 覆盖子元素——
    它优先级高于 `.mrow--mine`，会把本机消息也压回左侧（双方消息都跑左边）。 */
 .msg-row-wrap {
   position: relative;
   display: flex;
   flex-direction: column;
-  align-self: center;
+  align-self: stretch;
   width: 100%;
-  max-width: var(--sp-read-w, 960px);
+  max-width: none;
   min-width: 0;
 }
 .msg-row-wrap__acts { display: flex; gap: 4px; padding: 0 46px; margin-top: 2px; }
@@ -992,6 +1021,37 @@
 }
 /* 输入区上方提示条右侧：粘贴截图直传说明 */
 .composer__hint { font-size: var(--fs-xs); color: var(--l-text-dim); white-space: nowrap; }
+/* 页头「重置本机设置」小按钮：只清 localStorage 偏好与归档，不动服务端消息。 */
+.space__reset {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  border: var(--stroke) solid var(--l-outline);
+  color: var(--l-text-dim);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.space__reset:hover { color: var(--l-danger); border-color: var(--l-danger); }
+/* 输入区系统消息折叠开关 */
+.composer__sys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: var(--stroke) solid var(--l-outline);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+}
+.composer__sys.on { color: var(--l-primary); border-color: var(--l-primary); }
 
 /* 宽屏三栏（侧栏 + 聊天 + 抽屉）在 1600 以下会挤到聊天头：收起操作按钮文字只留图标（带 title 提示），
    避免 6 个带文字按钮 + 搜索框顶出聊天头压到抽屉标题上。 */

@@ -1,3 +1,11 @@
+## 服务端 2.0.11 / Web 2.5.72 / Android 2.4.98（2026-12-20）
+
+- **服务端 2.0.11**：对话空间会话内搜索扩展——`searchConv` 关键词除正文与附件名外，新增命中引用快照 `reply_text`、附件落盘路径 `path` 与 OCR 文本 `ocr_text`，与 Web 端「正文 / 路径 / 文件名 / 链接 / 引用」搜索口径一致；新增 `space_search_test.go`（`TestSpaceConvSearchCoversReplyAndPath`）回归。
+- **Web 2.5.72**：对话空间新设计稿功能补齐与体验修复——① 多会话隔离：归档合集（localStorage 按会话）、从落盘列表移除的附件记录、按会话落盘目录覆盖均按会话存储，切换会话联动刷新消息/收藏/归档/文件/落盘目录/成员设备，并清理搜索、多选、失败队列与生命周期状态；SSE 新消息同步刷新会话预览/时间/未读。② 收藏与归档完整管理：侧栏底部新增 `SpaceStarArchivePanel`（收藏 / 归档迷你面板，可折叠、取消收藏、导出收藏 / 全部归档 / 单个归档、重命名归档、删除归档带 toast 撤销、点击归档打开记录查看器），多选「归档」改为写入当前会话归档合集。③ 附件联动：发送 / 粘贴 / 拖拽上传落盘后消息与右侧抽屉文件 / 容量实时刷新，图片与非图片附件均可「保存」到存储库；图片卡片新增删除落盘记录（按会话持久化，可撤销）；会话文件弹层过滤已移除项。④ 搜索全覆盖：新增 全部 / 文本 / 图片·文件 / 链接 / 收藏 筛选条，服务端 + 本地合并结果支持关键词高亮、命中计数与上下跳转、无结果空态，侧栏归档同步按关键词过滤；消息行正文 / 引用支持关键词高亮与 @提及胶囊。⑤ 消息生命周期：发送中占位气泡 → 已落盘 → 已同步设备状态标签，失败保留重试 / 丢弃；输入法组合期 `isComposing` 防误发。⑥ 成员按钮改为 `SpaceMembersModal`（会话成员 + 在线互通设备 + 落盘目录），在线设备通过 SSE 事件 + 15s 定时 + 回退轮询实时刷新。⑦ 修复：进入会话长列表定位最新消息（多帧贴底兜底，e2e 覆盖 60 条）；会话侧栏「更多」按钮仅鼠标悬停 / 键盘焦点 / 展开时出现，「清空当前消息」改危险红色；消息区去掉居中限宽并收窄左右留白，气泡贴近侧栏与抽屉。新增 `spaceLocalState.ts`（纯函数 + 本地持久化 + 重置入口）、`useSpaceArchives.ts`、`useSpaceDelivery.ts`、`SpaceMembersModal.vue`、`SpaceStarArchivePanel.vue` 与 `spaceLocalState.test.ts`，`SpaceView.vue` 1795 行（≤1800 守卫）；e2e `space-redesign.spec.ts` 扩到 17 项。
+- **Android 2.4.98（versionCode 309）**：进入 / 切换会话定位最新消息更稳——列表滚动 effect 增加「最后一行 key」触发条件，并在首帧布局后延迟补滚两次，避免新消息到达时因条数相同未触发而停在旧位置。
+- **版本与发版**：服务端 **2.0.11**、Web **2.5.72**、Android **2.4.98（versionCode 309）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.11-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.98-release.apk` 与 `android-version.json`。
+- **测试**：Web Vitest **119 文件 / 885 例**全绿、`npm run build` 通过、e2e **289 项**全绿（含 `space-redesign.spec.ts` 17 项）；`go test ./...` / `go vet ./...` 通过；Android `:app:testDebugUnitTest` 全绿。
+
 ## 服务端 2.0.10 / Web 2.5.71 / Android 2.4.97（2026-12-20）
 
 - **服务端 2.0.10**：对话空间设备与落盘增强——`GET /api/space/peers` 的每台设备新增 `online` 字段（按设备注册表最近访问窗口 `deviceOnlineWindow` 判定，自补当前设备为在线），新增 `deviceRegistry.onlineFor`；附件落盘目录新增只读浏览与新建接口 `GET /api/space/drop-dir/list?path=`（只列直接子目录、跳过 `.` 开头、返回 `path/parent/root/base/dirs/current`）与 `POST /api/space/drop-dir/mkdir`（校验越界路径并立即建目录），供双端目录选择器替代手输相对路径；新增 `TestSpaceDropDirListAndMkdir` 与 `TestSpacePeersDeviceOnline` 回归。

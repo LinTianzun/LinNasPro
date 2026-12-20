@@ -283,4 +283,87 @@ test.describe('对话空间新设计', () => {
     await expect(page.locator('.slash--show')).toBeVisible()
     await expect(page.locator('.slash__item')).toHaveCount(3)
   })
+
+  test('搜索筛选：类型筛选、高亮、上下跳转与无结果空态', async ({ page }) => {
+    await page.locator('.sp2__search-in').fill('github')
+    await expect(page.locator('.spfilter__chip')).toHaveCount(5)
+    await expect(page.locator('.space__search-head')).toContainText('1/1')
+    await expect(page.locator('.sh')).toHaveCount(1)
+    await expect(page.locator('.sh mark.hit').first()).toContainText('github')
+    // 切到「链接」筛选：仍只剩含 URL 的那条
+    await page.locator('.spfilter__chip', { hasText: '链接' }).click()
+    await expect(page.locator('.sh')).toHaveCount(1)
+    // 清空关键词但保留筛选：列出本会话所有链接消息
+    await page.locator('.sp2__search-in').fill('')
+    await expect(page.locator('.sh').first()).toContainText('github.com')
+    // 无结果空态
+    await page.locator('.sp2__search-in').fill('zzz-no-such')
+    await expect(page.locator('.space__search-empty')).toBeVisible()
+  })
+
+  test('成员按钮打开成员与在线设备弹窗', async ({ page }) => {
+    await page.locator('.sp2__act[title="会话成员与在线设备"]').click()
+    await expect(page.locator('.mem')).toBeVisible()
+    await expect(page.locator('.mem')).toContainText('在线互通设备')
+    await expect(page.locator('.mem')).toContainText('Web 端 Chrome')
+    await expect(page.locator('.mem')).toContainText('落盘目录')
+  })
+
+  test('更多按钮仅 hover 出现，清空当前消息为危险色', async ({ page }) => {
+    const row = page.locator('.spc__row').first()
+    const more = row.locator('.spc__more')
+    await expect(more).toHaveCSS('opacity', '0')
+    await row.hover()
+    await expect(more).toHaveCSS('opacity', '1')
+    await more.click()
+    const clearItem = row.locator('[data-testid="spc-clear-item"]')
+    await expect(clearItem).toHaveClass(/spc__menu-item--danger/)
+    await expect(clearItem).toHaveCSS('color', 'rgb(198, 40, 40)')
+  })
+
+  test('多选归档写入侧栏归档面板，收藏面板可取消收藏', async ({ page }) => {
+    // 先收藏第一条
+    const first = page.locator('.mrow').first()
+    await first.hover()
+    await first.locator('.mrow__act[title="收藏"]').click({ force: true })
+    const starBox = page.locator('.sap__box').first()
+    await expect(starBox.locator('.sap__title')).toContainText('收藏 1')
+    // 多选并归档
+    await first.hover()
+    await first.locator('.mrow__hover .mrow__act[title="多选"]').click({ force: true })
+    await page.locator('.mtool [title="归档"]').click()
+    const arcBox = page.locator('.sap__box').nth(1)
+    await expect(arcBox.locator('.sap__title')).toContainText('归档 1')
+    await expect(arcBox).toContainText('归档合集')
+    // 取消收藏
+    await starBox.locator('.sap__row-act[title="取消收藏"]').click({ force: true })
+    await expect(starBox.locator('.sap__title')).toContainText('收藏 0')
+  })
+
+  test('进入会话默认定位到最新消息（长列表贴底）', async ({ page }) => {
+    const many = Array.from({ length: 60 }, (_, i) => ({
+      seq: i + 1,
+      kind: 'text',
+      text: `第 ${i + 1} 条消息 · 用于验证长列表进入时滚动到底部`,
+      sender: 'linlin',
+      deviceName: 'Web 端 Chrome',
+      platform: 'web',
+      created: now - (60 - i) * 10,
+      replyTo: 0,
+    }))
+    await page.route('**/api/space/messages*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ messages: many, latest: 60, serverTime: now }),
+      }),
+    )
+    await page.reload()
+    await expect(page.locator('.mrow')).toHaveCount(60)
+    await expect
+      .poll(async () =>
+        page.locator('.space__list').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight),
+      )
+      .toBeLessThan(24)
+  })
 })
