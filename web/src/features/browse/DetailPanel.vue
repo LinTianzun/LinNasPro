@@ -78,7 +78,7 @@ watch(() => props.previewUrl, () => { previewFailed.value = false })
           :src="props.previewUrl"
           :alt="typeRow.name"
           data-testid="detail-preview"
-          @error="previewFailed = true"
+          @error="previewFailed = true" loading="lazy" decoding="async"
         >
         <LnIcon v-else :name="fileIcon(typeRow.name, false)" :size="34" />
       </div>
@@ -104,7 +104,7 @@ watch(() => props.previewUrl, () => { previewFailed.value = false })
           :src="props.previewUrl"
           :alt="entry.name"
           data-testid="detail-preview"
-          @error="previewFailed = true"
+          @error="previewFailed = true" loading="lazy" decoding="async"
         >
         <LnIcon v-else :name="entry.isDir ? 'folder' : fileIcon(entry.name, false)" :size="entry.isDir ? 44 : 34" />
       </div>

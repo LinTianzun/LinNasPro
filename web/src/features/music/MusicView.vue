@@ -383,7 +383,7 @@ const currentSize = computed(() => {
               :src="coverUrl"
               alt=""
               decoding="async"
-              @error="coverUrl = ''"
+              @error="coverUrl = ''" loading="lazy"
             />
             <span v-for="n in 4" :key="n" class="player-card__groove" :style="{ inset: `${n * 12}px` }" />
             <div v-if="!coverUrl" class="player-card__label">

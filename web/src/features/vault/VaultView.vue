@@ -49,7 +49,6 @@ import {
   vaultDeletePaths,
   vaultMigrate,
   vaultRawUrl,
-  vaultTranscodeUrl,
   vaultThumbUrl,
   vaultZipUrl,
   vaultChangePassword,
@@ -1204,29 +1203,18 @@ function vItem(e: VaultEntry) {
   }
 }
 
-/** 保险箱视频导出的请求序号:后发起的导出作废先前的。 */
-let vaultPlaySeq = 0
-
 /**
  * playVaultVideos 保险箱视频统一入口。
  *
- * 直链(/api/vault/raw)只发解密后的原生字节,浏览器解不了的容器(HEVC、AVI/WMV/
- * RMVB、盘点多帧 MKV)一律播不出来;普通文件则有 /api/stream 的自动转码。这里在
- * 打开播放器前先把要播的这个文件导出成一次性临时地址并接上转码流水线——导出失败
- * (未解锁 / 会话过期 / 服务端未启用导读区)时退回直链,行为与修复前一致。
+ * 先直接播 /api/vault/raw 直链(按块解密 + Range,秒开);浏览器解不了的容器
+ * (HEVC、AVI/WMV/RMVB、盘点多帧 MKV 等)由 PlayerModal 的 onVideoError 兜底调用
+ * /api/vault/temp 导出一次性临时地址并改走 /api/stream?force=1。
+ * 之前在这里先整文件导出:一个 5GB 的视频导出要 5 分钟,期间什么都不播,
+ * 连 Chrome 能直接播的 H.264/MP4 也要白等。
  */
-async function playVaultVideos(list: PlayItem[], index: number, current?: string) {
-  const cur = list[Math.max(0, Math.min(index, list.length - 1))]
-  const seq = ++vaultPlaySeq
-  const src = await vaultTranscodeUrl(vault.vt, current ?? cur?.path ?? '')
-  // 导出期间用户可能又点了别的视频:过期的结果直接丢弃(只认最后一次点击)。
-  if (seq !== vaultPlaySeq) return
-  if (!src) {
-    player.play(list, index, 'video')
-    return
-  }
-  const patched = list.map((it) => (it.path === cur?.path ? { ...it, src } : it))
-  player.play(patched, index, 'video')
+function playVaultVideos(list: PlayItem[], index: number, current?: string) {
+  void current
+  player.play(list, index, 'video')
 }
 
 /** 系列内连续播放 / 图片幻灯片:按当前系列顺序取媒体,不受目录 entries 影响。 */

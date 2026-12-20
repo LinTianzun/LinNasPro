@@ -922,7 +922,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
                 :style="{ left: vidPreviewLeft }"
                 data-testid="media-seek-preview"
               >
-                <img v-if="vidPreviewImg" class="med__preview-img" :src="vidPreviewImg" alt="">
+                <img v-if="vidPreviewImg" class="med__preview-img" :src="vidPreviewImg" alt="" loading="lazy" decoding="async">
                 <span class="med__preview-time">{{ fmtClock(vidPreviewTime) }}</span>
               </div>
             </div>
@@ -1149,7 +1149,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
                 :style="{ transform: imgTransformStyle }"
                 data-testid="media-inline-image"
                 @load="imageStage.onLoad"
-                @error="onImgError"
+                @error="onImgError" loading="lazy" decoding="async"
               >
             </template>
             <div v-else-if="imgHasFailed" class="med__stage-empty" data-testid="media-inline-image-error">

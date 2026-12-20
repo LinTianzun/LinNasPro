@@ -15,6 +15,8 @@ import { seekPreviewRatio, seekPreviewTime } from '@/lib/seekPreview'
 import { canOpenExternalTools, closeMenu, externalToolsDisabledHint, toggleMenu, type PlayerMenu } from '@/lib/playerMenu'
 import { useMusicStore } from '@/stores/music'
 import { useQualityStore } from '@/stores/quality'
+import { useVaultStore } from '@/stores/vault'
+import { vaultTranscodeUrl } from '@/api/modules/vault'
 import * as engine from '@/lib/audioEngine'
 import QualityMenu from './QualityMenu.vue'
 import FilterPanel from './FilterPanel.vue'
@@ -24,6 +26,7 @@ import NetworkSuggestBanner from './NetworkSuggestBanner.vue'
 const player = usePlayerStore()
 const music = useMusicStore()
 const quality = useQualityStore()
+const vault = useVaultStore()
 const route = useRoute()
 
 // R23:循环三态改用内联 SVG(LnIcon),图标名须在 lib/icons.ts 注册。
@@ -300,6 +303,10 @@ let saveTimer: number | null = null
 watch(
   () => [player.open, player.index, player.mode] as const,
   async ([open]) => {
+    // 切集/关窗:作废在途的保险箱转码导出,新视频重新获得一次兜底机会。
+    vaultFallbackSeq++
+    vaultFallbackBusy = false
+    vaultFallbackTried.clear()
     if (!open) {
       // 关窗:清掉切档次态与滤镜预览,避免下次打开残留(也避免关窗时 <video> 卸载触发误报错)。
       streamOverride.value = ''
@@ -494,9 +501,64 @@ function onVideoLoadedMetadata(): void {
   applyTextTracks()
 }
 
+// ---------- 保险箱直链失败兜底:(每轮播放只尝试一次整文件导出转码) ----------
+// 直链(/api/vault/raw)按块解密 + Range,能原生解码的容器秒开;浏览器解不了的
+// (HEVC/AVI/WMV/RMVB 等)出错后才导出一次性临时源走 /api/stream?force=1。
+// 导出大文件可能要好几分钟,所以期间保留进度、提示用户,并允许切集作废在途请求。
+let vaultFallbackSeq = 0
+let vaultFallbackBusy = false
+const vaultFallbackTried = new Set<string>()
+
+async function tryVaultRawFallback(): Promise<void> {
+  const item = cur.value
+  if (!isVideo.value || !item?.src || !item.src.includes('/api/vault/raw') || !vault.vt) return
+  if (vaultFallbackTried.has(item.path)) {
+    toast('视频源加载失败', 'err')
+    return
+  }
+  if (vaultFallbackBusy) return
+  vaultFallbackTried.add(item.path)
+  const seq = ++vaultFallbackSeq
+  const idx = player.index
+  const listRef = player.list
+  const el = videoEl.value
+  const time = el?.currentTime ?? currentTime.value ?? 0
+  const play = el ? !el.paused && !el.ended : true
+  const rate = el?.playbackRate ?? 1
+  vaultFallbackBusy = true
+  toast('该视频需要转码，正在导出临时源，请稍候…', 'info')
+  let next = ''
+  try {
+    next = await vaultTranscodeUrl(vault.vt, item.path)
+  } catch {
+    next = ''
+  }
+  if (seq !== vaultFallbackSeq) return
+  vaultFallbackBusy = false
+  if (!player.open || player.index !== idx || player.list !== listRef || cur.value?.path !== item.path) return
+  if (!next) {
+    toast('视频源加载失败', 'err')
+    return
+  }
+  // 复用切档的 pendingQualitySeek:新源 loadedmetadata 后 seek 回原位并按原状态续播。
+  pendingQualitySeek = {
+    time,
+    play,
+    rate,
+    from: playingProfileId,
+    profileId: quality.currentProfileId,
+    fallback: true,
+  }
+  switchingQuality.value = true
+  player.list[idx] = { ...player.list[idx], src: next }
+}
+
 function onVideoError(): void {
   const p = pendingQualitySeek
-  if (!switchingQuality.value || !p) return
+  if (!switchingQuality.value || !p) {
+    void tryVaultRawFallback()
+    return
+  }
   // 新档流加载失败:尽量回退到切档前档位,并保留待恢复位置等回退源的 metadata 再 seek。
   if (!p.fallback) {
     p.fallback = true

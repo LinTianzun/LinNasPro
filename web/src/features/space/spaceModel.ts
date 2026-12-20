@@ -338,3 +338,47 @@ export function parseZipFilename(
   }
   return fallback
 }
+
+// ---------- 视图纯逻辑（2026-12-21 从 SpaceView.vue 抽出，便于单测与行数收敛） ----------
+
+/** 头像底色按名字哈希取，保证同一设备/成员颜色稳定。 */
+export const AV_TONES = [
+  'linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #7c3aed))',
+  'linear-gradient(135deg, var(--l-success), color-mix(in srgb, var(--l-success) 55%, #0ea5e9))',
+  'linear-gradient(135deg, var(--l-amber), color-mix(in srgb, var(--l-amber) 55%, #f97316))',
+  'linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 70%, var(--l-ink)), var(--l-primary))',
+]
+
+export function avTone(name: string): string {
+  let h = 0
+  for (let i = 0; i < name.length; i += 1) h = (h * 31 + name.charCodeAt(i)) % 9973
+  return AV_TONES[h % AV_TONES.length]
+}
+
+/** 设备平台归类：android / pc；未知时用设备名兜底判断。 */
+export function platformKind(platform: string, name: string): 'android' | 'pc' {
+  const p = (platform || '').toLowerCase()
+  if (p.includes('android') || p.includes('ios')) return 'android'
+  if (p.includes('web') || p.includes('pc') || p.includes('desktop') || p.includes('windows')) return 'pc'
+  return /真我|手机|android|iphone/i.test(name) ? 'android' : 'pc'
+}
+
+/** 消息发送者显示名：单聊/群聊取成员名（找不到回落 sender），我的设备会话落款用设备/「我」。 */
+export function senderLabelFor(
+  conv: Pick<SpaceConversation, 'kind' | 'members'> | null | undefined,
+  sender: string,
+): string {
+  if (conv && conv.kind !== 'self') return memberName(conv.members, sender)
+  return sender || '我'
+}
+
+/** 消息落款：群聊/单聊显示「发送者名 · 设备名」，我的设备保持设备维度。 */
+export function metaWhoFor(
+  conv: Pick<SpaceConversation, 'kind' | 'members'> | null | undefined,
+  m: Pick<SpaceMessage, 'sender' | 'deviceName'>,
+): string {
+  const who = senderLabelFor(conv, m.sender)
+  const dev = (m.deviceName || '').trim()
+  if (!conv || conv.kind === 'self') return who
+  return dev ? `${who} · ${dev}` : who
+}

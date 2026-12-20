@@ -2578,7 +2578,7 @@ const showLoadMore = computed(
     <!-- 分享二维码:服务端按 id 出图,URL 不含分享码 -->
     <LnModal v-if="lazySeen.has('shareQr')" v-model="shareQrOpen" title="分享二维码" width="360px">
       <div class="shareqr">
-        <img v-if="shareQrSrc" class="shareqr__img" data-testid="share-qr-img" :src="shareQrSrc" alt="分享二维码">
+        <img v-if="shareQrSrc" class="shareqr__img" data-testid="share-qr-img" :src="shareQrSrc" alt="分享二维码" loading="lazy" decoding="async">
         <p class="shareqr__hint">扫码直接打开分享链接 · {{ shareQrTarget?.name || '' }}</p>
       </div>
       <template #footer>

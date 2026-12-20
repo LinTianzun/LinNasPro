@@ -59,11 +59,14 @@ import { toast, toastAction } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
 import {
   attachmentUrl,
+  avTone,
   conversationSubtitle,
   conversationTitle,
   dayDividers,
-  memberName,
+  metaWhoFor,
   pickDefaultConvId,
+  platformKind,
+  senderLabelFor,
 } from './spaceModel'
 import { formatFileSize, thumbUrlOf } from './spaceFiles'
 import {
@@ -112,12 +115,6 @@ async function loadPeers(): Promise<void> {
   } catch {
     // 旧服务端 / 离线：保留空列表，界面回落到消息派生信息。
   }
-}
-function platformKind(platform: string, name: string): 'android' | 'pc' {
-  const p = (platform || '').toLowerCase()
-  if (p.includes('android') || p.includes('ios')) return 'android'
-  if (p.includes('web') || p.includes('pc') || p.includes('desktop') || p.includes('windows')) return 'pc'
-  return /真我|手机|android|iphone/i.test(name) ? 'android' : 'pc'
 }
 const onlineCount = computed(() => myDevices.value.filter((d) => d.online).length)
 const isSelfConv = computed(() => !activeConv.value || activeConv.value.kind === 'self')
@@ -170,17 +167,12 @@ async function loadConversations(): Promise<void> {
 }
 
 function senderLabel(m: SpaceMessage): string {
-  const c = activeConv.value
-  if (c && c.kind !== 'self') return memberName(c.members, m.sender)
-  return m.sender || '我'
+  return senderLabelFor(activeConv.value, m.sender)
 }
 
-/** 消息落款：群聊/单聊显示「发送者名 · 设备名」，我的设备保持设备维度。 */
+/** 消息落款：群聊/单聊显示「发送者名 · 设备名」，我的设备保持设备维度（纯逻辑在 spaceModel.ts）。 */
 function metaWho(m: SpaceMessage): string {
-  const who = senderLabel(m)
-  const dev = (m.deviceName || '').trim()
-  if (!activeConv.value || activeConv.value.kind === 'self') return who
-  return dev ? `${who} · ${dev}` : who
+  return metaWhoFor(activeConv.value, m)
 }
 
 /** 成员 / 设备弹窗:会话成员 + 在线设备,落盘目录同屏展示。 */
@@ -203,20 +195,6 @@ function selectConv(id: string): void {
   void loadDropDir()
   loading.value = true
   void loadLatest()
-}
-
-const AV_TONES = [
-  'linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #7c3aed))',
-  'linear-gradient(135deg, var(--l-success), color-mix(in srgb, var(--l-success) 55%, #0ea5e9))',
-  'linear-gradient(135deg, var(--l-amber), color-mix(in srgb, var(--l-amber) 55%, #f97316))',
-  'linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 70%, var(--l-ink)), var(--l-primary))',
-]
-
-/** 头像底色按名字哈希取,保证同一设备颜色稳定。 */
-function avTone(name: string): string {
-  let h = 0
-  for (let i = 0; i < name.length; i += 1) h = (h * 31 + name.charCodeAt(i)) % 9973
-  return AV_TONES[h % AV_TONES.length]
 }
 
 const msgs = ref<SpaceMessage[]>([])

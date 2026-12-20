@@ -26,13 +26,14 @@ import VaultView from './VaultView.vue'
 import { usePlayerStore } from '@/stores/player'
 
 /**
- * 保险箱视频转码兜底(Web 侧)。
+ * 保险箱视频先直链、失败再转码(Web 侧)。
  *
- * 直链(/api/vault/raw)只发原生字节,浏览器解不了的容器(HEVC / AVI / WMV / RMVB /
- * 盘点多帧 MKV)必然播不出来。进入播放前必须先把文件导出成一次性临时地址并改走
- * /api/stream?force=1;导出失败时退回直链(与修复前行为一致,不能卡住播放)。
+ * 直链(/api/vault/raw)按块解密 + Range,Chrome 能直接解码的 H.264/MP4 应当秒开。
+ * 之前一进播放就先 /api/vault/temp 整文件导出:5GB 的文件要等 5 分钟才起播,
+ * 连能直链播的也要白等。现在 VaultView 直接 player.play(直链),只有 PlayerModal
+ * 收到 video error(HEVC / AVI / WMV / RMVB / 多帧 MKV 等)才导出临时源转码。
  */
-describe('VaultView 保险箱视频:进入播放前接上转码兜底', () => {
+describe('VaultView 保险箱视频:先直链播放,不阻塞等导出', () => {
   let app: App | null = null
 
   beforeEach(() => {
@@ -72,7 +73,7 @@ describe('VaultView 保险箱视频:进入播放前接上转码兜底', () => {
     return { name, path: `/v/${name}`, isDir: false, size: 1024, mtime: 1 }
   }
 
-  it('导出成功:播放项换成 /api/stream?vpath=<临时地址>&force=1', async () => {
+  it('进入播放立刻打开直链,不调用整文件导出', async () => {
     api.vaultLs.mockResolvedValue([
       videoEntry('a.mkv'),
       videoEntry('b.avi'),
@@ -85,52 +86,42 @@ describe('VaultView 保险箱视频:进入播放前接上转码兜底', () => {
     const player = usePlayerStore()
 
     enter(st, videoEntry('b.avi'))
-    await new Promise((r) => setTimeout(r, 10))
+    await nextTick()
 
-    expect(api.vaultTranscodeUrl).toHaveBeenCalledWith(expect.any(String), '/v/b.avi')
+    expect(api.vaultTranscodeUrl).not.toHaveBeenCalled()
     expect(player.open).toBe(true)
     expect(player.list.map((it) => it.path)).toEqual(['/v/a.mkv', '/v/b.avi'])
     expect(player.index).toBe(1)
-    expect(player.list[1].src).toContain('/api/stream?vpath=')
-    expect(player.list[1].src).toContain('force=1')
-    // 其它条目保持直链,不被顺手改成同一条临时地址
-    expect(player.list[0].src).not.toBe(player.list[1].src)
+    expect(player.list[1].src).toContain('/api/vault/raw')
+    expect(player.list[1].src ?? '').not.toContain('/api/stream')
   })
 
-  it('导出失败:退回直链播放,不阻塞', async () => {
-    api.vaultLs.mockResolvedValue([videoEntry('a.mkv')])
-    api.vaultTranscodeUrl.mockResolvedValue('')
+  it('系列连续播放入口同样走直链', async () => {
+    api.vaultLs.mockResolvedValue([videoEntry('a.mp4')])
     const st = await mountView()
     const player = usePlayerStore()
 
-    enter(st, videoEntry('a.mkv'))
-    await new Promise((r) => setTimeout(r, 10))
+    enter(st, videoEntry('a.mp4'))
+    await nextTick()
 
+    expect(api.vaultTranscodeUrl).not.toHaveBeenCalled()
     expect(player.open).toBe(true)
-    expect(player.list[0].path).toBe('/v/a.mkv')
-    expect(player.list[0].src ?? '').not.toContain('/api/stream')
     expect(player.list[0].src).toContain('/api/vault/raw')
   })
 
-  it('连续点两个视频:只认最后一次,先发起的导出结果被丢弃', async () => {
-    api.vaultLs.mockResolvedValue([videoEntry('a.mkv'), videoEntry('b.avi')])
-    let resolveFirst: (v: string) => void = () => {}
-    api.vaultTranscodeUrl
-      .mockImplementationOnce(() => new Promise<string>((r) => (resolveFirst = r)))
-      .mockResolvedValueOnce('/api/stream?vpath=%2Fapi%2Ftemp%3Fsid%3Dsecond&force=1')
-    const st = await mountView()
-    const player = usePlayerStore()
-
-    enter(st, videoEntry('a.mkv'))
-    enter(st, videoEntry('b.avi'))
-    await new Promise((r) => setTimeout(r, 10))
-    expect(player.index).toBe(1)
-
-    // 早先那次导出这时才完成,不得把播放项改回 a.mkv
-    resolveFirst('/api/stream?vpath=%2Fapi%2Ftemp%3Fsid%3Dfirst&force=1')
-    await new Promise((r) => setTimeout(r, 10))
-    expect(player.index).toBe(1)
-    expect(player.list[1].path).toBe('/v/b.avi')
-    expect(player.list[1].src).toContain('sid%3Dsecond')
+  it('PlayerModal 的 video error 兜底必须接入保险箱导出', async () => {
+    // 源码级护栏:直链出错后要能在播放器里改走 /api/vault/temp → /api/stream?force=1。
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const src = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/player/PlayerModal.vue'),
+      'utf8',
+    )
+    expect(src).toContain("import { vaultTranscodeUrl } from '@/api/modules/vault'")
+    expect(src).toContain('tryVaultRawFallback()')
+    expect(src).toContain("item.src.includes('/api/vault/raw')")
+    expect(src).toContain('vaultTranscodeUrl(vault.vt, item.path)')
+    // 导出成功后换掉当前项的 src,由 loadedmetadata 恢复进度续播。
+    expect(src).toContain('player.list[idx] = { ...player.list[idx], src: next }')
   })
 })

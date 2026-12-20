@@ -127,7 +127,7 @@ function setRoot(el: unknown): void {
             :src="u"
             :alt="`${props.row.name} 封面 ${i + 1}`"
             loading="lazy"
-            @error="onImgError(u)"
+            @error="onImgError(u)" decoding="async"
           >
         </template>
         <img
@@ -136,7 +136,7 @@ function setRoot(el: unknown): void {
           :src="shownCover"
           :alt="props.row.name"
           loading="lazy"
-          @error="onImgError(shownCover)"
+          @error="onImgError(shownCover)" decoding="async"
         >
         <LnIcon v-else :name="icon" :size="26" />
         <span v-if="badgeText" class="aggcard__badge" data-testid="agg-missing-badge">

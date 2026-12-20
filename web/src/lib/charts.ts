@@ -36,7 +36,7 @@ export function areaChart(
     const gy = pad.top + (ih * g) / 2
     const val = max - (span * g) / 2
     gridLines.push(`<line x1="${pad.left}" y1="${gy}" x2="${w - pad.right}" y2="${gy}" class="chart-grid"/>`)
-    gridLines.push(`<text x="${pad.left - 6}" y="${gy + 4}" text-anchor="end" class="chart-tick">${fmtAxis(val)}</text>`)
+    gridLines.push(`<text x="${pad.left - 6}" y="${gy + 4}" text-anchor="end" class="chart-tick">${escapeXml(fmtAxis(val))}</text>`)
   }
 
   const fmt = opts.label ?? ((p: ChartPoint) => fmtAxis(p.bytes))
@@ -54,8 +54,8 @@ export function areaChart(
     <path d="${area}" class="chart-area"/>
     <path d="${line}" class="chart-line"/>
     ${dots}
-    <text x="${x(0)}" y="${firstLabelY}" class="chart-val">${fmt(first)}</text>
-    <text x="${x(points.length - 1)}" y="${lastLabelY}" text-anchor="end" class="chart-val">${fmt(last)}</text>
+    <text x="${x(0)}" y="${firstLabelY}" class="chart-val">${escapeXml(fmt(first))}</text>
+    <text x="${x(points.length - 1)}" y="${lastLabelY}" text-anchor="end" class="chart-val">${escapeXml(fmt(last))}</text>
   </svg>`
 }
 
@@ -108,20 +108,21 @@ export function multiAreaChart(
     const val = maxV - (spanV * g) / 2
     gridLines.push(`<line x1="${pad.left}" y1="${gy}" x2="${w - pad.right}" y2="${gy}" class="chart-grid"/>`)
     const text = unit === 'bytes' ? fmtAxis(val) : fmtInt(val)
-    gridLines.push(`<text x="${pad.left - 6}" y="${gy + 4}" text-anchor="end" class="chart-tick">${text}</text>`)
+    gridLines.push(`<text x="${pad.left - 6}" y="${gy + 4}" text-anchor="end" class="chart-tick">${escapeXml(text)}</text>`)
   }
 
   const paths: string[] = []
   const dots: string[] = []
   const hovers: string[] = []
   for (const s of active) {
+    const color = escapeXml(s.color)
     const line = s.points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join('')
     const lastX = x(s.points[s.points.length - 1].t).toFixed(1)
     const area = `${line}L${lastX},${(pad.top + ih).toFixed(1)}L${x(s.points[0].t).toFixed(1)},${(pad.top + ih).toFixed(1)}Z`
-    paths.push(`<path d="${area}" fill="${s.color}" opacity="0.12"/>`)
-    paths.push(`<path d="${line}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`)
+    paths.push(`<path d="${area}" fill="${color}" opacity="0.12"/>`)
+    paths.push(`<path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`)
     const last = s.points[s.points.length - 1]
-    dots.push(`<circle cx="${lastX}" cy="${y(last.v).toFixed(1)}" r="3" fill="${s.color}"/>`)
+    dots.push(`<circle cx="${lastX}" cy="${y(last.v).toFixed(1)}" r="3" fill="${color}"/>`)
     // 点太多时按步长抽样,避免 DOM 过重;悬停仍能读到趋势值。
     const stride = Math.max(1, Math.ceil(s.points.length / 90))
     for (let i = 0; i < s.points.length; i += stride) {
@@ -179,10 +180,11 @@ function escapeXml(s: string): string {
   const line = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.bytes).toFixed(1)}`).join('')
   const area = `${line}L${x(points.length - 1).toFixed(1)},${(h - pad).toFixed(1)}L${x(0).toFixed(1)},${(h - pad).toFixed(1)}Z`
   const last = points[points.length - 1]
+  const safeColor = escapeXml(color)
   return `<svg viewBox="0 0 ${w} ${h}" class="spark" preserveAspectRatio="none">
-    <path d="${area}" fill="${color}" opacity="0.12"/>
-    <path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-    <circle cx="${x(points.length - 1).toFixed(1)}" cy="${y(last.bytes).toFixed(1)}" r="2.5" fill="${color}"/>
+    <path d="${area}" fill="${safeColor}" opacity="0.12"/>
+    <path d="${line}" fill="none" stroke="${safeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    <circle cx="${x(points.length - 1).toFixed(1)}" cy="${y(last.bytes).toFixed(1)}" r="2.5" fill="${safeColor}"/>
   </svg>`
 }
 

@@ -7,7 +7,9 @@ import type {
   SpacePeerAccount,
 } from '@/api/modules/space'
 import {
+  AV_TONES,
   attachmentUrl,
+  avTone,
   canCopyImage,
   collectAttachments,
   collectSeqs,
@@ -22,9 +24,12 @@ import {
   groupConversations,
   lastMessageSnippet,
   memberName,
+  metaWhoFor,
   newConversationCandidates,
   parseZipFilename,
   pickDefaultConvId,
+  platformKind,
+  senderLabelFor,
   sumUnread,
   toggleSelected,
 } from './spaceModel'
@@ -356,5 +361,47 @@ describe('convTimeLabel / convTimeOf（会话行时间标签）', () => {
     expect(convTimeOf(conv({ updated: 500, last: { seq: 1, text: '', kind: 'text', created: 900, sender: '' } }))).toBe(900)
     expect(convTimeOf(conv({ updated: 500, last: null }))).toBe(500)
     expect(convTimeOf(conv({ updated: 0, last: null }))).toBe(0)
+  })
+})
+
+describe('spaceModel 视图纯逻辑（P3 从 SpaceView 抽出）', () => {
+  it('avTone 对同名稳定、结果总是合法色板项', () => {
+    expect(avTone('我的手机')).toBe(avTone('我的手机'))
+    expect(AV_TONES).toContain(avTone('我的手机'))
+    expect(AV_TONES).toContain(avTone(''))
+    expect(AV_TONES).toContain(avTone('a'.repeat(300)))
+  })
+
+  it('platformKind 按 platform 优先、名称兜底', () => {
+    expect(platformKind('Android 14', 'Pixel')).toBe('android')
+    expect(platformKind('iOS', 'iPhone')).toBe('android')
+    expect(platformKind('web', 'Chrome')).toBe('pc')
+    expect(platformKind('Windows 11', '')).toBe('pc')
+    expect(platformKind('', '真我GT')).toBe('android')
+    expect(platformKind('', '台式机')).toBe('pc')
+  })
+
+  it('senderLabelFor 区分我的设备会话与单聊/群聊', () => {
+    const self = { kind: 'self', members: [] } as unknown as Parameters<typeof senderLabelFor>[0]
+    expect(senderLabelFor(self, '我的电脑')).toBe('我的电脑')
+    expect(senderLabelFor(self, '')).toBe('我')
+    const direct = {
+      kind: 'direct',
+      members: [{ key: 'u1', name: '张三', isMe: false }],
+    } as unknown as Parameters<typeof senderLabelFor>[0]
+    expect(senderLabelFor(direct, 'u1')).toBe('张三')
+    expect(senderLabelFor(direct, 'ghost')).toBe('ghost')
+    expect(senderLabelFor(null, '')).toBe('我')
+  })
+
+  it('metaWhoFor 群聊/单聊拼设备名，我的设备只保留发送者', () => {
+    const group = {
+      kind: 'group',
+      members: [{ key: 'u1', name: '张三', isMe: false }],
+    } as unknown as Parameters<typeof metaWhoFor>[0]
+    expect(metaWhoFor(group, { sender: 'u1', deviceName: 'Pixel 8' })).toBe('张三 · Pixel 8')
+    expect(metaWhoFor(group, { sender: 'u1', deviceName: '  ' })).toBe('张三')
+    const self = { kind: 'self', members: [] } as unknown as Parameters<typeof metaWhoFor>[0]
+    expect(metaWhoFor(self, { sender: '我的电脑', deviceName: '我的电脑' })).toBe('我的电脑')
   })
 })

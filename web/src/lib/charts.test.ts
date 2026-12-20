@@ -55,6 +55,15 @@ describe('multiAreaChart', () => {
     expect(svg).toContain('<circle')
     expect(svg).not.toContain('NaN')
   })
+  it('颜色与自定义标签做 XML 转义,不把原始标签注入 SVG', () => {
+    const svg = multiAreaChart(
+      [{ name: 'x', color: '#fff" onload="alert(1)', points: [{ t: 1, v: 10 }, { t: 2, v: 20 }] }],
+      { label: () => '<img src=x onerror=alert(1)>' },
+    )
+    expect(svg).not.toContain('onload="')
+    expect(svg).not.toContain('<img')
+    expect(svg).toContain('&lt;img')
+  })
 })
 
 describe('sparkline', () => {

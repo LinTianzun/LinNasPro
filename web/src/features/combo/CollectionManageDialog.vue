@@ -215,7 +215,7 @@ async function save() {
     <div v-else-if="coll" class="cm">
       <div class="cm__head">
         <div class="cm__cover">
-          <img v-if="coverSrc" :src="coverSrc" :alt="`${name} 封面`" class="cm__cover-img" />
+          <img v-if="coverSrc" :src="coverSrc" :alt="`${name} 封面`" class="cm__cover-img" loading="lazy" decoding="async" />
           <div v-else class="cm__cover-empty" aria-hidden="true">{{ initial }}</div>
           <div v-if="uploading" class="cm__cover-busy"><LnSpinner :size="16" variant="dots" /></div>
         </div>
