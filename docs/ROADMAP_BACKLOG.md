@@ -1,6 +1,6 @@
 # LinNasPro 路线图与任务清单（ROADMAP BACKLOG）
 
-> 更新：2026-12-21 ｜ 基线：Windows 服务端 **2.0.16** / Android **2.4.104**（versionCode 315） / Web **2.5.77**
+> 更新：2026-12-21 ｜ 基线：Windows 服务端 **2.0.17** / Android **2.4.105**（versionCode 316） / Web **2.5.78**
 > 本文件把「还能做什么」整理成可执行任务：优先级、最小可交付、验收标准、涉及文件、依赖与建议排期。
 > 方向性构想见 [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md)；已完成历史见 [PLAN.md](../PLAN.md) 与 [TASK_HISTORY.md](TASK_HISTORY.md)；当前状态见 [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md)。
 
@@ -15,9 +15,9 @@
 
 | 项 | 现状 |
 |---|---|
-| 服务端 | 2.0.16（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI（Vue 3 2.5.77）、纯 Go SQLite |
-| Android | 2.4.104 / versionCode 315（`android/app/build.gradle.kts`），release 签名（`android/keystore.properties`） |
-| Web | 2.5.77（Vue 3 版，已切换为内嵌 UI） |
+| 服务端 | 2.0.17（`server/config.go` 的 `Version`），单 exe、内嵌 Web UI（Vue 3 2.5.78）、纯 Go SQLite |
+| Android | 2.4.105 / versionCode 316（`android/app/build.gradle.kts`），release 签名（`android/keystore.properties`） |
+| Web | 2.5.78（Vue 3 版，已切换为内嵌 UI） |
 | 测试 | Go `go test ./...` 全绿（见各版本 CHANGELOG）；Android 单测 1100+ 例（含 `:app:lintDebug`）/ Web Vitest 125+ 文件、960+ 例；Android 截图基线 47 张（Windows/Linux 双目录） |
 | CI | `.github/workflows/ci.yml`：`go-windows` / `go-race` / `android-emulator` / `web-build`；`release.yml` 标签触发双端发布（含 `android-version.json`） |
 | 已知缺口 | 完整多机型 / 系统版本矩阵未覆盖；`linnas-data` 备份不含媒体 / 保险箱实际文件（对话空间数据库与附件已覆盖） |
