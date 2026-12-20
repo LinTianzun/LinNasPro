@@ -328,10 +328,12 @@ const { starred: starredMsgs, refresh: refreshStarred } = useSpaceStarred({ acti
 
 const {
   archives,
+  refresh: refreshArchives,
   addArchive,
   renameArchive,
   removeArchive,
   restoreArchive,
+  importArchivesFromJson,
   exportArchive,
   exportAllArchives,
   exportStars,
@@ -1154,6 +1156,7 @@ async function refreshConversations(): Promise<void> {
 onMounted(async () => {
   void loadDropDir()
   void loadPeers()
+  void refreshArchives()
   await loadConversations()
   await loadLatest()
   connectEvents()
@@ -1205,6 +1208,7 @@ onBeforeUnmount(() => {
         @export-archives="() => { const n = exportAllArchives(); toast(n ? `已导出 ${n} 个归档` : '还没有归档', n ? 'ok' : 'info') }"
         @export-archive="(id: string) => { const a = archives.find((x) => x.id === id); if (a) toast(`已导出 ${exportArchive(a)} 条消息`, 'ok') }"
         @rename-archive="(id: string, title: string) => { const ok = renameArchive(id, title); toast(ok ? '归档已重命名' : '重命名失败', ok ? 'ok' : 'err') }"
+        @import-archives="(text: string) => { const r = importArchivesFromJson(text); toast(r.error ? `导入失败：${r.error}` : `已导入 ${r.count} 个归档`, r.error ? 'err' : 'ok') }"
         @remove-archive="(id: string) => { const hit = removeArchive(id); if (hit) toastAction('归档已删除', '撤销', () => { restoreArchive(hit.archive, hit.index); toast('已恢复归档', 'ok') }) }"
         @open-archive="(a: SpaceArchive) => openViewer(a.title, a.items, `${a.targetName} · ${a.items.length} 条`)"
       />
@@ -1415,22 +1419,10 @@ onBeforeUnmount(() => {
                 @thread="openThreadViewer(m.seq)"
                 @image="openImage"
                 @copy-image="copyImage"
+                @save="beginSave"
                 @thumb-error="onThumbError"
                 @open-link="openExternal"
               />
-              <!-- 保存到存储库：消息行未放该按钮，保留在悬浮区外的一行小工具栏 -->
-              <div class="msg-row-wrap__acts" v-if="!selectMode && m.attachments?.some((x) => !hiddenIds.has(x.id))">
-                <button
-                  v-for="a in m.attachments.filter((x) => !hiddenIds.has(x.id))"
-                  :key="a.id"
-                  class="msg-row-wrap__save"
-                  type="button"
-                  title="保存到存储库"
-                  @click="beginSave(a)"
-                >
-                  <LnIcon name="folder-plus" :size="13" /> 保存
-                </button>
-              </div>
             </div>
             </template>
 

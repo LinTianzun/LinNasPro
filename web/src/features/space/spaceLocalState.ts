@@ -32,6 +32,7 @@ export interface SpacePrefs {
 }
 
 export const ARCHIVES_KEY = 'linnas_space_archives_v1'
+export const ARCHIVES_DEL_KEY = 'linnas_space_archives_del_v1'
 export const PREFS_KEY = 'linnas_space_prefs_v1'
 export const HIDDEN_FILES_KEY = 'linnas_space_hidden_files_v1'
 export const CONV_DROP_KEY = 'linnas_space_drop_dirs_v1'
@@ -165,6 +166,16 @@ export function saveArchives(map: Record<string, SpaceArchive[]>): void {
   writeJson(ARCHIVES_KEY, map)
 }
 
+// ---------- 待同步的删除(离线删归档后,联网重放给服务端) ----------
+export function loadArchiveDeletes(): string[] {
+  const data = readJson<unknown>(ARCHIVES_DEL_KEY, [])
+  return Array.isArray(data) ? data.filter((x): x is string => typeof x === 'string' && !!x) : []
+}
+
+export function saveArchiveDeletes(ids: string[]): void {
+  writeJson(ARCHIVES_DEL_KEY, Array.from(new Set(ids)))
+}
+
 // ---------- 界面偏好 ----------
 export function loadPrefs(): SpacePrefs {
   const data = readJson<SpacePrefs>(PREFS_KEY, {})
@@ -205,7 +216,7 @@ export function clearConvDropDirs(): void {
 
 /** 重置本机在对话空间的本地持久化(偏好 / 归档 / 隐藏记录 / 落盘覆盖 / 抽屉开关)。 */
 export function resetSpaceLocalState(): void {
-  for (const key of [ARCHIVES_KEY, PREFS_KEY, HIDDEN_FILES_KEY, CONV_DROP_KEY, 'linnas_space_drawer']) {
+  for (const key of [ARCHIVES_KEY, ARCHIVES_DEL_KEY, PREFS_KEY, HIDDEN_FILES_KEY, CONV_DROP_KEY, 'linnas_space_drawer']) {
     try {
       localStorage.removeItem(key)
     } catch {

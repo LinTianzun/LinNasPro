@@ -67,6 +67,7 @@ const emit = defineEmits<{
   thread: []
   image: [att: SpaceAttachment]
   copyImage: [att: SpaceAttachment]
+  save: [att: SpaceAttachment]
   thumbError: [id: string]
   openLink: [url: string]
   removeFile: [att: SpaceAttachment]
@@ -198,6 +199,9 @@ function deviceKind(): 'android' | 'pc' | '' {
               <span role="button" tabindex="0" v-if="isImageAttachment(a)" class="mrow__file-act" type="button" :title="copyImageSupported ? '复制图片' : '复制图片链接'" @click.stop="emit('copyImage', a)">
                 <LnIcon name="copy" :size="15" />
               </span>
+              <span role="button" tabindex="0" v-if="!selectMode" class="mrow__file-act mrow__file-save" type="button" title="保存到存储库" @click.stop="emit('save', a)">
+                <LnIcon name="folder-plus" :size="15" />
+              </span>
             </div>
           </template>
         </div>
@@ -292,8 +296,9 @@ function deviceKind(): 'android' | 'pc' | '' {
 .mrow__file-name { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mrow__file-size { font-size: var(--fs-caption); color: var(--l-text-dim); }
 .mrow__file-acts { display: flex; gap: 4px; }
-.mrow__file-act { border: none; background: transparent; color: var(--l-text-dim); padding: 4px; border-radius: var(--radius-sm); cursor: pointer; display: inline-flex; }
+.mrow__file-act { border: none; background: transparent; color: var(--l-text-dim); padding: 4px; border-radius: var(--radius-sm); cursor: pointer; display: inline-flex; align-items: center; }
 .mrow__file-act:hover { background: var(--l-surface); color: var(--l-primary); }
+.mrow__file-save:hover { color: var(--l-success); }
 .mrow__reactions { display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
 .mrow__pill { display: inline-flex; align-items: center; gap: 4px; background: var(--l-surface); border: 1px solid var(--l-outline); padding: 2px 8px; border-radius: var(--radius-pill); font-size: var(--fs-caption); cursor: pointer; }
 .mrow__pill:hover, .mrow__pill.mine { border-color: var(--l-primary); color: var(--l-primary); }

@@ -501,3 +501,31 @@ export function setSpaceConvFlags(conv: string | undefined, flags: { pinned?: bo
     body: { conv: conv || undefined, ...flags },
   })
 }
+
+// ---- 归档合集:服务端同步(按账号隔离,Web / Android 共用同一份) ----
+
+/** 归档集合的上传结构:SpaceArchive + 归属会话(空串 = 我的设备)。 */
+export interface SpaceArchivePayload {
+  id: string
+  conv: string
+  title: string
+  targetName: string
+  type: 'archive' | 'forward'
+  created: number
+  items: SpaceMessage[]
+}
+
+/** 拉当前账号的全部归档(服务端按 created 倒序返回)。 */
+export function listSpaceArchives(signal?: AbortSignal): Promise<{ archives: SpaceArchivePayload[] }> {
+  return api('/api/space/archives', { signal })
+}
+
+/** 新建 / 重命名 / 导入归档:按 id 幂等 upsert。 */
+export function saveSpaceArchives(archives: SpaceArchivePayload[]): Promise<{ saved: number }> {
+  return api('/api/space/archives', { method: 'POST', body: { archives } })
+}
+
+/** 删除一个归档(按账号隔离)。 */
+export function deleteSpaceArchive(id: string): Promise<{ deleted: number }> {
+  return api('/api/space/archives/delete', { method: 'POST', body: { id } })
+}

@@ -65,6 +65,8 @@ const emit = defineEmits<{
   renameArchive: [id: string, title: string]
   removeArchive: [id: string]
   openArchive: [archive: SpaceArchive]
+  /** 导入归档 JSON 文件文本(服务端同步 + 本地缓存)。 */
+  importArchives: [text: string]
   /** 清空成功后通知父级刷新当前会话消息（SSE 不可用时也不会残留旧列表）。 */
   cleared: [id: string]
 }>()
@@ -457,6 +459,7 @@ async function submitClear(): Promise<void> {
       @rename-archive="(id: string, title: string) => emit('renameArchive', id, title)"
       @remove-archive="emit('removeArchive', $event)"
       @open-archive="emit('openArchive', $event)"
+      @import-archives="(text: string) => emit('importArchives', text)"
     />
 
     <!-- 新建会话 -->

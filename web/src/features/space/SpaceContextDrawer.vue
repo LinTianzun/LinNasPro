@@ -71,15 +71,15 @@ const emit = defineEmits<{
       <section class="drawer__sec">
         <h4><span>本会话近期文件 ({{ files.length }})</span></h4>
         <div v-if="files.length === 0" class="drawer__empty">还没有文件</div>
-        <div v-for="f in files" :key="f.name" class="drawer__file" role="button" tabindex="0" @click="emit('preview', f)" @keydown.enter.stop.prevent="emit('preview', f)">
-          <span><LnIcon :name="fileIcon(f.name, false)" :size="14" /> {{ f.name }}</span>
+        <div v-for="f in files" :key="f.name" class="drawer__file" role="button" tabindex="0" :title="f.name" @click="emit('preview', f)" @keydown.enter.stop.prevent="emit('preview', f)">
+          <span class="drawer__fname"><LnIcon :name="fileIcon(f.name, false)" :size="14" /><span class="drawer__fname-tx">{{ f.name }}</span></span>
           <span class="drawer__dim">{{ fmtSize(f.size) }}</span>
         </div>
       </section>
 
       <section class="drawer__sec">
         <h4><span>在线互通设备</span></h4>
-        <div v-for="d in devices" :key="d.id || d.name" class="drawer__file drawer__dev">
+        <div v-for="d in devices" :key="d.id || d.name" class="drawer__file drawer__dev" :title="d.name">
           <span class="drawer__devname">
             <i class="drawer__dot" :class="{ on: d.online }"></i>
             <LnIcon :name="d.platform === 'android' ? 'smartphone' : 'monitor'" :size="14" /> {{ d.name }}
@@ -114,6 +114,9 @@ const emit = defineEmits<{
 .drawer__file:hover { background: var(--l-surface-high); }
 .drawer__file:last-child { border-bottom: none; }
 .drawer__file > span:first-child { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer__fname { flex: 1; min-width: 0; }
+.drawer__fname-tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer__file > .drawer__dim { flex: none; margin-left: 8px; white-space: nowrap; }
 .drawer__dim { color: var(--l-text-dim); }
 .drawer__on { color: var(--l-success); font-weight: 500; }
 .drawer__cur { color: var(--l-primary); font-weight: 600; }

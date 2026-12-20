@@ -4,7 +4,7 @@
 import { computed, ref, watch } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import type { SpaceMessage } from '@/api/modules/space'
-import { filterArchives, loadPrefs, savePrefs, type SpaceArchive } from './spaceLocalState'
+import { filterArchives, loadPrefs, messageHaystack, savePrefs, type SpaceArchive } from './spaceLocalState'
 
 const props = withDefaults(defineProps<{
   stars: SpaceMessage[]
@@ -22,6 +22,7 @@ const emit = defineEmits<{
   renameArchive: [id: string, title: string]
   removeArchive: [id: string]
   openArchive: [archive: SpaceArchive]
+  importArchives: [text: string]
 }>()
 
 function readCollapsed(): { star: boolean; archive: boolean } {
@@ -37,6 +38,24 @@ function toggle(which: 'star' | 'archive'): void {
 }
 
 const visibleArchives = computed(() => filterArchives(props.archives, props.query))
+/** 收藏与归档共用搜索框：按正文 / 引用快照 / 附件名过滤（大小写不敏感）。 */
+const visibleStars = computed(() => {
+  const q = (props.query || '').trim().toLowerCase()
+  if (!q) return props.stars
+  return props.stars.filter((m) => messageHaystack(m).includes(q))
+})
+const importInput = ref<HTMLInputElement | null>(null)
+function pickImportFile(): void {
+  importInput.value?.click()
+}
+function onImportFile(ev: Event): void {
+  const input = ev.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (file) {
+    void file.text().then((text) => emit('importArchives', text))
+  }
+  input.value = ''
+}
 const renameId = ref('')
 const renameTitle = ref('')
 
@@ -68,7 +87,8 @@ function prettyTime(sec: number): string {
       </div>
       <div v-if="!collapsed.star" class="sap__list">
         <div v-if="stars.length === 0" class="sap__empty">还没有收藏的消息</div>
-        <div v-for="m in stars" :key="m.seq" class="sap__row">
+        <div v-else-if="visibleStars.length === 0" class="sap__empty">没有匹配的收藏</div>
+        <div v-for="m in visibleStars" :key="m.seq" class="sap__row">
           <span class="sap__row-tx" :title="m.text || '附件消息'">{{ m.text || '附件消息' }}</span>
           <span role="button" tabindex="0" class="sap__row-act" title="取消收藏" @click="emit('unstar', m.seq)" @keydown.enter.prevent="emit('unstar', m.seq)">
             <LnIcon name="x" :size="12" />
@@ -83,6 +103,10 @@ function prettyTime(sec: number): string {
           <LnIcon name="chevron-down" :size="13" class="sap__chev" :class="{ off: collapsed.archive }" />
           <LnIcon name="folder" :size="14" /> 归档 <em>{{ archives.length }}</em>
         </span>
+        <span role="button" tabindex="0" class="sap__act" title="导入归档 JSON" @click="pickImportFile" @keydown.enter.prevent="pickImportFile">
+          <LnIcon name="upload" :size="13" />
+        </span>
+        <input ref="importInput" type="file" accept=".json,application/json" hidden @change="onImportFile" />
         <span role="button" tabindex="0" class="sap__act" title="导出全部归档" @click="emit('exportArchives')" @keydown.enter.prevent="emit('exportArchives')">
           <LnIcon name="download" :size="13" />
         </span>

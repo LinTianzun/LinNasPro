@@ -858,10 +858,7 @@
   max-width: none;
   min-width: 0;
 }
-.msg-row-wrap__acts { display: flex; gap: 4px; padding: 0 46px; margin-top: 2px; }
-.msg-row-wrap:has(.mrow--mine) .msg-row-wrap__acts { justify-content: flex-end; }
-.msg-row-wrap__save { border: var(--stroke) solid var(--l-outline); background: var(--l-surface-high); color: var(--l-text-dim); border-radius: var(--radius-xs); padding: 2px 7px; font-size: var(--fs-caption); cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
-.msg-row-wrap__save:hover { color: var(--l-primary); border-color: var(--l-primary); }
+/* 附件「保存到存储库」按钮已并入消息行 .mrow__file-acts，与下载/复制同行。 */
 
 /* 新设计：三栏工作区在 .sp2 内，右侧抽屉作为第三栏 */
 .sp2 { position: relative; }
