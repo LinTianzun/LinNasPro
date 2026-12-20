@@ -797,6 +797,28 @@ func (s *Server) resolveReadable(vp string) (lib *Library, abs string, status in
 	return lib, abs, 0, ""
 }
 
+// resolveWritable 是写入类接口的统一路径入口（mkdir/rename/move/copy/附件另存/收集箱归档/保险箱导入导出）：
+// 与 resolveReadable 一致地过「保险箱 → 排除目录 → 回收站」三道守卫，防止写路径漏掉回收站校验
+// （普通 user 可借此改写 .linNasTrash 及其 .meta 元数据，导致已删文件无法恢复）。
+// 返回 status==0 表示通过；非 0 时调用方直接 writeErr(w, status, msg) 返回。
+// 只读存储库（lib.ReadOnly）的校验由调用方按需追加。
+func (s *Server) resolveWritable(vp string) (lib *Library, abs string, status int, msg string) {
+	lib, abs, err := s.cfg.Resolve(vp)
+	if err != nil {
+		return nil, "", 400, err.Error()
+	}
+	if s.inVault(abs) {
+		return nil, "", 403, "请通过「隐私保险箱」操作"
+	}
+	if s.excluded(lib, abs) {
+		return nil, "", 403, "该目录已被排除"
+	}
+	if s.inTrash(abs) {
+		return nil, "", 403, "回收站中的文件请通过「回收站」访问"
+	}
+	return lib, abs, 0, ""
+}
+
 // handleHealth returns basic service info.
 // checks 里的各项失败不会让顶层 ok 变 false,便于调用方区分「服务活着」与「依赖降级」。
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -1120,17 +1142,9 @@ func (s *Server) handleMkdir(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "请求格式错误")
 		return
 	}
-	lib, abs, err := s.cfg.Resolve(req.VPath)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if s.inVault(abs) {
-		writeErr(w, 403, "请通过「隐私保险箱」操作")
-		return
-	}
-	if s.excluded(lib, abs) {
-		writeErr(w, 403, "该目录已被排除")
+	lib, abs, status, msg := s.resolveWritable(req.VPath)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	if lib.ReadOnly {
@@ -1158,17 +1172,9 @@ func (s *Server) handleRename(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "名称不合法")
 		return
 	}
-	lib, abs, err := s.cfg.Resolve(req.VPath)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if s.inVault(abs) {
-		writeErr(w, 403, "请通过「隐私保险箱」操作")
-		return
-	}
-	if s.excluded(lib, abs) {
-		writeErr(w, 403, "该路径已被排除")
+	lib, abs, status, msg := s.resolveWritable(req.VPath)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	if lib.ReadOnly {

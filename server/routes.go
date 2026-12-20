@@ -365,6 +365,10 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/space/messages/soft-delete", accessUser, (*Server).handleSpaceSoftDelete},
 	{http.MethodPost, "/api/space/messages/restore", accessUser, (*Server).handleSpaceRestore},
 	{http.MethodPost, "/api/space/conversations/flags", accessUser, (*Server).handleSpaceConvFlags},
+	// 归档合集:按账号服务端同步(Web / Android 共用),换设备不丢。
+	{http.MethodGet, "/api/space/archives", accessUser, (*Server).handleSpaceArchivesGet},
+	{http.MethodPost, "/api/space/archives", accessUser, (*Server).handleSpaceArchivesSave},
+	{http.MethodPost, "/api/space/archives/delete", accessUser, (*Server).handleSpaceArchivesDelete},
 
 	// 视频画质增强（门 2）：档位可用性与切换所有登录角色可用；管理操作仅管理员。
 	{http.MethodGet, "/api/quality/profiles", accessUser, (*Server).handleQualityProfiles},

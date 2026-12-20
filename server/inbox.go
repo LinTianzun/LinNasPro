@@ -41,10 +41,10 @@ const (
 // 同一 IP 在滑动窗口内累计上传次数超过阈值就拒掉,挡住匿名刷盘 / 拖垮磁盘。
 // 纯内存计数,重启清零;阈值取得宽松,不影响正常多人使用。
 type inboxIPLimiter struct {
-	mu      sync.Mutex
-	hits    map[string][]time.Time
-	limit   int           // 窗口内允许的最大次数
-	window time.Duration  // 滑动窗口长度
+	mu     sync.Mutex
+	hits   map[string][]time.Time
+	limit  int           // 窗口内允许的最大次数
+	window time.Duration // 滑动窗口长度
 }
 
 var inboxLimiter = &inboxIPLimiter{hits: map[string][]time.Time{}, limit: 60, window: 10 * time.Minute}
@@ -581,12 +581,16 @@ func (s *Server) handleInboxArchive(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "只能管理自己创建的收集箱")
 		return
 	}
-	lib, destAbs, err := s.cfg.Resolve(ib.TargetVPath)
-	if err != nil {
-		writeErr(w, 400, "目标目录无效: "+err.Error())
+	lib, destAbs, status, msg := s.resolveWritable(ib.TargetVPath)
+	if status != 0 {
+		if status == 400 {
+			writeErr(w, 400, "目标目录无效: "+msg)
+		} else {
+			writeErr(w, 403, "目标目录不可写入")
+		}
 		return
 	}
-	if s.inVault(destAbs) || s.excluded(lib, destAbs) || lib.ReadOnly {
+	if lib.ReadOnly {
 		writeErr(w, 403, "目标目录不可写入")
 		return
 	}

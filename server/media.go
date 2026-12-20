@@ -497,18 +497,41 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 		}
 		vp = tv
 	}
-	_, abs, status, msg := s.resolveReadable(vp)
-	if status != 0 {
-		writeErr(w, status, msg)
+	var abs string
+	var info os.FileInfo
+	// 保险箱视频转码桥:vpath=/api/temp?sid=<token> 是 /api/vault/temp 导出的临时源,
+	// 不走 cfg.Resolve,只对导出者本人、未过期的条目放行(见 vault_temp.go)。
+	// 之前这里直接 resolveReadable → 400「存储库不存在」,导致保险箱转码兜底整条链路失效。
+	if ent, ok := transcodeTemps.tempStreamSource(vp, transcodeTempOwner(r)); ok {
+		st, serr := os.Stat(ent.path)
+		if serr != nil || st.IsDir() || st.Size() != ent.size {
+			writeErr(w, http.StatusNotFound, "临时地址无效或已过期")
+			return
+		}
+		abs, info = ent.path, st
+	} else if isTempVPath(vp) {
+		writeErr(w, http.StatusNotFound, "临时地址无效或已过期")
 		return
-	}
-	info, err := os.Stat(abs)
-	if err != nil || info.IsDir() {
-		writeErr(w, 404, "文件不存在")
-		return
+	} else {
+		_, abs, status, msg := s.resolveReadable(vp)
+		if status != 0 {
+			writeErr(w, status, msg)
+			return
+		}
+		st, serr := os.Stat(abs)
+		if serr != nil || st.IsDir() {
+			writeErr(w, 404, "文件不存在")
+			return
+		}
+		info = st
 	}
 	ext := fileExt(abs)
 	force := r.URL.Query().Get("force") == "1"
+	// 临时源的文件名是 <sid>.media,没有可识别的扩展名:一律走转码流水线(临时区本身
+	// 就是为「原生字节播不了」准备的),即使客户端没带 force=1。
+	if isTempVPath(vp) {
+		force = true
+	}
 	qp, perr := s.resolveStreamProfile(r)
 	if perr != nil {
 		writeProfileErr(w, perr)

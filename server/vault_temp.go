@@ -43,6 +43,9 @@ type transcodeTempEntry struct {
 	size      int64
 	owner     string // 发起导出的登录令牌:只有同一登录态能读
 	expiresAt time.Time
+	// key 是 (owner, 保险箱相对路径) 的指纹:同一文件重复导出直接复用已有 sid,
+	// 不再重复解密落盘,也避免重试/兜底路径吃掉临时区名额。
+	key string
 }
 
 // transcodeTempStore 是保险箱视频转码桥的临时文件登记表(进程内,重启即清空)。
@@ -97,10 +100,11 @@ func (t *transcodeTempStore) sweep() {
 }
 
 // reserve 为一个新导出登记一个会话令牌;超出并发上限时返回 "" 与 http.StatusServiceUnavailable。
+// 同一 owner 已在用满名额时先淘汰自己最早的一条(连看多集不会卡在第 9 集)。
 func (t *transcodeTempStore) reserve(owner string, ttl time.Duration) (string, int) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	if t.dir == "" {
+		t.mu.Unlock()
 		return "", http.StatusNotImplemented
 	}
 	now := time.Now()
@@ -109,11 +113,26 @@ func (t *transcodeTempStore) reserve(owner string, ttl time.Duration) (string, i
 			delete(t.entries, tok)
 		}
 	}
+	var evictedPath string
 	if len(t.entries) >= transcodeTempMaxLive {
+		oldestTok, oldestAt := "", time.Time{}
+		for tok, e := range t.entries {
+			if e.owner == owner && (oldestTok == "" || e.expiresAt.Before(oldestAt)) {
+				oldestTok, oldestAt = tok, e.expiresAt
+			}
+		}
+		if oldestTok != "" {
+			evictedPath = t.entries[oldestTok].path
+			delete(t.entries, oldestTok)
+		}
+	}
+	if len(t.entries) >= transcodeTempMaxLive {
+		t.mu.Unlock()
 		return "", http.StatusServiceUnavailable
 	}
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
+		t.mu.Unlock()
 		return "", http.StatusInternalServerError
 	}
 	tok := base64.RawURLEncoding.EncodeToString(raw)
@@ -122,7 +141,61 @@ func (t *transcodeTempStore) reserve(owner string, ttl time.Duration) (string, i
 		owner:     owner,
 		expiresAt: now.Add(ttl),
 	}
+	t.mu.Unlock()
+	// 淘汰旧导出时擦除明文残片(与 release 一致:先截断再删)。
+	if evictedPath != "" {
+		if f, err := os.OpenFile(evictedPath, os.O_RDWR, 0o600); err == nil {
+			_ = f.Truncate(0)
+			_ = f.Close()
+		}
+		_ = os.Remove(evictedPath)
+	}
 	return tok, 0
+}
+
+// findKey 找同一 owner 已导出的同路径条目,返回其会话令牌(进程内复用)。
+func (t *transcodeTempStore) findKey(owner, key string) (string, bool) {
+	if key == "" {
+		return "", false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := time.Now()
+	for tok, e := range t.entries {
+		if now.After(e.expiresAt) || e.owner != owner || e.key != key || e.size <= 0 {
+			continue
+		}
+		return tok, true
+	}
+	return "", false
+}
+
+// setKey 给刚登记的条目补上 (owner, 路径) 指纹,供 findKey 复用判断。
+func (t *transcodeTempStore) setKey(tok, key string) {
+	t.mu.Lock()
+	if e, ok := t.entries[tok]; ok {
+		e.key = key
+	}
+	t.mu.Unlock()
+}
+
+// tempStreamSource 解析「vpath=/api/temp?sid=<token>」形态的临时导读地址。
+// 只认 owner 匹配、未过期且已 commit 的条目;返回 false 表示不是该形态。
+// 调用方用 ok 区分「不是临时地址」与「是临时地址但无效」:先判断 isTempVPath。
+func (t *transcodeTempStore) tempStreamSource(vp, owner string) (transcodeTempEntry, bool) {
+	if !isTempVPath(vp) {
+		return transcodeTempEntry{}, false
+	}
+	sid := strings.TrimPrefix(vp, "/api/temp?sid=")
+	if sid == "" || strings.ContainsAny(sid, "/\\?&#") {
+		return transcodeTempEntry{}, false
+	}
+	return t.lookup(sid, owner)
+}
+
+// isTempVPath 判断 vpath 是否走保险箱转码桥的临时地址形态。
+func isTempVPath(vp string) bool {
+	return strings.HasPrefix(vp, "/api/temp?sid=")
 }
 
 // commit 在文件写完后登记大小;大小超限时删除并返回错误。
@@ -239,7 +312,17 @@ func (s *Server) handleVaultTemp(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 413, "文件过大,不提供转码导出")
 		return
 	}
-	tok, code := transcodeTemps.reserve(transcodeTempOwner(r), transcodeTempTTL)
+	owner := transcodeTempOwner(r)
+	key := owner + "\x00" + path
+	// 同一登录态重复点播同一文件(重试 / 兜底 / 重进播放页):直接复用已导出的临时地址,
+	// 不重复解密落盘,也不额外占临时区名额。
+	if existing, ok := transcodeTemps.findKey(owner, key); ok {
+		if ent, iok := transcodeTemps.lookup(existing, owner); iok {
+			writeJSON(w, 200, map[string]any{"url": "/api/temp?sid=" + existing, "bytes": ent.size})
+			return
+		}
+	}
+	tok, code := transcodeTemps.reserve(owner, transcodeTempTTL)
 	if code != 0 {
 		switch code {
 		case http.StatusNotImplemented:
@@ -251,7 +334,8 @@ func (s *Server) handleVaultTemp(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	ent, _ := transcodeTemps.lookup(tok, transcodeTempOwner(r))
+	ent, _ := transcodeTemps.lookup(tok, owner)
+	transcodeTemps.setKey(tok, key)
 	var size int64
 	if encrypted {
 		ef, oerr := openEncryptedFile(abs, vmk)

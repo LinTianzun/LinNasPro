@@ -801,9 +801,9 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 	var indexChanges []IndexChange
 	existing := s.vaultExistingMap("", vmk)
 	for _, vp := range req.VPaths {
-		lib, abs, rerr := s.cfg.Resolve(vp)
-		if rerr != nil {
-			errs = append(errs, rerr.Error())
+		lib, abs, sstatus, smsg := s.resolveWritable(vp)
+		if sstatus != 0 {
+			errs = append(errs, smsg)
 			continue
 		}
 		// 只读存储库不允许被移出(导入等价于删除源文件),与导出时的只读校验保持一致
@@ -865,9 +865,9 @@ func (s *Server) handleVaultExport(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "请求格式错误")
 		return
 	}
-	lib, destAbs, derr := s.cfg.Resolve(req.Dest)
-	if derr != nil {
-		writeErr(w, 400, "目标目录无效")
+	lib, destAbs, status, msg := s.resolveWritable(req.Dest)
+	if status != 0 {
+		writeErr(w, 400, "目标目录无效: "+msg)
 		return
 	}
 	if lib.ReadOnly {

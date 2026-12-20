@@ -152,6 +152,17 @@ func probeMedia(abs string) probeResult {
 func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	vp := r.URL.Query().Get("vpath")
 	lib, abs, status, msg := s.resolveReadable(vp)
+	isTemp := false
+	if isTempVPath(vp) {
+		// 保险箱视频转码桥导出的临时源(/api/temp?sid=...):允许导出者本人查询媒体元数据(时长等),
+		// 否则播放页进度条拿不到时长。不走 cfg.Resolve;归属/有效期由 tempStreamSource 校验。
+		ent, ok := transcodeTemps.tempStreamSource(vp, transcodeTempOwner(r))
+		if !ok {
+			writeErr(w, http.StatusNotFound, "临时地址无效或已过期")
+			return
+		}
+		abs, lib, status, isTemp = ent.path, nil, 0, true
+	}
 	if status != 0 {
 		writeErr(w, status, msg)
 		return
@@ -175,6 +186,10 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp.Ext = fileExt(abs)
+	if isTemp {
+		// 临时文件名是 <sid>.media,按转码产物(mp4)对外描述,才能进入 probeMedia 分支拿时长。
+		resp.Ext = "mp4"
+	}
 	resp.Kind = kindForExt(resp.Ext)
 	if k := resp.Kind; k == "video" || k == "image" || k == "audio" {
 		pr := probeMedia(abs)

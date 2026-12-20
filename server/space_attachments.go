@@ -273,17 +273,9 @@ func (s *Server) handleSpaceAttachmentSave(w http.ResponseWriter, r *http.Reques
 		writeErr(w, http.StatusInternalServerError, "读取附件失败: "+err.Error())
 		return
 	}
-	lib, dirAbs, err := s.cfg.Resolve(req.VPath)
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if s.inVault(dirAbs) {
-		writeErr(w, http.StatusForbidden, "请通过「隐私保险箱」保存")
-		return
-	}
-	if s.excluded(lib, dirAbs) {
-		writeErr(w, http.StatusForbidden, "该目录已被排除")
+	lib, dirAbs, status, msg := s.resolveWritable(req.VPath)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	if lib.ReadOnly {

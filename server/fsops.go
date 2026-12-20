@@ -70,10 +70,10 @@ func (s *Server) handleFsDirs(w http.ResponseWriter, r *http.Request) {
 // POST /api/libs/update {id,name,path,readOnly,enabled}
 func (s *Server) handleLibUpdate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID       string   `json:"id"`
-		Name     string   `json:"name"`
-		Path     string   `json:"path"`
-		ReadOnly bool     `json:"readOnly"`
+		ID        string   `json:"id"`
+		Name      string   `json:"name"`
+		Path      string   `json:"path"`
+		ReadOnly  bool     `json:"readOnly"`
 		Enabled   *bool    `json:"enabled"`
 		Exclude   []string `json:"exclude"`
 		MediaHide []string `json:"mediaHide"`
@@ -190,17 +190,13 @@ func (s *Server) fsOp(w http.ResponseWriter, r *http.Request, move bool) {
 		writeErr(w, 400, "没有选中文件")
 		return
 	}
-	destLib, destAbs, err := s.cfg.Resolve(req.Dest)
-	if err != nil {
-		writeErr(w, 400, "目标目录无效: "+err.Error())
-		return
-	}
-	if s.inVault(destAbs) {
-		writeErr(w, 403, "不能直接操作保险箱目录,请使用「隐私保险箱」")
-		return
-	}
-	if s.excluded(destLib, destAbs) {
-		writeErr(w, 403, "该目录已被排除")
+	destLib, destAbs, status, msg := s.resolveWritable(req.Dest)
+	if status != 0 {
+		if status == 400 {
+			writeErr(w, 400, "目标目录无效: "+msg)
+		} else {
+			writeErr(w, status, msg)
+		}
 		return
 	}
 	if destLib.ReadOnly {
@@ -220,17 +216,9 @@ func (s *Server) fsOp(w http.ResponseWriter, r *http.Request, move bool) {
 	moved := 0
 	var indexChanges []IndexChange
 	for _, vp := range req.VPaths {
-		srcLib, srcAbs, rerr := s.cfg.Resolve(vp)
-		if rerr != nil {
-			errs = append(errs, opErr{vp, rerr.Error()})
-			continue
-		}
-		if s.inVault(srcAbs) {
-			errs = append(errs, opErr{vp, "保险箱内的文件请通过保险箱操作"})
-			continue
-		}
-		if s.excluded(srcLib, srcAbs) {
-			errs = append(errs, opErr{vp, "该路径已被排除"})
+		srcLib, srcAbs, sstatus, smsg := s.resolveWritable(vp)
+		if sstatus != 0 {
+			errs = append(errs, opErr{vp, smsg})
 			continue
 		}
 		if srcLib.ReadOnly {

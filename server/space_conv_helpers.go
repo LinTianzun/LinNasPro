@@ -224,6 +224,20 @@ func spaceSchemaV2(ex schemaExecer) error {
 			created    INTEGER NOT NULL
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_space_drop_files_owner ON space_drop_files(owner, created)`,
+		// 归档合集按账号同步:items 存消息快照 JSON,Web 与 Android 共用。
+		`CREATE TABLE IF NOT EXISTS space_archives (
+			owner       TEXT NOT NULL,
+			id          TEXT NOT NULL,
+			conv_id     TEXT NOT NULL DEFAULT '',
+			title       TEXT NOT NULL DEFAULT '',
+			target_name TEXT NOT NULL DEFAULT '',
+			kind        TEXT NOT NULL DEFAULT 'archive',
+			created     INTEGER NOT NULL DEFAULT 0,
+			updated     INTEGER NOT NULL DEFAULT 0,
+			items       TEXT NOT NULL DEFAULT '[]',
+			PRIMARY KEY(owner, id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_space_archives_owner ON space_archives(owner, conv_id, created)`,
 	}
 	for _, q := range stmts {
 		if _, err := ex.Exec(q); err != nil {
