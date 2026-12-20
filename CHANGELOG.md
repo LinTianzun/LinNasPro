@@ -1,3 +1,12 @@
+## 服务端 2.0.12 / Web 2.5.73 / Android 2.4.99（2026-12-20）
+
+- **修复：保险箱视频在 Web / Android 上播放失败**。`/api/vault/raw` 只发解密后的原始字节，浏览器与 ExoPlayer 解不了的容器（HEVC、AVI、WMV、RMVB、盘点多帧 MKV）必然播不出；普通文件有 `/api/stream` 自动转码兜底，保险箱这条路却绕过了它。
+  - **服务端**：新增 `POST /api/vault/temp?vt=&path=`（`vault_temp.go`）——校验保险箱已解锁与路径不越界，把解密后的文件落到数据目录的临时区并返回一次性只读地址 `url`（`/api/temp?sid=`）。`/api/stream?force=1` 收到临时地址后按普通文件走转码 / 直出链路，临时件随会话过期回收。
+  - **Web**：`vaultTranscodeUrl()`（`web/src/api/modules/vault.ts`）先导出临时地址再拼 `/api/stream?force=1`；保险箱连播（`VaultView.vue` 的 `playVaultVideos`）改走它，导出失败退回原 `vault/raw` 直链，连点只认最后一次（`vaultPlaySeq`）。
+  - **Android**：`ClientVault.vaultTempUrl/vaultTranscodeUrl` 同步导出逻辑；`PlayerProgressTranscode.prepareMediaEx` 在普通播放路径前识别 `vault:` 虚拟路径，导出成功即以转码会话方式播放（保留会话、跳过本地缓存），`tryPlaybackFallback` 的保险箱分支同样先导出再兜底。
+- **测试**：Go `go test ./...` 全绿（含新增 `vault_temp_test.go`）、`go vet` 干净；Web Vitest **122 文件 / 948 例**全绿、`npm run build` 通过；Android `:app:testDebugUnitTest` **1133 例**全绿（新增 `VaultTranscodeFallbackTest`、Robolectric 版 `VaultTranscodeUrlParseTest`）。
+- **版本与发版**：服务端 **2.0.12**、Web **2.5.73**、Android **2.4.99（versionCode 310）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.12-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.99-release.apk` 与 `android-version.json`。
+
 ## 外置工具框架 P0（2026-12-20，服务端 / Web 预览，版本号未递增）
 - **外置工具（E01–E04）**：服务端下发「可用工具」列表并受理激活——A 类（抓屏后处理）给操作指引，并如实标注本机是否可用；B 类（交给外部播放器/超分）签发 60 秒内有效的只读链接，不把登录 token 交给外部程序；C 类（转码）回到现有转码档位并返回可直接播放的流地址。六条预设（小黄鸭 Lossless Scaling、Magpie 超分、手机流畅播放、mpv / PotPlayer / VLC 打开）可在设置里一键加入，再用 / 停用；内置条目锁定类型与激活方式，防止被改成任意命令。
 - **设置 → 外置工具（管理员）**：预设库、动态表单（按字段类型出控件）、能力标签徽章、内置锁定提示；播放器「更多 → 外置工具」列出当前端适用的工具，不适用项展示服务端给出的原因。

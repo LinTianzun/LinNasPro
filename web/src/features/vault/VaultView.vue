@@ -38,7 +38,7 @@ import { useVaultFlat } from './useVaultFlat'
 import { useVaultTransfer } from './useVaultTransfer'
 import { flatFallbackMessage } from './vaultErrorState'
 import { useAuthStore } from '@/stores/auth'
-import { usePlayerStore, useImageViewerStore } from '@/stores/player'
+import { usePlayerStore, useImageViewerStore, type PlayItem } from '@/stores/player'
 import { toast } from '@/stores/toast'
 import { askConfirm } from '@/lib/confirm'
 import {
@@ -49,6 +49,7 @@ import {
   vaultDeletePaths,
   vaultMigrate,
   vaultRawUrl,
+  vaultTranscodeUrl,
   vaultThumbUrl,
   vaultZipUrl,
   vaultChangePassword,
@@ -1203,6 +1204,31 @@ function vItem(e: VaultEntry) {
   }
 }
 
+/** 保险箱视频导出的请求序号:后发起的导出作废先前的。 */
+let vaultPlaySeq = 0
+
+/**
+ * playVaultVideos 保险箱视频统一入口。
+ *
+ * 直链(/api/vault/raw)只发解密后的原生字节,浏览器解不了的容器(HEVC、AVI/WMV/
+ * RMVB、盘点多帧 MKV)一律播不出来;普通文件则有 /api/stream 的自动转码。这里在
+ * 打开播放器前先把要播的这个文件导出成一次性临时地址并接上转码流水线——导出失败
+ * (未解锁 / 会话过期 / 服务端未启用导读区)时退回直链,行为与修复前一致。
+ */
+async function playVaultVideos(list: PlayItem[], index: number, current?: string) {
+  const cur = list[Math.max(0, Math.min(index, list.length - 1))]
+  const seq = ++vaultPlaySeq
+  const src = await vaultTranscodeUrl(vault.vt, current ?? cur?.path ?? '')
+  // 导出期间用户可能又点了别的视频:过期的结果直接丢弃(只认最后一次点击)。
+  if (seq !== vaultPlaySeq) return
+  if (!src) {
+    player.play(list, index, 'video')
+    return
+  }
+  const patched = list.map((it) => (it.path === cur?.path ? { ...it, src } : it))
+  player.play(patched, index, 'video')
+}
+
 /** 系列内连续播放 / 图片幻灯片:按当前系列顺序取媒体,不受目录 entries 影响。 */
 function playSeries(kind: 'video' | 'image') {
   const list = seriesEntries.value
@@ -1212,7 +1238,7 @@ function playSeries(kind: 'video' | 'image') {
     toast(kind === 'video' ? '这个系列还没有视频' : '这个系列还没有图片', 'err')
     return
   }
-  if (kind === 'video') player.play(list, 0, 'video')
+  if (kind === 'video') void playVaultVideos(list, 0)
   else viewer.show(list, 0)
 }
 
@@ -1240,7 +1266,7 @@ function enter(e: VaultEntry) {
   if (kind === 'video') {
     const list = displayEntries.value.filter((x) => !x.isDir && fileKind(x.name) === 'video').map(vItem)
     const idx = list.findIndex((x) => x.path === e.path)
-    player.play(list, Math.max(0, idx), 'video')
+    void playVaultVideos(list, Math.max(0, idx), e.path)
     return
   }
   if (kind === 'image') {

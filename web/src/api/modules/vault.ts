@@ -344,6 +344,29 @@ export function vaultRawUrl(vt: string, path: string, dl = false): string {
   return `${base}${dlPart}&vt=${encodeURIComponent(vt)}`
 }
 
+/**
+ * 保险箱视频的转码兜底地址。
+ *
+ * 直链 vaultRawUrl 只发解密后的原生字节:浏览器解不了的容器(HEVC、AVI/WMV/RMVB、
+ * 盘点多帧 MKV)必然播放失败,而普通文件有 /api/stream 的自动转码。转码器需要真实
+ * 文件路径,所以先请服务端在已解锁会话下把该文件解密导出成一次性临时地址
+ * (/api/vault/temp → /api/temp?sid=...),再交给 /api/stream?force=1 走同一条流水线。
+ * 失败(未解锁 / 会话过期 / 服务端未启用导读区 / 文件过大)返回空串,调用方保留原错误。
+ */
+export async function vaultTranscodeUrl(vt: string, path: string): Promise<string> {
+  try {
+    const r = await api<{ url?: string }>(
+      `/api/vault/temp?path=${encodeURIComponent(path)}`,
+      vtOpts(vt, { method: 'POST', body: { path } }),
+    )
+    const temp = (r?.url ?? '').trim()
+    if (!temp) return ''
+    return `/api/stream?vpath=${encodeURIComponent(temp)}&force=1`
+  } catch {
+    return ''
+  }
+}
+
 /** 保险箱图片 / 视频缩略图地址(需已解锁会话 vt)。 */
 export function vaultThumbUrl(vt: string, path: string, w = 320): string {
   return streamUrl(`/api/vault/thumb?w=${w}&path=${encodeURIComponent(path)}&vt=${encodeURIComponent(vt)}`)

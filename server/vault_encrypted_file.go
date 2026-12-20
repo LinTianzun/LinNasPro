@@ -198,8 +198,13 @@ func writeEncryptedStreamNamed(dstPath string, src io.Reader, mk []byte, display
 			if eerr != nil {
 				return 0, eerr
 			}
-			if _, werr := f.Write(encoded); werr != nil {
+			// 短写必须当错误:os.File.Write 在磁盘满 / 网络盘抖动时可能只写一部分
+			// 而返回 nil 错。漏检会写出一份「头部声明 PlainSize、数据区却少一块」的
+			// 容器,回放时中途解密失败,且旧版已删除,用户无从察觉。
+			if nw, werr := f.Write(encoded); werr != nil {
 				return 0, werr
+			} else if nw != len(encoded) {
+				return 0, io.ErrShortWrite
 			}
 			total += int64(n)
 			index++
@@ -220,8 +225,10 @@ func writeEncryptedStreamNamed(dstPath string, src io.Reader, mk []byte, display
 		Name:       nameEnc,
 		NameNonce:  nameNonce,
 	}
-	if _, err := writeLvaultHeaderFixed(f, h, lvaultHeaderReserve); err != nil {
+	if n, err := writeLvaultHeaderFixed(f, h, lvaultHeaderReserve); err != nil {
 		return 0, err
+	} else if n != int64(lvaultHeaderReserve) {
+		return 0, io.ErrShortWrite
 	}
 	if err := f.Sync(); err != nil {
 		return 0, err

@@ -190,6 +190,9 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/vault/flat", accessUser, (*Server).handleVaultFlat},
 	{http.MethodPost, "/api/vault/upload", accessUser, (*Server).handleVaultUpload},
 	{http.MethodGet, "/api/vault/raw", accessUser, (*Server).handleVaultRaw},
+	// 保险箱视频转码桥:导出为一次性地址,再交给 /api/stream?force=1 走转码。
+	{http.MethodPost, "/api/vault/temp", accessUser, (*Server).handleVaultTemp},
+	{http.MethodGet, "/api/temp", accessUser, (*Server).handleTempMedia},
 	{http.MethodGet, "/api/vault/thumb", accessUser, (*Server).handleVaultThumb},
 	{http.MethodPost, "/api/vault/delete", accessUser, (*Server).handleVaultDelete},
 	{http.MethodPost, "/api/vault/mkdir", accessUser, (*Server).handleVaultMkdir},

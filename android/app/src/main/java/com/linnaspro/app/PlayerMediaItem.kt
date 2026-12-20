@@ -72,6 +72,12 @@ internal fun parsePlaylist(json: String?): List<Pair<String, String>> {
 /** 保险箱条目的播放键前缀:后面拼保险箱内相对路径(不含会话串,可安全持久化)。 */
 internal const val VAULT_PREFIX = "vault:"
 
+/**
+ * isVaultVpath 判断播放地址是不是保险箱虚拟键(播放器统一用 `vault:<相对路径>`
+ * 作为选集 / 进度的键,与普通文件的 `/libN/...` 区分)。
+ */
+internal fun isVaultVpath(vpath: String): Boolean = vpath.startsWith(VAULT_PREFIX)
+
 /** 小窗被关掉(而非还原为全屏)后是否该停播:不在小窗、页面不再前台、且没有正在结束。 */
 internal fun shouldPauseAfterPipDismiss(inPip: Boolean, pageResumed: Boolean, finishing: Boolean): Boolean =
     !inPip && !pageResumed && !finishing

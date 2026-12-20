@@ -83,6 +83,44 @@ internal fun LinNasProClient.vaultThumbUrl(vt: String, path: String, width: Int 
     url("/api/vault/thumb", mapOf("vt" to vt, "path" to path, "w" to width.toString()))
 
 /**
+ * vaultTempUrl 把保险箱里的单个文件导出成一次性地址(/api/temp?sid=...)。
+ *
+ * 保险箱直链(/api/vault/raw)只能发解密后的原生字节,ExoPlayer 解不了的容器
+ * (HEVC、AVI/WMV/RMVB、盘点多帧 MKV …)必然播放失败;普通文件却有 /api/stream
+ * 的自动转码。转码器需要真实文件路径,所以先请服务端在已解锁会话下解密导出,
+ * 再把返回的相对地址交给 /api/stream?force=1 走同一条转码线。
+ *
+ * 失败(未解锁 / 会话过期 / 服务端未启用导读区 501 / 文件过大 413)返回空串,
+ * 由调用方保留原来的直接播放错误提示。
+ */
+internal fun LinNasProClient.vaultTempUrl(vt: String, path: String): String = vaultTempUrlFrom {
+    post(
+        "/api/vault/temp",
+        JSONObject().put("path", path).toString(),
+        query = mapOf("vt" to vt, "path" to path),
+    )
+}
+
+/** vaultTempUrlFrom 解析导出响应:导出失败(网络 / 401 / 404 / 413 / 501)一律给空串。 */
+internal fun vaultTempUrlFrom(request: () -> String): String = try {
+    JSONObject(request()).optString("url")
+} catch (_: Exception) {
+    ""
+}
+
+/**
+ * vaultTranscodeUrl 保险箱视频的转码兜底地址:导出一次性临时地址后交给
+ * /api/stream?force=1(与普通文件解码失败时的强制转码同一条链路)。
+ * 返回空串表示无法兜底,调用方保留原来的直接播放错误。
+ */
+internal fun LinNasProClient.vaultTranscodeUrl(vt: String, rel: String): String {
+    val temp = vaultTempUrl(vt, rel)
+    if (temp.isBlank()) return ""
+    // 临时地址是服务端返回的相对路径(/api/temp?sid=...),交给 /api/stream 的 vpath。
+    return streamUrl(temp, forceTranscode = true)
+}
+
+/**
  * 保险箱下载:直接流式写到目标文件并回报进度。
  * 不走系统 DownloadManager / 传输页,避免保险箱记录出现在普通下载列表里。
  */

@@ -364,6 +364,8 @@ func main() {
 	srv.kickVaultAutoEncrypt()
 
 	addr := srv.ListenAddr()
+	// 退出时清空保险箱转码桥留下的明文临时文件(托盘退出与信号退出两条路径都要走)。
+	defer transcodeTemps.purgeAll()
 	httpSrv := &http.Server{
 		Addr:              addr,
 		Handler:           srv.Handler(),

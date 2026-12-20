@@ -177,6 +177,12 @@ func NewServer(cfg *Config) *Server {
 	}
 	// 会话绝对存活上限(天);0 = 不限制。闲置锁定在 newAuthStore 里已按 IdleLockMinutes 设好。
 	s.auth.SetMaxAge(cfg.SessionMaxDays)
+	// 保险箱视频转码桥的临时导读区(DataDir/transcode-temp):启动即清空上次残留的明文,
+	// 关闭时在 main 里清空。DataDir 为空时保持停用(接口返回 501)。
+	if cfg.DataDir != "" {
+		transcodeTemps.setDir(filepath.Join(cfg.DataDir, "transcode-temp"))
+		transcodeTemps.purgeAll()
+	}
 	s.vaultRoot = resolveVaultDir(cfg)
 	// 外置工具：注入 C 类档位解析回调（避免 Registry 反向依赖 Server）。
 	s.tools.SetProfileResolver(func(id string) (TranscodePreset, bool) {
@@ -518,6 +524,9 @@ var nonAdminReadPaths = map[string]bool{
 	// 外置工具:可用性列表与激活(签发短时效票据)是前台功能,任何登录角色可用;
 	// 管理写接口(/api/tools 增删改、预设库)不在白名单内 → 仅 admin。
 	"/api/tools/available": true,
+	// 保险箱视频转码桥的一次性导出地址:归属键绑定发起导出的登录令牌,
+	// 普通角色也要能播放自己的保险箱视频。
+	"/api/temp": true,
 }
 
 var nonAdminReadPrefixes = []string{
