@@ -65,6 +65,8 @@ const emit = defineEmits<{
   renameArchive: [id: string, title: string]
   removeArchive: [id: string]
   openArchive: [archive: SpaceArchive]
+  /** 清空成功后通知父级刷新当前会话消息（SSE 不可用时也不会残留旧列表）。 */
+  cleared: [id: string]
 }>()
 
 /** 会话筛选（纯前端）：按标题 / 成员名 / 最近消息摘要匹配，大小写不敏感。 */
@@ -342,6 +344,7 @@ async function submitClear(): Promise<void> {
     if (seqs.length > 0) await deleteSpaceMessages(convParam(cv), seqs)
     clearTarget.value = null
     toast(seqs.length > 0 ? `已清空 ${seqs.length} 条消息` : '该会话本来就没有消息', 'ok')
+    emit('cleared', cv.id)
     emit('changed')
   } catch (e) {
     toast(errText(e, '清空失败'), 'err')

@@ -215,6 +215,61 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
     await expect(page.getByTestId('space-cleanup')).toBeVisible()
   })
 
+  test('对话空间设置与对话空间页对齐：落盘目录、在线设备、本机偏好', async ({ page }) => {
+    let savedDir = ''
+    await page.route('**/api/space/drop-dir', (route) => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON() as { dir: string }
+        savedDir = body.dir
+        return route.fulfill({ json: { ok: true, dir: body.dir } })
+      }
+      return route.fulfill({ json: { dir: 'Chat/my_device', default: 'Chat/my_device' } })
+    })
+    await page.route('**/api/space/drop-dir/list*', (route) =>
+      route.fulfill({
+        json: {
+          path: '',
+          parent: '',
+          root: true,
+          base: 'space/drop/id_e2e',
+          dirs: [{ name: 'Chat', path: 'Chat' }, { name: 'Photos', path: 'Photos' }],
+          current: 'Chat/my_device',
+        },
+      }),
+    )
+    await page.route('**/api/space/peers', (route) =>
+      route.fulfill({
+        json: {
+          accounts: [{
+            key: 'id:u1',
+            name: 'linlin',
+            self: true,
+            devices: [
+              { id: 'd1', name: 'Web 端 Chrome', platform: 'PC', lastSeen: 1, online: true },
+              { id: 'd2', name: '真我 GT7 Pro', platform: 'Android', lastSeen: 1, online: false },
+            ],
+          }],
+        },
+      }),
+    )
+    await page.goto('/#/settings')
+    await page.getByTestId('settings-nav-space').click()
+    await expect(page.getByTestId('space-drop-dir-row')).toContainText('Chat/my_device')
+    await expect(page.getByTestId('space-device-row')).toHaveCount(2)
+    await expect(page.getByTestId('space-device-row').first()).toContainText('在线')
+    // 本机偏好即时保存，不走底部 dirty 保存条
+    await page.getByTestId('space-system-toggle').click()
+    await expect(page.getByTestId('space-system-toggle')).toContainText('折叠')
+    await expect(page.getByTestId('settings-savebar')).toHaveCount(0)
+    // 目录选择器与对话空间页共用同一套接口
+    await page.getByTestId('space-drop-dir-pick').click()
+    await expect(page.locator('.set-space-pick__row')).toHaveCount(2)
+    await page.locator('.set-space-pick__row').first().click()
+    await page.getByTestId('space-drop-dir-save').click()
+    await expect(page.getByTestId('space-drop-dir-row')).toContainText('Chat')
+    expect(savedDir).toBe('Chat')
+  })
+
   test('窄屏为手风琴:首张展开、备份开关是 switch 语义', async ({ page }) => {
     await page.setViewportSize({ width: 430, height: 860 })
     await page.goto('/#/settings')

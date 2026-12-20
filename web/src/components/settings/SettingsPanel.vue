@@ -12,6 +12,7 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnInput from '@/components/ui/LnInput.vue'
+import LnModal from '@/components/ui/LnModal.vue'
 import SettingsSection from './SettingsSection.vue'
 import LibRules from './LibRules.vue'
 import UsersPanel from './UsersPanel.vue'
@@ -26,7 +27,23 @@ import { useLocalTaskStore } from '@/stores/localTasks'
 import { useUploadStore } from '@/stores/upload'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
-import { cleanupSpace, getSpaceStatus, type SpaceStatus } from '@/api/modules/space'
+import {
+  cleanupSpace,
+  getSpaceDropDir,
+  getSpaceStatus,
+  listSpaceDropDirs,
+  setSpaceDropDir,
+  spacePeers as fetchSpacePeers,
+  type SpaceDropDirEntry,
+  type SpacePeerDevice,
+  type SpaceStatus,
+} from '@/api/modules/space'
+import {
+  clearConvDropDirs,
+  loadPrefs,
+  resetSpaceLocalState,
+  savePrefs,
+} from '@/features/space/spaceLocalState'
 import {
   getBackupStatus, runBackup, verifyBackup,
   type BackupStatus, type BackupVerifyResult,
@@ -74,6 +91,16 @@ const spaceRetentionDays = ref(0)
 const maxFileMB = ref(DEFAULT_MAX_FILE_MB)
 const spaceState = ref<SpaceStatus | null>(null)
 const spaceCleaning = ref(false)
+/** 对话空间设置：落盘目录（账号级）+ 在线设备 + 本机偏好，与对话空间页保持同一口径。 */
+const spaceDropDir = ref('Chat/my_device')
+const spaceDropDirDefault = ref('Chat/my_device')
+const spaceDropPickerOpen = ref(false)
+const spaceDropBrowsePath = ref('')
+const spaceDropDirs = ref<SpaceDropDirEntry[]>([])
+const spaceDropLoading = ref(false)
+const spaceDropSaving = ref(false)
+const spaceDevices = ref<SpacePeerDevice[]>([])
+const spaceShowSystem = ref(loadPrefs().showSystem !== false)
 const saving = ref(false)
 
 const backupEnabled = ref(false)
@@ -145,13 +172,20 @@ async function loadSettings() {
     clearBackupPassword.value = false
     verifyReport.value = null
     token.value = ''
-    const [w, space, backup] = await Promise.all([
+    const [w, space, backup, drop, peers] = await Promise.all([
       wolList(),
       getSpaceStatus().catch(() => null),
       getBackupStatus().catch(() => null),
+      getSpaceDropDir().catch(() => null),
+      fetchSpacePeers().catch(() => null),
     ])
     hosts.value = w?.hosts ?? []
     spaceState.value = space
+    if (drop) {
+      spaceDropDir.value = drop.dir || drop.default || 'Chat/my_device'
+      spaceDropDirDefault.value = drop.default || 'Chat/my_device'
+    }
+    spaceDevices.value = peers?.accounts.find((a) => a.self)?.devices ?? []
     backupState.value = backup
     backupRunning.value = backup?.running ?? false
   } catch (e) {
@@ -462,6 +496,54 @@ async function runMaint(key: string, fn: () => Promise<unknown>, okMsg: string) 
 }
 
 /* ---------- 对话空间 ---------- */
+
+/** 打开落盘目录选择器：与对话空间页共用同一套后端浏览接口。 */
+async function openSpaceDropPicker() {
+  spaceDropPickerOpen.value = true
+  await browseSpaceDropDir('')
+}
+
+async function browseSpaceDropDir(path: string) {
+  spaceDropLoading.value = true
+  try {
+    const r = await listSpaceDropDirs(path)
+    spaceDropBrowsePath.value = r.path || ''
+    spaceDropDirs.value = r.dirs ?? []
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '读取落盘目录失败', 'err')
+    spaceDropDirs.value = []
+  } finally {
+    spaceDropLoading.value = false
+  }
+}
+
+/** 保存账号级落盘目录，并清掉各会话的本地覆盖，避免设置页与对话空间页显示不一致。 */
+async function saveSpaceDropDir(dir: string) {
+  if (spaceDropSaving.value) return
+  spaceDropSaving.value = true
+  try {
+    const r = await setSpaceDropDir(dir.trim() || spaceDropDirDefault.value)
+    spaceDropDir.value = r.dir
+    clearConvDropDirs()
+    spaceDropPickerOpen.value = false
+    toast('附件落盘目录已更新', 'ok')
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '保存落盘目录失败', 'err')
+  } finally {
+    spaceDropSaving.value = false
+  }
+}
+
+function toggleSpaceSystem(): void {
+  spaceShowSystem.value = !spaceShowSystem.value
+  savePrefs({ showSystem: spaceShowSystem.value })
+}
+
+function resetSpacePrefs(): void {
+  resetSpaceLocalState()
+  spaceShowSystem.value = true
+  toast('已重置本机对话空间偏好、归档与落盘覆盖', 'ok')
+}
 
 async function cleanupConversation() {
   if (spaceCleaning.value) return
@@ -911,6 +993,44 @@ onUnmounted(() => {
         <p v-else class="set__dim">正在读取当前账号的对话占用…</p>
       </SettingsSection>
 
+      <SettingsSection
+        id="set-space-drop"
+        title="附件落盘目录与本机偏好"
+        desc="落盘目录按账号设置；本机偏好只影响这台设备，不改动服务端消息。"
+      >
+        <div class="set__kv" data-testid="space-drop-dir-row">
+          <span>当前落盘目录</span>
+          <span><code>/Storage/{{ spaceDropDir }}/</code></span>
+        </div>
+        <div class="set__foot">
+          <span class="set__dim">发送的图片 / 文件会另存一份到该目录，Windows 资源管理器可见。</span>
+          <LnBtn size="sm" variant="tonal" icon="folder" data-testid="space-drop-dir-pick" @click="openSpaceDropPicker">
+            选择目录
+          </LnBtn>
+        </div>
+        <div class="set__foot set-space-pref">
+          <span class="set__dim">折叠系统 / 撤回提示（本机）</span>
+          <span role="button" tabindex="0" class="set-space-toggle" :class="{ on: spaceShowSystem }" :aria-pressed="spaceShowSystem" data-testid="space-system-toggle" @click="toggleSpaceSystem" @keydown.enter.prevent="toggleSpaceSystem">
+            <i></i>{{ spaceShowSystem ? '显示' : '折叠' }}
+          </span>
+        </div>
+        <div class="set__foot">
+          <span class="set__dim">重置本机偏好、归档与落盘覆盖（不影响服务端消息）</span>
+          <LnBtn size="sm" variant="ghost" icon="rotate" data-testid="space-reset-local" @click="resetSpacePrefs">重置本机设置</LnBtn>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection id="set-space-devices" title="在线互通设备" desc="与对话空间抽屉同源，按设备心跳实时判定在线状态。">
+        <div v-if="spaceDevices.length === 0" class="set__dim">正在读取本账号设备…</div>
+        <div v-for="d in spaceDevices" :key="d.id" class="set__kv" data-testid="space-device-row">
+          <span>
+            <i class="set__dot" :class="d.online ? 'set__dot--ok' : 'set__dot--crit'"></i>
+            {{ d.name }} <em class="set-space-device-kind">{{ d.platform || '设备' }}</em>
+          </span>
+          <span>{{ d.online ? '在线' : '离线' }}</span>
+        </div>
+      </SettingsSection>
+
       <SettingsSection id="set-space-policy" title="配额与保留期" desc="保留期由服务端后台执行;到期消息与附件一并清理,不会影响其他账号。">
         <div class="set__grid">
           <LnField label="每账号附件配额(MB)" hint="包含已发送和待发送附件">
@@ -951,6 +1071,51 @@ onUnmounted(() => {
           <span v-else class="set__dim">只读账号不能清理对话</span>
         </div>
       </SettingsSection>
+
+      <!-- 落盘目录选择器：与对话空间页同一套接口，支持逐层浏览与直接使用当前目录 -->
+      <LnModal
+        :model-value="spaceDropPickerOpen"
+        title="选择附件落盘目录"
+        width="460px"
+        @update:model-value="spaceDropPickerOpen = $event"
+      >
+        <div class="set-space-pick">
+          <div class="set-space-pick__nav">
+            <span role="button" tabindex="0" class="set-space-pick__crumb" @click="browseSpaceDropDir('')">根目录</span>
+            <template v-for="(seg, i) in (spaceDropBrowsePath ? spaceDropBrowsePath.split('/') : [])" :key="seg">
+              <span class="set-space-pick__sep">/</span>
+              <span role="button" tabindex="0" class="set-space-pick__crumb" @click="browseSpaceDropDir(spaceDropBrowsePath.split('/').slice(0, i + 1).join('/'))">{{ seg }}</span>
+            </template>
+          </div>
+          <div v-if="spaceDropLoading" class="set__dim">正在读取目录…</div>
+          <div v-else-if="spaceDropDirs.length === 0" class="set__dim">这里还没有子目录，可直接使用当前目录。</div>
+          <div v-else class="set-space-pick__list">
+            <div
+              v-for="d in spaceDropDirs"
+              :key="d.path"
+              class="set-space-pick__row"
+              :class="{ on: spaceDropDir === d.path }"
+              role="button"
+              tabindex="0"
+              @click="spaceDropDir = d.path"
+              @keydown.enter.prevent="spaceDropDir = d.path"
+              @dblclick="browseSpaceDropDir(d.path)"
+            >
+              <LnIcon name="folder" :size="15" />
+              <span>{{ d.name }}</span>
+              <span v-if="spaceDropDir === d.path" class="set-space-pick__cur">已选</span>
+              <span role="button" tabindex="0" class="set-space-pick__go" title="进入子目录" @click.stop="browseSpaceDropDir(d.path)" @keydown.enter.stop.prevent="browseSpaceDropDir(d.path)">
+                <LnIcon name="chevron-right" :size="14" />
+              </span>
+            </div>
+          </div>
+          <p class="set__note">新建子目录请到「对话空间」输入区的落盘路径选择器里操作，设置页与对话空间共用同一目录配置。</p>
+        </div>
+        <template #footer>
+          <LnBtn variant="ghost" @click="spaceDropPickerOpen = false">取消</LnBtn>
+          <LnBtn variant="primary" :loading="spaceDropSaving" data-testid="space-drop-dir-save" @click="saveSpaceDropDir(spaceDropDir)">使用此目录</LnBtn>
+        </template>
+      </LnModal>
     </div>
 
     <!-- 异地备份 -->
@@ -1343,6 +1508,24 @@ onUnmounted(() => {
 .set__grid--num { grid-template-columns: minmax(0, 220px); }
 .set__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
 .set__dim { font-size: var(--fs-caption); color: var(--l-text-dim); }
+/* 对话空间设置：落盘目录 / 在线设备 / 本机偏好 */
+.set-space-pref { margin-top: var(--sp-1); }
+.set-space-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: var(--radius-pill); border: var(--stroke) solid var(--l-outline); color: var(--l-text-dim); font-size: var(--fs-caption); cursor: pointer; }
+.set-space-toggle i { width: 7px; height: 7px; border-radius: 50%; background: var(--l-outline); }
+.set-space-toggle.on { color: var(--l-success); border-color: var(--l-success); }
+.set-space-toggle.on i { background: var(--l-success); }
+.set-space-device-kind { font-style: normal; color: var(--l-text-dim); margin-left: 4px; }
+.set-space-pick { display: flex; flex-direction: column; gap: var(--sp-2); }
+.set-space-pick__nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--l-text-dim); }
+.set-space-pick__crumb { cursor: pointer; color: var(--l-primary); }
+.set-space-pick__sep { color: var(--l-text-dim); }
+.set-space-pick__list { display: flex; flex-direction: column; gap: 3px; max-height: 260px; overflow-y: auto; }
+.set-space-pick__row { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: var(--radius-md); border: var(--stroke) solid transparent; color: var(--l-text); font-size: var(--fs-sm); cursor: pointer; }
+.set-space-pick__row:hover { background: var(--l-surface-high); }
+.set-space-pick__row.on { border-color: var(--l-primary); background: var(--l-surface-high); }
+.set-space-pick__cur { margin-left: auto; font-size: var(--fs-caption); color: var(--l-primary); }
+.set-space-pick__go { display: inline-grid; place-items: center; padding: 2px; border-radius: var(--radius-xs); color: var(--l-text-dim); cursor: pointer; }
+.set-space-pick__go:hover { color: var(--l-primary); background: var(--l-surface); }
 .set__note { margin: 0; font-size: var(--fs-caption); color: var(--l-text-dim); line-height: 1.55; }
 /* 字段行:标签 13.5px/500 + 右侧值,行距 14px,相邻行用极细描边分隔 */
 .set__kv {

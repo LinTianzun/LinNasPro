@@ -11,6 +11,8 @@
   justify-content: space-between;
   gap: var(--sp-4);
 }
+/* 右侧操作竖排：重置本机设置在上，拖拽/粘贴提示贴其下方（同一视觉组）。 */
+.space__head-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: none; }
 .space__title { font-size: var(--fs-2xl); font-weight: 700; letter-spacing: -0.01em; }
 .space__sub {
   margin-top: var(--sp-1);
@@ -1066,7 +1068,6 @@
   .sp2__online { display: none; }
   .sp2__search { width: clamp(104px, 11vw, 160px); }
   .composer__hint { display: none; }
-  .space__hint { display: none; }
 }
 /* 窄屏：右侧抽屉改为浮层盖在聊天区上，不再挤压聊天列（否则 1024 下聊天区只剩 ~280px，
    消息与输入框全被裁切）；配半透明遮罩，点空白处即可关闭。 */

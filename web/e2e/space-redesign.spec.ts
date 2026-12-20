@@ -144,7 +144,7 @@ test.describe('对话空间新设计', () => {
   test('表情回应可用', async ({ page }) => {
     const first = page.locator('.mrow').first()
     await first.hover()
-    await first.locator('.mrow__hover .mrow__emoji').first().click({ force: true })
+    await first.locator('.mrow__hover .mrow__emoji').first().click()
     await expect(first.locator('.mrow__pill')).toHaveCount(1)
   })
 
@@ -152,21 +152,21 @@ test.describe('对话空间新设计', () => {
     const first = page.locator('.mrow').first()
     const bar = first.locator('.mrow__hover')
     await first.hover()
-    await bar.locator('.mrow__act[title="收藏"]').click({ force: true })
+    await bar.locator('.mrow__act[title="收藏"]').click()
     await expect(bar.locator('.mrow__act[title="取消收藏"]')).toHaveClass(/on/)
   })
 
   test('置顶可用', async ({ page }) => {
     const first = page.locator('.mrow').first()
     await first.hover()
-    await first.locator('.mrow__act[title="置顶"]').click({ force: true })
+    await first.locator('.mrow__act[title="置顶"]').click()
     await expect(page.locator('.pinbar')).toBeVisible()
   })
 
   test('多选工具条含归档按钮', async ({ page }) => {
     const first = page.locator('.mrow').first()
     await first.hover()
-    await first.locator('.mrow__hover .mrow__act[title="多选"]').click({ force: true })
+    await first.locator('.mrow__hover .mrow__act[title="多选"]').click()
     await expect(page.locator('.mtool')).toBeVisible()
     await expect(page.locator('.mtool [title="归档"]')).toBeVisible()
     await expect(page.locator('.mtool [title="导出 MD"]')).toBeVisible()
@@ -181,7 +181,7 @@ test.describe('对话空间新设计', () => {
   test('只看收藏筛选生效', async ({ page }) => {
     const first = page.locator('.mrow').first()
     await first.hover()
-    await first.locator('.mrow__hover .mrow__act').filter({ hasText: '收藏' }).click({ force: true })
+    await first.locator('.mrow__hover .mrow__act').filter({ hasText: '收藏' }).click()
     await page.getByTitle('只看收藏').click({ force: true })
     await expect(page.locator('.mrow')).toHaveCount(1)
   })
@@ -246,6 +246,16 @@ test.describe('对话空间新设计', () => {
     await expect(page.locator('.composer__send')).toContainText('发送')
     // 页面常驻拖拽/粘贴提示
     await expect(page.locator('.space__hint')).toContainText('拖拽 / 粘贴图片直传落盘')
+    // 提示条位于「重置本机设置」正下方，右对齐同一列
+    const reset = page.locator('.space__reset')
+    const hint = page.locator('.space__hint')
+    const r = await reset.boundingBox()
+    const h = await hint.boundingBox()
+    expect(r && h).toBeTruthy()
+    if (r && h) {
+      expect(h.y).toBeGreaterThan(r.y + r.height - 2)
+      expect(Math.abs((h.x + h.width) - (r.x + r.width))).toBeLessThan(3)
+    }
   })
 
   test('本机消息靠右、对端消息靠左（左右分栏）', async ({ page }) => {
@@ -276,6 +286,28 @@ test.describe('对话空间新设计', () => {
       expect(list.x + list.width - (mine.x + mine.width)).toBeLessThan(120)
       expect(other.x - list.x).toBeLessThan(120)
     }
+  })
+
+  test('清空当前消息后聊天区立即刷新（不依赖 SSE）', async ({ page }) => {
+    let cleared = false
+    await page.route('**/api/space/messages/delete', (route) => {
+      cleared = true
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) })
+    })
+    await page.route('**/api/space/messages*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ messages: cleared ? [] : messages, latest: 3, serverTime: now }),
+      }),
+    )
+    const row = page.locator('.spc__row').first()
+    await row.hover()
+    await row.locator('.spc__more').click()
+    await row.locator('[data-testid="spc-clear-item"]').click()
+    await page.locator('.ln-modal__panel').getByRole('button', { name: '清空' }).click()
+    await expect(page.locator('.mrow')).toHaveCount(0)
+    await expect(page.locator('.space__list')).toContainText('还没有消息')
   })
 
   test('slash 命令菜单', async ({ page }) => {
@@ -325,18 +357,19 @@ test.describe('对话空间新设计', () => {
     // 先收藏第一条
     const first = page.locator('.mrow').first()
     await first.hover()
-    await first.locator('.mrow__act[title="收藏"]').click({ force: true })
+    await first.locator('.mrow__act[title="收藏"]').click()
     const starBox = page.locator('.sap__box').first()
     await expect(starBox.locator('.sap__title')).toContainText('收藏 1')
     // 多选并归档
     await first.hover()
-    await first.locator('.mrow__hover .mrow__act[title="多选"]').click({ force: true })
+    await first.locator('.mrow__hover .mrow__act[title="多选"]').click()
     await page.locator('.mtool [title="归档"]').click()
     const arcBox = page.locator('.sap__box').nth(1)
     await expect(arcBox.locator('.sap__title')).toContainText('归档 1')
     await expect(arcBox).toContainText('归档合集')
     // 取消收藏
-    await starBox.locator('.sap__row-act[title="取消收藏"]').click({ force: true })
+    await starBox.locator('.sap__row').hover()
+    await starBox.locator('.sap__row-act[title="取消收藏"]').click()
     await expect(starBox.locator('.sap__title')).toContainText('收藏 0')
   })
 

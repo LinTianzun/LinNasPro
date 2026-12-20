@@ -1226,13 +1226,15 @@ onBeforeUnmount(() => {
         <h1 class="space__title">对话空间</h1>
         <p class="space__sub">支持「我的设备 / 单聊 / 群聊」，附件直接落到对应存储库；消息不做端到端加密，勿传敏感凭据。</p>
       </div>
-      <span class="space__hint" title="把图片 / 文件拖进窗口，或直接 Ctrl+V 粘贴截图，立即上传并落盘">
-        <LnIcon name="upload" :size="14" />
-        拖拽 / 粘贴图片直传落盘
-      </span>
-      <span role="button" tabindex="0" class="space__reset" title="重置本机对话空间偏好与归档（不影响服务端消息）" @click="resetLocalState" @keydown.enter.prevent="resetLocalState">
-        <LnIcon name="rotate" :size="14" /> 重置本机设置
-      </span>
+      <div class="space__head-actions">
+        <span role="button" tabindex="0" class="space__reset" title="重置本机对话空间偏好与归档（不影响服务端消息）" @click="resetLocalState" @keydown.enter.prevent="resetLocalState">
+          <LnIcon name="rotate" :size="14" /> 重置本机设置
+        </span>
+        <span class="space__hint" title="把图片 / 文件拖进窗口，或直接 Ctrl+V 粘贴截图，立即上传并落盘">
+          <LnIcon name="upload" :size="14" />
+          拖拽 / 粘贴图片直传落盘
+        </span>
+      </div>
     </header>
 
     <div class="sp2">
@@ -1247,6 +1249,7 @@ onBeforeUnmount(() => {
         :reset-key="localResetKey"
         @select="selectConv"
         @changed="refreshConversations"
+        @cleared="(id: string) => { if (id === activeConvId) void loadLatest() }"
         @unstar="(seq: number) => { const m = msgBySeq(seq); if (m) void doStar(m) }"
         @export-stars="() => { const n = exportStars(msgs); toast(n ? `已导出 ${n} 条收藏` : '还没有收藏', n ? 'ok' : 'info') }"
         @export-archives="() => { const n = exportAllArchives(); toast(n ? `已导出 ${n} 个归档` : '还没有归档', n ? 'ok' : 'info') }"

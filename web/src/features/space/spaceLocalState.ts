@@ -186,6 +186,11 @@ export function saveConvDropDir(conv: string, dir: string): void {
   writeJson(CONV_DROP_KEY, next)
 }
 
+/** 系统设置改了账号级落盘目录后，清掉所有会话的本地覆盖，避免新旧目录互相打架。 */
+export function clearConvDropDirs(): void {
+  writeJson(CONV_DROP_KEY, {})
+}
+
 /** 重置本机在对话空间的本地持久化(偏好 / 归档 / 隐藏记录 / 落盘覆盖 / 抽屉开关)。 */
 export function resetSpaceLocalState(): void {
   for (const key of [ARCHIVES_KEY, PREFS_KEY, HIDDEN_FILES_KEY, CONV_DROP_KEY, 'linnas_space_drawer']) {

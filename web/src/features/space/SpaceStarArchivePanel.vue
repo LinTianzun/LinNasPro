@@ -21,7 +21,6 @@ const emit = defineEmits<{
   exportArchive: [id: string]
   renameArchive: [id: string, title: string]
   removeArchive: [id: string]
-  restoreArchive: [archive: SpaceArchive, index: number]
   openArchive: [archive: SpaceArchive]
 }>()
 
