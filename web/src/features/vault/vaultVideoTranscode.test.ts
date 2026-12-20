@@ -120,7 +120,11 @@ describe('VaultView 保险箱视频:先直链播放,不阻塞等导出', () => {
     expect(src).toContain("import { vaultTranscodeUrl } from '@/api/modules/vault'")
     expect(src).toContain('tryVaultRawFallback()')
     expect(src).toContain("item.src.includes('/api/vault/raw')")
-    expect(src).toContain('vaultTranscodeUrl(vault.vt, item.path)')
+    // 2.5.78:导出改异步轮询,带进度回调与取消信号,切集/关窗时取消服务端任务。
+    expect(src).toContain('vaultTranscodeUrl(vault.vt, item.path, {')
+    expect(src).toContain('signal: ctrl?.signal')
+    expect(src).toContain('正在导出临时源 ${p}%')
+    expect(src).toContain('function cancelVaultExport')
     // 导出成功后换掉当前项的 src,由 loadedmetadata 恢复进度续播。
     expect(src).toContain('player.list[idx] = { ...player.list[idx], src: next }')
   })

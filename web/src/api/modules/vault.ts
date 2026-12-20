@@ -344,25 +344,131 @@ export function vaultRawUrl(vt: string, path: string, dl = false): string {
   return `${base}${dlPart}&vt=${encodeURIComponent(vt)}`
 }
 
+/** 保险箱异步导出任务的进度快照(与服务端 vaultTempJobView 对应)。 */
+export interface VaultTempJob {
+  id?: string
+  state?: 'pending' | 'running' | 'done' | 'failed' | 'cancelled' | string
+  done?: number
+  total?: number
+  percent?: number
+  url?: string
+  bytes?: number
+  error?: string
+}
+
+export interface VaultTranscodeOptions {
+  /** 取消信号:中止轮询并尽力通知服务端取消后台导出任务。 */
+  signal?: AbortSignal
+  /** 导出进度回调(0-100),同一百分比不重复回调。 */
+  onProgress?: (percent: number) => void
+  /** 轮询间隔(ms),默认 700。 */
+  pollMs?: number
+}
+
+function vaultTempPercent(p: unknown): number {
+  const n = typeof p === 'number' && Number.isFinite(p) ? Math.round(p) : 0
+  return Math.min(100, Math.max(0, n))
+}
+
+function vaultTempStreamUrl(temp: string): string {
+  return `/api/stream?vpath=${encodeURIComponent(temp)}&force=1`
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => globalThis.setTimeout(resolve, ms))
+}
+
 /**
  * 保险箱视频的转码兜底地址。
  *
  * 直链 vaultRawUrl 只发解密后的原生字节:浏览器解不了的容器(HEVC、AVI/WMV/RMVB、
  * 盘点多帧 MKV)必然播放失败,而普通文件有 /api/stream 的自动转码。转码器需要真实
- * 文件路径,所以先请服务端在已解锁会话下把该文件解密导出成一次性临时地址
- * (/api/vault/temp → /api/temp?sid=...),再交给 /api/stream?force=1 走同一条流水线。
- * 失败(未解锁 / 会话过期 / 服务端未启用导读区 / 文件过大)返回空串,调用方保留原错误。
+ * 文件路径,所以先请服务端在已解锁会话下把该文件异步解密导出成一次性临时地址
+ * (/api/vault/temp?async=1 → 轮询 /api/vault/temp/status → /api/temp?sid=...),
+ * 再交给 /api/stream?force=1 走同一条流水线。
+ *
+ * 大文件导出会持续几十秒到几分钟:期间回调 onProgress 更新提示、支持 signal 取消
+ * (同时请求服务端取消任务并删除残片明文)。失败/取消返回空串,调用方保留原错误。
  */
-export async function vaultTranscodeUrl(vt: string, path: string): Promise<string> {
+export async function vaultTranscodeUrl(
+  vt: string,
+  path: string,
+  opts: VaultTranscodeOptions = {},
+): Promise<string> {
+  const { signal, onProgress } = opts
+  const pollMs = Math.max(100, opts.pollMs ?? 700)
+  const aborted = () => signal?.aborted === true
+  let jobId = ''
+  let lastPercent = -1
+  const report = (p: unknown) => {
+    const pct = vaultTempPercent(p)
+    if (pct === lastPercent) return
+    lastPercent = pct
+    try {
+      onProgress?.(pct)
+    } catch {
+      /* 进度回调异常不影响导出 */
+    }
+  }
+  const cancelJob = () => {
+    if (!jobId) return
+    const id = jobId
+    jobId = ''
+    void api(
+      `/api/vault/temp/cancel?id=${encodeURIComponent(id)}`,
+      vtOpts(vt, { method: 'POST', timeoutMs: 8000 }),
+    ).catch(() => {})
+  }
   try {
-    const r = await api<{ url?: string }>(
-      `/api/vault/temp?path=${encodeURIComponent(path)}`,
-      vtOpts(vt, { method: 'POST', body: { path } }),
+    const first = await api<VaultTempJob>(
+      `/api/vault/temp?async=1&path=${encodeURIComponent(path)}`,
+      vtOpts(vt, { method: 'POST', body: { path }, signal }),
     )
-    const temp = (r?.url ?? '').trim()
-    if (!temp) return ''
-    return `/api/stream?vpath=${encodeURIComponent(temp)}&force=1`
+    // 服务端已有同一文件的导出结果时直接 done,不必轮询。
+    if (first?.state === 'done') {
+      const temp = (first.url ?? '').trim()
+      if (!temp) return ''
+      report(100)
+      return vaultTempStreamUrl(temp)
+    }
+    jobId = (first?.id ?? '').trim()
+    if (!jobId) return ''
+    report(first?.percent)
+    for (;;) {
+      if (aborted()) {
+        cancelJob()
+        return ''
+      }
+      await waitMs(pollMs)
+      if (aborted()) {
+        cancelJob()
+        return ''
+      }
+      const st = await api<VaultTempJob>(
+        `/api/vault/temp/status?id=${encodeURIComponent(jobId)}`,
+        vtOpts(vt, { method: 'GET', signal }),
+      )
+      if (aborted()) {
+        cancelJob()
+        return ''
+      }
+      const state = st?.state ?? ''
+      if (state === 'done') {
+        jobId = ''
+        const temp = (st?.url ?? '').trim()
+        if (!temp) return ''
+        report(100)
+        return vaultTempStreamUrl(temp)
+      }
+      if (state === 'cancelled' || state === 'failed') {
+        jobId = ''
+        return ''
+      }
+      report(st?.percent)
+    }
   } catch {
+    // 取消 / 网络错误:若服务端任务仍在跑,尽力通知取消,避免空耗磁盘。
+    cancelJob()
     return ''
   }
 }

@@ -5,7 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { usePlayerStore } from '@/stores/player'
-import { toast } from '@/stores/toast'
+import { toast, useToastStore } from '@/stores/toast'
 import { frameUrl, rawUrl, thumbUrl } from '@/api/modules/files'
 import { subtitleList, playbackGet, playbackSet, type SubTrack } from '@/api/modules/media'
 import { loadLocalPos, resumePosition, saveLocalPos, shouldClear, shouldSave } from '@/lib/playerKit'
@@ -24,6 +24,7 @@ import ExternalTools from './ExternalTools.vue'
 import NetworkSuggestBanner from './NetworkSuggestBanner.vue'
 
 const player = usePlayerStore()
+const toastStore = useToastStore()
 const music = useMusicStore()
 const quality = useQualityStore()
 const vault = useVaultStore()
@@ -307,6 +308,7 @@ watch(
     vaultFallbackSeq++
     vaultFallbackBusy = false
     vaultFallbackTried.clear()
+    cancelVaultExport()
     if (!open) {
       // 关窗:清掉切档次态与滤镜预览,避免下次打开残留(也避免关窗时 <video> 卸载触发误报错)。
       streamOverride.value = ''
@@ -508,6 +510,21 @@ function onVideoLoadedMetadata(): void {
 let vaultFallbackSeq = 0
 let vaultFallbackBusy = false
 const vaultFallbackTried = new Set<string>()
+// 在途导出任务(切集 / 关窗 / 组件卸载时中止并通知服务端取消)与进度提示。
+let vaultExportAbort: AbortController | null = null
+let vaultExportToastId = 0
+
+/** 取消在途的保险箱导出任务并收掉进度提示;没有任务时是空操作。 */
+function cancelVaultExport(): void {
+  if (vaultExportAbort) {
+    vaultExportAbort.abort()
+    vaultExportAbort = null
+  }
+  if (vaultExportToastId) {
+    toastStore.remove(vaultExportToastId)
+    vaultExportToastId = 0
+  }
+}
 
 async function tryVaultRawFallback(): Promise<void> {
   const item = cur.value
@@ -526,14 +543,32 @@ async function tryVaultRawFallback(): Promise<void> {
   const play = el ? !el.paused && !el.ended : true
   const rate = el?.playbackRate ?? 1
   vaultFallbackBusy = true
-  toast('该视频需要转码，正在导出临时源，请稍候…', 'info')
+  cancelVaultExport()
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+  vaultExportAbort = ctrl
+  const exportToastId = toastStore.push('该视频需要转码，正在导出临时源…', 'info', 60_000)
+  vaultExportToastId = exportToastId
+  let lastPercent = -1
   let next = ''
   try {
-    next = await vaultTranscodeUrl(vault.vt, item.path)
+    next = await vaultTranscodeUrl(vault.vt, item.path, {
+      signal: ctrl?.signal,
+      onProgress: (p) => {
+        // 已切集 / 关窗或下一次兜底开始后,旧任务的进度不再更新提示。
+        if (seq !== vaultFallbackSeq || p === lastPercent) return
+        lastPercent = p
+        toastStore.update(exportToastId, `该视频需要转码，正在导出临时源 ${p}%…`, 60_000)
+      },
+    })
   } catch {
     next = ''
   }
   if (seq !== vaultFallbackSeq) return
+  if (vaultExportAbort === ctrl) vaultExportAbort = null
+  if (vaultExportToastId === exportToastId) {
+    toastStore.remove(exportToastId)
+    vaultExportToastId = 0
+  }
   vaultFallbackBusy = false
   if (!player.open || player.index !== idx || player.list !== listRef || cur.value?.path !== item.path) return
   if (!next) {
@@ -754,6 +789,9 @@ function onPrev(): boolean {
   return player.prev()
 }
 function close() {
+  vaultFallbackSeq++
+  vaultFallbackBusy = false
+  cancelVaultExport()
   clearSeekPreview()
   persistProgress(true)
   streamOverride.value = ''
@@ -932,6 +970,8 @@ onBeforeUnmount(() => {
   if (sleepTicker !== null) window.clearInterval(sleepTicker)
   clearSeekPreview()
   stopFloatListeners()
+  vaultFallbackSeq++
+  cancelVaultExport()
 })
 </script>
 <template>

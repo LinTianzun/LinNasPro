@@ -19,6 +19,20 @@ export interface ToastItem {
 }
 
 let nextId = 1
+/** 每条提示的自动收起定时器:更新文案时重置,避免旧定时器提前收走新文案。 */
+const toastTimers = new Map<number, ReturnType<typeof globalThis.setTimeout>>()
+
+function scheduleToastRemove(store: { remove: (id: number) => void }, id: number, ttlMs: number) {
+  const prev = toastTimers.get(id)
+  if (prev !== undefined) globalThis.clearTimeout(prev)
+  toastTimers.set(
+    id,
+    globalThis.setTimeout(() => {
+      toastTimers.delete(id)
+      store.remove(id)
+    }, ttlMs),
+  )
+}
 
 export const useToastStore = defineStore('toast', {
   state: () => ({
@@ -29,10 +43,24 @@ export const useToastStore = defineStore('toast', {
       const id = nextId++
       this.items.push({ id, text, kind, action, ttl: ttlMs })
       // 用 globalThis.setTimeout:浏览器与单测(node)环境都能跑
-      globalThis.setTimeout(() => this.remove(id), ttlMs)
+      scheduleToastRemove(this, id, ttlMs)
       return id
     },
+    /** 原地更新一条提示的文案与停留时长(如导出进度),已不存在的 id 忽略。 */
+    update(id: number, text: string, ttlMs?: number) {
+      const item = this.items.find((t) => t.id === id)
+      if (!item) return
+      item.text = text
+      const next = ttlMs ?? item.ttl ?? 3200
+      item.ttl = next
+      scheduleToastRemove(this, id, next)
+    },
     remove(id: number) {
+      const timer = toastTimers.get(id)
+      if (timer !== undefined) {
+        globalThis.clearTimeout(timer)
+        toastTimers.delete(id)
+      }
       this.items = this.items.filter((t) => t.id !== id)
     },
     /** 执行某个提示上的动作,并立刻收回该提示(避免连点两次)。 */
