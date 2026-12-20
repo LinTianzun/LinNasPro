@@ -162,3 +162,31 @@
 ---
 
 *本报告为只读审查结论，所有行号对应当前工作区（含未提交改动）；提交后行号可能漂移，请按函数名定位。*
+---
+
+## 处理进展（2026-12-21 第二轮：P2 / P3 收口）
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| P1-1 写路径回收站守卫 | 已完成（2.0.15） | `resolveWritable` 统一 mkdir/rename/move·copy/附件保存/收件箱归档/保险箱导入导出 + `writable_guard_test.go` |
+| P1-2 发布可追溯性 | 已完成（2.0.15） | 拆提交推送 + `v2.0.15` tag；本轮续打 `v2.0.16` |
+| P2-1 异常文案上屏 | 已完成 | `ErrorText.reason(context, e)` / `reason(e)` 重载；批量收口 40+ 文件；`ErrorTextGuardTest` 护栏 |
+| P2-2 我的页置灰入口 | 已完成 | 新设备提醒→告警中心；帮助→新增 `HelpActivity`（静态说明 + 引导入口）；未实现的 Tasks 从列表移除；`MeScreenTest` 更新 |
+| P2-3 触控目标 | 已完成 | 基线剩余 6 处（MediaHeader / VaultPanels / VaultScreen）提到 48dp，`touch-target-baseline.txt` 清零；设置胶囊渐隐已具备 |
+| P2-4 测试与登录页键盘 | 部分完成 | 登录页 `imePadding` + `adjustResize` 已做；新增 `P2FlowsTest` 7 例（登录输入/错误文案/设置明文警示/帮助页/内部导航）；Space、Login、Search 截图基线需 Linux CI 环境录制（本机无设备），已在 `BASELINE_PROFILE.md` 登记 |
+| P2-5 上轮清单 | 已完成（2.0.15） | 会话筛选分组、附件动作拆分、合并记录/引用树/保险箱入口、预测性返回、归档同步、Web 收藏筛选 |
+| P2-6 循环查询 | 已完成 | `messagesMetaBySeqs` / `messageAttachmentsBySeqs` 批量 IN 查询；删除/转发/打包限单次 500 条；`space_batch_guard_test.go` |
+| P2-7 backup/exists 守卫 | 已完成 | `handleBackupExists` 改走 `resolveWritable` + 测试 |
+| P2-8 外部入口加固 | 已完成 | `InternalNav` 进程内通道 + API 34 来源校验，外部 `open_vpath` Intent 失效；`/lib` 前缀与 `..` 校验；设置页非 TLS 时显示明文风险警示 |
+| P3 Web | 已完成 | 列表图片补 `loading="lazy" decoding="async"`；SpaceView 纯逻辑抽到 `spaceModel.ts`（+单测）；图表颜色/标签 XML 转义（server 侧 SVG 由 `web/src/lib/charts.ts` 生成，无服务端 SVG 接口）+ 注入回归测试 |
+| P3 Android / 文档 | 已完成可做部分 | 触控基线清零；`BASELINE_PROFILE.md` / `DEVELOPMENT_STATUS.md` / `ROADMAP_BACKLOG.md` 口径同步；Baseline Profile 与 5 页截图基线需真机/Linux CI，明确登记未做原因 |
+
+---
+
+## 追加：视频播放故障与性能（2026-12-21 同批修复，随 2.0.16 / 2.5.77 / 2.4.104 发布）
+
+| 现象 | 根因 | 修复 |
+|---|---|---|
+| 保险箱外视频全部「播放失败」 | 2.0.15 `handleStream` 普通路径分支用 `:=` 遮蔽外层 `abs`，ffmpeg 收到空输入立即退出，HTTP 已回 200 空流；任何走转码的普通视频（Android 记住的 2K 增强档、非原生容器）全挂 | 抽出 `streamSource` 返回真实绝对路径，`stream_source_test.go` 锁死 `-i` 参数非空 |
+| 局域网也慢、经常卡顿 | ① 硬件编码器探测源 `testsrc` 为 rgb24，AMF 初始化报错致探测恒失败、永远 libx264 软件编码（1080p→1440p 增强转码跟不上实时）；② 大文件保险箱导出慢（32KiB 读导致 64KiB 块解两遍） | 探测参数补 `-pix_fmt yuv420p`（本机 AMF 实测 2K 增强约 75fps）；保险箱导出改 512KiB 缓冲 + 单块解密缓存 |
+| 保险箱内部分视频播放失败 | 2.4.103 对所有保险箱视频先整文件解密导出，4.9GB 导出约 5 分钟，Android 共享客户端 60s 读超时打断被吞成空串 → 退回仅发原生字节的直链，非原生容器必失败 | Android / Web 均改为直链优先、仅解码失败才导出；Android vaultTempUrl 用 30 分钟超时派生客户端并 toast 提示；Web PlayerModal 导出成功后保进度续播 |

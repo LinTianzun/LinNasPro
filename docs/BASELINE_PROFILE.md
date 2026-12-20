@@ -56,3 +56,10 @@ adb shell am start -W -n com.linnaspro.app/.MainActivity
 - [ ] 真机生成 `baseline-prof.txt` 并入库（本机无设备，无法完成）
 - [ ] CI 增加 `:app:generateBaselineProfile` 的夜间任务（需要 self-hosted device runner）
 - [ ] 用 macrobenchmark 记录 `StartupTimingMetric` 基线到 `docs/` 表格
+
+## 6. 2026-12-21 检查点
+
+- Baseline Profile 仍未生成：本机无 Android 设备，`baseline-prof.txt` / `startup-prof.txt` 未入库，冷启动数据仍待真机采集（口径不变）。
+- 启动首帧相关的体积/触控改进已落地：`TouchTargetGuardTest` 基线清零（`touch-target-baseline.txt` 无违规条目，全部可点元素显式尺寸 ≥48dp 或 padding 撑高）；设置页分区胶囊横向滚动带两端渐隐遮罩。
+- 错误文案统一走 `ErrorText`（`ErrorTextGuardTest` 护栏原始异常 `message` 不再直接上屏）。
+- 截图回归：Roborazzi 基线 47 张（`src/test/snapshots` 与 `src/test/snapshots-linux` 同名同数，`ScreenshotBaselineGuardTest` 守卫）；Space 列表、登录页、搜索页的画面级基线待有 Linux CI 环境后统一录制补齐（当前由 `P2FlowsTest` 等 Compose 流程测试覆盖交互与可见性）。
