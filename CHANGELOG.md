@@ -1,3 +1,17 @@
+## 服务端 2.0.15 / Web 2.5.76 / Android 2.4.103（2026-12-21）
+
+- **服务端 2.0.15**：① **P1 写路径回收站守卫**：新增 `resolveWritable`（Resolve → 越界 → excluded → inTrash 四道守卫），统一用于 mkdir / rename / move·copy 源与目标 / 空间附件保存 / 收件箱归档 / 保险箱导入导出，补 `writable_guard_test.go`（含源码护栏）；② **保险箱视频转码桥修复**：`/api/stream`、`/api/info` 识别 `/api/temp?sid=` 临时导出地址并强制走转码流水线（`info` 返回 mp4/video 与时长），同一文件重复导出复用 sid，同 owner 满额淘汰最旧临时件，补 `vault_temp_stream_test.go`；③ **归档合集服务端同步**：新增 `space_archives` 表与 `GET/POST /api/space/archives`、`POST /api/space/archives/delete`，按账号隔离、按 id 幂等 upsert，限制条目数与总量，补 `space_archives_test.go`。
+- **Web 2.5.76**：① 收藏面板接入关键词筛选（与归档共用侧栏搜索框，按正文 / 引用 / 附件名过滤，带「没有匹配的收藏」空态）；② 归档改服务端同步（localStorage 作为离线缓存：待删队列重放、本地独有条目补传、其他端归档回填）；③ 归档导出 JSON 带 `conv` 归属会话，新增「导入归档 JSON」（兼容 Android 导出格式，id 冲突自动换新）；新增 `useSpaceArchives.test.ts` 4 例。
+- **Android 2.4.103（versionCode 314）**：① 会话 Tab 新增筛选输入（标题 / 成员 / 最近消息，大小写不敏感）与「我的设备 / 单聊 / 群聊」分组（组内按最近更新倒序）；② 图片附件操作条三图标拆成真正的下载 / 保存到存储库 / 复制链接（复制带签名绝对地址），附件面板同步补「复制链接」；③ 合并记录 / 引用树 / 合并转发对齐 Web：新增「合并记录」查看器（线性记录 + 引用树两 Tab，点击定位原消息）、引用树改为完整引用森林并高亮当前消息及祖先链、合并转发真正转发到目标会话；④ 移除没有真实落地的「转入保险箱」占位按钮（旧实现清空草稿却未保存）；⑤ 归档服务端同步（本地缓存 + 离线待删队列 + 补传）与归档 Tab「导入」JSON（兼容 Web 导出）；⑥ 进入会话不再自动弹键盘；预测性返回覆盖首页 Tab（收藏 / 归档 → 会话 Tab 跟手预览）并给 Tab 切换加横滑转场；⑦ 保险箱视频播放改异步导出临时源并走转码会话（修复主线程网络异常吞掉转码桥导致 HEVC / MKV / AVI 等「播放失败请重试」），失败回退提示走字符串资源。
+- **测试**：Go `go vet ./...` / `go test ./...` 全绿；Web Vitest **125 文件 / 960 例**全绿、`npm run lint` 0 error、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1144 例**全绿、`:app:lintDebug` 0 error。
+- **版本与发版**：服务端 **2.0.15**、Web **2.5.76**、Android **2.4.103（versionCode 314）**；产物 `release/linNasPro-server-2.0.15-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.103-release.apk` 与 `.sha256`、`android-version.json`；改动已提交并推送，附 `v2.0.15` 标签（P1-2 可追溯）。
+
+## 服务端 2.0.14 / Web 2.5.75 / Android 2.4.102（2026-12-21）
+
+- **Web 2.5.75**：① 右侧「空间与落盘信息 → 本会话近期文件」文件名超长被截断时，鼠标悬停可看到完整文件名（补 `title`），并修正图标 / 文件名 / 大小的弹性布局，长文件名不再挤压大小列；② 图片与附件消息的「保存到存储库」按钮从消息外部工具条移入附件操作行——图片位于「复制」右侧，其他附件位于「下载」右侧，与设计稿一致。
+- **Android 2.4.102（versionCode 313）**：① 会话首页去掉右上角样式（主题）切换按钮；② 聊天页右侧消息行改为整行占满，发出的消息头像贴屏幕右边缘，不再在右侧留空缺；③ 输入区移除与「上传」重叠的图片按钮，仅保留上传（系统文档选择器可选图片、文件等任意附件）；④ 返回手势逐层回退并接入预测性返回：聊天页先退多选 / 搜索 / 引用，再退回会话首页；收藏 / 归档 Tab 先回会话 Tab；仅首页会话 Tab 才交给系统退出。跟手位移、松手取消回弹，并增加首页 ↔ 聊天页横滑转场；⑤ 收藏 / 归档对齐 Web：收藏页不再跳过「我的设备」空会话 id，切到收藏 Tab 实时向服务端刷新，加载失败展示原因与重试入口；收藏与归档卡片补发言人 / 时间元信息；归档支持单条导出 Markdown、全部导出 JSON、删除后可撤销；⑥ 聊天「更多」新增「会话文件」入口（对齐 Web 顶栏文件），收藏归档入口统一跳转首页收藏 Tab；会话菜单补齐重命名 / 退出 / 删除；⑦ 修复聊天「更多」里「折叠系统消息」开关此前无效的问题。
+- **测试**：Web Vitest **124 文件 / 956 例**全绿、`npm run lint` 0 error、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` 全绿、`:app:lintDebug` 通过；Go `go test ./...` / `go vet ./...` 全绿。
+- **版本与发版**：服务端 **2.0.14**、Web **2.5.75**、Android **2.4.102（versionCode 313）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.14-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.102-release.apk` 与 `.sha256`、`android-version.json`。服务端行为无改动，仅版本号与内嵌 UI 更新。
 ## Android 2.4.101（2026-12-20）
 
 - 对话空间按新 Android 原型重做：打开先进入「会话 / 收藏 / 归档」三 Tab 首页，点击会话卡片进入独立聊天页，返回后会话列表状态保持。
