@@ -21,8 +21,13 @@ import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.space.SpaceNotifyPermission
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.sheet.SheetHost
+import com.linnaspro.app.ui.space.SpaceArchive
 import com.linnaspro.app.ui.space.SpaceConversation
+import com.linnaspro.app.ui.space.SpaceHomeTab
+import com.linnaspro.app.ui.space.SpacePeer
 import com.linnaspro.app.ui.space.SpaceScreen
+import com.linnaspro.app.ui.space.SpaceScreenRoute
+import com.linnaspro.app.ui.space.SpaceSearchFilter
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -69,6 +74,27 @@ class SpaceActivity : AppCompatActivity() {
     internal var convKind = SpaceConversation.SELF
     internal var convTitleText by mutableStateOf("")
     internal var conversations by mutableStateOf<List<SpaceConversation>>(emptyList())
+
+    // ---- 原型对齐:首页 / 聊天页 ----
+    /** 默认进入三 Tab 会话首页,点会话卡片才进入聊天页。 */
+    internal var route by mutableStateOf(SpaceScreenRoute.HOME)
+    internal var homeTab by mutableStateOf(SpaceHomeTab.SESSIONS)
+
+    // ---- 聊天页交互态 ----
+    internal var searchFilter by mutableStateOf(SpaceSearchFilter.ALL)
+    internal var currentMatchIndex by mutableStateOf(0)
+    internal var burnMode by mutableStateOf(false)
+    internal var showSystemMessages by mutableStateOf(true)
+    /** 发送中的本地气泡文案;成功/失败后清空,列表据此展示「发送中」。 */
+    internal var sendingPreview by mutableStateOf("")
+    /** 本机发出的阅后即焚消息(服务端不持久化该语义,仅本次进入有效)。 */
+    internal val burnSeqs = mutableSetOf<Long>()
+
+    // ---- 全历史收藏 / 本地归档 / 成员与落盘 ----
+    internal var starredMessages by mutableStateOf<List<SpaceMessage>>(emptyList())
+    internal var archives by mutableStateOf<List<SpaceArchive>>(emptyList())
+    internal var peers by mutableStateOf<List<SpacePeer>>(emptyList())
+    internal var dropDir by mutableStateOf("")
 
     // ---- 搜索 ----
     internal var searchJob: Job? = null
@@ -169,14 +195,13 @@ class SpaceActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         syncJob = lifecycleScope.launch {
-            // 进入时默认定位到最近活跃的会话(而非固定「我的设备」),串行后再拉消息。
-            bootstrapDefaultConversation()
-            loadLatest()
-            startSse()
-            // SSE 正常时只靠推送;断线后此循环以 10 秒间隔兜底补齐。
+            // 原型对齐:进入先落在三 Tab 会话首页,只刷新列表/成员/落盘信息,不自动进聊天。
+            refreshHomeData()
+            // SSE 正常时只靠推送;首页时只刷新会话列表,聊天页断线后 10 秒兜底补齐。
             while (isActive) {
                 delay(10_000)
-                if (!sseActive) pull()
+                refreshHomeData(silent = true)
+                if (route == SpaceScreenRoute.CHAT && !sseActive) pull()
             }
         }
     }

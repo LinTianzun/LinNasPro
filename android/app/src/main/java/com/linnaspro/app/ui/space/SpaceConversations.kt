@@ -13,6 +13,8 @@ data class SpacePeerDevice(
     val name: String,
     val platform: String,
     val lastSeen: String,
+    /** 服务端 /api/space/peers 返回的实时在线标记。 */
+    val online: Boolean = false,
 )
 
 /** 一个可与本账号对话的账号;devices 是其已注册的终端。 */

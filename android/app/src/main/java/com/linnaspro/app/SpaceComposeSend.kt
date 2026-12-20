@@ -45,16 +45,24 @@ internal fun SpaceActivity.sendText() {
     if (selecting) exitSelect()
     val text = inputText.trim()
     if (text.isEmpty() || sending) return
+    // 原型里的 /status /backup /share 只回本地提示,不写入消息表。
+    if (handleSpaceSlash(text)) {
+        inputText = ""
+        clearReply()
+        return
+    }
     val replyTo = replyTarget?.seq ?: 0L
     val replyPreview = currentReplyPreview()
     val clientId = UUID.randomUUID().toString()
     sending = true
+    sendingPreview = text
     lifecycleScope.launch {
         try {
             val m = withContext(Dispatchers.IO) {
                 client.spaceSend(text, clientId = clientId, replyTo = replyTo, conv = activeConv)
             }
             sentSeqs.add(m.seq)
+            if (burnMode) burnSeqs.add(m.seq)
             inputText = ""
             clearReply()
             merge(listOf(m))
@@ -68,6 +76,7 @@ internal fun SpaceActivity.sendText() {
             toast(getString(R.string.ui_send_failed_kept_in_the))
         } finally {
             sending = false
+            sendingPreview = ""
         }
     }
 }
@@ -83,6 +92,7 @@ internal suspend fun SpaceActivity.uploadOne(uri: Uri) {
     val replyTo = replyTarget?.seq ?: 0L
     val replyPreview = currentReplyPreview()
     val clientId = UUID.randomUUID().toString()
+    sendingPreview = text.ifBlank { prepared.name }
     showProgress(prepared.name, 0f)
     var att: SpaceAttachment? = null
     try {
@@ -103,6 +113,7 @@ internal suspend fun SpaceActivity.uploadOne(uri: Uri) {
             client.spaceSend(text, listOf(uploaded.id), clientId, replyTo, conv = activeConv)
         }
         sentSeqs.add(m.seq)
+        if (burnMode) burnSeqs.add(m.seq)
         inputText = ""
         clearReply()
         merge(listOf(m))
@@ -125,6 +136,7 @@ internal suspend fun SpaceActivity.uploadOne(uri: Uri) {
     } finally {
         prepared.cleanup()
         hideProgress()
+        sendingPreview = ""
     }
 }
 
@@ -132,6 +144,7 @@ internal suspend fun SpaceActivity.uploadOne(uri: Uri) {
 internal fun SpaceActivity.retryPending(p: SpaceActivity.PendingSend) {
     if (sending) return
     sending = true
+    sendingPreview = p.text.ifBlank { p.name }
     lifecycleScope.launch {
         try {
             var att = p.attachment
@@ -170,6 +183,7 @@ internal fun SpaceActivity.retryPending(p: SpaceActivity.PendingSend) {
         } finally {
             hideProgress()
             sending = false
+            sendingPreview = ""
         }
     }
 }

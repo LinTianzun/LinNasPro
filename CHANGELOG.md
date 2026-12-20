@@ -1,3 +1,11 @@
+## Android 2.4.101（2026-12-20）
+
+- 对话空间按新 Android 原型重做：打开先进入「会话 / 收藏 / 归档」三 Tab 首页，点击会话卡片进入独立聊天页，返回后会话列表状态保持。
+- 聊天页补齐搜索筛选（全部 / 文本 / 图片 / 链接 / 收藏）、命中计数与上下跳转、置顶条、多选工具条、日期分隔与消息生命周期状态；输入区支持敏感凭据提示、转入保险箱、落盘路径 pill、回复预览、`@` 候选联想与阅后即焚。
+- 收藏走服务端 `starred=1` 全历史查询；归档按会话本机持久化并支持导出 / 重命名 / 删除；会话更多、聊天更多、落盘信息、成员、归档查看器、引用树与合并转发面板按原型重做，成员弹窗接入真实在线设备状态。
+- 合并转发 / 保险箱 / 引用树高级入口本期为 UI + 提示，服务端语义未改。
+- 测试：`:app:testDebugUnitTest` **1140 例**全绿（新增 `SpacePrototypeLogicTest` 7 例与颜色 / i18n / 拆分守卫）；`:app:lintDebug` 恢复通过（补齐 `QualityFilters.kt` 缺失的 Media3 `@file:OptIn`，消除 10 处 `UnsafeOptInUsageError` 假错误）；`:app:assembleRelease` 通过并产出正式 APK。
+
 ## 服务端 2.0.13 / Web 2.5.74 / Android 2.4.100（2026-12-20）
 
 - **服务端 2.0.13**：对话空间补齐四个闭环接口——① `space_drop_files` 表建立 `attachment_id → 落盘副本路径` 精确映射（同名副本用 -2/-3 区分，避免按文件名误删），`POST /api/space/drop-files/delete|restore` 支持移入回收目录与撤销恢复；② `GET /api/space/messages?starred=1` 一次返回当前会话全部历史收藏，不受前端分页限制；③ `/api/space/peers` 已带其他账号设备的实时在线状态，供成员弹窗复用；④ 落盘映射写入纳入既有镜像流程。新增 `space_starred_drop_test.go` 覆盖删除/恢复、同名不误删与全量收藏查询。

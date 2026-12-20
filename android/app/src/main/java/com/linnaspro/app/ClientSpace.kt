@@ -71,12 +71,15 @@ internal fun LinNasProClient.spaceMessages(
     limit: Int = 50,
     q: String = "",
     conv: String = "",
+    starred: Boolean = false,
 ): SpaceListResp {
     val query = mutableMapOf("limit" to limit.toString())
     if (after > 0) query["after"] = after.toString()
     if (before > 0) query["before"] = before.toString()
     val keyword = q.trim()
     if (keyword.isNotEmpty()) query["q"] = keyword
+    // starred=1 走服务端全历史收藏查询,不再受首屏 50 条限制。
+    if (starred) query["starred"] = "1"
     // 自会话 id 形如 self:<owner>,等价于「不带 conv」;直接省略,兼容旧服务端。
     val convParam = if (conv.startsWith("${SpaceConversation.SELF}:")) "" else conv.trim()
     if (convParam.isNotEmpty()) query["conv"] = convParam
@@ -432,6 +435,7 @@ internal fun JSONObject.toSpacePeerDevice(): SpacePeerDevice = SpacePeerDevice(
     name = optString("name"),
     platform = optString("platform"),
     lastSeen = optString("lastSeen"),
+    online = optBoolean("online"),
 )
 
 internal fun JSONObject.toSpacePeer(): SpacePeer {

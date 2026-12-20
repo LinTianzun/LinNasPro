@@ -22,6 +22,7 @@ import com.linnaspro.app.ui.space.NewConvError
 import com.linnaspro.app.ui.space.NewConvKind
 import com.linnaspro.app.ui.space.SheetGroupLabel
 import com.linnaspro.app.ui.space.SpaceConversation
+import com.linnaspro.app.ui.space.SpaceScreenRoute
 import com.linnaspro.app.ui.space.SwitchRow
 import com.linnaspro.app.ui.space.bulkPlan
 import com.linnaspro.app.ui.space.bulkSelectedSeqs
@@ -140,6 +141,7 @@ internal fun SpaceActivity.switchConversation(conv: SpaceConversation) {
 
 /** 退出/删除当前会话后回到自会话。 */
 internal fun SpaceActivity.goHomeConversation() {
+    route = SpaceScreenRoute.HOME
     val self = conversations.firstOrNull { it.isSelf }
     if (self != null) {
         switchConversation(self)
@@ -254,7 +256,7 @@ internal fun SpaceActivity.createConversation(kind: NewConvKind, members: List<S
             }
             conversations = sortConversations(conversations.filter { it.id != conv.id } + conv)
             toast(getString(R.string.space_conv_created))
-            switchConversation(conv)
+            openChatFromHome(conv)
         } catch (e: Exception) {
             toast(getString(R.string.space_conv_create_failed, e.message ?: ""))
         }
@@ -289,7 +291,7 @@ internal fun SpaceActivity.showConversationManage(conv: SpaceConversation) {
     }
 }
 
-private fun SpaceActivity.toggleConvPin(conv: SpaceConversation) {
+internal fun SpaceActivity.toggleConvPin(conv: SpaceConversation) {
     lifecycleScope.launch {
         try {
             withContext(Dispatchers.IO) { client.spaceConvFlags(conv.id, pinned = !conv.pinned) }
@@ -299,7 +301,7 @@ private fun SpaceActivity.toggleConvPin(conv: SpaceConversation) {
     }
 }
 
-private fun SpaceActivity.markConvUnread(conv: SpaceConversation) {
+internal fun SpaceActivity.markConvUnread(conv: SpaceConversation) {
     lifecycleScope.launch {
         try {
             withContext(Dispatchers.IO) { client.spaceConvFlags(conv.id, unread = true) }
@@ -540,6 +542,9 @@ internal fun SpaceActivity.deleteSelected() {
                         try {
                             withContext(Dispatchers.IO) { client.spaceDeleteBatch(conv, seqs) }
                             messages = messages.filterNot { it.seq in seqs }
+                            seqs.forEach { burnSeqs.remove(it) }
+                            refreshStarred()
+                            refreshConversationsQuiet()
                             exitSelect()
                         } catch (e: Exception) {
                             toast(getString(R.string.space_bulk_delete_failed, e.message ?: ""))

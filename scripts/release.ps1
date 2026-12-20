@@ -192,7 +192,8 @@ try {
 
     foreach ($artifact in $stagedArtifacts) {
         $hash = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash.ToLowerInvariant()
-        $checksumLine = "{0}  {1}{2}" -f $hash, (Split-Path -Leaf $artifact), [Environment]::NewLine
+        # sha256sum(1) treats a trailing CR as part of the filename, so always emit LF.
+        $checksumLine = "{0}  {1}`n" -f $hash, (Split-Path -Leaf $artifact)
         [System.IO.File]::WriteAllText(
             "$artifact.sha256",
             $checksumLine,

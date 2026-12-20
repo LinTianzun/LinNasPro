@@ -1,0 +1,437 @@
+package com.linnaspro.app.ui.space
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import com.linnaspro.app.R
+import com.linnaspro.app.SpaceActivity
+import com.linnaspro.app.SpaceMessage
+import com.linnaspro.app.compose.LinNasAccents
+import com.linnaspro.app.compose.LinNasRadius
+import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.deleteSpaceArchive
+import com.linnaspro.app.exportSpaceArchives
+import com.linnaspro.app.exportSpaceStars
+import com.linnaspro.app.openChatFromHome
+import com.linnaspro.app.openNewConversationSheet
+import com.linnaspro.app.openProtoArchiveViewer
+import com.linnaspro.app.openProtoRenameArchiveSheet
+import com.linnaspro.app.revealMessage
+import com.linnaspro.app.showProtoSessionMoreSheet
+import com.linnaspro.app.starMessage
+import com.linnaspro.app.summaryOf
+import com.linnaspro.app.toggleSpaceTheme
+import com.linnaspro.app.showManage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** 原型会话首页:AppBar + 会话/收藏/归档三 Tab + FAB。 */
+@Composable
+internal fun SpaceHomeScreen(a: SpaceActivity) {
+    val lin = LocalLinNasColors.current
+    Column(Modifier.fillMaxSize().background(lin.ink)) {
+        SpaceHomeAppBar(a)
+        SpaceHomeTabs(a)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (a.homeTab) {
+                SpaceHomeTab.SESSIONS -> SpaceSessionList(a)
+                SpaceHomeTab.STARS -> SpaceStarList(a)
+                SpaceHomeTab.ARCHIVES -> SpaceArchiveList(a)
+            }
+            if (a.homeTab == SpaceHomeTab.SESSIONS) {
+                Box(Modifier.fillMaxSize().padding(end = 18.dp, bottom = 20.dp), contentAlignment = Alignment.BottomEnd) {
+                    Box(
+                        Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Brush.linearGradient(listOf(lin.primary, LinNasAccents.blue)))
+                            .clickable { a.openNewConversationSheet() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("+", style = LinNasType.headline.copy(color = lin.onPrimary))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpaceHomeAppBar(a: SpaceActivity) {
+    val lin = LocalLinNasColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(lin.surface)
+            .border(1.dp, lin.outline.copy(alpha = 0.45f))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(R.string.space_page_title),
+                style = LinNasType.subtitle.copy(color = lin.text),
+                maxLines = 1,
+            )
+            Text(
+                stringResource(R.string.space_home_subtitle),
+                style = LinNasType.overline.copy(color = lin.textDim),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        SpaceIconButton(R.drawable.ic_theme, stringResource(R.string.space_action_theme), { a.toggleSpaceTheme() })
+        SpaceIconButton(R.drawable.ic_gear, stringResource(R.string.space_action_settings), { a.showManage() })
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Brush.linearGradient(listOf(lin.primary, LinNasAccents.blue))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_user),
+                contentDescription = null,
+                tint = lin.onPrimary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpaceHomeTabs(a: SpaceActivity) {
+    val lin = LocalLinNasColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(lin.surface)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        SpaceHomeTabItem(
+            label = stringResource(R.string.space_tab_sessions),
+            icon = R.drawable.ic_chat,
+            active = a.homeTab == SpaceHomeTab.SESSIONS,
+            badge = "",
+            modifier = Modifier.weight(1f),
+        ) { a.homeTab = SpaceHomeTab.SESSIONS }
+        SpaceHomeTabItem(
+            label = stringResource(R.string.space_tab_stars),
+            icon = R.drawable.ic_star,
+            active = a.homeTab == SpaceHomeTab.STARS,
+            badge = a.starredMessages.size.takeIf { it > 0 }?.toString().orEmpty(),
+            modifier = Modifier.weight(1f),
+        ) { a.homeTab = SpaceHomeTab.STARS }
+        SpaceHomeTabItem(
+            label = stringResource(R.string.space_tab_archives),
+            icon = R.drawable.ic_archive,
+            active = a.homeTab == SpaceHomeTab.ARCHIVES,
+            badge = a.archives.size.takeIf { it > 0 }?.toString().orEmpty(),
+            modifier = Modifier.weight(1f),
+        ) { a.homeTab = SpaceHomeTab.ARCHIVES }
+    }
+}
+
+@Composable
+private fun SpaceHomeTabItem(
+    label: String,
+    icon: Int,
+    active: Boolean,
+    badge: String,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val lin = LocalLinNasColors.current
+    Row(
+        modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) lin.primary.copy(alpha = 0.14f) else lin.surfaceHigh.copy(alpha = 0.45f))
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            tint = if (active) lin.primary else lin.textDim,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            label,
+            style = LinNasType.bodySmall.copy(color = if (active) lin.primary else lin.textDim),
+            maxLines = 1,
+        )
+        if (badge.isNotBlank()) {
+            Spacer(Modifier.width(3.dp))
+            SpaceBadge(badge, lin.danger)
+        }
+    }
+}
+
+@Composable
+private fun SpaceSessionList(a: SpaceActivity) {
+    if (a.conversations.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.space_conv_no_peers), style = LinNasType.caption.copy(color = LocalLinNasColors.current.textDim))
+        }
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(items = a.conversations, key = { it.id }) { conv ->
+            SpaceSessionCard(a, conv)
+        }
+    }
+}
+
+@Composable
+private fun SpaceSessionCard(a: SpaceActivity, conv: SpaceConversation) {
+    val lin = LocalLinNasColors.current
+    val online = conversationOnlineCount(conv, a.peers)
+    val title = conversationTitle(conv, stringResource(R.string.space_self_devices))
+    val active = if (a.activeConv.isBlank()) conv.isSelf else a.activeConv == conv.id
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(if (active) lin.primary.copy(alpha = 0.10f) else lin.surface)
+            .border(1.dp, if (active) lin.primary.copy(alpha = 0.4f) else lin.outline, shape)
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val iconColors = when {
+            conv.isSelf -> listOf(lin.primary, LinNasAccents.blue)
+            conv.isGroup -> listOf(LinNasAccents.lilac, lin.primary)
+            else -> listOf(LinNasAccents.green, LinNasAccents.teal)
+        }
+        Box {
+            Box(
+                Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(Brush.linearGradient(iconColors)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    title.take(1),
+                    style = LinNasType.subtitle.copy(color = lin.onPrimary),
+                )
+            }
+            if (online > 0) {
+                Box(
+                    Modifier
+                        .size(11.dp)
+                        .align(Alignment.BottomEnd)
+                        .clip(RoundedCornerShape(50))
+                        .background(lin.success)
+                        .border(2.dp, lin.surface, RoundedCornerShape(50)),
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .clickable { a.openChatFromHome(conv) },
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    style = LinNasType.bodySmall.copy(color = lin.text),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (conv.pinned) {
+                    Spacer(Modifier.width(4.dp))
+                    SpaceBadge(stringResource(R.string.space_pinned), lin.primary.copy(alpha = 0.16f), lin.primary)
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    spaceConvTimeLabel(conv.updated),
+                    style = LinNasType.overline.copy(color = lin.textDim),
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    conversationSubtitle(conv).ifBlank { stringResource(R.string.ui_no_messages_yet) },
+                    style = LinNasType.overline.copy(color = lin.textDim),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (conv.unread > 0) {
+                    Spacer(Modifier.width(6.dp))
+                    SpaceBadge(unreadBadge(conv.unread), lin.danger)
+                }
+            }
+        }
+        Spacer(Modifier.width(4.dp))
+        SpaceIconButton(R.drawable.ic_more, stringResource(R.string.ui_attachment_actions), { showProtoSessionMoreSheet(a, conv) }, tint = lin.textDim)
+    }
+}
+
+@Composable
+private fun SpaceStarList(a: SpaceActivity) {
+    val lin = LocalLinNasColors.current
+    if (a.starredMessages.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.space_home_stars_empty), style = LinNasType.bodySmall.copy(color = lin.text))
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(R.string.space_home_star_hint), style = LinNasType.overline.copy(color = lin.textDim))
+            }
+        }
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.space_home_current_stars, a.starredMessages.size),
+                    style = LinNasType.bodySmall.copy(color = lin.text),
+                    modifier = Modifier.weight(1f),
+                )
+                SpaceTextButton(stringResource(R.string.action_export), { a.exportSpaceStars() })
+            }
+        }
+        items(items = a.starredMessages, key = { it.seq }) { m ->
+            SpaceSideCard(
+                icon = R.drawable.ic_star,
+                text = a.summaryOf(m),
+                onOpen = { openStarredMessage(a, m) },
+                actions = {
+                    SpaceIconButton(R.drawable.ic_star, stringResource(R.string.space_action_unstar), { a.starMessage(m, false) }, tint = LinNasAccents.amber)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpaceArchiveList(a: SpaceActivity) {
+    val lin = LocalLinNasColors.current
+    if (a.archives.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(stringResource(R.string.space_home_archive_empty), style = LinNasType.bodySmall.copy(color = lin.text))
+                Spacer(Modifier.height(6.dp))
+                Text(stringResource(R.string.space_home_archive_hint), style = LinNasType.overline.copy(color = lin.textDim))
+            }
+        }
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.space_home_current_archives, a.archives.size),
+                    style = LinNasType.bodySmall.copy(color = lin.text),
+                    modifier = Modifier.weight(1f),
+                )
+                SpaceTextButton(stringResource(R.string.space_action_export_all), { a.exportSpaceArchives() })
+            }
+        }
+        items(items = a.archives, key = { it.id }) { archive ->
+            SpaceSideCard(
+                icon = R.drawable.ic_archive,
+                text = archive.title + " (${archive.items.size})",
+                onOpen = { openProtoArchiveViewer(a, archive) },
+                actions = {
+                    SpaceIconButton(R.drawable.ic_edit, stringResource(R.string.action_rename), { openProtoRenameArchiveSheet(a, archive.id) }, tint = lin.textDim)
+                    SpaceIconButton(R.drawable.ic_upload, stringResource(R.string.action_export), { a.exportSpaceArchives() }, tint = lin.textDim)
+                    SpaceIconButton(R.drawable.ic_trash_bin, stringResource(R.string.action_delete), { a.deleteSpaceArchive(archive.id) }, tint = lin.danger)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpaceSideCard(
+    icon: Int,
+    text: String,
+    onOpen: () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    val lin = LocalLinNasColors.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(lin.surface)
+            .border(1.dp, lin.outline, RoundedCornerShape(12.dp))
+            .padding(horizontal = 11.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = lin.primary, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text,
+            style = LinNasType.bodySmall.copy(color = lin.text),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).clickable(onClick = onOpen),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            actions()
+        }
+    }
+}
+
+private fun openStarredMessage(a: SpaceActivity, m: SpaceMessage) {
+    val conv = a.conversations.firstOrNull { it.id == a.activeConv }
+        ?: a.conversations.firstOrNull { it.isSelf }
+        ?: return
+    a.openChatFromHome(conv)
+    a.lifecycleScope.launch {
+        delay(160)
+        a.revealMessage(m.seq)
+    }
+}

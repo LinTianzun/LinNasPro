@@ -1,10 +1,20 @@
 {
-    "versionName":  "2.4.100",
-    "versionCode":  311,
-    "file":  "linNasPro-2.4.100-release.apk",
-    "sha256":  "174631d1ed6a6bb71fa2e24aaa0a0b7c59814f1cf9d4c5ba69dfb41a315ac607",
-    "notes":  "**服务端 2.0.13**：对话空间补齐四个闭环接口——① `space_drop_files` 表建立 `attachment_id → 落盘副本路径` 精确映射（同名副本用 -2/-3 区分，避免按文件名误删），`POST /api/space/drop-files/delete|restore` 支持移入回收目录与撤销恢复；② `GET /api/space/messages?starred=1` 一次返回当前会话全部历史收藏，不受前端分页限制；③ `/api/space/peers` 已带其他账号设备的实时在线状态，供成员弹窗复用；④ 落盘映射写入纳入既有镜像流程。新增 `space_starred_drop_test.go` 覆盖删除/恢复、同名不误删与全量收藏查询。\n**Web 2.5.74**：① **真删除落盘文件**：图片卡片删除改调服务端精确映射接口，toast 撤销走 restore，不再只是本地隐藏；② **收藏全量范围**：新增 `useSpaceStarred.ts`，侧栏收藏面板与导出改走 `starred=1`，覆盖历史消息；③ **成员在线状态**：`SpaceMembersModal` 接收全部 peers 账号，按会话成员键解析真实在线设备（不再只识别本账号）；④ **@提及闭环**：新增 `useSpaceMentions.ts`（输入 `@` 联想会话成员/账号，↑↓/Enter/Tab 选择回填）与 `mentionsMe` 通知语义，消息行显示「提及了我」；⑤ **删除后侧栏即时刷新**：单条删除 / 撤回 / 批量删除后刷新会话预览、时间与计数；⑥ **系统监控缓存**：总览与存储概览共用 `systemMonitorCache.ts`，重新进入页面恢复历史曲线，不再从空数组重新采样，轮询 / 手动刷新才追加新点；⑦ **视觉细节**：侧栏选中行加主色细条、摘要行高优化，新增提及联想面板样式。主视图 `SpaceView.vue` 1766 行（≤1800 守卫），复制能力拆出 `useSpaceClipboard.ts`。\n**测试**：Web Vitest **124 文件 / 956 例**全绿、`vue-tsc` 与 `npm run build` 通过；对话空间 e2e **24 项**全绿（新增 @联想、提及通知、其他账号在线、删除后侧栏刷新、落盘文件删除接口）；`go test ./...` / `go vet ./...` 全绿。全量 e2e **294 项通过 / 2 项失败**，失败为并行会话的媒体控制条换行断言（`media-view-fixes`、`qa-independent-fixes`），非本次改动范围。\n**版本与发版**：服务端 **2.0.13**、Web **2.5.74**、Android **2.4.100（versionCode 311）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.13-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.100-release.apk` 与 `.sha256`、`android-version.json`。Android 本轮无代码改动，仅版本号随三端惯例递增。",
+    "versionName":  "2.4.101",
+    "versionCode":  312,
+    "file":  "linNasPro-2.4.101-release.apk",
+    "sha256":  "494305d8cd8ec2a7b613d8397ed0de3ba0f3f17cfdfa8cce78958a81c22c45a0",
+    "notes":  "对话空间按新 Android 原型重做：打开先进入「会话 / 收藏 / 归档」三 Tab 首页，点击会话卡片进入独立聊天页，返回后会话列表状态保持。\n聊天页补齐搜索筛选（全部 / 文本 / 图片 / 链接 / 收藏）、命中计数与上下跳转、置顶条、多选工具条、日期分隔与消息生命周期状态；输入区支持敏感凭据提示、转入保险箱、落盘路径 pill、回复预览、`@` 候选联想与阅后即焚。\n收藏走服务端 `starred=1` 全历史查询；归档按会话本机持久化并支持导出 / 重命名 / 删除；会话更多、聊天更多、落盘信息、成员、归档查看器、引用树与合并转发面板按原型重做，成员弹窗接入真实在线设备状态。\n合并转发 / 保险箱 / 引用树高级入口本期为 UI + 提示，服务端语义未改。\n测试：`:app:testDebugUnitTest` **1140 例**全绿（新增 `SpacePrototypeLogicTest` 7 例与颜色 / i18n / 拆分守卫）；`:app:lintDebug` 恢复通过（补齐 `QualityFilters.kt` 缺失的 Media3 `@file:OptIn`，消除 10 处 `UnsafeOptInUsageError` 假错误）；`:app:assembleRelease` 通过并产出正式 APK。",
     "history":  [
+                    {
+                        "version":  "2.4.101",
+                        "notes":  [
+                                      "对话空间按新 Android 原型重做：打开先进入「会话 / 收藏 / 归档」三 Tab 首页，点击会话卡片进入独立聊天页，返回后会话列表状态保持。",
+                                      "聊天页补齐搜索筛选（全部 / 文本 / 图片 / 链接 / 收藏）、命中计数与上下跳转、置顶条、多选工具条、日期分隔与消息生命周期状态；输入区支持敏感凭据提示、转入保险箱、落盘路径 pill、回复预览、`@` 候选联想与阅后即焚。",
+                                      "收藏走服务端 `starred=1` 全历史查询；归档按会话本机持久化并支持导出 / 重命名 / 删除；会话更多、聊天更多、落盘信息、成员、归档查看器、引用树与合并转发面板按原型重做，成员弹窗接入真实在线设备状态。",
+                                      "合并转发 / 保险箱 / 引用树高级入口本期为 UI + 提示，服务端语义未改。",
+                                      "测试：`:app:testDebugUnitTest` **1140 例**全绿（新增 `SpacePrototypeLogicTest` 7 例与颜色 / i18n / 拆分守卫）；`:app:lintDebug` 恢复通过（补齐 `QualityFilters.kt` 缺失的 Media3 `@file:OptIn`，消除 10 处 `UnsafeOptInUsageError` 假错误）；`:app:assembleRelease` 通过并产出正式 APK。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.100",
                         "notes":  [
@@ -110,16 +120,6 @@
                                       "**Android 2.4.89（versionCode 300）**：新增 `PlayerSubtitleUrl.kt`（`transcodeStartSeconds` / `shiftedSubtitleUrl` / `pinExternalSubtitle`）：转码流 `t=` 时字幕 URL 追加 `shift=`（切档/续播/换字幕/重试都走 `buildMediaItem` 重算）；外挂字幕设固定 `Format.id = \"linnas-external-subtitle\"`，`onTracksChanged` 用 `TrackSelectionOverride` 钉住外挂字幕组、关闭外挂时清文本覆盖保留内嵌轨默认选择，避免与转码内嵌 mov_text 竞争；修复浅色主题横屏选集行白字压浅玻璃（`PlayerEpisodeRow` 去掉 `onDark` 固定白色，改跟随主题 `TextBody/TextDim/primary`）；新增 `PlayerSubtitleUrlTest`（10 例）与 `PlayerEpisodeRowThemeTest`；`color-baseline.txt` 的 `PlayerLandSheets.kt` 硬编码色 2→0。",
                                       "**版本与发版**：服务端 **2.0.2**、Web **2.5.63**、Android **2.4.89（versionCode 300）**；`npm run build:embed` → `release.ps1 -ServerOnly` 产出 `release/linNasPro-server-2.0.2-windows-amd64.exe`（PE GUI）与 `.sha256`；`release.ps1 -AndroidOnly` 产出 `release/linNasPro-2.4.89-release.apk` 与 `android-version.json`。",
                                       "**测试**：`go test ./... -count=1` 全绿（22.699s）、`go vet ./...` 通过；Web `qualityFilters.test.ts` 26 例通过、`npm run build` 通过（全量 Vitest 5 个失败来自并行 Web 改动的存量问题：MediaView/SpaceView 行数守卫、StorageOverviewTab 行数守卫、SearchView 命中区、css-compat）；Android `:app:testDebugUnitTest` 全绿（0 失败）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.88",
-                        "notes":  [
-                                      "**服务端**：`quality_transcode_params.go` 滤镜映射与 Web 预览对齐（brightness `eq=brightness=(v-1)*0.5`、grayscale `eq=saturation=1-v`、blur `gblur=sigma=v*0.5`、双维 scale 加 `force_divisible_by=2` 保证 yuv420p 偶数宽高）；brightness/contrast 取值域改为 0–2.0；新增 `qualityMappingVersion`（`m2`）进入 `profileSig`，映射公式变化时转码缓存 key 自动失效；`profiles.json` 损坏时恢复种子后立即落盘重写；`quality-usage.log` 写入串行化 + 10MB 轮转（`.1`）；停用默认档位时 `defaultProfile` 回落 `original` 并持久化。",
-                                      "**Web**：`QualitySettings.vue` 默认档位下拉禁用已停用档位，`direct` 模式禁用滤镜复选框并在保存时清空 filters（提示文案说明「不缩放、不改码率、不套滤镜」）；修复 `PlayerModal.vue` CSS `font-family` 多余右括号。",
-                                      "**Android**：新增 `qualityProfileNeedsPipeline()` 判定（转码 / 滤镜 / 锐化任一才带 `profile` 走 `/api/stream`，否则直连原画）；`qualityStreamProfileId()` 显式携带 `original` 覆盖服务端默认档；换集或非 `/` 路径重置档位状态；切档保留 `playWhenReady`；档位加载加 `qualityLoading` 去重与 `playbackKey` 校验，切档协程按 `qualitySwitchingTo` 清理；`QualityMenuTest` 新增语义用例。",
-                                      "**版本与发版**：服务端 **2.0.1**、Web **2.5.62**、Android **2.4.88（versionCode 299）**；`npm run build:embed` 后 `release.ps1 -ServerOnly` 产出 `release/linNasPro-server-2.0.1-windows-amd64.exe`（PE GUI）与 `.sha256`；`release.ps1 -AndroidOnly` 产出 `release/linNasPro-2.4.88-release.apk` 与 `android-version.json`。",
-                                      "**测试**：`go test ./...` 全绿、`go vet ./...` 通过；Web Vitest 104 文件 / 773 例；Android `:app:testDebugUnitTest` 全绿（186 个测试文件 / 1046 个 testcase，0 失败）。"
                                   ]
                     }
                 ]

@@ -216,22 +216,25 @@ private fun SpaceActivity.undoDelete(seq: Long) {
             val next = withContext(Dispatchers.IO) { client.spaceMessageOne(activeConv, seq) }
             if (!messages.any { it.seq == seq }) messages = messages + next
             else replaceMessage(next)
+            refreshStarred()
+            refreshConversationsQuiet()
             toast(getString(R.string.space_undo_done))
         } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
     }
 }
 
-private fun SpaceActivity.starMessage(m: SpaceMessage, starred: Boolean) {
+internal fun SpaceActivity.starMessage(m: SpaceMessage, starred: Boolean) {
     lifecycleScope.launch {
         try {
             val next = withContext(Dispatchers.IO) { client.spaceStar(activeConv, m.seq, starred) }
             replaceMessage(next)
+            refreshStarred()
             toast(getString(if (starred) R.string.space_star_done else R.string.space_unstar_done))
         } catch (e: Exception) { toast(getString(R.string.space_action_failed, e.message ?: "")) }
     }
 }
 
-private fun SpaceActivity.pinMessage(m: SpaceMessage, pinned: Boolean) {
+internal fun SpaceActivity.pinMessage(m: SpaceMessage, pinned: Boolean) {
     lifecycleScope.launch {
         try {
             val next = withContext(Dispatchers.IO) { client.spacePin(activeConv, m.seq, pinned) }
@@ -251,7 +254,7 @@ internal fun SpaceActivity.reactMessage(m: SpaceMessage, emoji: String, add: Boo
     }
 }
 
-private fun SpaceActivity.recallMessage(m: SpaceMessage) {
+internal fun SpaceActivity.recallMessage(m: SpaceMessage) {
     lifecycleScope.launch {
         try {
             withContext(Dispatchers.IO) { client.spaceRecall(activeConv, m.seq) }
@@ -289,7 +292,10 @@ internal fun SpaceActivity.confirmDelete(m: SpaceMessage) {
                             // 软删除:5 分钟内可撤销,服务端保留消息与附件。
                             withContext(Dispatchers.IO) { client.spaceSoftDelete(activeConv, m.seq) }
                             messages = messages.filterNot { it.seq == m.seq }
+                            burnSeqs.remove(m.seq)
                             if (replyTarget?.seq == m.seq) clearReply()
+                            refreshStarred()
+                            refreshConversationsQuiet()
                             // 立即给出撤销入口(设计稿「删除带撤销」)。
                             sheets.show {
                                 ActionSheet(
