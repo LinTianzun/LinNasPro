@@ -58,6 +58,8 @@ export interface SpaceListParams {
   before?: number
   limit?: number
   q?: string
+  /** 只取当前会话的全部收藏消息（服务端跨分页，不受前端已加载页限制）。 */
+  starred?: boolean
   /** 会话 ID；省略等价账号默认会话（self，UI 显示「我的设备」）。 */
   conv?: string
 }
@@ -135,6 +137,16 @@ export function mkdirSpaceDropDir(dir: string): Promise<{ dir: string; ok: boole
   return api('/api/space/drop-dir/mkdir', { method: 'POST', body: { dir } })
 }
 
+/** 按 attachment id 把服务端落盘副本移入回收目录（可恢复）。 */
+export function deleteSpaceDropFile(attachmentId: string): Promise<{ ok: boolean; attachmentId: string }> {
+  return api('/api/space/drop-files/delete', { method: 'POST', body: { attachmentId } })
+}
+
+/** 撤销删除：从回收目录恢复服务端落盘副本。 */
+export function restoreSpaceDropFile(attachmentId: string): Promise<{ ok: boolean; attachmentId: string }> {
+  return api('/api/space/drop-files/restore', { method: 'POST', body: { attachmentId } })
+}
+
 /** 按游标拉取消息;after 用于增量补齐,before 用于向前翻历史,q 用于搜索。 */
 export function listSpaceMessages(params: SpaceListParams = {}): Promise<SpaceListResult> {
   const q = new URLSearchParams()
@@ -143,6 +155,7 @@ export function listSpaceMessages(params: SpaceListParams = {}): Promise<SpaceLi
   if (params.limit && params.limit > 0) q.set('limit', String(params.limit))
   const query = (params.q ?? '').trim()
   if (query) q.set('q', query)
+  if (params.starred) q.set('starred', '1')
   if (params.conv) q.set('conv', params.conv)
   const qs = q.toString()
   return api(`/api/space/messages${qs ? `?${qs}` : ''}`)

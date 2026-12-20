@@ -29,6 +29,8 @@ const props = withDefaults(defineProps<{
   searchHit?: boolean
   /** 搜索关键词,用于正文/引用片段内的关键词高亮。 */
   searchQuery?: string
+  /** 正文里 @了我 / @所有人：显示提及通知语义。 */
+  mentionedMe?: boolean
   /** 生命周期状态:已落盘 / 已同步设备（发送中由输入区显示,失败由独立重试条目显示）。 */
   deliveryStatus?: 'saved' | 'synced' | ''
   /** 已从落盘列表移除的附件 id,不再出现在消息卡片中。 */
@@ -46,6 +48,7 @@ const props = withDefaults(defineProps<{
   thumbFailed: () => ({}),
   searchHit: false,
   searchQuery: '',
+  mentionedMe: false,
   deliveryStatus: '',
   hiddenIds: () => new Set<string>(),
 })
@@ -217,6 +220,7 @@ function deviceKind(): 'android' | 'pc' | '' {
           <LnIcon :name="deviceKind() === 'android' ? 'smartphone' : 'monitor'" :size="11" />
           {{ msg.deviceName || (deviceKind() === 'android' ? 'Android' : 'PC') }}
         </span>
+        <span v-if="mentionedMe" class="mrow__mention-me">提及了我</span>
         <span>{{ fmtTime(msg.created) }}</span>
         <span v-if="deliveryStatus" class="mrow__delivery" :class="{ synced: deliveryStatus === 'synced' }">
           <LnIcon :name="deliveryStatus === 'synced' ? 'check' : 'drive'" :size="10" />
@@ -300,6 +304,7 @@ function deviceKind(): 'android' | 'pc' | '' {
 .mrow__device--pc { color: var(--l-primary); }
 .mrow__thread { border: 1px solid var(--l-outline); background: var(--l-surface); color: var(--l-primary); border-radius: var(--radius-pill); padding: 1px 6px; font-size: var(--fs-caption); cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
 .mrow__saved { display: inline-flex; align-items: center; gap: 2px; color: var(--l-success); }
+.mrow__mention-me { display: inline-flex; align-items: center; padding: 0 5px; border: var(--stroke) solid var(--l-primary); border-radius: var(--radius-xs); background: var(--l-surface-high); color: var(--l-primary); font-weight: 600; }
 .mrow__starred { display: inline-flex; align-items: center; gap: 2px; color: var(--l-amber); }
 .mrow__delivery { display: inline-flex; align-items: center; gap: 2px; color: var(--l-text-dim); }
 .mrow__delivery.synced { color: var(--l-success); }

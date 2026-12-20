@@ -18,6 +18,7 @@ import SpaceForwardViewer from './SpaceForwardViewer.vue'
 import SpaceMembersModal from './SpaceMembersModal.vue'
 import {
   conversations,
+  deleteSpaceDropFile,
   getSpaceDropDir,
   getSpaceMessage,
   listSpaceDropDirs,
@@ -28,6 +29,7 @@ import {
   readCursor,
   reactSpaceMessage,
   recallSpaceMessage,
+  restoreSpaceDropFile,
   restoreSpaceMessage,
   sendSpaceMessage,
   setSpaceDropDir,
@@ -39,6 +41,7 @@ import {
   type SpaceConversation,
   type SpaceDropDirEntry,
   type SpaceMessage,
+  type SpacePeerAccount,
   type SpacePeerDevice,
 } from '@/api/modules/space'
 import { fmtTime, fileIcon } from '@/lib/format'
@@ -49,7 +52,6 @@ import {
   isMine,
   maxSeq,
   mergeMessages,
-  messageCopyText,
   messageSnippet,
 } from '@/lib/space'
 import { localDeviceId, localDeviceName } from '@/lib/device'
@@ -57,7 +59,6 @@ import { toast, toastAction } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
 import {
   attachmentUrl,
-  canCopyImage,
   conversationSubtitle,
   conversationTitle,
   dayDividers,
@@ -69,6 +70,7 @@ import {
   convKey,
   loadConvDropDirs,
   loadPrefs,
+  mentionsMe,
   resetSpaceLocalState,
   saveConvDropDir,
   savePrefs,
@@ -77,9 +79,12 @@ import {
 } from './spaceLocalState'
 import { useSpaceArchives } from './useSpaceArchives'
 import { useSpaceBatch } from './useSpaceBatch'
+import { useSpaceClipboard } from './useSpaceClipboard'
 import { useSpaceDelivery } from './useSpaceDelivery'
 import { useSpaceFiles } from './useSpaceFiles'
+import { useSpaceMentions } from './useSpaceMentions'
 import { useSpaceSearch } from './useSpaceSearch'
+import { useSpaceStarred } from './useSpaceStarred'
 import { reactionsFromMessage, useSpaceReactions } from './useSpaceReactions'
 import { buildQuoteTree, linearRecords, type TreeNode } from './spaceTree'
 import type { ReactionEntry } from './spaceMessageTypes'
@@ -89,16 +94,20 @@ const POLL_MS = 10000
 const SSE_RETRY_MS = 5000
 
 const app = useAppStore()
+// 复制能力无外部依赖，提前初始化供批量动作与输入区共用。
+const { copyImageSupported, copyText, copyImage, copyMessage } = useSpaceClipboard()
 /** 本机浏览器设备 ID / 名称:用于把「自己发的」放右侧,对端发的放左侧。 */
 const myDeviceId = localDeviceId()
 const myDeviceName = localDeviceName()
 
 // ---------- 本账号设备（在线状态 / 设备名，来自 /api/space/peers） ----------
 const myDevices = ref<SpacePeerDevice[]>([])
+const peerAccounts = ref<SpacePeerAccount[]>([])
 async function loadPeers(): Promise<void> {
   try {
     const r = await spacePeers()
-    const self = (r.accounts ?? []).find((a) => a.self)
+    peerAccounts.value = r.accounts ?? []
+    const self = peerAccounts.value.find((a) => a.self)
     myDevices.value = self?.devices ?? []
   } catch {
     // 旧服务端 / 离线：保留空列表，界面回落到消息派生信息。
@@ -217,6 +226,17 @@ const loading = ref(true)
 const loadingOlder = ref(false)
 const sending = ref(false)
 const draft = ref('')
+const {
+  open: mentionOpen,
+  candidates: mentionCandidates,
+  index: mentionIndex,
+  move: moveMention,
+  accept: acceptMention,
+} = useSpaceMentions({ draft, conv: activeConv, accounts: peerAccounts })
+const myMentionName = computed(() => peerAccounts.value.find((a) => a.self)?.name || activeConv.value?.members.find((m) => m.isMe)?.name || '')
+function mentionedMe(m: SpaceMessage): boolean {
+  return !isMine(m, myDeviceId, myDeviceName) && mentionsMe(m.text || '', myMentionName.value)
+}
 const syncState = ref<'idle' | 'syncing' | 'offline'>('idle')
 /** 首次加载 / 增量拉取失败:整块错误态(无消息时)或内联提示(已有消息),不再只 toast。 */
 const loadError = ref('')
@@ -304,6 +324,8 @@ const {
   previewFile,
 } = useSpaceFiles({ convParam, activeConvId })
 
+const { starred: starredMsgs, refresh: refreshStarred } = useSpaceStarred({ activeConvId, convParam })
+
 const {
   archives,
   addArchive,
@@ -345,6 +367,7 @@ const {
   loadLatest,
   copyText,
   dropSearchHits,
+  onDeleted: () => void refreshConversations(),
 })
 
 // ---------- 交互增强（收藏 / 表情 / 置顶 / 撤回 / 抽屉 / 查看器 / slash） ----------
@@ -370,6 +393,7 @@ async function doStar(m: SpaceMessage): Promise<void> {
   const next = !m.starred
   try {
     applyMsg(await starSpaceMessage(convParam(), m.seq, next))
+    void refreshStarred()
     toast(next ? '已收藏该消息' : '已取消收藏', 'ok')
   } catch (e) { toast(errText(e, '收藏失败'), 'err') }
 }
@@ -656,6 +680,7 @@ const SLASH = [
 ] as const
 function onDraftInput(): void {
   slashOpen.value = draft.value.startsWith('/') && !draft.value.includes(' ')
+  mentionIndex.value = 0
 }
 function applySlash(cmd: string): void {
   draft.value = ''
@@ -717,15 +742,21 @@ function archiveSelected(): void {
   exitSelect()
 }
 
-/** 从图片卡片删除落盘记录：只从本机会话文件视图移除，消息本身不动，toast 可撤销。 */
-function removeFileFromSession(a: SpaceAttachment): void {
-  hideAttachment(a.id)
-  if (filesOpen.value) void openFiles()
-  toastAction('已从落盘列表移除', '撤销', () => {
-    restoreHidden(a.id)
+/** 从图片卡片删除落盘副本：按 attachment id 精确删除服务端副本，消息本身不动，toast 可撤销。 */
+async function removeFileFromSession(a: SpaceAttachment): Promise<void> {
+  try {
+    await deleteSpaceDropFile(a.id)
+    hideAttachment(a.id)
     if (filesOpen.value) void openFiles()
-    toast('已恢复该文件', 'ok')
-  })
+    toastAction('已删除落盘文件', '撤销', async () => {
+      try {
+        await restoreSpaceDropFile(a.id)
+        restoreHidden(a.id)
+        if (filesOpen.value) void openFiles()
+        toast('已恢复落盘文件', 'ok')
+      } catch (e) { toast(errText(e, '恢复失败'), 'err') }
+    })
+  } catch (e) { toast(errText(e, '删除落盘文件失败'), 'err') }
 }
 
 function openExternal(url: string): void {
@@ -901,7 +932,8 @@ function connectEvents() {
       } else {
         void pull()
       }
-      // 新消息同时刷新会话预览/时间与设备在线状态（设备上线/掉线也走同一条实时流）。
+      // 新消息同时刷新会话预览/时间、收藏面板与设备在线状态。
+      void refreshStarred()
       void refreshConversations()
       void app.refreshSpaceUnread()
     },
@@ -942,6 +974,7 @@ function applySent(m: SpaceMessage) {
 function onComposerEnter(e: KeyboardEvent): void {
   if (e.isComposing || e.keyCode === 229) return
   e.preventDefault()
+  if (acceptMention()) return
   if (slashOpen.value) applySlash(draft.value.trim())
   else void sendText()
 }
@@ -1048,94 +1081,7 @@ function beginReply(m: SpaceMessage) {
   void nextTick(() => draftEl.value?.focus())
 }
 
-// ---------- 复制 / 多选 ----------
-/** ClipboardItem 仅在安全上下文可用；用于给按钮标注「复制图片 / 复制链接」。 */
-const copyImageSupported = canCopyImage()
-
-async function writeClipboardText(value: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(value)
-    return true
-  } catch {
-    // 非安全上下文 / 旧浏览器:退回到临时 textarea。
-    try {
-      const ta = document.createElement('textarea')
-      ta.value = value
-      ta.style.position = 'fixed'
-      ta.style.opacity = '0'
-      document.body.appendChild(ta)
-      ta.select()
-      const ok = document.execCommand('copy')
-      ta.remove()
-      return ok
-    } catch {
-      return false
-    }
-  }
-}
-
-async function copyText(text: string, ok = '已复制') {
-  const value = text.trim()
-  if (!value) {
-    toast('没有可复制的文字', 'info')
-    return
-  }
-  const done = await writeClipboardText(value)
-  toast(done ? ok : '复制失败，请手动选择文字', done ? 'ok' : 'err')
-}
-
-function absoluteUrl(u: string): string {
-  try {
-    return new URL(u, window.location.origin).toString()
-  } catch {
-    return u
-  }
-}
-
-/** 把任意图片 blob 转成 PNG，ClipboardItem 对 image/png 兼容性最好。 */
-async function blobToPng(blob: Blob): Promise<Blob> {
-  if (blob.type === 'image/png') return blob
-  const bmp = await createImageBitmap(blob)
-  const canvas = document.createElement('canvas')
-  canvas.width = bmp.width
-  canvas.height = bmp.height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return blob
-  ctx.drawImage(bmp, 0, 0)
-  return await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b ?? blob), 'image/png'))
-}
-
-/**
- * 复制图片：优先把附件当 blob 拉回后写剪贴板；不支持 / 无权限（含非 HTTPS 局域网）
- * 时回落到复制图片链接，并用 Toast 说明原因。
- */
-async function copyImage(a: SpaceAttachment): Promise<void> {
-  const url = attachmentUrl(a)
-  if (copyImageSupported) {
-    try {
-      const res = await fetch(url)
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const png = await blobToPng(await res.blob())
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
-      toast('图片已复制到剪贴板', 'ok')
-      return
-    } catch {
-      /* 写入失败，继续回落复制链接 */
-    }
-  }
-  const done = await writeClipboardText(absoluteUrl(url))
-  if (!done) {
-    toast('复制图片失败，请打开图片后手动保存', 'err')
-  } else if (copyImageSupported) {
-    toast('无法写入剪贴板图片，已复制图片链接', 'info')
-  } else {
-    toast('当前环境不支持复制图片（需 HTTPS），已复制图片链接', 'info')
-  }
-}
-
-function copyMessage(m: SpaceMessage) {
-  void copyText(messageCopyText(m))
-}
+// ---------- 复制 / 多选（实现拆到 useSpaceClipboard） ----------
 
 // ---------- 附件 ----------
 function openImage(a: SpaceAttachment) {
@@ -1152,11 +1098,13 @@ async function confirmDelete() {
     // 软删除:5 分钟内可从 toast 撤销,服务端保留消息与附件。
     await softDeleteSpaceMessage(conv, seq)
     removeLocal(seq)
+    void refreshConversations()
     deleteTarget.value = null
     toastAction('消息已删除', '撤销', async () => {
       try {
         await restoreSpaceMessage(conv, seq)
         await refreshMessage(seq)
+        void refreshConversations()
         toast('已撤销删除', 'ok')
       } catch (e) { toast(errText(e, '撤销失败'), 'err') }
     })
@@ -1173,10 +1121,12 @@ async function doRecall(m: SpaceMessage): Promise<void> {
   try {
     await recallSpaceMessage(conv, m.seq)
     await refreshMessage(m.seq)
+    void refreshConversations()
     toastAction('已撤回该消息', '撤销', async () => {
       try {
         await restoreSpaceMessage(conv, m.seq)
         await refreshMessage(m.seq)
+        void refreshConversations()
         toast('已撤销撤回', 'ok')
       } catch (e) { toast(errText(e, '撤销失败'), 'err') }
     })
@@ -1243,15 +1193,15 @@ onBeforeUnmount(() => {
         :active-id="activeConvId"
         :loading="convLoading"
         :my-devices="myDevices"
-        :starred-messages="msgs.filter((m) => m.starred)"
+        :starred-messages="starredMsgs"
         :archives="archives"
         :archive-query="searchQ"
         :reset-key="localResetKey"
         @select="selectConv"
         @changed="refreshConversations"
         @cleared="(id: string) => { if (id === activeConvId) void loadLatest() }"
-        @unstar="(seq: number) => { const m = msgBySeq(seq); if (m) void doStar(m) }"
-        @export-stars="() => { const n = exportStars(msgs); toast(n ? `已导出 ${n} 条收藏` : '还没有收藏', n ? 'ok' : 'info') }"
+        @unstar="(seq: number) => { const m = msgBySeq(seq) || starredMsgs.find((x) => x.seq === seq); if (m) void doStar(m) }"
+        @export-stars="() => { const n = exportStars(starredMsgs); toast(n ? `已导出 ${n} 条收藏` : '还没有收藏', n ? 'ok' : 'info') }"
         @export-archives="() => { const n = exportAllArchives(); toast(n ? `已导出 ${n} 个归档` : '还没有归档', n ? 'ok' : 'info') }"
         @export-archive="(id: string) => { const a = archives.find((x) => x.id === id); if (a) toast(`已导出 ${exportArchive(a)} 条消息`, 'ok') }"
         @rename-archive="(id: string, title: string) => { const ok = renameArchive(id, title); toast(ok ? '归档已重命名' : '重命名失败', ok ? 'ok' : 'err') }"
@@ -1435,6 +1385,7 @@ onBeforeUnmount(() => {
               <SpaceMessageRow
                 :msg="m"
                 :mine="isMine(m, myDeviceId, myDeviceName)"
+                :mentioned-me="mentionedMe(m)"
                 :who="metaWho(m)"
                 :flash="flashSeq === m.seq"
                 :selected="selectedSeqs.includes(m.seq)"
@@ -1531,6 +1482,19 @@ onBeforeUnmount(() => {
             <code>{{ s.cmd }}</code><span>{{ s.desc }}</span>
           </button>
         </div>
+        <div v-if="mentionOpen" class="mention">
+          <div class="mention__hd">选择要提及的成员 <small>↑↓ 选择 · Enter 确认</small></div>
+          <span
+            v-for="(c, i) in mentionCandidates"
+            :key="c.key + c.name"
+            role="button"
+            tabindex="0"
+            class="mention__item"
+            :class="{ on: mentionIndex === i }"
+            @click="mentionIndex = i; acceptMention()"
+            @keydown.enter.prevent="mentionIndex = i; acceptMention()"
+          ><b>@{{ c.name }}</b><small>{{ c.sub }}</small></span>
+        </div>
         <div class="composer__row">
           <button class="composer__attach" type="button" title="发送文件（也可拖拽/粘贴截图）" :disabled="!!uploading" @click="pickFiles">
             <LnIcon name="plus" :size="20" />
@@ -1544,6 +1508,9 @@ onBeforeUnmount(() => {
             :title="fullHint"
             @input="onDraftInput"
             @paste="onPaste"
+            @keydown.up.exact.prevent="moveMention(-1)"
+            @keydown.down.exact.prevent="moveMention(1)"
+            @keydown.tab.exact.prevent="acceptMention()"
             @keydown.enter.exact="onComposerEnter"
           />
           <LnBtn class="composer__send" size="sm" variant="primary" icon="send" :loading="sending" :disabled="!draft.trim() || sending" @click="sendText">
@@ -1587,6 +1554,7 @@ onBeforeUnmount(() => {
       :open="membersOpen"
       :title="chatTitle"
       :members="activeConv?.members ?? []"
+      :accounts="peerAccounts"
       :devices="drawerDevices"
       :drop-path="dropPath"
       @update:open="membersOpen = $event"

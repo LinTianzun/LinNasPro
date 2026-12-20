@@ -32,6 +32,7 @@ import { healthClass, toleranceText } from './storageShared'
 import type { LargePreset, StorageTabApi, StorageTotals } from './storageShared'
 import { useStorageOverviewBreakdown } from './useStorageOverviewBreakdown'
 import { useStorageOverviewStale } from './useStorageOverviewStale'
+import { monitorHistory, recordMonitorSample } from '@/features/overview/systemMonitorCache'
 
 const emit = defineEmits<{
   'api-ready': [api: StorageTabApi]
@@ -445,26 +446,21 @@ function ringColor(kind: 'cpu' | 'mem' | 'net', pct: number): Record<string, str
 }
 
 // ---------- 实时时序采样(给 SVG 折线图) ----------
-const HIST_WINDOW = 36 // 保留最近 36 次采样 // 每 5 秒采样一次
 const STV_MIN_SAMPLES = 3 // 少于 3 个采样点时折线看不出趋势,先显示「采样中」占位
-const stvCpuHist = ref<number[]>([])
-const stvMemHist = ref<number[]>([])
-const stvUpHist = ref<number[]>([])
-const stvDnHist = ref<number[]>([])
+// 初值来自共享缓存,重新进入页面不会先闪一段空曲线。
+const initialHistory = monitorHistory()
+const stvCpuHist = ref<number[]>(initialHistory.cpu)
+const stvMemHist = ref<number[]>(initialHistory.mem)
+const stvUpHist = ref<number[]>(initialHistory.up)
+const stvDnHist = ref<number[]>(initialHistory.down)
 
-function stvPush(arr: number[], v: number) {
-  arr.push(Math.max(0, v))
-  if (arr.length > HIST_WINDOW) arr.shift()
-}
-
-/** 把当前 overview 的真实值追加到时序,不做随机抖动。 */
-function stvSample() {
-  const o = libOverview.value
-  if (!o) return
-  stvPush(stvCpuHist.value, o.system?.cpuPct ?? 0)
-  stvPush(stvMemHist.value, o.system?.memPct ?? 0)
-  stvPush(stvUpHist.value, o.system?.upBps ?? 0)
-  stvPush(stvDnHist.value, o.system?.downBps ?? 0)
+/** 与总览共用采样历史:进入页面恢复已有曲线,轮询/刷新才追加新点。 */
+function stvSample(force = false) {
+  const h = recordMonitorSample(libOverview.value?.system, { force })
+  stvCpuHist.value = h.cpu
+  stvMemHist.value = h.mem
+  stvUpHist.value = h.up
+  stvDnHist.value = h.down
 }
 
 /** 三张趋势图是否已攒够采样点:不足时改用占位块,避免出现纯空框。 */
@@ -480,7 +476,7 @@ async function poll() {
   if (!active.value || document.visibilityState !== 'visible') return
   try {
     libOverview.value = await st.overview()
-    stvSample()
+    stvSample(true)
   } catch {
     /* 单次采样失败忽略,下一次继续 */
   }

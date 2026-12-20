@@ -115,6 +115,12 @@ test.describe('对话空间新设计', () => {
                 { id: 'dev-phone', name: '真我 GT7 Pro', platform: 'Android', lastSeen: now, online: true },
               ],
             },
+            {
+              key: 'id:u2',
+              name: 'admin',
+              self: false,
+              devices: [{ id: 'dev-admin', name: 'admin 的手机', platform: 'Android', lastSeen: now, online: true }],
+            },
           ],
         }),
       }),
@@ -308,6 +314,88 @@ test.describe('对话空间新设计', () => {
     await page.locator('.ln-modal__panel').getByRole('button', { name: '清空' }).click()
     await expect(page.locator('.mrow')).toHaveCount(0)
     await expect(page.locator('.space__list')).toContainText('还没有消息')
+  })
+
+  test('@提及联想：输入 @ 后选择成员并回填草稿', async ({ page }) => {
+    const input = page.locator('.composer__input')
+    await input.fill('请 @')
+    await expect(page.locator('.mention')).toBeVisible()
+    await expect(page.locator('.mention__item').first()).toContainText('所有人')
+    await expect(page.locator('.mention__item')).toContainText(['admin'])
+    await input.fill('请 @ad')
+    await expect(page.locator('.mention__item')).toHaveCount(1)
+    await input.press('Enter')
+    await expect(input).toHaveValue('请 @admin ')
+    await expect(page.locator('.mention')).toHaveCount(0)
+  })
+
+  test('提及通知语义：正文 @我 显示提及标记', async ({ page }) => {
+    await page.route('**/api/space/messages*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          messages: [
+            ...messages,
+            { seq: 4, kind: 'text', text: '@linlin 看这里', sender: 'admin', deviceName: 'admin 的手机', platform: 'Android', created: now - 10, replyTo: 0 },
+          ],
+          latest: 4,
+          serverTime: now,
+        }),
+      }),
+    )
+    await page.reload()
+    await expect(page.locator('.mrow__mention-me')).toHaveCount(1)
+    await expect(page.locator('.mrow__mention-me').first()).toHaveText('提及了我')
+  })
+
+  test('成员弹窗展示其他账号设备真实在线状态', async ({ page }) => {
+    await page.locator('.sp2__act[title="会话成员与在线设备"]').click()
+    await expect(page.locator('.mem')).toContainText('admin')
+    const adminRow = page.locator('.mem__row').filter({ hasText: 'admin' }).first()
+    await expect(adminRow).toContainText('在线')
+  })
+
+  test('删除消息后侧栏会话预览立即刷新', async ({ page }) => {
+    let convCalls = 0
+    await page.route('**/api/space/conversations*', (route) => {
+      convCalls += 1
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [conv], total: 1 }) })
+    })
+    const before = convCalls
+    const first = page.locator('.mrow').first()
+    await first.hover()
+    await first.locator('.mrow__act[title="删除"]').click()
+    await page.locator('.ln-modal__panel').getByRole('button', { name: '删除' }).click()
+    await expect.poll(() => convCalls).toBeGreaterThan(before)
+    await expect(page.locator('.mrow')).toHaveCount(2)
+  })
+
+  test('图片卡片删除落盘文件调用服务端精确映射接口', async ({ page }) => {
+    let deletedId = ''
+    await page.route('**/api/space/drop-files/delete', async (route) => {
+      deletedId = (route.request().postDataJSON() as { attachmentId: string }).attachmentId
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, attachmentId: deletedId }) })
+    })
+    await page.route('**/api/space/messages*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          messages: [
+            { seq: 9, kind: 'image', text: '', sender: 'admin', deviceName: 'admin 的手机', platform: 'Android', created: now - 10, replyTo: 0,
+              attachments: [{ id: 'att-9', name: '白板.png', size: 1024, mime: 'image/png', created: now - 10, url: '/api/space/attachment?id=att-9' }] },
+          ],
+          latest: 9,
+          serverTime: now,
+        }),
+      }),
+    )
+    await page.reload()
+    await expect(page.locator('.mrow__img')).toHaveCount(1)
+    await page.locator('.mrow__img-del').click()
+    await expect.poll(() => deletedId).toBe('att-9')
+    await expect(page.locator('.mrow__img')).toHaveCount(0)
   })
 
   test('slash 命令菜单', async ({ page }) => {

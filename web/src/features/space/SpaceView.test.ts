@@ -40,6 +40,8 @@ describe('SpaceView N2-W-1：同步恢复后清除 loadError', () => {
   })
 
   it('pull 失败显示同步失败提示，下一次成功 pull 必须清掉它', async () => {
+    // 收藏面板与消息区都会读消息列表：先给一个默认返回，再让本用例覆盖具体时序。
+    mocks.listSpaceMessages.mockResolvedValue({ messages: [], latest: 0, total: 0 })
     mocks.listSpaceMessages.mockResolvedValueOnce({ messages: [], latest: 0, total: 0 })
     setActivePinia(createPinia())
     const el = document.createElement('div')

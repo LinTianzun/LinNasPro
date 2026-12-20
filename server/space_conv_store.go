@@ -716,4 +716,47 @@ func (st *spaceStore) searchConv(convID, owner, deviceID, q string, limit int) (
 	return msgs, nil
 }
 
+// listStarredConv 返回当前会话内的全部收藏消息（不受已加载分页限制）。
+// 侧栏收藏面板与导出要覆盖历史消息，不能只从前端已加载的那一页里 filter。
+func (st *spaceStore) listStarredConv(convID, owner, deviceID string, limit int) ([]spaceMessage, error) {
+	if limit <= 0 || limit > 1000 {
+		limit = 1000
+	}
+	cond := "m.conv_id = ?"
+	args := []any{spaceNormConvID(convID, owner)}
+	if spaceIsSelfConv(convID, owner) {
+		cond = "m.owner = ? AND m.conv_id = ''"
+		args = []any{owner}
+	} else if devIDs, scoped, err := st.convDeviceScope(convID, owner); err != nil {
+		return nil, err
+	} else if scoped {
+		clause, dargs := spaceDeviceIn("m.device_id", devIDs)
+		cond += clause
+		args = append(args, dargs...)
+	}
+	args = append(args, limit)
+	rows, err := st.db.Query(`SELECT `+spaceMessageColumns+` FROM space_messages m
+		WHERE `+cond+` AND m.deleted = 0 AND m.starred = 1
+		ORDER BY m.seq DESC LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	msgs := make([]spaceMessage, 0)
+	for rows.Next() {
+		var m spaceMessage
+		if err := scanSpaceMessage(rows, &m); err != nil {
+			return nil, err
+		}
+		msgs = append(msgs, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := st.attachAll("", msgs); err != nil {
+		return nil, err
+	}
+	return msgs, nil
+}
+
 // ---- 账号名解析 ----

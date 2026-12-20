@@ -134,6 +134,24 @@ func (s *Server) handleSpaceMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	starredOnly := r.URL.Query().Get("starred") == "1" || strings.EqualFold(r.URL.Query().Get("starred"), "true")
+	if starredOnly && query == "" {
+		msgs, serr := sp.listStarredConv(conv, owner, deviceID, limit)
+		if serr != nil {
+			writeErr(w, http.StatusInternalServerError, "读取收藏失败: "+serr.Error())
+			return
+		}
+		latest, _ := sp.convLatest(conv, owner, deviceID)
+		s.applySpaceAliases(msgs)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"messages":   msgs,
+			"latest":     latest,
+			"starred":    true,
+			"total":      len(msgs),
+			"serverTime": time.Now().Unix(),
+		})
+		return
+	}
 	if query != "" {
 		msgs, serr := sp.searchConv(conv, owner, deviceID, query, limit)
 		if serr != nil {
@@ -224,7 +242,7 @@ func (s *Server) handleSpaceSend(w http.ResponseWriter, r *http.Request) {
 	}
 	s.publishSpaceConvEvent(sp, conv, owner, "message", msg.Seq)
 	// 真实附件另存一份到用户指定的落盘目录(Windows 可见、不进 Nas 索引)。
-	s.mirrorSpaceAttachments(sp, owner, msg.Attachments)
+	s.mirrorSpaceAttachments(sp, owner, msg.Attachments, spaceNormConvID(conv, owner))
 	// 图片附件异步 OCR(装了 tesseract 才生效),结果写入正文索引供搜索命中。
 	s.asyncOCRAttachments(sp, msg.Attachments)
 	out := []spaceMessage{msg}
@@ -625,7 +643,7 @@ func (s *Server) handleSpaceForward(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, m := range msgs {
 		s.publishSpaceConvEvent(sp, req.ToConv, owner, "message", m.Seq)
-		s.mirrorSpaceAttachments(sp, owner, m.Attachments)
+		s.mirrorSpaceAttachments(sp, owner, m.Attachments, spaceNormConvID(req.ToConv, owner))
 	}
 	s.applySpaceAliases(msgs)
 	writeJSON(w, http.StatusOK, map[string]any{"messages": msgs})

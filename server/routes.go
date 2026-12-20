@@ -343,6 +343,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/space/drop-dir", accessUser, (*Server).handleSpaceDropDirSet},
 	{http.MethodGet, "/api/space/drop-dir/list", accessUser, (*Server).handleSpaceDropDirList},
 	{http.MethodPost, "/api/space/drop-dir/mkdir", accessUser, (*Server).handleSpaceDropDirMkdir},
+	{http.MethodPost, "/api/space/drop-files/delete", accessUser, (*Server).handleSpaceDropFileDelete},
+	{http.MethodPost, "/api/space/drop-files/restore", accessUser, (*Server).handleSpaceDropFileRestore},
 	// 后续分块 / 完成仍复用 /api/upload/chunk、/api/upload/complete
 	{http.MethodPost, "/api/space/upload/init", accessUser, (*Server).handleSpaceUploadInit},
 	// 会话 / 群聊(P2):会话列表与创建、成员管理、设备候选、下载审计

@@ -5,16 +5,18 @@ import { computed } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnModal from '@/components/ui/LnModal.vue'
-import type { SpaceConversationMember } from '@/api/modules/space'
+import type { SpaceConversationMember, SpacePeerAccount, SpacePeerDevice } from '@/api/modules/space'
 import type { DrawerDevice } from './SpaceContextDrawer.vue'
 
 const props = withDefaults(defineProps<{
   open: boolean
   title: string
   members?: SpaceConversationMember[]
+  /** /api/space/peers 的全部账号设备，用于识别其他账号成员的真实在线状态。 */
+  accounts?: SpacePeerAccount[]
   devices?: DrawerDevice[]
   dropPath?: string
-}>(), { members: () => [], devices: () => [], dropPath: '' })
+}>(), { members: () => [], accounts: () => [], devices: () => [], dropPath: '' })
 
 const emit = defineEmits<{ 'update:open': [v: boolean] }>()
 
@@ -29,21 +31,53 @@ function tone(key: string): string {
   return TONES[h % TONES.length]
 }
 
-/** 成员行:自己的设备会话不展示成员,单聊/群聊按 member key 展示,在线状态取同名设备。 */
+/** 成员键可能是账号键 id:xxx，也可能是设备键 dev:id:xxx:deviceId。 */
+function accountKeyOf(memberKey: string): string {
+  const k = (memberKey || '').trim()
+  if (!k.startsWith('dev:')) return k
+  const rest = k.slice(4)
+  const i = rest.lastIndexOf(':')
+  return i >= 0 ? rest.slice(0, i) : rest
+}
+const accountMap = computed(() => new Map(props.accounts.map((a) => [a.key, a])))
+
+/** 所有已知设备（peers 优先，旧服务端回落到抽屉传入的本账号设备）。 */
+const allDevices = computed<SpacePeerDevice[]>(() => {
+  const out: SpacePeerDevice[] = []
+  const seen = new Set<string>()
+  for (const a of props.accounts) {
+    for (const d of a.devices ?? []) {
+      const id = d.id || d.name
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      out.push(d)
+    }
+  }
+  for (const d of props.devices) {
+    if (!d.id || seen.has(d.id)) continue
+    seen.add(d.id)
+    out.push({ id: d.id, name: d.name, platform: d.platform, lastSeen: 0, online: d.online })
+  }
+  return out
+})
+
 const rows = computed(() => props.members.map((m) => {
-  const dev = props.devices.find((d) => d.id === m.key || d.name === m.name)
+  const account = accountMap.value.get(accountKeyOf(m.key))
+  const devs = account?.devices ?? []
+  const online = devs.some((d) => d.online)
   return {
     key: m.key,
-    name: m.name || m.key,
-    initial: (m.name || m.key || '成').slice(0, 1),
-    sub: m.isMe ? '我 · 当前账号' : '会话成员',
-    known: !!dev,
-    online: dev?.online ?? false,
-    device: dev?.name || '',
+    name: m.name || account?.name || m.key,
+    initial: (m.name || account?.name || m.key || '成').slice(0, 1),
+    sub: m.isMe ? '我 · 当前账号' : (devs.length ? `${devs.length} 台已登记设备` : '会话成员'),
+    known: devs.length > 0,
+    online,
+    device: devs.filter((d) => d.online).map((d) => d.name).join('、'),
     tone: tone(m.key),
   }
 }))
-const onlineDevices = computed(() => props.devices.filter((d) => d.online))
+const onlineDevices = computed(() => allDevices.value.filter((d) => d.online))
+const currentDeviceId = computed(() => props.devices.find((d) => d.current)?.id || '')
 </script>
 
 <template>
@@ -62,15 +96,15 @@ const onlineDevices = computed(() => props.devices.filter((d) => d.online))
         </div>
       </section>
       <section class="mem__sec">
-        <h4 class="mem__hd">在线互通设备 <span>{{ onlineDevices.length }}/{{ devices.length }}</span></h4>
-        <LnIcon v-if="devices.length === 0" name="monitor" :size="20" class="mem__empty" />
-        <div v-for="d in devices" :key="d.id" class="mem__row">
+        <h4 class="mem__hd">在线互通设备 <span>{{ onlineDevices.length }}/{{ allDevices.length }}</span></h4>
+        <LnIcon v-if="allDevices.length === 0" name="monitor" :size="20" class="mem__empty" />
+        <div v-for="d in allDevices" :key="d.id" class="mem__row">
           <span class="mem__dev">
             <LnIcon :name="d.platform === 'android' ? 'smartphone' : 'monitor'" :size="16" />
           </span>
           <span class="mem__main">
             <b>{{ d.name }}</b>
-            <small>{{ d.platform === 'android' ? 'Android 手机' : 'PC / Web' }}{{ d.current ? ' · 当前设备' : '' }}</small>
+            <small>{{ String(d.platform).toLowerCase().includes('android') ? 'Android 手机' : 'PC / Web' }}{{ d.id === currentDeviceId ? ' · 当前设备' : '' }}</small>
           </span>
           <span class="mem__state" :class="{ on: d.online }"><i></i>{{ d.online ? '在线' : '离线' }}</span>
         </div>

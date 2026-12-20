@@ -125,6 +125,18 @@ export function richTextParts(text: string, query: string): RichTextPart[] {
   return out
 }
 
+/** 从正文里提取 @ 提及的名字（与 richTextParts 的胶囊口径一致）。 */
+export function mentionTargets(text: string): string[] {
+  return (text.match(/@[^\s@:：,，。!！?？]+/g) ?? []).map((x) => x.slice(1))
+}
+
+/** 提及通知语义：@所有人 或 @当前用户名即视为提及我。 */
+export function mentionsMe(text: string, myName: string): boolean {
+  const name = (myName || '').trim()
+  const targets = mentionTargets(text)
+  return targets.some((t) => /^(all|everyone|所有人|大家)$/i.test(t) || (!!name && t === name))
+}
+
 function readJson<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key)

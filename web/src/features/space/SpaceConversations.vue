@@ -686,6 +686,16 @@ async function submitClear(): Promise<void> {
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: color-mix(in srgb, var(--l-primary) 32%, transparent);
 }
+.spc__row.on::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--l-primary);
+}
 .spc__avwrap { position: relative; flex: none; width: 36px; height: 36px; }
 .spc__av {
   width: 36px;
@@ -735,6 +745,7 @@ async function submitClear(): Promise<void> {
   flex: 1;
   min-width: 0;
   font-size: var(--fs-xs);
+  line-height: 1.45;
   color: var(--l-text-dim);
   overflow: hidden;
   text-overflow: ellipsis;

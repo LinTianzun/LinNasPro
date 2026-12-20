@@ -26,6 +26,8 @@ export function useSpaceBatch(deps: {
   copyText: (text: string, ok?: string) => Promise<void>
   /** 批量删除后把命中结果一并摘掉。 */
   dropSearchHits: (seqs: number[]) => void
+  /** 删除后刷新侧栏会话预览（最后一条摘要 / 时间）。 */
+  onDeleted?: () => void
 }) {
   const {
     msgs,
@@ -169,6 +171,7 @@ export function useSpaceBatch(deps: {
       dropSearchHits(seqs)
       batchDeleteOpen.value = false
       toast(`已删除 ${seqs.length} 条消息`, 'ok')
+      deps.onDeleted?.()
       exitSelect()
     } catch (e) {
       toast(errText(e, '删除失败'), 'err')

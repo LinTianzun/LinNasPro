@@ -892,6 +892,15 @@
 .slash__item code { font-family: monospace; font-weight: 500; color: var(--l-primary); }
 .slash__item span { color: var(--l-text-dim); font-size: var(--fs-caption); }
 
+/* @提及联想：贴在输入框上方，键盘 ↑↓ / Tab / Enter 均可操作 */
+.mention { position: absolute; bottom: 100%; left: 56px; margin-bottom: 8px; width: 280px; max-height: 292px; overflow: auto; padding: 6px; background: var(--l-surface); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); box-shadow: var(--sh-ink-3); z-index: 51; }
+.mention__hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; font-size: var(--fs-caption); color: var(--l-text-dim); }
+.mention__hd small { font-size: var(--fs-caption); opacity: .8; }
+.mention__item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border-radius: var(--radius-sm); cursor: pointer; font-size: var(--fs-xs); color: var(--l-text); }
+.mention__item.on, .mention__item:hover { background: var(--l-surface-high); color: var(--l-primary); }
+.mention__item b { font-weight: 600; }
+.mention__item small { color: var(--l-text-dim); font-size: var(--fs-caption); }
+
 /* 拖拽上传遮罩 */
 .drop-overlay { position: absolute; inset: 0; background: var(--l-surface-high); border: 2px dashed var(--l-primary); border-radius: var(--radius-lg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--l-primary); font-weight: 500; font-size: var(--fs-md); z-index: 80; opacity: 0; pointer-events: none; transition: 0.2s; }
 .drop-overlay--show { opacity: 1; }

@@ -212,6 +212,18 @@ func spaceSchemaV2(ex schemaExecer) error {
 			dir    TEXT NOT NULL DEFAULT '',
 			updated INTEGER NOT NULL
 		)`,
+		// 附件 → 落盘副本的精确映射。同名文件会用 -2/-3 区分,
+		// 删除时必须按 attachment id 找到这一行,不能按文件名删,否则会误删别的附件。
+		`CREATE TABLE IF NOT EXISTS space_drop_files (
+			attachment TEXT PRIMARY KEY,
+			owner      TEXT NOT NULL,
+			conv_id    TEXT NOT NULL DEFAULT '',
+			dir        TEXT NOT NULL,
+			rel        TEXT NOT NULL,
+			trash      TEXT NOT NULL DEFAULT '',
+			created    INTEGER NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_space_drop_files_owner ON space_drop_files(owner, created)`,
 	}
 	for _, q := range stmts {
 		if _, err := ex.Exec(q); err != nil {

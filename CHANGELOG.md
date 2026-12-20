@@ -1,3 +1,10 @@
+## 服务端 2.0.13 / Web 2.5.74 / Android 2.4.100（2026-12-20）
+
+- **服务端 2.0.13**：对话空间补齐四个闭环接口——① `space_drop_files` 表建立 `attachment_id → 落盘副本路径` 精确映射（同名副本用 -2/-3 区分，避免按文件名误删），`POST /api/space/drop-files/delete|restore` 支持移入回收目录与撤销恢复；② `GET /api/space/messages?starred=1` 一次返回当前会话全部历史收藏，不受前端分页限制；③ `/api/space/peers` 已带其他账号设备的实时在线状态，供成员弹窗复用；④ 落盘映射写入纳入既有镜像流程。新增 `space_starred_drop_test.go` 覆盖删除/恢复、同名不误删与全量收藏查询。
+- **Web 2.5.74**：① **真删除落盘文件**：图片卡片删除改调服务端精确映射接口，toast 撤销走 restore，不再只是本地隐藏；② **收藏全量范围**：新增 `useSpaceStarred.ts`，侧栏收藏面板与导出改走 `starred=1`，覆盖历史消息；③ **成员在线状态**：`SpaceMembersModal` 接收全部 peers 账号，按会话成员键解析真实在线设备（不再只识别本账号）；④ **@提及闭环**：新增 `useSpaceMentions.ts`（输入 `@` 联想会话成员/账号，↑↓/Enter/Tab 选择回填）与 `mentionsMe` 通知语义，消息行显示「提及了我」；⑤ **删除后侧栏即时刷新**：单条删除 / 撤回 / 批量删除后刷新会话预览、时间与计数；⑥ **系统监控缓存**：总览与存储概览共用 `systemMonitorCache.ts`，重新进入页面恢复历史曲线，不再从空数组重新采样，轮询 / 手动刷新才追加新点；⑦ **视觉细节**：侧栏选中行加主色细条、摘要行高优化，新增提及联想面板样式。主视图 `SpaceView.vue` 1766 行（≤1800 守卫），复制能力拆出 `useSpaceClipboard.ts`。
+- **测试**：Web Vitest **124 文件 / 956 例**全绿、`vue-tsc` 与 `npm run build` 通过；对话空间 e2e **24 项**全绿（新增 @联想、提及通知、其他账号在线、删除后侧栏刷新、落盘文件删除接口）；`go test ./...` / `go vet ./...` 全绿。全量 e2e **294 项通过 / 2 项失败**，失败为并行会话的媒体控制条换行断言（`media-view-fixes`、`qa-independent-fixes`），非本次改动范围。
+- **版本与发版**：服务端 **2.0.13**、Web **2.5.74**、Android **2.4.100（versionCode 311）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.13-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.100-release.apk` 与 `.sha256`、`android-version.json`。Android 本轮无代码改动，仅版本号随三端惯例递增。
+
 ## 服务端 2.0.12 / Web 2.5.73 / Android 2.4.99（2026-12-20）
 
 - **修复：保险箱视频在 Web / Android 上播放失败**。`/api/vault/raw` 只发解密后的原始字节，浏览器与 ExoPlayer 解不了的容器（HEVC、AVI、WMV、RMVB、盘点多帧 MKV）必然播不出；普通文件有 `/api/stream` 自动转码兜底，保险箱这条路却绕过了它。

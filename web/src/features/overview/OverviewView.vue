@@ -15,7 +15,8 @@ import { useAppStore } from '@/stores/app'
 import { fmtSize, fmtTime, fmtInt } from '@/lib/format'
 import { fmtSpeed } from '@/lib/speedmeter'
 import { resumeRowsOf } from './overviewResume'
-import { MON_HIST, netScale, pushSample, sparkArea, sparkLine } from './overviewMonitor'
+import { MON_HIST, netScale, sparkArea, sparkLine } from './overviewMonitor'
+import { recordMonitorSample } from './systemMonitorCache'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
@@ -115,7 +116,7 @@ async function pollSystem() {
   try {
     // 绕过 5 秒 TTL 缓存,否则网络速率可能拿到上一轮的值。
     data.value = await overviewFresh()
-    sampleMonitor()
+    sampleMonitor(true)
   } catch {
     /* 单次采样失败忽略,下一轮继续 */
   }
@@ -323,13 +324,14 @@ const histCpu = ref<number[]>([])
 const histMem = ref<number[]>([])
 const histUp = ref<number[]>([])
 const histDown = ref<number[]>([])
-function sampleMonitor() {
-  const s = data.value?.system
-  if (!s) return
-  pushSample(histCpu.value, s.cpuPct ?? 0, MON_HIST)
-  pushSample(histMem.value, s.memPct ?? 0, MON_HIST)
-  pushSample(histUp.value, s.upBps ?? 0, MON_HIST)
-  pushSample(histDown.value, s.downBps ?? 0, MON_HIST)
+function sampleMonitor(force = false) {
+  // 与存储概览共用采样历史:重新进入页面先恢复已有曲线,
+  // 只有间隔到期或显式刷新才追加新点,不再每次从空数组「采样中」开始。
+  const h = recordMonitorSample(data.value?.system, { force })
+  histCpu.value = h.cpu.slice(-MON_HIST)
+  histMem.value = h.mem.slice(-MON_HIST)
+  histUp.value = h.up.slice(-MON_HIST)
+  histDown.value = h.down.slice(-MON_HIST)
 }
 const monBars = computed(() => {
   const s = sys.value

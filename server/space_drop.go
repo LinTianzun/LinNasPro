@@ -89,11 +89,16 @@ func (s *Server) spaceDropAbsDir(owner, dir string) string {
 
 // mirrorSpaceAttachments 把消息里的真实附件(非存储库链接)复制一份到账号落盘目录。
 // 复制失败不影响消息发送本身,只在服务端日志里体现,避免因为用户目录不可写而丢消息。
-func (s *Server) mirrorSpaceAttachments(sp *spaceStore, owner string, atts []spaceAttachment) {
+func (s *Server) mirrorSpaceAttachments(sp *spaceStore, owner string, atts []spaceAttachment, convID ...string) {
 	if sp == nil || len(atts) == 0 {
 		return
 	}
-	dir := s.spaceDropAbsDir(owner, sp.spaceDropDirOf(owner))
+	conv := ""
+	if len(convID) > 0 {
+		conv = convID[0]
+	}
+	dropRel := sp.spaceDropDirOf(owner)
+	dir := s.spaceDropAbsDir(owner, dropRel)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		fmt.Fprintf(os.Stderr, "[space-drop] mkdir %s failed: %v\n", dir, err)
 		return
@@ -106,6 +111,20 @@ func (s *Server) mirrorSpaceAttachments(sp *spaceStore, owner string, atts []spa
 		dst := uniqueDropPath(dir, a.Name)
 		if err := copyFileBytes(src, dst); err != nil {
 			fmt.Fprintf(os.Stderr, "[space-drop] copy %s -> %s failed: %v\n", src, dst, err)
+			continue
+		}
+		// 记录精确映射:删除落盘副本时按 attachment id 定位,不能靠文件名猜。
+		rel, err := filepath.Rel(dir, dst)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "[space-drop] rel %s -> %s failed: %v\n", dir, dst, err)
+			continue
+		}
+		if _, err := sp.db.Exec(`INSERT INTO space_drop_files(attachment, owner, conv_id, dir, rel, trash, created)
+			VALUES(?, ?, ?, ?, ?, '', ?)
+			ON CONFLICT(attachment) DO UPDATE SET conv_id=excluded.conv_id, dir=excluded.dir,
+			rel=excluded.rel, trash='', created=excluded.created`,
+			a.ID, owner, conv, dropRel, filepath.ToSlash(rel), time.Now().Unix()); err != nil {
+			fmt.Fprintf(os.Stderr, "[space-drop] map %s -> %s failed: %v\n", a.ID, dst, err)
 		}
 	}
 }

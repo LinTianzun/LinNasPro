@@ -6,6 +6,8 @@ import {
   filterArchives,
   matchSearch,
   matchSearchFilter,
+  mentionTargets,
+  mentionsMe,
   messageHaystack,
   richTextParts,
 } from './spaceLocalState'
@@ -57,6 +59,13 @@ describe('spaceLocalState', () => {
     expect(filterArchives([arc], '项目')).toHaveLength(1)
     expect(filterArchives([arc], '原始内容')).toHaveLength(1)
     expect(filterArchives([arc], '不存在')).toHaveLength(0)
+  })
+
+  it('@提及通知语义识别当前用户名与所有人', () => {
+    expect(mentionTargets('请 @张三 和 @李四 看下')).toEqual(['张三', '李四'])
+    expect(mentionsMe('请 @张三 看下', '张三')).toBe(true)
+    expect(mentionsMe('@所有人 集合', '张三')).toBe(true)
+    expect(mentionsMe('请 @李四 看下', '张三')).toBe(false)
   })
 
   it('富文本切片同时标记 @提及 与搜索命中', () => {
