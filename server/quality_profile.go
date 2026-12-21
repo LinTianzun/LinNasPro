@@ -97,6 +97,10 @@ type QualityProfile struct {
 // PublicProfile 是脱敏后的客户端视图。
 type PublicProfile struct {
 	ID          string       `json:"id"`
+	// Kind 区隔「清晰度档位」与「纯滤镜档位」:纯滤镜档位保留源分辨率、只烧录滤镜,
+	// 只应出现在滤镜面板,不能列进清晰度菜单。客户端按此字段过滤(旧服务端无该字段时
+	// 可按 filters 非空且无分辨率上限兜底)。
+	Kind        string       `json:"kind,omitempty"`
 	Label       string       `json:"label"`
 	Clarity     ClaritySpec  `json:"clarity"`
 	Filters     []FilterSpec `json:"filters,omitempty"`
@@ -866,9 +870,6 @@ func (r *ProfileRegistry) CreateWithOrigin(p QualityProfile, origin string) (Qua
 	p.Origin = origin
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.profiles) >= qualityMaxProfiles {
-		return QualityProfile{}, invalidField("档位数量已达上限 %d", qualityMaxProfiles)
-	}
 	if p.ID == "" || p.ID == "auto" {
 		for {
 			p.ID = "custom-" + randHex(4)
@@ -885,7 +886,30 @@ func (r *ProfileRegistry) CreateWithOrigin(p QualityProfile, origin string) (Qua
 	}
 	p.Revision = 1
 	p.UpdatedAt = time.Now().Unix()
-	next := append(append([]QualityProfile(nil), r.profiles...), p)
+	// 用户滤镜每次调参都会落一个新档;档位满时淘汰最久未用的用户滤镜档,
+	// 避免滑块调几次就撞 64 个上限、整条滤镜烧录链路不可用。
+	evict := -1
+	if origin == "user" && len(r.profiles) >= qualityMaxProfiles {
+		for i := range r.profiles {
+			c := &r.profiles[i]
+			if c.Origin != "user" || profileKind(c) != "filter" {
+				continue
+			}
+			if evict < 0 || c.UpdatedAt < r.profiles[evict].UpdatedAt {
+				evict = i
+			}
+		}
+	}
+	if len(r.profiles)-(boolInt(evict >= 0)) >= qualityMaxProfiles {
+		return QualityProfile{}, invalidField("档位数量已达上限 %d", qualityMaxProfiles)
+	}
+	next := make([]QualityProfile, 0, len(r.profiles)-(boolInt(evict >= 0))+1)
+	for i := range r.profiles {
+		if i != evict {
+			next = append(next, r.profiles[i])
+		}
+	}
+	next = append(next, p)
 	old := r.profiles
 	r.profiles = next
 	if err := r.saveLocked(); err != nil {
@@ -893,6 +917,13 @@ func (r *ProfileRegistry) CreateWithOrigin(p QualityProfile, origin string) (Qua
 		return QualityProfile{}, err
 	}
 	return cloneProfile(p), nil
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // Update 编辑档位（id 不可改），revision++ 使旧缓存失效。
@@ -1062,6 +1093,18 @@ func profileBurnsFilters(p *QualityProfile) bool {
 	return p.SuperRes.Mode == SRModeSharpen
 }
 
+// profileKind 判定档位归类:保留源分辨率(无 maxWidth/maxHeight)的转码档若带滤镜,
+// 就是纯滤镜预设/用户滤镜档(如 preset-vivid、filter-xxxx),否则为清晰度档。
+func profileKind(p *QualityProfile) string {
+	if p == nil {
+		return ""
+	}
+	if p.Clarity.Mode == ClarityTranscode && p.Clarity.MaxWidth == 0 && p.Clarity.MaxHeight == 0 && len(p.Filters) > 0 {
+		return "filter"
+	}
+	return "clarity"
+}
+
 // PublicFor 返回当前角色 + 客户端可见的脱敏档位列表。
 func (r *ProfileRegistry) PublicFor(role, client string) ([]PublicProfile, string) {
 	r.mu.RLock()
@@ -1090,6 +1133,7 @@ func (r *ProfileRegistry) PublicFor(role, client string) ([]PublicProfile, strin
 		avail, reason := publicAvailability(p)
 		out = append(out, PublicProfile{
 			ID:          p.ID,
+			Kind:        profileKind(&p),
 			Label:       p.Label,
 			Clarity:     p.Clarity,
 			Filters:     append([]FilterSpec(nil), p.Filters...),
@@ -1103,7 +1147,7 @@ func (r *ProfileRegistry) PublicFor(role, client string) ([]PublicProfile, strin
 	def := r.settings.DefaultProfile
 	found := false
 	for _, pub := range out {
-		if pub.ID == def {
+		if pub.ID == def && pub.Kind == "clarity" {
 			found = true
 			break
 		}
