@@ -11,8 +11,8 @@ describe('VaultView split guard: useVaultFlat', () => {
   const src = readFileSync(new URL('./VaultView.vue', import.meta.url), 'utf8')
   const flat = readFileSync(new URL('./useVaultFlat.ts', import.meta.url), 'utf8')
 
-  it('VaultView.vue 行数上限 2700(2026-12-21 样式外移 + 拆 useVaultRoots 后 2584,只减不增)', () => {
-    expect(src.split('\n').length).toBeLessThanOrEqual(2700)
+  it('VaultView.vue 行数上限 2400(2026-12-21 再拆 useVaultKeyboard/useVaultSession 后 2366,只减不增)', () => {
+    expect(src.split('\n').length).toBeLessThanOrEqual(2400)
   })
 
   it('VaultView 通过 useVaultFlat / useVaultRoots 取状态,样式外移到 vaultView.css', () => {
@@ -58,5 +58,26 @@ describe('VaultView split guard: useVaultFlat', () => {
     expect(src).not.toContain('let flatSeq')
     expect(src).not.toContain('const flatPageSize')
     expect(src).not.toContain('const serverFlat = ref')
+  })
+})
+
+describe('VaultView split guard: useVaultKeyboard / useVaultSession(第6批)', () => {
+  const src = readFileSync(new URL('./VaultView.vue', import.meta.url), 'utf8')
+  const kb = readFileSync(new URL('./useVaultKeyboard.ts', import.meta.url), 'utf8')
+  const session = readFileSync(new URL('./useVaultSession.ts', import.meta.url), 'utf8')
+
+  it('键盘导航与会话操作已外移,不得回抄到 VaultView', () => {
+    expect(src).toContain("from './useVaultKeyboard'")
+    expect(src).toContain('useVaultKeyboard({')
+    expect(src).toContain("from './useVaultSession'")
+    expect(src).toContain('useVaultSession({')
+    expect(kb).toContain('export function useVaultKeyboard')
+    expect(session).toContain('export function useVaultSession')
+    for (const fn of ['moveVaultCursor', 'vaultGoUp', 'vaultNavBack', 'doSetup', 'doUnlock', 'doChpw', 'startMigrate', 'doMigrate', 'doMkdir', 'doDelete']) {
+      expect(src).not.toMatch(new RegExp(`(async )?function ${fn}\\b`))
+    }
+    expect(src).not.toContain('const vaultNavEnabled')
+    expect(src).not.toContain('const rootNavEnabled')
+    expect(src).not.toContain('useHotkeys(')
   })
 })

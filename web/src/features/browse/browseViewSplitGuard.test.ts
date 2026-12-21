@@ -12,8 +12,8 @@ describe('BrowseView split guard: useBrowseTypeView', () => {
   const src = readFileSync(new URL('./BrowseView.vue', import.meta.url), 'utf8')
   const typeView = readFileSync(new URL('./useBrowseTypeView.ts', import.meta.url), 'utf8')
 
-  it('BrowseView.vue 行数上限 2650(2026-12-21 样式外移 + 拆聚合导航/路径跳转后 2537,只减不增)', () => {
-    expect(src.split('\n').length).toBeLessThanOrEqual(2650)
+  it('BrowseView.vue 行数上限 2500(2026-12-21 再拆 useBrowseKeyboard 后 2465,只减不增)', () => {
+    expect(src.split('\n').length).toBeLessThanOrEqual(2500)
   })
 
   it('BrowseView 通过 useBrowseTypeView 取跨库按类型视图,样式与聚合导航/路径跳转已外移', () => {
@@ -56,5 +56,21 @@ describe('BrowseView split guard: useBrowseTypeView', () => {
     expect(src).not.toContain('let typeScrollLoadTimer')
     expect(src).not.toContain('function openTypeScope')
     expect(src).not.toContain('const typeNavEnabled')
+  })
+})
+
+describe('BrowseView split guard: useBrowseKeyboard(第6批)', () => {
+  const src = readFileSync(new URL('./BrowseView.vue', import.meta.url), 'utf8')
+  const kb = readFileSync(new URL('./useBrowseKeyboard.ts', import.meta.url), 'utf8')
+
+  it('目录键盘导航/Ctrl+L/排序切换已外移,不得回抄到 BrowseView', () => {
+    expect(src).toContain("from './useBrowseKeyboard'")
+    expect(src).toContain('useBrowseKeyboard({')
+    expect(kb).toContain('export function useBrowseKeyboard')
+    for (const fn of ['moveCursor', 'setCursorAt', 'cursorEntry', 'previewCursor', 'renameCursor', 'toggleSort']) {
+      expect(src).not.toMatch(new RegExp(`(async )?function ${fn}\\b`))
+    }
+    expect(src).not.toContain('const navEnabled = computed')
+    expect(src).not.toContain('useHotkeys(')
   })
 })

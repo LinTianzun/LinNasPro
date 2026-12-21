@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 隐私保险箱:未初始化 → 设置密码;已锁 → 解锁;已解锁 → 浏览 / 上传 / 新建 / 预览 / 移动 / 复制 / 重命名 / 删除 / 导入导出 / 改密 / 上锁。
 // 媒体预览复用站内播放器与看图组件(不再新开标签页)。
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -37,6 +37,8 @@ import { useVaultSelection } from './useVaultSelection'
 import { useVaultFlat } from './useVaultFlat'
 import { useVaultRoots } from './useVaultRoots'
 import { useVaultTransfer } from './useVaultTransfer'
+import { useVaultKeyboard } from './useVaultKeyboard'
+import { useVaultSession } from './useVaultSession'
 import { flatFallbackMessage } from './vaultErrorState'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore, type PlayItem } from '@/stores/player'
@@ -44,30 +46,24 @@ import { toast } from '@/stores/toast'
 import { askConfirm } from '@/lib/confirm'
 import {
   vaultLs,
-  vaultSetup,
-  vaultMkdir,
-  vaultDelete,
   vaultDeletePaths,
   vaultMigrate,
   vaultRawUrl,
   vaultThumbUrl,
   vaultZipUrl,
-  vaultChangePassword,
     vaultMoveAsync,
         vaultSeriesList,
   vaultSeriesCreate,
   vaultSeriesDelete,
   vaultSeriesAdd,
-  vaultSeriesRemove,
   type VaultEntry,
   type VaultRootStat,
   type VaultMigratePlan,
   type VaultSeriesItem,
 } from '@/api/modules/vault'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
-import { useHotkeys } from '@/lib/hotkeys'
 import { vaultCrumbPath, vaultRelFromCrumb } from '@/lib/vaultPath'
-import { VAULT_ADMIN_NOTICE, vaultAdminSurfaceAllowed } from '@/lib/vaultAdminGates'
+import { vaultAdminSurfaceAllowed } from '@/lib/vaultAdminGates'
 import { shouldOpenOnClick } from './vaultClick'
 import {
   isRootSelected,
@@ -1228,158 +1224,30 @@ function goSeg(seg: string) {
   void load()
 }
 
-// ---------- 初始化 / 解锁 ----------
-async function doSetup() {
-  // 创建保险箱仅管理员可执行;非管理员看不到表单,这里再兜一层早退。
-  if (!vaultAdminSurfaceAllowed(auth.isAdmin, 'setup')) {
-    pwErr.value = `创建保险箱是管理员专属操作,${VAULT_ADMIN_NOTICE}`
-    return
-  }
-  if (pw.value.length < 4) {
-    pwErr.value = '密码至少 4 位'
-    return
-  }
-  if (pw.value !== pw2.value) {
-    pwErr.value = '两次输入的密码不一致'
-    return
-  }
-  busy.value = true
-  pwErr.value = ''
-  try {
-    await vaultSetup(pw.value)
-    toast('保险箱已创建,请解锁', 'ok')
-    pw.value = ''
-    pw2.value = ''
-    await vault.refreshStatus()
-  } catch (e) {
-    pwErr.value = e instanceof Error ? e.message : '创建失败'
-  } finally {
-    busy.value = false
-  }
-}
-
-async function doUnlock() {
-  busy.value = true
-  pwErr.value = ''
-  try {
-    await vault.unlock(pw.value)
-    pw.value = ''
-  } catch (e) {
-    pwErr.value = e instanceof Error ? e.message : '解锁失败'
-  } finally {
-    busy.value = false
-  }
-}
-
-async function doChpw() {
-  // 修改保险箱密码仅管理员可执行;非管理员既看不到入口,也点不动。
-  if (!vaultAdminSurfaceAllowed(auth.isAdmin, 'chpw')) {
-    pwErr.value = `修改保险箱密码是管理员专属操作,${VAULT_ADMIN_NOTICE}`
-    return
-  }
-  if (newPw.value.length < 4) {
-    pwErr.value = '新密码至少 4 位'
-    return
-  }
-  busy.value = true
-  pwErr.value = ''
-  try {
-    await vaultChangePassword(oldPw.value, newPw.value)
-    toast('密码已修改,请重新解锁', 'ok')
-    chpwOpen.value = false
-    oldPw.value = ''
-    newPw.value = ''
-    await vault.lock()
-  } catch (e) {
-    pwErr.value = e instanceof Error ? e.message : '修改失败'
-  } finally {
-    busy.value = false
-  }
-}
-
-// ---------- 操作 ----------
-async function startMigrate() {
-  // 迁移旧容器仅管理员可执行;非管理员看不到入口,这里再兜一层早退。
-  if (!vaultAdminSurfaceAllowed(auth.isAdmin, 'migrate')) {
-    toast(`加密旧文件是管理员专属操作,${VAULT_ADMIN_NOTICE}`, 'err')
-    return
-  }
-  try {
-    const r = (await vaultMigrate(vault.vt, false)) as VaultMigratePlan
-    if (!r.files) {
-      toast('没有需要加密的文件', 'ok')
-      return
-    }
-    migratePlan.value = r
-    migrateOpen.value = true
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '扫描失败', 'err')
-  }
-}
-
-async function doMigrate() {
-  if (!vaultAdminSurfaceAllowed(auth.isAdmin, 'migrate')) {
-    toast(`加密旧文件是管理员专属操作,${VAULT_ADMIN_NOTICE}`, 'err')
-    return
-  }
-  migrating.value = true
-  try {
-    const r = (await vaultMigrate(vault.vt, true)) as { migrated: number; failed: number; errors: string[] }
-    if (r.failed) toast(`已加密 ${r.migrated} 个,失败 ${r.failed} 个:${r.errors[0] ?? ''}`, 'err')
-    else toast(`已加密 ${r.migrated} 个文件`, 'ok')
-    migrateOpen.value = false
-    migratePlan.value = null
-    await load()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '加密失败', 'err')
-  } finally {
-    migrating.value = false
-  }
-}
-
-async function doMkdir() {
-  const name = mkdirName.value.trim()
-  if (!name) return
-  try {
-    await vaultMkdir(vault.vt, joinRel(name))
-    mkdirOpen.value = false
-    mkdirName.value = ''
-    toast('已创建文件夹', 'ok')
-    await load()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '创建失败', 'err')
-  }
-}
-
-async function doDelete() {
-  const e = delConfirm.value
-  delConfirm.value = null
-  if (!e) return
-  try {
-    await vaultDelete(vault.vt, e.path)
-    toast('已删除', 'ok')
-    // 保险箱里删掉的东西要从「我的系列」的记录里一起摘掉:系列条目是按路径渲染的,
-    // 记录还在就会合成一条指向已删文件的空条目,看起来像「删了没刷新」。
-    const key = `/${e.path.replace(/^\/+/, '')}`
-    for (const it of [...series.value]) {
-      const hit = it.paths.filter((p) => {
-        const q = `/${p.replace(/^\/+/, '')}`
-        return q === key || q === `${key}/` || q.startsWith(`${key}/`) || q === key.replace(/\/+$/, '')
-      })
-      if (!hit.length) continue
-      try {
-        replaceSeries(await vaultSeriesRemove(vault.vt, it.id, hit))
-      } catch {
-        /* 系列同步失败不影响删除本身 */
-      }
-    }
-    // 系列视图的条目来自扁平清单(flat),目录视图来自 load();两边都刷,系列元数据顺带回读,
-    // 否则删完这一行还在,只有整页刷新才生效。
-    await Promise.all([load(), loadFlat(), loadSeries()])
-  } catch (err) {
-    toast(err instanceof Error ? err.message : '删除失败', 'err')
-  }
-}
+// ---------- 初始化 / 解锁 / 改密 / 迁移 / 新建 / 删除已抽到 useVaultSession(第6批) ----------
+const { doSetup, doUnlock, doChpw, startMigrate, doMigrate, doMkdir, doDelete } = useVaultSession({
+  auth,
+  vault,
+  pw,
+  pw2,
+  busy,
+  pwErr,
+  chpwOpen,
+  oldPw,
+  newPw,
+  migrateOpen,
+  migratePlan,
+  migrating,
+  mkdirOpen,
+  mkdirName,
+  delConfirm,
+  joinRel,
+  load,
+  loadFlat,
+  loadSeries,
+  series,
+  replaceSeries,
+})
 
 // ---------- 数据进出(重复扫描定位/去重、导入加密、本地上传、导出)已抽到 useVaultTransfer(第5批) ----------
 const {
@@ -1456,140 +1324,49 @@ const pickDirLabel = computed(() => {
 })
 
 
-/** 键盘导航的作用集合:目录浏览用 entries,其它范围用 displayEntries。
- *  注意:开关判定也必须看 navEntries,否则在「全部文件 / 系列 / 按类型」下会整页失灵。 */
-const navEntries = computed(() => (scope.value === 'dir' ? entries.value : displayEntries.value))
+// ---------- 键盘导航(条目列表 ↑↓/Enter/空格/Delete/Backspace/u/n/m/l/e/d 与根总览根卡导航)已抽到 useVaultKeyboard(第6批)
+useVaultKeyboard({
+  scope,
+  entries,
+  displayEntries,
+  vault,
+  loading,
+  isRootOverview,
+  mkdirOpen,
+  renameOpen,
+  infoOpen,
+  pickOpenVault,
+  chpwOpen,
+  migrateOpen,
+  seriesOpen,
+  delConfirm,
+  menuOpen,
+  player,
+  viewer,
+  cursor,
+  sel,
+  path,
+  inSeries,
+  backToSeries,
+  goDirScope: () => setScope('dir'),
+  load,
+  enter,
+  pickRow,
+  batchDelete,
+  clearVaultSelection,
+  selection,
+  openPicker,
+  exportEntry,
+  openInfo,
+  roots,
+  rootCursor,
+  selectedRoot,
+  moveRootSelection,
+  rootCursorObj,
+  enterRoot,
+  selectRoot,
+})
 
-const vaultNavEnabled = computed(
-  () =>
-    vault.unlocked && !loading.value && navEntries.value.length > 0 &&
-    !isRootOverview.value &&
-    !mkdirOpen.value && !renameOpen.value && !infoOpen.value && !pickOpenVault.value &&
-    !chpwOpen.value && !migrateOpen.value && !seriesOpen.value && delConfirm.value === null && !menuOpen.value &&
-    !player.open && !viewer.open,
-)
-
-function moveVaultCursor(delta: number) {
-  const list = navEntries.value
-  if (list.length === 0) return
-  const base = cursor.value < 0 ? (delta > 0 ? -1 : 0) : cursor.value
-  cursor.value = Math.max(0, Math.min(base + delta, list.length - 1))
-  // 方向键移动 = 选中:右侧详情同步跟进(与单击选中同一口径)。
-  const cur = list[cursor.value]
-  if (cur) sel.value = cur.path
-  void nextTick(() => {
-    document.querySelector('.vault .is-cursor')?.scrollIntoView({ block: 'nearest' })
-  })
-}
-
-function vaultCursorEntry(): VaultEntry | null {
-  return navEntries.value[cursor.value] ?? null
-}
-
-function vaultGoUp() {
-  if (!path.value) return
-  path.value = path.value.includes('/') ? path.value.slice(0, path.value.lastIndexOf('/')) : ''
-  void load()
-}
-
-/** Backspace 语义统一为「返回」,不再与 Delete 一样直接删除。 */
-function vaultNavBack() {
-  if (scope.value === 'dir') {
-    vaultGoUp()
-    return
-  }
-  if (inSeries.value) {
-    backToSeries()
-    return
-  }
-  setScope('dir')
-}
-
-useHotkeys(
-  () => ({
-    ArrowDown: () => moveVaultCursor(1),
-    ArrowUp: () => moveVaultCursor(-1),
-    Home: () => moveVaultCursor(-navEntries.value.length),
-    End: () => moveVaultCursor(navEntries.value.length),
-    Enter: () => {
-      const e = vaultCursorEntry()
-      if (e) enter(e)
-    },
-    space: () => {
-      const e = vaultCursorEntry()
-      // 空格 = 选中(与单击同义:右侧显示详情),不直接打开。
-      if (e) pickRow(e)
-    },
-    Delete: () => {
-      if (selection.selected.value.length > 1) void batchDelete()
-      else {
-        const e = vaultCursorEntry()
-        if (e) delConfirm.value = e
-      }
-    },
-    Backspace: () => vaultNavBack(),
-    'ctrl+a': () => selection.selectAll(),
-    'meta+a': () => selection.selectAll(),
-    Escape: () => clearVaultSelection(),
-    u: () => vaultGoUp(),
-    n: () => {
-      mkdirOpen.value = true
-    },
-    m: () => {
-      const e = vaultCursorEntry()
-      if (e) void openPicker('move', e)
-    },
-    l: () => vault.lock(),
-    e: () => {
-      const e = vaultCursorEntry()
-      if (e && !e.isDir) void exportEntry(e)
-    },
-    d: () => {
-      const e = vaultCursorEntry()
-      if (e) void openInfo(e)
-    },
-  }),
-  { enabled: () => vaultNavEnabled.value },
-)
-
-// 根层(存储库总览)键盘:方向键在根卡间移动选中、Enter 进入、空格选中、Esc 取消选中。
-// 与内部条目互斥(vaultNavEnabled 已排除 isRootOverview),同一按键不会同时动两处光标。
-const rootNavEnabled = computed(
-  () =>
-    isRootOverview.value && vault.unlocked && !loading.value &&
-    !mkdirOpen.value && !renameOpen.value && !infoOpen.value && !pickOpenVault.value &&
-    !chpwOpen.value && !migrateOpen.value && !seriesOpen.value && delConfirm.value === null && !menuOpen.value &&
-    !player.open && !viewer.open,
-)
-
-useHotkeys(
-  () => ({
-    ArrowDown: () => moveRootSelection(1),
-    ArrowUp: () => moveRootSelection(-1),
-    Home: () => {
-      rootCursor.value = 0
-      selectedRoot.value = roots.value[0] ?? null
-    },
-    End: () => {
-      rootCursor.value = roots.value.length - 1
-      selectedRoot.value = roots.value[roots.value.length - 1] ?? null
-    },
-    Enter: () => {
-      const r = rootCursorObj()
-      if (r) enterRoot(r)
-    },
-    space: () => {
-      // 空格 = 选中(显示右侧详情),不进入。
-      const r = rootCursorObj() ?? roots.value[0]
-      if (r) selectRoot(r)
-    },
-    Escape: () => {
-      selectedRoot.value = null
-      rootCursor.value = -1
-    },
-  }),
-  { enabled: () => rootNavEnabled.value },
-)
 </script>
 
 <template>

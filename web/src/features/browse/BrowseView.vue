@@ -37,7 +37,7 @@ import { trashDelete } from '@/api/modules/trash'
 import SelectionBar from './SelectionBar.vue'
 import { defineAsyncComponent } from 'vue'
 const FolderPickModal = defineAsyncComponent(() => import('./FolderPickModal.vue'))
-import { useBrowseStore, type SortKey } from '@/stores/browse'
+import { useBrowseStore } from '@/stores/browse'
 import { useUploadStore } from '@/stores/upload'
 import { useTaskStore } from '@/stores/tasks'
 import { usePlayerStore, useImageViewerStore } from '@/stores/player'
@@ -51,7 +51,6 @@ import { TRASH_TIME_OPTIONS } from './trashFilter'
 import { selectedVPaths, summarizeBatchResult } from './aggBatch'
 import { remainHeader, remainText as trashRemain, remainTier, trashPolicyText as trashPolicy } from './trashPolicy'
 import type { SelBarAction } from './selBar'
-import { nextCursorIndex, cursorRange } from './browseMath'
 import { dirQueryOf, normalizeDirPath, sameQuery } from './browseRoute'
 import { useRecentDirs } from './useRecentDirs'
 import { useAggSelection } from './useAggSelection'
@@ -61,6 +60,7 @@ import { useBrowseSync } from './useBrowseSync'
 import { useBrowseVirtual } from './useBrowseVirtual'
 import { useBrowseTypeView } from './useBrowseTypeView'
 import { useBrowseAggNav } from './useBrowseAggNav'
+import { useBrowseKeyboard } from './useBrowseKeyboard'
 import { useBrowseJump } from './useBrowseJump'
 import { useBrowseWriteOps } from './useBrowseWriteOps'
 import { useBrowseAggOps } from './useBrowseAggOps'
@@ -87,7 +87,6 @@ import type { KindHit, LsEntry } from '@/api/modules/files'
 import { fileKind, fmtDateTime, fmtSize } from '@/lib/format'
 import { isPathMediaHidden } from '@/lib/mediaHide'
 import { isArchiveName } from '@/lib/zipPreview'
-import { useHotkeys } from '@/lib/hotkeys'
 
 const route = useRoute()
 const store = useBrowseStore()
@@ -873,13 +872,6 @@ function anyDialogOpen(): boolean {
   )
 }
 
-const navEnabled = computed(
-  () =>
-    !aggScope.value && !typeKind.value &&
-    !store.loading && store.viewEntries.length > 0 && !anyDialogOpen() &&
-    !player.open && !viewer.open,
-)
-
 // ---------- 大目录虚拟滚动 ----------
 // 目录动辄上千项:只渲染可视窗口内的条目,上下用等高占位撑起滚动高度。
 // 小目录(≤ VIRTUAL_MIN)仍全量渲染,行为与之前一致(也便于 E2E 直接按 DOM 断言)。
@@ -952,79 +944,30 @@ onBeforeUnmount(() => {
   mainRO = null
 })
 
-function moveCursor(delta: number, extend = false) {
-  const list = store.viewEntries
-  if (list.length === 0) return
-  const next = nextCursorIndex({ cursor: cursor.value, delta, count: list.length })
-  ensureRendered(next)
-  cursor.value = next
-  if (!extend) {
-    anchor.value = next
-    return
-  }
-  if (anchor.value < 0) anchor.value = next
-  store.clearSelection()
-  const { from, to } = cursorRange(anchor.value, next)
-  for (let k = from; k <= to; k++) store.selected.add(store.joinPath(list[k].name))
-}
+// 目录键盘导航 / Ctrl+L 跳转快捷键 / 列头排序切换已抽到 useBrowseKeyboard(第6批,纯重构)
+const { toggleSort } = useBrowseKeyboard({
+  store,
+  aggScope,
+  typeKind,
+  cursor,
+  anchor,
+  player,
+  viewer,
+  anyDialogOpen,
+  ensureRendered,
+  activateEntry: (e) => activateEntry(e),
+  beginRename: (name, vpath) => beginRename(name, vpath),
+  goUp: () => goUpOne(),
+  openMkdir: () => openMkdir(),
+  openJump: () => openJump(),
+})
 
-function setCursorAt(i: number, extend = false) {
-  const list = store.viewEntries
-  if (list.length === 0) return
-  const next = Math.max(0, Math.min(i, list.length - 1))
-  ensureRendered(next)
-  if (extend) {
-    moveCursor(next - cursor.value, true)
-    return
-  }
-  cursor.value = next
-  anchor.value = next
-}
-
-function cursorEntry(): LsEntry | null {
-  return store.viewEntries[cursor.value] ?? null
-}
-
-function previewCursor() {
-  const e = cursorEntry()
-  if (e) activateEntry(e)
-}
-
-function renameCursor() {
-  if (store.readonly) return
-  const e = cursorEntry()
-  if (!e) return
-  renameVPath.value = store.joinPath(e.name)
-  renameValue.value = e.name
+/** 供 useBrowseKeyboard 的 r 键重命名使用(延迟写入后面声明的重命名弹窗状态)。 */
+function beginRename(name: string, vpath: string) {
+  renameVPath.value = vpath
+  renameValue.value = name
   renameOpen.value = true
 }
-
-useHotkeys(
-  () => ({
-    ArrowDown: (e) => moveCursor(1, e.shiftKey),
-    ArrowUp: (e) => moveCursor(-1, e.shiftKey),
-    Home: (e) => setCursorAt(0, e.shiftKey),
-    End: (e) => setCursorAt(store.viewEntries.length - 1, e.shiftKey),
-    PageDown: (e) => moveCursor(10, e.shiftKey),
-    PageUp: (e) => moveCursor(-10, e.shiftKey),
-    'alt+ArrowLeft': goUpOne,
-    space: () => previewCursor(),
-    u: goUpOne,
-    n: () => openMkdir(),
-    r: () => renameCursor(),
-    v: () => store.setPrefs({ mode: store.mode === 'list' ? 'grid' : 'list' }),
-    'ctrl+a': () => store.toggleSelectAll(),
-  }),
-  { enabled: () => navEnabled.value },
-)
-
-// Ctrl+L 在空目录 / 聚合范围里也要可用,所以不跟着 navEnabled 走。
-useHotkeys(
-  () => ({
-    'ctrl+l': () => openJump(),
-  }),
-  { enabled: () => !anyDialogOpen() && !player.open && !viewer.open },
-)
 
 // 聚合范围键盘导航与深链回填:拆到 useBrowseAggNav(2026-12-21,纯重构)。
 const { aggCursor, syncAggDetailQuery } = useBrowseAggNav({
@@ -1037,19 +980,6 @@ const { aggCursor, syncAggDetailQuery } = useBrowseAggNav({
   loadMoreAgg, currentAggQuery, hasAggQuery,
   comboDrill: () => comboDrill.value,
 })
-
-// ---------- 排序(列头与工具栏共用同一份状态) ----------
-/**
- * 点击列头:同一列切方向,换列时给默认方向
- *(名称按 A→Z,大小/时间按「大/新在前」,符合文件管理器习惯)。
- */
-function toggleSort(key: SortKey) {
-  if (store.sortKey === key) {
-    store.setPrefs({ sortDir: store.sortDir === 'asc' ? 'desc' : 'asc' })
-    return
-  }
-  store.setPrefs({ sortKey: key, sortDir: key === 'name' ? 'asc' : 'desc' })
-}
 
 /** 跳到某个库内路径:同库直接换目录,跨库 open;两种都把路径写回 URL。 */
 async function goToVPath(libId: string, vpath: string, libName?: string) {
