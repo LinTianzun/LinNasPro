@@ -189,7 +189,7 @@ class SheetMigrationTest {
         assertFalse("TransferTabController 不应再有 View 版 Sheet", transfer.contains("Sheet(ctx"))
         assertTrue("TransferTabController 应复用宿主的弹层宿主", transfer.contains("host.sheets.show {"))
         assertTrue("TransferTabController 缺少 ConfirmSheet", transfer.contains("ConfirmSheet("))
-        val main = src("MainActivity.kt")
+        val main = src("MainActivity.kt") + src("MainActivityDialogs.kt")
         assertFalse("MainActivity 不应再有 View 版 Sheet", main.contains("Sheet(this"))
         for (fn in listOf("ActionSheet(", "FormSheet(")) {
             assertTrue("MainActivity 未使用 $fn", main.contains(fn))

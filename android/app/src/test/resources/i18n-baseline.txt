@@ -13,7 +13,7 @@
 35	com/linnaspro/app/CollectionsActivity.kt
 3	com/linnaspro/app/DownloadSaver.kt
 4	com/linnaspro/app/LinNasClient.kt
-19	com/linnaspro/app/MainActivity.kt
+13	com/linnaspro/app/MainActivity.kt
 4	com/linnaspro/app/Models.kt
 5	com/linnaspro/app/OfflineDownloadProtocol.kt
 2	com/linnaspro/app/ui/files/FilesList.kt
@@ -48,3 +48,4 @@
 16	com/linnaspro/app/upload/UploadService.kt
 3	com/linnaspro/app/ui/player/PlayerSheetsController.kt
 1	com/linnaspro/app/ui/home/HomeScreenCards.kt
+6	com/linnaspro/app/MainActivityDialogs.kt

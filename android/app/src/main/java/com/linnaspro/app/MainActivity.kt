@@ -91,7 +91,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     private val mainVm: MainViewModel by viewModels()
 
     /** 兼容旧调用点:ViewModel 的 Tab 枚举 → R.id(旧 currentTab 语义)。 */
-    private val currentTab: Int
+    internal val currentTab: Int
         get() = when (mainVm.currentTab) {
             Tab.Home -> R.id.tab_home
             Tab.Files -> R.id.tab_files
@@ -191,7 +191,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     // Phase A3b:媒体 Tab 的视图绑定 / 加载 / 交互已搬到 ui/tabs/MediaTabController
     private lateinit var mediaTab: MediaTabController
     // Phase A3b:传输 Tab 的三段列表渲染与管理已搬到 ui/tabs/TransferTabController
-    private lateinit var transferTab: TransferTabController
+    internal lateinit var transferTab: TransferTabController
     // Phase A3b:文件 Tab 的视图绑定 / 加载 / 交互已搬到 ui/tabs/FileTabController
     internal lateinit var fileTab: FileTabController
     // Phase A3c:ViewBinding 绑定宿主视图,替换散落的 findViewById
@@ -255,7 +255,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     /** v1.8.0:用户用系统文件夹选择器挑一个可见的下载目录(SAF),长期保存权限。 */
-    private val downloadTreeLauncher =
+    internal val downloadTreeLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri == null) return@registerForActivityResult
             try {
@@ -681,7 +681,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     /** 「我的」页展示用的服务器/容量数据(由概览刷新时更新)。 */
     private val meDisplayName = androidx.compose.runtime.mutableStateOf("")
     private val meAvatarUrl = androidx.compose.runtime.mutableStateOf("")
-    private val meVersion = androidx.compose.runtime.mutableStateOf("")
+    internal val meVersion = androidx.compose.runtime.mutableStateOf("")
     private val meUsed = androidx.compose.runtime.mutableStateOf("")
     private val meTotal = androidx.compose.runtime.mutableStateOf("")
     private val meUsedPercent = androidx.compose.runtime.mutableStateOf(0)
@@ -853,24 +853,6 @@ class MainActivity : AppCompatActivity(), TabHost {
             }
     }
 
-    /** 「关于」:应用/服务端版本与仓库说明(纯弹窗,不新增页面)。 */
-    private fun showAboutDialog() {
-        val pkg = packageManager.getPackageInfo(packageName, 0)
-        val text = getString(
-            R.string.about_body,
-            pkg.versionName ?: "",
-            PackageInfoCompat.getLongVersionCode(pkg).toString(),
-            meVersion.value.ifBlank { "—" },
-        )
-        com.linnaspro.app.ui.compose.ComposeDialogs.show(this) { dismiss ->
-            com.linnaspro.app.ui.compose.InfoDialog(
-                title = getString(R.string.about_title),
-                text = text,
-                closeText = getString(R.string.action_close),
-                onDismiss = dismiss,
-            )
-        }
-    }
 
     /** 切到底部导航 tab:0 首页 / 1 文件 / 2 媒体 / 3 传输 / 4 我的。 */
     override fun selectTab(index: Int) {
@@ -998,27 +980,6 @@ class MainActivity : AppCompatActivity(), TabHost {
         })
     }
 
-    private fun showTopMenu(anchor: View) {
-        val actions = mutableListOf<Pair<String, () -> Unit>>()
-        // 上传 / 设置页没有文件列表,不展示新建文件夹与筛选类操作。
-        val browseMenu = currentTab == R.id.tab_files || currentTab == R.id.tab_media
-        if (browseMenu && canWrite()) actions += "新建文件夹" to { fileTab.mkdirDialog() }
-        actions += getString(R.string.ui_scan_for_servers_again) to { connectAndLoad(silent = true) }
-        actions += getString(R.string.ui_connect_to_another_server) to { ServerConnectActivity.start(this) }
-        actions += getString(R.string.ui_favorites_and_recent) to { fileTab.showFavoritesAndRecents() }
-        actions += getString(R.string.ui_search_file_contents) to { fileTab.showContentSearch() }
-        actions += getString(R.string.ui_search_history) to { fileTab.showSearchHistory() }
-        if (browseMenu) {
-            actions += getString(R.string.ui_filter_by_type) to { fileTab.chooseTypeFilter() }
-            actions += getString(R.string.ui_filter_by_size) to { fileTab.chooseSizeFilter() }
-            actions += getString(R.string.ui_filter_by_time) to { fileTab.chooseTimeFilter() }
-            if (fileTab.hasActiveFilter()) actions += getString(R.string.ui_clear_filters) to {
-                fileTab.clearFilters(); toast(getString(R.string.ui_filters_cleared))
-            }
-        }
-        showActionSheet("更多", actions)
-    }
-
     override fun showOverflowMenu() {
         showTopMenu(binding.pageFiles)
     }
@@ -1056,31 +1017,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         }
     }
 
-    /** 当前所在存储库是否只读(根目录或未知库按可写处理)。 */
-    private fun isCurrentLibReadOnly(): Boolean {
-        if (fileTab.pathState.atRoot) return false
-        val libId = fileTab.pathState.path.trimStart('/').substringBefore('/')
-        return mLibs.firstOrNull { it.id == libId }?.readOnly == true
-    }
 
-    /** 统一的「更多」动作面板:改用 Sheet 视觉(拖动条 + 圆角卡片行),替代默认 PopupMenu 的突兀样式。 */
-    private fun showActionSheet(title: String?, actions: List<Pair<String, () -> Unit>>) {
-        sheets.show {
-            ActionSheet(
-                ActionSheetState(
-                    title = title ?: "操作",
-                    items = actions.map { (label, action) ->
-                        ActionItem(
-                            label = label,
-                            destructive = label.startsWith("删除") || label.startsWith("清空") || label.contains("移除"),
-                            onClick = action,
-                        )
-                    },
-                ),
-                onDismiss = { sheets.dismiss() },
-            )
-        }
-    }
 
     // ---------- TabHost:跨 Tab 共享能力(Phase A3b) ----------
 
