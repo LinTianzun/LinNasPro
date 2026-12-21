@@ -1,3 +1,12 @@
+## 服务端 2.0.25 / Web 2.5.86 / Android 2.4.113（2026-12-21）
+
+- **大文件拆分第四批（纯重构，无行为变更）**：
+  - **Web**：`VaultView.vue` 2584→2366 行，键盘导航（条目列表与根卡两组 `useHotkeys`、光标移动 / 返回 / 上钻）抽到 `useVaultKeyboard.ts`，初始化 / 解锁 / 改密 / 旧容器迁移 / 新建文件夹 / 删除抽到 `useVaultSession.ts`；`BrowseView.vue` 2535→2465 行，目录键盘导航 / Ctrl+L 跳转快捷键 / 列头排序切换抽到 `useBrowseKeyboard.ts`；`PlayerModal.vue` 1402→1331 行，进度条悬停画面预览（悬停时间、防抖截图、序号防串帧、清理）抽到 `usePlayerSeekPreview.ts`。
+  - **Web 守卫**：`vaultViewSplitGuard` 行数上限收紧到 2400、`browseViewSplitGuard` 收紧到 2500，并各新增新文件的防回抄断言；新增 `playerModalSplitGuard.test.ts`（上限 1360）。
+  - **Android**：`ImageActivity.kt` 972→868 行，保存到 SAF 目录与分享（含 `prepareShareUri`）抽到 `ImageShareActions.kt`（`ImageActivity` 扩展函数），`urls`/`names`/`currentIndex`/`httpClient`/`isHttp`/`sanitize`/`toast` 放宽为 internal；`ImageComposeGuardTest` 行数上限收紧到 880 并新增保存/分享外移防回抄断言。
+- **测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **128 文件 / 989 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest`（1178 例）全绿、`:app:lintDebug` 通过。
+- **版本与发版**：服务端 **2.0.25**、Web **2.5.86**、Android **2.4.113（versionCode 324）**；产物 `release/linNasPro-server-2.0.25-windows-amd64.exe` 与 `release/linNasPro-2.4.113-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.25` 标签。
+- **剩余大文件（后续可继续）**：Web `SpaceView.vue` 1536、`PlayerModal.vue` 1331、`SearchView.vue` 896、`SpaceConversations.vue` 882、`MusicView.vue` 773；Android `PlayerController.kt` 1012、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716、`ClientAdmin.kt` 713；服务端 Go 文件内聚度高，优先级最低。
 ## 服务端 2.0.24 / Web 2.5.85 / Android 2.4.112（2026-12-21）
 
 - **大文件拆分第三批（纯重构，无行为变更）**：

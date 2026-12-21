@@ -1,10 +1,19 @@
 {
-  "versionName": "2.4.112",
-  "versionCode": 323,
-  "file": "linNasPro-2.4.112-release.apk",
-  "sha256": "a038d0ce6b70aebf9eed286857ed217763e0a528eae4390753db6e936b6b44c6",
-  "notes": "**大文件拆分第三批（纯重构，无行为变更）**：\n**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 985 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。\n**版本与发版**：服务端 **2.0.24**、Web **2.5.85**、Android **2.4.112（versionCode 323）**；产物 `release/linNasPro-server-2.0.24-windows-amd64.exe` 与 `release/linNasPro-2.4.112-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.24` 标签。\n**剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`PlayerModal.vue` 1402、`SearchView.vue` 896、`SpaceConversations.vue` 882、`MusicView.vue` 773；Android `PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716、`ClientAdmin.kt` 713；服务端 Go 文件内聚度高，优先级最低。",
+  "versionName": "2.4.113",
+  "versionCode": 324,
+  "file": "linNasPro-2.4.113-release.apk",
+  "sha256": "7cdffe179d6bceccb43920607577edca6a191ac88a9635b1d9efe7410e7b3819",
+  "notes": "**大文件拆分第四批（纯重构，无行为变更）**：\n**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **128 文件 / 989 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest`（1178 例）全绿、`:app:lintDebug` 通过。\n**版本与发版**：服务端 **2.0.25**、Web **2.5.86**、Android **2.4.113（versionCode 324）**；产物 `release/linNasPro-server-2.0.25-windows-amd64.exe` 与 `release/linNasPro-2.4.113-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.25` 标签。\n**剩余大文件（后续可继续）**：Web `SpaceView.vue` 1536、`PlayerModal.vue` 1331、`SearchView.vue` 896、`SpaceConversations.vue` 882、`MusicView.vue` 773；Android `PlayerController.kt` 1012、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716、`ClientAdmin.kt` 713；服务端 Go 文件内聚度高，优先级最低。",
   "history": [
+    {
+      "version": "2.4.113",
+      "notes": [
+        "**大文件拆分第四批（纯重构，无行为变更）**：",
+        "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **128 文件 / 989 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest`（1178 例）全绿、`:app:lintDebug` 通过。",
+        "**版本与发版**：服务端 **2.0.25**、Web **2.5.86**、Android **2.4.113（versionCode 324）**；产物 `release/linNasPro-server-2.0.25-windows-amd64.exe` 与 `release/linNasPro-2.4.113-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.25` 标签。",
+        "**剩余大文件（后续可继续）**：Web `SpaceView.vue` 1536、`PlayerModal.vue` 1331、`SearchView.vue` 896、`SpaceConversations.vue` 882、`MusicView.vue` 773；Android `PlayerController.kt` 1012、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716、`ClientAdmin.kt` 713；服务端 Go 文件内聚度高，优先级最低。"
+      ]
+    },
     {
       "version": "2.4.112",
       "notes": [
@@ -108,16 +117,6 @@
         "**Android 2.4.102（versionCode 313）**：① 会话首页去掉右上角样式（主题）切换按钮；② 聊天页右侧消息行改为整行占满，发出的消息头像贴屏幕右边缘，不再在右侧留空缺；③ 输入区移除与「上传」重叠的图片按钮，仅保留上传（系统文档选择器可选图片、文件等任意附件）；④ 返回手势逐层回退并接入预测性返回：聊天页先退多选 / 搜索 / 引用，再退回会话首页；收藏 / 归档 Tab 先回会话 Tab；仅首页会话 Tab 才交给系统退出。跟手位移、松手取消回弹，并增加首页 ↔ 聊天页横滑转场；⑤ 收藏 / 归档对齐 Web：收藏页不再跳过「我的设备」空会话 id，切到收藏 Tab 实时向服务端刷新，加载失败展示原因与重试入口；收藏与归档卡片补发言人 / 时间元信息；归档支持单条导出 Markdown、全部导出 JSON、删除后可撤销；⑥ 聊天「更多」新增「会话文件」入口（对齐 Web 顶栏文件），收藏归档入口统一跳转首页收藏 Tab；会话菜单补齐重命名 / 退出 / 删除；⑦ 修复聊天「更多」里「折叠系统消息」开关此前无效的问题。",
         "**测试**：Web Vitest **124 文件 / 956 例**全绿、`npm run lint` 0 error、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` 全绿、`:app:lintDebug` 通过；Go `go test ./...` / `go vet ./...` 全绿。",
         "**版本与发版**：服务端 **2.0.14**、Web **2.5.75**、Android **2.4.102（versionCode 313）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.14-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.102-release.apk` 与 `.sha256`、`android-version.json`。服务端行为无改动，仅版本号与内嵌 UI 更新。"
-      ]
-    },
-    {
-      "version": "2.4.101",
-      "notes": [
-        "对话空间按新 Android 原型重做：打开先进入「会话 / 收藏 / 归档」三 Tab 首页，点击会话卡片进入独立聊天页，返回后会话列表状态保持。",
-        "聊天页补齐搜索筛选（全部 / 文本 / 图片 / 链接 / 收藏）、命中计数与上下跳转、置顶条、多选工具条、日期分隔与消息生命周期状态；输入区支持敏感凭据提示、转入保险箱、落盘路径 pill、回复预览、`@` 候选联想与阅后即焚。",
-        "收藏走服务端 `starred=1` 全历史查询；归档按会话本机持久化并支持导出 / 重命名 / 删除；会话更多、聊天更多、落盘信息、成员、归档查看器、引用树与合并转发面板按原型重做，成员弹窗接入真实在线设备状态。",
-        "合并转发 / 保险箱 / 引用树高级入口本期为 UI + 提示，服务端语义未改。",
-        "测试：`:app:testDebugUnitTest` **1140 例**全绿（新增 `SpacePrototypeLogicTest` 7 例与颜色 / i18n / 拆分守卫）；`:app:lintDebug` 恢复通过（补齐 `QualityFilters.kt` 缺失的 Media3 `@file:OptIn`，消除 10 处 `UnsafeOptInUsageError` 假错误）；`:app:assembleRelease` 通过并产出正式 APK。"
       ]
     }
   ]
