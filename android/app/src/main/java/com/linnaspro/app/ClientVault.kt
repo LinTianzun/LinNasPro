@@ -136,6 +136,12 @@ internal data class VaultTempJob(
     val url: String = "",
     val bytes: Long = 0L,
     val error: String = "",
+    /** 排队中任务的位次(1 = 下一个拿到并发槽) */
+    val queuePosition: Int = 0,
+    /** 运行中导出速率(字节/秒) */
+    val speedBps: Long = 0L,
+    /** 预计剩余秒数 */
+    val etaSeconds: Int = 0,
 ) {
     val isDone: Boolean get() = state == "done"
     val isActive: Boolean get() = state == "pending" || state == "running"
@@ -154,6 +160,9 @@ internal fun parseVaultTempJob(text: String): VaultTempJob = try {
         url = o.optString("url"),
         bytes = o.optLong("bytes"),
         error = o.optString("error"),
+        queuePosition = o.optInt("queuePosition").coerceAtLeast(0),
+        speedBps = o.optLong("speedBps").coerceAtLeast(0L),
+        etaSeconds = o.optInt("etaSeconds").coerceAtLeast(0),
     )
 } catch (_: Exception) {
     VaultTempJob()

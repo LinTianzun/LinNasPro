@@ -99,6 +99,8 @@ class PlayerUiState {
 
     /** 保险箱临时源异步导出进度(0-100);-1 表示当前没有导出任务,中央气泡显示取消提示。 */
     var vaultExportPercent by mutableStateOf(-1)
+    /** 导出气泡副文案(排队位次 / 速率 / ETA);为空时气泡只显示百分比。 */
+    var vaultExportNote by mutableStateOf("")
 
     /** 滤镜(T08):本地滑杆参数、应用状态 / 错误 / 请求代号,以及本集弱网提示是否已展示。 */
     var filterParams by mutableStateOf(defaultFilterParams())

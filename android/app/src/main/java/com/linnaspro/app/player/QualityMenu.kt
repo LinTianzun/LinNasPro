@@ -184,6 +184,7 @@ internal fun PlayerController.resetQualityForPlayback() {
     uiState.qualitySwitchingTo = ""
     uiState.qualitySwitchError = ""
     uiState.vaultExportPercent = -1
+    uiState.vaultExportNote = ""
     // T08:换集时清掉上一集的滤镜参数、应用状态与弱网提示标记。
     uiState.filterParams = defaultFilterParams()
     uiState.filterApplying = false

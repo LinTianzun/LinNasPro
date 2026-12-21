@@ -2418,6 +2418,9 @@
     <string name="ui_playback_local_cache_failed_online">本地缓存播放失败，改用在线播放</string>
     <string name="ui_playback_vault_preparing">视频需要转码，正在导出保险箱临时源，请稍候…</string>
     <string name="ui_playback_vault_export_progress">正在导出临时源 %1$d%%（轻触取消）</string>
+    <string name="ui_playback_vault_export_progress_detail">正在导出临时源 %1$d%%（%2$s，轻触取消）</string>
+    <string name="ui_playback_vault_export_queue">排队第 %1$d 位</string>
+    <string name="ui_playback_vault_export_eta">剩余 %1$s</string>
     <string name="ui_playback_vault_export_cancelled">已取消导出</string>
     <string name="space_link_copied">已复制链接</string>
     <string name="space_action_copy_link">复制链接</string>

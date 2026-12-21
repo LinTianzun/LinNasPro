@@ -26,6 +26,8 @@ object PlayerHttp {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            // 局域网瞬断(切 WiFi / 休眠唤醒)后自动重试一次建连,减少播放失败。
+            .retryOnConnectionFailure(true)
             // 跨主机重定向时剥掉凭据头:先剥,再(仅对自家 host)补令牌。
             .addInterceptor(crossHostCredentialStripInterceptor())
             // 重定向的每一跳都要再剥一次(见文件头说明)。

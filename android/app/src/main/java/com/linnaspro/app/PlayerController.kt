@@ -52,6 +52,7 @@ import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -448,10 +449,16 @@ class PlayerController(internal val host: PlayerHost) {
             .setUpstreamDataSourceFactory(DefaultDataSource.Factory(context, httpFactory))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val p = ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSource))
+            .setMediaSourceFactory(
+                // 网络瞬断重试 5 次(默认 3 次),减少局域网抖动直接报播放失败。
+                DefaultMediaSourceFactory(cacheDataSource)
+                    .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(5)),
+            )
             .setLoadControl(
+                // 局域网起播优先:起播/重缓冲门槛压到 0.7s / 1.5s,最多预读 60s;
+                // 原 2s / 4s 的起播与卡顿恢复门槛在转码流上会多等一个关键帧间隔。
                 DefaultLoadControl.Builder()
-                    .setBufferDurationsMs(15_000, 45_000, 2_000, 4_000)
+                    .setBufferDurationsMs(8_000, 60_000, 700, 1_500)
                     .setPrioritizeTimeOverSizeThresholds(true)
                     .build(),
             )

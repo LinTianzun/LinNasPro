@@ -392,7 +392,11 @@ private fun BoxScope.HintLayer(ui: PlayerUiState, onCancelVaultExport: () -> Uni
     val exportPercent = ui.vaultExportPercent
     val exporting = exportPercent >= 0
     val text = if (exporting) {
-        stringResource(R.string.ui_playback_vault_export_progress, exportPercent)
+        if (ui.vaultExportNote.isNotBlank()) {
+            stringResource(R.string.ui_playback_vault_export_progress_detail, exportPercent, ui.vaultExportNote)
+        } else {
+            stringResource(R.string.ui_playback_vault_export_progress, exportPercent)
+        }
     } else {
         ui.hint
     } ?: return

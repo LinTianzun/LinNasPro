@@ -86,26 +86,34 @@ class VaultTranscodeFallbackTest {
 
     @Test
     fun `保险箱导出改为异步任务,轮询进度并可取消`() {
-        val src = readMain("PlayerProgressTranscode.kt")
+        // 2.4.106:导出任务生命周期拆到 PlayerVaultExport.kt(PlayerProgressTranscode 只留媒体装载)。
+        val src = readMain("PlayerVaultExport.kt")
         val start = src.indexOf("internal fun PlayerController.startVaultTranscode(")
-        val end = src.indexOf("private suspend fun PlayerController.cancelRemoteVaultExport(")
-        assertTrue("找不到 startVaultTranscode / cancelRemoteVaultExport", start >= 0 && end > start)
-        val body = src.substring(start, end)
-        assertTrue("必须通过异步接口建任务", body.contains("client.vaultTempStart(vt, rel)"))
-        assertTrue("必须轮询任务进度", body.contains("client.vaultTempStatus(vt, jobId)"))
-        assertTrue("完成时必须取 url", body.contains("temp = st.url"))
+        assertTrue("找不到 startVaultTranscode", start >= 0)
+        val body = src.substring(start)
+        assertTrue("必须通过异步接口建任务", src.contains("client.vaultTempStart(vt, rel)"))
+        assertTrue("必须轮询任务进度", src.contains("client.vaultTempStatus(vt, jobId)"))
+        assertTrue("完成时必须取 url", src.contains("st.url"))
         assertTrue("进度要写到 UI 状态供气泡显示", body.contains("uiState.vaultExportPercent"))
-        assertTrue("切走 / 退出时必须通知服务端取消任务", body.contains("cancelRemoteVaultExport(vt, jobId)"))
+        assertTrue("切走 / 退出时必须通知服务端取消任务", src.contains("cancelRemoteVaultExport(vt, jobId)"))
         assertTrue("远端取消实现需调用服务端取消接口", src.contains("client.vaultTempCancel(vt, jobId)"))
         assertTrue("应提供用户主动取消入口", src.contains("internal fun PlayerController.cancelVaultExport()"))
+        assertTrue("失败后自动重试一次", body.contains("while (attempt < 2"))
+        assertTrue("进度气泡支持速率 / ETA 副文案", body.contains("uiState.vaultExportNote"))
         val client = readMain("ClientVault.kt")
         assertTrue(
             "ClientVault 需提供异步三件套",
             client.contains("vaultTempStart") && client.contains("vaultTempStatus") && client.contains("vaultTempCancel"),
         )
-        assertTrue("切换视频时作废旧导出", src.contains("cancelVaultExportJob()"))
+        val progressSrc = readMain("PlayerProgressTranscode.kt")
+        assertTrue("切换视频时作废旧导出", progressSrc.contains("cancelVaultExportJob()"))
         val root = readMain("ui/player/PlayerRoot.kt")
-        assertTrue("导出进度气泡需可轻触取消", root.contains("R.string.ui_playback_vault_export_progress") && root.contains("onClick = onCancelVaultExport"))
+        assertTrue(
+            "导出进度气泡需可轻触取消",
+            root.contains("R.string.ui_playback_vault_export_progress") &&
+                root.contains("R.string.ui_playback_vault_export_progress_detail") &&
+                root.contains("onClick = onCancelVaultExport"),
+        )
     }
 
     @Test
