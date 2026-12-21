@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 /**
@@ -13,8 +13,8 @@ describe('ComboView split guard: useComboFlat / useComboDrag / useComboMorePop',
   const drag = readFileSync(new URL('./useComboDrag.ts', import.meta.url), 'utf8')
   const more = readFileSync(new URL('./useComboMorePop.ts', import.meta.url), 'utf8')
 
-  it('ComboView.vue 行数上限 1470(拆完 1444,只减不增)', () => {
-    expect(src.split('\n').length).toBeLessThanOrEqual(1470)
+  it('ComboView.vue 行数上限 1010(样式外移后 1005,只减不增)', () => {
+    expect(src.split('\n').length).toBeLessThanOrEqual(1010)
   })
 
   it('ComboView 通过三个组合式取展平 / 拖拽 / 更多菜单', () => {
@@ -63,6 +63,12 @@ describe('ComboView split guard: useComboFlat / useComboDrag / useComboMorePop',
     for (const name of ['moreOpen', 'morePopStyle', 'toggleMore', 'closeMore', 'runMore']) {
       expect(more).toMatch(new RegExp(`\\b${name}\\b`))
     }
+  })
+
+  it('ComboView 的 scoped 样式已外移到 comboView.css(防回抄)', () => {
+    expect(src).toContain('<style scoped src="./comboView.css"></style>')
+    expect(src).not.toContain('<style scoped>')
+    expect(existsSync(new URL('./comboView.css', import.meta.url))).toBe(true)
   })
 
   it('ComboView 不得回抄展平实现', () => {
