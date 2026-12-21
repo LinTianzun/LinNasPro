@@ -13,17 +13,35 @@ describe('SpaceView split guard: useSpaceSearch / useSpaceFiles / useSpaceBatch'
   const files = readFileSync(new URL('./useSpaceFiles.ts', import.meta.url), 'utf8')
   const batch = readFileSync(new URL('./useSpaceBatch.ts', import.meta.url), 'utf8')
 
-  it('SpaceView.vue 行数上限 1800(拆完 1774,只减不增)', () => {
-    expect(src.split('\n').length).toBeLessThanOrEqual(1800)
+  it('SpaceView.vue 行数上限 1600(2026-12-21 再拆输入区与落盘目录后 1536,只减不增)', () => {
+    expect(src.split('\n').length).toBeLessThanOrEqual(1600)
   })
 
-  it('SpaceView 通过三个组合式取状态', () => {
+  it('SpaceView 通过组合式取状态(含输入区与落盘目录)', () => {
     expect(src).toContain("from './useSpaceSearch'")
     expect(src).toContain("from './useSpaceFiles'")
     expect(src).toContain("from './useSpaceBatch'")
+    expect(src).toContain("from './useSpaceComposer'")
+    expect(src).toContain("from './useSpaceDropDir'")
     expect(search).toContain('export function useSpaceSearch')
     expect(files).toContain('export function useSpaceFiles')
     expect(batch).toContain('export function useSpaceBatch')
+  })
+
+  it('useSpaceComposer / useSpaceDropDir 不把实现回抄回视图', () => {
+    const composer = readFileSync(new URL('./useSpaceComposer.ts', import.meta.url), 'utf8')
+    const drop = readFileSync(new URL('./useSpaceDropDir.ts', import.meta.url), 'utf8')
+    expect(composer).toContain('export function useSpaceComposer')
+    for (const name of ['sendText', 'uploadAndSend', 'retryFailed', 'discardFailed', 'beginReply', 'onDrop', 'onPaste']) {
+      expect(composer).toMatch(new RegExp(`\\b${name}\\b`))
+      expect(src).not.toMatch(new RegExp(`(async )?function ${name}\\b`))
+    }
+    expect(drop).toContain('export function useSpaceDropDir')
+    for (const name of ['loadDropDir', 'loadDropDirs', 'openDropEdit', 'createDropSubdir', 'saveDropDir']) {
+      expect(drop).toMatch(new RegExp(`\\b${name}\\b`))
+      expect(src).not.toMatch(new RegExp(`(async )?function ${name}\\b`))
+    }
+    expect(src).not.toContain('async function uploadAndSend')
   })
 
   it('useSpaceSearch 的关键符号都在 return 里', () => {

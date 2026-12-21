@@ -11,14 +11,24 @@ describe('VaultView split guard: useVaultFlat', () => {
   const src = readFileSync(new URL('./VaultView.vue', import.meta.url), 'utf8')
   const flat = readFileSync(new URL('./useVaultFlat.ts', import.meta.url), 'utf8')
 
-  it('VaultView.vue 行数上限 3900(拆完 3841,只减不增)', () => {
-    expect(src.split('\n').length).toBeLessThanOrEqual(3900)
+  it('VaultView.vue 行数上限 2700(2026-12-21 样式外移 + 拆 useVaultRoots 后 2584,只减不增)', () => {
+    expect(src.split('\n').length).toBeLessThanOrEqual(2700)
   })
 
-  it('VaultView 通过 useVaultFlat 取平铺清单状态', () => {
+  it('VaultView 通过 useVaultFlat / useVaultRoots 取状态,样式外移到 vaultView.css', () => {
     expect(src).toContain("from './useVaultFlat'")
     expect(src).toContain('useVaultFlat({ vault, scope, flatError })')
     expect(flat).toContain('export function useVaultFlat')
+    expect(src).toContain("from './useVaultRoots'")
+    expect(src).toContain('useVaultRoots({')
+    expect(src).toContain('<style scoped src="./vaultView.css"></style>')
+    const roots = readFileSync(new URL('./useVaultRoots.ts', import.meta.url), 'utf8')
+    for (const name of ['loadRoots', 'loadRoots', 'rootDir', 'selectRoot', 'pickRoot', 'moveRootSelection', 'rootUsageText', 'rootPct', 'isRootOverview']) {
+      expect(roots).toMatch(new RegExp(`\\b${name}\\b`))
+    }
+    for (const fn of ['loadRoots', 'rootDir', 'selectRoot', 'pickRoot', 'moveRootSelection', 'rootUsageText', 'rootPct']) {
+      expect(src).not.toMatch(new RegExp(`(async )?function ${fn}\\b`))
+    }
   })
 
   it('useVaultFlat 的关键符号都在 return 里', () => {

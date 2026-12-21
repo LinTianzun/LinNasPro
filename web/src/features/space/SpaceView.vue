@@ -19,11 +19,8 @@ import SpaceMembersModal from './SpaceMembersModal.vue'
 import {
   conversations,
   deleteSpaceDropFile,
-  getSpaceDropDir,
   getSpaceMessage,
-  listSpaceDropDirs,
   listSpaceMessages,
-  mkdirSpaceDropDir,
   openSpaceEvents,
   pinSpaceMessage,
   readCursor,
@@ -31,15 +28,11 @@ import {
   recallSpaceMessage,
   restoreSpaceDropFile,
   restoreSpaceMessage,
-  sendSpaceMessage,
-  setSpaceDropDir,
   softDeleteSpaceMessage,
   spacePeers,
   starSpaceMessage,
-  uploadSpaceAttachment,
   type SpaceAttachment,
   type SpaceConversation,
-  type SpaceDropDirEntry,
   type SpaceMessage,
   type SpacePeerAccount,
   type SpacePeerDevice,
@@ -48,7 +41,6 @@ import { fmtTime, fileIcon } from '@/lib/format'
 import { highlightParts } from '@/lib/highlight'
 import {
   isImageAttachment,
-  clientIdForDevice,
   isMine,
   maxSeq,
   mergeMessages,
@@ -70,12 +62,9 @@ import {
 } from './spaceModel'
 import { formatFileSize, thumbUrlOf } from './spaceFiles'
 import {
-  convKey,
-  loadConvDropDirs,
   loadPrefs,
   mentionsMe,
   resetSpaceLocalState,
-  saveConvDropDir,
   savePrefs,
   SEARCH_FILTERS,
   type SpaceArchive,
@@ -83,6 +72,8 @@ import {
 import { useSpaceArchives } from './useSpaceArchives'
 import { useSpaceBatch } from './useSpaceBatch'
 import { useSpaceClipboard } from './useSpaceClipboard'
+import { useSpaceComposer, type FailedSend } from './useSpaceComposer'
+import { useSpaceDropDir } from './useSpaceDropDir'
 import { useSpaceDelivery } from './useSpaceDelivery'
 import { useSpaceFiles } from './useSpaceFiles'
 import { useSpaceMentions } from './useSpaceMentions'
@@ -244,17 +235,6 @@ const deleting = ref(false)
 
 /** 引用回复 */
 const replyTarget = ref<SpaceMessage | null>(null)
-
-/** 发送失败待重试条目(沿用同一 clientId,服务端幂等) */
-interface FailedSend {
-  clientId: string
-  text: string
-  replyTo?: number
-  attachmentIds?: string[]
-  file?: File
-  error: string
-  busy?: boolean
-}
 const failed = ref<FailedSend[]>([])
 
 const nearBottom = ref(true)
@@ -515,113 +495,32 @@ const drawerDevices = computed<DrawerDevice[]>(() => {
   }
   return list
 })
-/** 账号级落盘目录(服务端真实配置);读取失败时回落到展示默认值。 */
-const dropDir = ref('Chat/my_device')
-const dropPath = computed(() => `/Storage/${dropDir.value}/`)
-/** 输入区上方 pill 文案（对齐设计稿：附件落盘: 默认存储库 / Chat/my_device）。 */
-const dropPillText = computed(() => `默认存储库 / ${dropDir.value}`)
-const dropEditOpen = ref(false)
-const dropSaving = ref(false)
-// 目录选择器状态：在落盘根下浏览子目录并选择，不再手输路径。
-const dropBrowsePath = ref('')
-const dropBrowseParent = ref('')
-const dropBrowseRoot = ref(true)
-const dropBrowseBase = ref('space/drop')
-const dropBrowseDirs = ref<SpaceDropDirEntry[]>([])
-const dropBrowseLoading = ref(false)
-const dropBrowseErr = ref('')
-const dropSelected = ref('')
-const dropNewName = ref('')
-const dropCreating = ref(false)
-/** 面包屑：把当前浏览路径按 / 拆开，逐段可点。 */
-const dropCrumbs = computed(() => {
-  const segs = dropBrowsePath.value ? dropBrowsePath.value.split('/') : []
-  return segs.map((name, i) => ({ name, path: segs.slice(0, i + 1).join('/') }))
-})
-
-const convDropDirs = ref<Record<string, string>>(loadConvDropDirs())
-async function loadDropDir(): Promise<void> {
-  try {
-    const r = await getSpaceDropDir()
-    dropDir.value = convDropDirs.value[convKey(activeConvId.value)] || r.dir || r.default || 'Chat/my_device'
-  } catch {
-    // 旧服务端没有该接口时保留默认值,不影响其它功能。
-  }
-}
-
-async function loadDropDirs(path = ''): Promise<void> {
-  dropBrowseLoading.value = true
-  dropBrowseErr.value = ''
-  try {
-    const r = await listSpaceDropDirs(path)
-    dropBrowsePath.value = r.path || ''
-    dropBrowseParent.value = r.parent || ''
-    dropBrowseRoot.value = !!r.root
-    dropBrowseBase.value = r.base || 'space/drop'
-    dropBrowseDirs.value = r.dirs ?? []
-    if (!r.path && !dropSelected.value) dropSelected.value = r.current || dropDir.value
-  } catch (e) {
-    dropBrowseErr.value = errText(e, '读取目录失败')
-    dropBrowseDirs.value = []
-  } finally {
-    dropBrowseLoading.value = false
-  }
-}
-
-function openDropEdit(): void {
-  dropSelected.value = dropDir.value
-  dropNewName.value = ''
-  dropEditOpen.value = true
-  void loadDropDirs('')
-}
-
-function pickDropDir(path: string): void {
-  dropSelected.value = path
-}
-
-function enterDropDir(path: string): void {
-  dropSelected.value = path
-  void loadDropDirs(path)
-}
-
-async function createDropSubdir(): Promise<void> {
-  const name = dropNewName.value.trim()
-  if (!name || dropCreating.value) return
-  const dir = dropBrowsePath.value ? `${dropBrowsePath.value}/${name}` : name
-  dropCreating.value = true
-  try {
-    await mkdirSpaceDropDir(dir)
-    dropNewName.value = ''
-    dropSelected.value = dir
-    toast(`已新建目录 ${dir}`, 'ok')
-    await loadDropDirs(dropBrowsePath.value)
-  } catch (e) {
-    toast(errText(e, '新建目录失败'), 'err')
-  } finally {
-    dropCreating.value = false
-  }
-}
-
-function resetDropDefault(): void {
-  dropSelected.value = 'Chat/my_device'
-}
-
-async function saveDropDir(): Promise<void> {
-  if (dropSaving.value) return
-  dropSaving.value = true
-  try {
-    const r = await setSpaceDropDir((dropSelected.value || '').trim())
-    saveConvDropDir(activeConvId.value, r.dir)
-    convDropDirs.value = loadConvDropDirs()
-    dropDir.value = r.dir
-    dropEditOpen.value = false
-    toast('落盘目录已更新', 'ok')
-  } catch (e) {
-    toast(errText(e, '保存落盘目录失败'), 'err')
-  } finally {
-    dropSaving.value = false
-  }
-}
+/** 附件落盘目录选择器（目录浏览 / 新建 / 保存，实现拆到 useSpaceDropDir）。 */
+const {
+  dropPath,
+  dropPillText,
+  dropEditOpen,
+  dropSaving,
+  dropBrowsePath,
+  dropBrowseParent,
+  dropBrowseRoot,
+  dropBrowseBase,
+  dropBrowseDirs,
+  dropBrowseLoading,
+  dropBrowseErr,
+  dropSelected,
+  dropNewName,
+  dropCreating,
+  dropCrumbs,
+  loadDropDir,
+  loadDropDirs,
+  openDropEdit,
+  pickDropDir,
+  enterDropDir,
+  createDropSubdir,
+  resetDropDefault,
+  saveDropDir,
+} = useSpaceDropDir({ activeConvId, errText })
 const archivedBytes = computed(() => drawerFiles.value.reduce((n, f) => n + f.size, 0))
 const retentionDays = 90
 const quotaBytes = computed(() => 0)
@@ -674,19 +573,6 @@ function applySlash(cmd: string): void {
     draft.value = s
     void nextTick(() => draftEl.value?.focus())
   }
-}
-
-// 拖拽 / 粘贴上传
-const dragOver = ref(false)
-function onDrop(e: DragEvent): void {
-  dragOver.value = false
-  const files = Array.from(e.dataTransfer?.files ?? [])
-  for (const f of files) void uploadAndSend(f)
-}
-function onPaste(e: ClipboardEvent): void {
-  const files = Array.from(e.clipboardData?.files ?? [])
-  const images = files.filter((f) => f.type.startsWith('image/'))
-  for (const f of images) void uploadAndSend(f)
 }
 
 function selectAllMessages(): void {
@@ -950,6 +836,21 @@ function applySent(m: SpaceMessage) {
   void reportRead(cursor.value)
 }
 
+const { dragOver, sendText, pickFiles, onFilesPicked, retryFailed, discardFailed, beginReply, onDrop, onPaste } = useSpaceComposer({
+  draft,
+  sending,
+  replyTarget,
+  uploading,
+  failed,
+  fileInput,
+  draftEl,
+  myDeviceId,
+  convParam,
+  applySent,
+  errText,
+})
+
+
 /** Enter 发送；输入法组合期（中文候选）直接放行，避免误发半句。 */
 function onComposerEnter(e: KeyboardEvent): void {
   if (e.isComposing || e.keyCode === 229) return
@@ -959,107 +860,6 @@ function onComposerEnter(e: KeyboardEvent): void {
   else void sendText()
 }
 
-async function sendText() {
-  const text = draft.value.trim()
-  if (!text || sending.value) return
-  const clientId = clientIdForDevice(myDeviceId)
-  const replyTo = replyTarget.value?.seq
-  sending.value = true
-  try {
-    const m = await sendSpaceMessage({ text, clientId, replyTo, conv: convParam() })
-    draft.value = ''
-    replyTarget.value = null
-    applySent(m)
-  } catch (e) {
-    failed.value.push({ clientId, text, replyTo, error: errText(e, '发送失败') })
-  } finally {
-    sending.value = false
-  }
-}
-
-function pickFiles() {
-  fileInput.value?.click()
-}
-
-async function onFilesPicked(e: Event) {
-  const input = e.target as HTMLInputElement
-  const files = Array.from(input.files ?? [])
-  input.value = ''
-  for (const f of files) {
-    await uploadAndSend(f)
-  }
-}
-
-/** 上传一个文件,完成后自动作为一条消息发出(可带上输入框里的文字)。 */
-async function uploadAndSend(file: File) {
-  if (uploading.value) {
-    toast('请等待当前文件上传完成', 'info')
-    return
-  }
-  const clientId = clientIdForDevice(myDeviceId)
-  const text = draft.value.trim()
-  const replyTo = replyTarget.value?.seq
-  uploading.value = { name: file.name, pct: 0 }
-  let att: SpaceAttachment | null = null
-  try {
-    att = await uploadSpaceAttachment(file, (p) => {
-      if (uploading.value) uploading.value.pct = p
-    })
-    const m = await sendSpaceMessage({ text, clientId, replyTo, conv: convParam(), attachments: [att.id] })
-    draft.value = ''
-    replyTarget.value = null
-    applySent(m)
-  } catch (e) {
-    failed.value.push({
-      clientId,
-      text,
-      replyTo,
-      attachmentIds: att ? [att.id] : undefined,
-      file: att ? undefined : file,
-      error: errText(e, '上传或发送失败'),
-    })
-  } finally {
-    uploading.value = null
-  }
-}
-
-async function retryFailed(f: FailedSend) {
-  if (f.busy) return
-  f.busy = true
-  try {
-    let ids = f.attachmentIds
-    if (f.file) {
-      const att = await uploadSpaceAttachment(f.file)
-      ids = [att.id]
-      f.attachmentIds = ids
-      f.file = undefined
-    }
-    const m = await sendSpaceMessage({
-      text: f.text,
-      clientId: f.clientId,
-      replyTo: f.replyTo,
-      conv: convParam(),
-      attachments: ids,
-    })
-    failed.value = failed.value.filter((x) => x !== f)
-    if (replyTarget.value && replyTarget.value.seq === f.replyTo) replyTarget.value = null
-    applySent(m)
-  } catch (e) {
-    f.error = errText(e, '重试失败')
-  } finally {
-    f.busy = false
-  }
-}
-
-function discardFailed(f: FailedSend) {
-  failed.value = failed.value.filter((x) => x !== f)
-}
-
-// ---------- 引用回复 / 定位 ----------
-function beginReply(m: SpaceMessage) {
-  replyTarget.value = m
-  void nextTick(() => draftEl.value?.focus())
-}
 
 // ---------- 复制 / 多选（实现拆到 useSpaceClipboard） ----------
 

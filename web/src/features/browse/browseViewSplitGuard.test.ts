@@ -12,14 +12,24 @@ describe('BrowseView split guard: useBrowseTypeView', () => {
   const src = readFileSync(new URL('./BrowseView.vue', import.meta.url), 'utf8')
   const typeView = readFileSync(new URL('./useBrowseTypeView.ts', import.meta.url), 'utf8')
 
-  it('BrowseView.vue 行数上限 3650(拆完 3594,只减不增)', () => {
-    expect(src.split('\n').length).toBeLessThanOrEqual(3650)
+  it('BrowseView.vue 行数上限 2650(2026-12-21 样式外移 + 拆聚合导航/路径跳转后 2537,只减不增)', () => {
+    expect(src.split('\n').length).toBeLessThanOrEqual(2650)
   })
 
-  it('BrowseView 通过 useBrowseTypeView 取跨库按类型视图', () => {
+  it('BrowseView 通过 useBrowseTypeView 取跨库按类型视图,样式与聚合导航/路径跳转已外移', () => {
     expect(src).toContain("from './useBrowseTypeView'")
     expect(src).toContain('useBrowseTypeView({')
     expect(typeView).toContain('export function useBrowseTypeView')
+    expect(src).toContain('<style scoped src="./browseView.css"></style>')
+    expect(src).toContain("from './useBrowseAggNav'")
+    expect(src).toContain('useBrowseAggNav({')
+    expect(src).toContain("from './useBrowseJump'")
+    expect(src).toContain('useBrowseJump({')
+    expect(src).not.toContain('function setAggCursor')
+    expect(src).not.toContain('function moveAggCursor')
+    expect(src).not.toContain('function syncAggDetailQuery')
+    expect(src).not.toContain('async function submitJump')
+    expect(src).not.toContain('function openJump')
   })
 
   it('useBrowseTypeView 的关键符号都在 return 里', () => {

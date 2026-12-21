@@ -26,12 +26,12 @@ const RADIUS_ALLOWED_PX = new Set([1, 2, 3, 5])
 
 /** 允许保留写死命中区尺寸的文件(非交互控件的行高/统计卡/紧凑内联条)。 */
 const HIT_EXEMPT: Record<string, number> = {
-  // .sflat__state / .vault__drill-state:加载与失败态提示行,不是可点击控件
-  'features/vault/VaultView.vue': 1,
+  // .sflat__state / .vault__drill-state:加载与失败态提示行,不是可点击控件(样式 2026-12-21 外移到 vaultView.css)
+  'features/vault/vaultView.css': 1,
   // .tk__stat:统计卡片的固定高度
   'features/tasks/TasksView.vue': 1,
-  // .browse__head-l2--agg:聚合范围工具条行高(横向滚动,行内控件各自有命中区)
-  'features/browse/BrowseView.vue': 1,
+  // .browse__head-l2--agg:聚合范围工具条行高(横向滚动,行内控件各自有命中区;样式外移到 browseView.css)
+  'features/browse/browseView.css': 1,
   // .selbar--inline:紧凑批量条内联按钮,刻意压到 28px(注释约束 ≤36px)
   'features/browse/SelectionBar.vue': 1,
 }
