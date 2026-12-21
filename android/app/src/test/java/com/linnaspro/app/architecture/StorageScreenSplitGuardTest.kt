@@ -25,6 +25,26 @@ class StorageScreenSplitGuardTest {
     }
 
     @Test
+    fun screenFileStaysBoundedAndHostsCoreCards() {
+        val src = read("ui/storage/StorageScreen.kt")
+        val lines = src.lines().size
+        assertTrue("StorageScreen.kt 现为 $lines 行,超过 720 行上限,请把整块 composable 拆到同包文件", lines <= 720)
+        // 建议行与概览类卡片已外移:主文件不得再定义,新文件必须保留实现
+        val moved = listOf("SuggestTextAction", "SuggestRow", "CardHead", "OverviewCard", "DisksCard", "LargeCard")
+        for (fn in moved) {
+            assertFalse("StorageScreen.kt 不得回抄 $fn", src.contains("fun $fn("))
+        }
+        val suggest = read("ui/storage/StorageSuggestComponents.kt")
+        listOf("internal fun SuggestTextAction(", "internal fun SuggestRow(").forEach {
+            assertTrue("StorageSuggestComponents.kt 必须保留 $it", suggest.contains(it))
+        }
+        val overview = read("ui/storage/StorageOverviewCards.kt")
+        listOf("internal fun CardHead(", "internal fun OverviewCard(", "internal fun DisksCard(", "internal fun LargeCard(").forEach {
+            assertTrue("StorageOverviewCards.kt 必须保留 $it", overview.contains(it))
+        }
+    }
+
+    @Test
     fun screenFileCarriesCards() {
         val src = read("ui/storage/StorageScreen.kt")
         assertTrue("必须有 StorageScreen 入口", src.contains("internal fun StorageScreen("))

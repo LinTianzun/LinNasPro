@@ -27,7 +27,7 @@ class FileTabSplitGuardTest {
     @Test
     fun 主文件不得超过上限() {
         val n = mainLines()
-        assertTrue("FileTabController.kt 又长到 $n 行了（上限 1050），请按职责继续拆分", n <= 1050)
+        assertTrue("FileTabController.kt 又长到 $n 行了（上限 820），请按职责继续拆分", n <= 820)
     }
 
     @Test
@@ -63,6 +63,12 @@ class FileTabSplitGuardTest {
                 "fun fmtClock(",
                 "fun fmtRecentTime(",
             ),
+            "FileTabFavorites.kt" to listOf(
+                "fun FileTabController.showFavoritesAndRecents(",
+                "fun FileTabController.showContentSearch(",
+                "internal fun FileTabController.runContentSearch(",
+                "fun FileTabController.showSearchHistory(",
+            ),
         )
         for ((file, keys) in expect) {
             val src = read(file)
@@ -79,6 +85,9 @@ class FileTabSplitGuardTest {
             "fun FileTabController.showSortPopup(",
             "fun FileTabController.showDirPicker(",
             "fun FileTabController.moveToVault(",
+            "fun FileTabController.showFavoritesAndRecents(",
+            "fun FileTabController.showContentSearch(",
+            "fun FileTabController.showSearchHistory(",
         )
         // 主文件里只应有调用（xxx(），不应再出现扩展定义
         val offenders = moved.filter { main.contains(it) }
