@@ -4,6 +4,7 @@
 // 恢复(立即执行)与彻底删除(父组件二次确认)。封面策略=禁用(origPath 可能失效,零请求)。
 import { computed } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import type { AggRow } from './agg'
@@ -54,14 +55,14 @@ const emit = defineEmits<{
     }"
     :data-mode="props.mode"
   >
-    <label class="trash__check">
-      <input
-        type="checkbox"
-        data-testid="trash-check"
-        :checked="props.selected"
-        @change="emit('toggle', props.row.key)"
-      >
-    </label>
+    <LnCheck
+      class="trash__check"
+      data-testid="trash-check"
+      :checked="props.selected"
+      :title="props.selected ? '取消选择' : '选择'"
+      @click.stop
+      @change="emit('toggle', props.row.key)"
+    />
     <span class="trash__name">
       <span class="trash__ic" :data-kind="props.row.isDir ? 'dir' : fileKind(props.row.name)">
         <LnIcon :name="props.row.isDir ? 'folder' : fileIcon(props.row.name, false)" :size="16" />
@@ -99,9 +100,8 @@ const emit = defineEmits<{
 .trash__row.is-cur { outline: 1px solid var(--l-primary); outline-offset: -1px; }
 /* 勾选框默认隐藏:hover / 已选中 / 键盘聚焦才显现,触摸设备常显(与 FileEntry opacity 方案一致)。
    回收站是密集交互行,用 opacity 而非 visibility/display,保持布局列宽稳定、不产生行高跳动。 */
-.trash__check { display: inline-flex; align-items: center; justify-content: center;
+.trash__check { width: 22px; height: 22px; justify-content: center;
   opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
-.trash__check input { width: 15px; height: 15px; accent-color: var(--l-primary); cursor: pointer; }
 .trash__row:hover .trash__check,
 .trash__row.is-sel .trash__check,
 .trash__check:focus-within { opacity: 1; }
@@ -119,7 +119,7 @@ const emit = defineEmits<{
 .trash__size, .trash__time, .trash__remain { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 /* 紧迫度配色/图标/删除线统一由 AggStatusTag 提供,外层只保留栅格里的位置。 */
 .trash__remain { display: inline-flex; align-items: center; min-width: 0; }
-.trash__path { font-size: var(--fs-caption); color: var(--l-text-dim); font-family: ui-monospace, monospace);
+.trash__path { font-size: var(--fs-caption); color: var(--l-text-dim); font-family: ui-monospace, monospace;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trash__ops { display: flex; gap: 6px; justify-content: flex-end; }
 /* 网格模式:紧凑卡片(与原表格行同一份内容/事件,只换排布)。 */
@@ -130,11 +130,12 @@ const emit = defineEmits<{
   min-height: 150px;
   padding: var(--sp-3);
   border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--l-surface);
   align-content: start;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
-.trash__row--grid:hover { border-color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface)); }
+.trash__row--grid:hover { border-color: var(--l-primary); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface)); box-shadow: var(--sh-2); transform: translateY(-1px); }
 .trash__row--grid .trash__check { position: absolute; top: var(--sp-2); right: var(--sp-2); }
 .trash__row--grid .trash__name { gap: var(--sp-2); }
 .trash__row--grid .trash__ic { width: 36px; height: 36px; flex: none; }

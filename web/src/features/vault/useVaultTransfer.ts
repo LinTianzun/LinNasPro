@@ -108,6 +108,12 @@ export function useVaultTransfer(deps: {
     importChosen.value = importAll.value ? [] : importEntries.value.map((e) => e.name)
   }
 
+  function toggleImportOne(name: string) {
+    const i = importChosen.value.indexOf(name)
+    if (i >= 0) importChosen.value.splice(i, 1)
+    else importChosen.value.push(name)
+  }
+
   /** 随手把导入目标同步成当前目录;用户手动改过(输入框编辑)就不再覆盖。 */
   function syncImportDestToCurrent() {
     importDest.value = path.value
@@ -192,7 +198,7 @@ export function useVaultTransfer(deps: {
   return {
     dupOpen, revealDup, dedupePaths,
     importOpen, importPickOpen, importSrc, importDest, importEntries, importChosen, importLoading, importBusy, importAll,
-    openImportFromLib, onImportSrcChosen, toggleImportAll, syncImportDestToCurrent, importDestEdited, startImportFromLib,
+    openImportFromLib, onImportSrcChosen, toggleImportAll, toggleImportOne, syncImportDestToCurrent, importDestEdited, startImportFromLib,
     pickFiles, onFilesChosen, exportEntry, onExportConfirm,
   }
 }

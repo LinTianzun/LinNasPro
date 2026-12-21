@@ -71,7 +71,7 @@ test.describe('我的文件', () => {
     await page.getByTestId('file-entry').filter({ hasText: '2024年春节.mp4' }).getByTestId('entry-check').click()
     await expect(page.getByTestId('selbar')).toContainText('已选 1/3')
 
-    await page.getByTestId('select-all').click()
+    await page.getByTestId('toolbar-select-all').click()
     await expect(page.getByTestId('selbar')).toContainText('已选 3/3')
   })
 
@@ -167,7 +167,7 @@ test.describe('我的文件', () => {
   test('工具条:排序下拉完整可见,窄屏类型筛选收进「筛选」按钮', async ({ page }) => {
     await page.getByTestId('lib-card-lib1').dblclick()
     const label = page.locator('.ftb__sort .ln-select__label')
-    await expect(label).toHaveText('名称')
+    await expect(label).toHaveText('按名称')
     const m = await label.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }))
     expect(m.sw).toBeLessThanOrEqual(m.cw + 1)
     // 宽屏:类型筛选是内联 chips

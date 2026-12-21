@@ -12,6 +12,15 @@ import { useBrowseStore } from '@/stores/browse'
 import type { AggRow } from './agg'
 import type { LsEntry } from '@/api/modules/files'
 
+export interface RowMenuState {
+  items: MenuItem[]
+  x: number
+  y: number
+  sheet: boolean
+  entry?: LsEntry
+  agg?: AggRow
+}
+
 export function useBrowseRowMenu(deps: {
   tasks: { downloadRaw: (vpath: string, name: string, url: string) => Promise<void>; downloadZip: (vpaths: string[], label: string) => Promise<void> }
   narrow: Ref<boolean>
@@ -49,8 +58,8 @@ export function useBrowseRowMenu(deps: {
 }) {
   const store = useBrowseStore()
 
-  /** 行内浮动菜单(定位到点击处) */
-  const rowMenu = ref<{ items: MenuItem[]; x: number; y: number; entry?: LsEntry; agg?: AggRow } | null>(null)
+  /** 行内浮动菜单(定位到点击处);窄屏改为底部上滑动作面板 */
+  const rowMenu = ref<RowMenuState | null>(null)
 
   /** 估算菜单高度:菜单项 40px + 每个分组标题约 27px + 分隔线/内边距,避免贴底被裁切。 */
   function menuHeight(items: MenuItem[]): number {
@@ -58,11 +67,20 @@ export function useBrowseRowMenu(deps: {
     return items.length * 40 + groups * 27 + 28
   }
 
+  /** 窄屏(≤720)用底部动作面板:菜单宽、易点、跟手,不再按鼠标坐标绝对定位。 */
+  function isSheetMode(): boolean {
+    return deps.narrow.value && typeof window !== 'undefined' && window.innerWidth <= 720
+  }
+
   function onRowMenu(e: LsEntry, ev: MouseEvent) {
     const items = deps.rowMenuItems(e)
+    if (isSheetMode()) {
+      rowMenu.value = { items, entry: e, x: 0, y: 0, sheet: true }
+      return
+    }
     const x = Math.min(ev.clientX, window.innerWidth - 210)
     const y = Math.min(ev.clientY, window.innerHeight - menuHeight(items))
-    rowMenu.value = { items, entry: e, x: Math.max(8, x), y: Math.max(8, y) }
+    rowMenu.value = { items, entry: e, x: Math.max(8, x), y: Math.max(8, y), sheet: false }
   }
 
   /** 聚合卡片右上角「⋯」:菜单项按当前范围生成,并顺手把该行选进右侧详情。 */
@@ -70,9 +88,13 @@ export function useBrowseRowMenu(deps: {
     ev.stopPropagation()
     const items = deps.aggMenuItems(r)
     if (items.length === 0) return
+    if (isSheetMode()) {
+      rowMenu.value = { items, agg: r, x: 0, y: 0, sheet: true }
+      return
+    }
     const x = Math.min(ev.clientX, window.innerWidth - 210)
     const y = Math.min(ev.clientY, window.innerHeight - menuHeight(items))
-    rowMenu.value = { items, agg: r, x: Math.max(8, x), y: Math.max(8, y) }
+    rowMenu.value = { items, agg: r, x: Math.max(8, x), y: Math.max(8, y), sheet: false }
   }
 
   function closeRowMenu() {

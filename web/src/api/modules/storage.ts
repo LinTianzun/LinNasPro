@@ -427,3 +427,23 @@ export function indexRefresh(): Promise<{ ok: boolean }> {
 export function invalidateOverview(): void {
   invalidate('overview')
 }
+
+export interface LibUpdateReq {
+  id: string
+  name: string
+  /** 留空表示不改路径;服务端仅在非空时校验并覆盖路径。 */
+  path?: string
+  /** 服务端会整体覆盖只读开关,必须传当前值,否则重命名会把只读库改成可写。 */
+  readOnly?: boolean
+  enabled?: boolean
+  exclude?: string[]
+  mediaHide?: string[]
+}
+
+/** 编辑已有存储库(仅管理员):重命名时请带上当前 readOnly,避免误改只读状态。 */
+export function libUpdate(req: LibUpdateReq): Promise<{ id: string; name: string }> {
+  return api('/api/libs/update', { method: 'POST', body: { path: '', ...req } }).then((r) => {
+    invalidateOverview()
+    return r as { id: string; name: string }
+  })
+}

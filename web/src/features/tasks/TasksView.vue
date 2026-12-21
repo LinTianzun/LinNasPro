@@ -435,7 +435,7 @@ async function run(key: string) {
 .tk__pack-sha {
   flex: 1;
   min-width: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
   overflow: hidden;

@@ -777,19 +777,14 @@ async function submitClear(): Promise<void> {
   place-items: center;
   border-radius: var(--radius-sm);
   color: var(--l-text-dim);
-  background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface) 88%, transparent);
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
+  opacity: 1;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-/* 更多按钮只在鼠标真正移到该行时出现（选中行也不常驻）；键盘焦点与展开态例外。 */
-.spc__row:hover .spc__more,
-.spc__more:focus-visible,
-.spc__more.on { opacity: 1; }
-.spc__row:hover .spc__time { opacity: 0; }
-.spc__more:hover { background: var(--l-surface-high); color: var(--l-text); }
+/* 更多按钮常显:不再等鼠标移到行上才出现;给标题行右侧留出按钮宽度,时间不被遮挡。 */
+.spc__tx-top { padding-right: 22px; }
+.spc__more:hover,
+.spc__more.on { background: var(--l-surface-high); color: var(--l-text); }
 @media (hover: none) {
-  .spc__more { opacity: 1; }
   .spc__time { display: none; }
 }
 

@@ -3,6 +3,7 @@
 // 媒体预览复用站内播放器与看图组件(不再新开标签页)。
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
@@ -1253,7 +1254,7 @@ const { doSetup, doUnlock, doChpw, startMigrate, doMigrate, doMkdir, doDelete } 
 const {
   dupOpen, revealDup, dedupePaths,
   importOpen, importPickOpen, importSrc, importDest, importEntries, importChosen, importLoading, importBusy, importAll,
-  openImportFromLib, onImportSrcChosen, toggleImportAll, importDestEdited, startImportFromLib,
+  openImportFromLib, onImportSrcChosen, toggleImportAll, toggleImportOne, importDestEdited, startImportFromLib,
   pickFiles, onFilesChosen, exportEntry, onExportConfirm,
 } = useVaultTransfer({
   vault, scope, path, sel, dirReturn, flat,
@@ -2170,12 +2171,14 @@ useVaultKeyboard({
         <LnSpinner v-if="addBrowseLoading" />
         <div v-else-if="addBrowseRows.length" class="vpick__list">
           <div v-for="e in addBrowseRows" :key="e.name" class="vpick__row">
-            <input
-              type="checkbox"
+            <LnCheck
+              class="vpick__check"
               :checked="addBrowsePicked.has(addBrowseKey(e))"
               :data-testid="'series-add-pick-' + e.name"
+              :title="e.name"
+              @click.stop
               @change="addBrowseToggle(e)"
-            >
+            />
             <span v-if="e.isDir" class="vpick__name vpick__name--dir" @click="addBrowseEnter(e.name)">
               <LnIcon name="folder" :size="15" />{{ e.name }}
             </span>
@@ -2333,19 +2336,28 @@ useVaultKeyboard({
       <div v-if="importLoading" class="vault__loading-inline"><LnSpinner /></div>
       <template v-else-if="importEntries.length">
         <div class="vault__importbar vault__importbar--check">
-          <label class="vault__importall">
-            <input type="checkbox" :checked="importAll" @change="toggleImportAll" />
+          <LnCheck class="vault__importall" :checked="importAll" @change="toggleImportAll">
             全选({{ importEntries.length }} 项)
-          </label>
+          </LnCheck>
           <span class="vault__importbar-num">{{ importChosen.length }} 项已选</span>
         </div>
         <div class="vault__importlist">
-          <label v-for="e in importEntries" :key="e.name" class="vault__importitem">
-            <input v-model="importChosen" type="checkbox" :value="e.name" />
+          <div
+            v-for="e in importEntries"
+            :key="e.name"
+            class="vault__importitem"
+            @click="toggleImportOne(e.name)"
+          >
+            <LnCheck
+              :checked="importChosen.includes(e.name)"
+              :title="e.name"
+              @click.stop
+              @change="toggleImportOne(e.name)"
+            />
             <LnIcon :name="e.isDir ? 'folder' : fileIcon(e.name, false)" :size="15" />
             <span class="vault__importitem-nm">{{ e.name }}</span>
             <span class="vault__importitem-meta">{{ e.isDir ? '文件夹' : fmtSize(e.size) }}</span>
-          </label>
+          </div>
         </div>
       </template>
       <p v-else class="vault__confirm">选择源文件夹后,在这里勾选要导入的文件或文件夹。</p>

@@ -1,3 +1,17 @@
+## 服务端 2.0.27 / Web 2.5.88 / Android 2.4.113（2026-12-21）
+
+- **Web 聚合页与交互视觉统一（用户 6 条清单）**：
+  - **聚合页卡片 / 筛选条统一**（`AggCard.vue` / `ShareCard.vue` / `TrashRow.vue` / `AggFilterBar.vue` / `ComboView.vue` / `comboView.css` / `browseView.css`）：聚合卡、分享卡、回收站卡、收藏夹卡统一圆角 `--radius-lg` + 悬停抬起 / 阴影 + 淡色渐变封面；`AggFilterBar` 类型胶囊改为无边框 + 选中浅主题底粗字，排序文案统一「按名称 / 按大小 / 按时间」，视图切换改纯图标分段；合集分类 chip 与搜索框同步新工具栏语言。
+  - **全站选中框统一为 `LnCheck`**：新增 `components/ui/LnCheck.vue`（圆角方形 5px + 主色实底对勾 + 半选态 + 键盘焦点圈 + 隐藏原生 input 保留 `.check()` 兼容），替换文件列表/网格、聚合卡、分享卡、回收站、文件与聚合工具栏全选、合集与收藏夹下钻、合集添加、目录选择器、压缩包预览、保险箱浏览/导入/系列添加、分享创建与上传冲突「记住选择」中的原生 checkbox / square 图标 / 圆形 tick；保险箱自有勾选框同步 16px / 5px 圆角。
+  - **「⋯」全部常显**：文件行/网格、聚合卡、会话列表更多按钮不再依赖 hover 才出现（会话行给标题预留按钮宽度，不再悬停隐藏时间）。
+  - **窄屏行菜单改底部动作面板**：新增 `BrowseRowMenu.vue` 从 `BrowseView.vue` 外移，≤720px 时以遮罩 + 底部上滑面板（拖拽把手 / 44px 项高 / 取消按钮 / 安全区 / 减少动效适配）呈现；桌面仍按点击坐标定位。
+  - **存储库卡片「⋯」闭环**（`LibraryGrid.vue` / `api/modules/storage.ts` 新增 `libUpdate`）：管理员卡片右上角常显「⋯」，提供「重命名」（弹窗调用 `POST /api/libs/update`，携带当前 `readOnly` 避免误改只读状态）与「管理存储库」（跳转 `/settings?section=index`）；重命名后同步刷新卡片、详情与侧栏。
+  - **文件夹「包含 N 项」按路径缓存**（`useBrowseDetailExtras.ts` 新增可测 `createDirCountLoader`）：按 vpath 缓存 30s + 并发去重 + 命中缓存同步显示，避免重复选中同一文件夹反复请求 `/api/info`；新增 `useBrowseDetailExtras.test.ts` 3 例。
+  - **工具栏响应式修复**：`FileToolbar.vue` 在主区被详情面板/侧卫挤窄时整体换行（类型筛选一行、搜索排序一行），不再出现子项互相压住或溢出到相邻栏；聚合页头部去掉外层横向滚动。
+- **顺手修复**：清理 `ShareCard.vue` / `TrashRow.vue` / `comboView.css` / `AppLayout.vue` / `settingsPanel.css` / `TasksView.vue` 共 6 处 `monospace);` 多余右括号导致的 CSS 规则失效；文件列表选中态名称样式钩子由不存在的 `.fe__nm` 修正为 `.fe__name`；同步更新 `browse.spec.ts` 的全选入口与排序文案断言。
+- **测试**：Web `vue-tsc -b` 通过、ESLint 0 error（5 既有 warning）、Vitest **130 文件 / 995 例**全绿；样式与拆分守卫全绿；相关 Playwright 用例（`browse-aggregate-consistency.spec.ts` 21 例、`browse.spec.ts` / `combo.spec.ts` / `combo-drill-rows.spec.ts` / `qa-independent-fixes.spec.ts` 受影响用例）通过；`BrowseView.vue` 2478 行、`ComboView.vue` 1001 行、`VaultView.vue` 2377 行。
+- **版本与发版**：服务端 **2.0.27**、Web **2.5.88**（Android 本轮无改动，沿用 2.4.113）；产物 `release/linNasPro-server-2.0.27-windows-amd64.exe`（带 `.sha256`）。
+
 ## 服务端 2.0.26 / Web 2.5.87 / Android 2.4.113（2026-12-21）
 
 - **Web 视觉按参考图整体改造（全部文件 + 保险箱）**：

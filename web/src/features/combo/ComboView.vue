@@ -5,6 +5,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
@@ -746,10 +747,9 @@ async function deleteCombo() {
             </div>
 
             <!-- 全选:始终在右侧控件组内,根视图可用(目录内沿用原来的隐藏语义)。 -->
-            <label v-if="!inDir" class="combo__all combo__tbtn" data-testid="combo-select-all-label">
-              <input type="checkbox" :checked="allSelected" data-testid="combo-select-all" @change="toggleAll">
-              全选
-            </label>
+            <span v-if="!inDir" class="combo__all combo__tbtn" data-testid="combo-select-all-label">
+              <LnCheck input-test-id="combo-select-all" :checked="allSelected" @change="toggleAll">全选</LnCheck>
+            </span>
 
             <!-- 最近:与上级页同一个按钮、同一个事件,弹层由 BrowseView 的 toggleRecent 负责。 -->
             <button
@@ -886,9 +886,7 @@ async function deleteCombo() {
           @click="armOpen(e.vpath, () => open(e))"
           @dblclick.stop.prevent="commitOpen(e.vpath, () => open(e))"
         >
-          <label class="crow__check" @click.stop>
-            <input type="checkbox" :checked="selected.has(e.vpath)" @change="toggleSelect(e.vpath)">
-          </label>
+          <LnCheck class="crow__check" :checked="selected.has(e.vpath)" :title="selected.has(e.vpath) ? '取消选择' : '选择'" @click.stop @change="toggleSelect(e.vpath)" />
           <span class="crow__ic" :data-kind="e.isDir ? 'dir' : fileKind(e.name)">
             <LnIcon v-if="!isGrid || !thumbOf(e.vpath, e.name)" :name="e.isDir ? 'folder' : fileIcon(e.name, false)" :size="17" />
             <img
@@ -952,9 +950,7 @@ async function deleteCombo() {
               @click="previewFile(f)"
               @dblclick.stop.prevent="commitOpen(f.vpath, () => openFlat(f))"
             >
-              <label class="crow__check" @click.stop>
-                <input type="checkbox" :checked="selected.has(f.vpath)" @change="toggleSelect(f.vpath)">
-              </label>
+              <LnCheck class="crow__check" :checked="selected.has(f.vpath)" :title="selected.has(f.vpath) ? '取消选择' : '选择'" @click.stop @change="toggleSelect(f.vpath)" />
               <span class="crow__ic" :data-kind="f.kind">
                 <LnIcon v-if="!isGrid || !thumbOf(f.vpath, f.name)" :name="fileIcon(f.name, false)" :size="17" />
                 <img

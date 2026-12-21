@@ -3,6 +3,7 @@
 // 选项与分享页一致:密码 / 有效期 / 是否允许下载 / 下载次数上限 / 单次链接。
 import { ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnModal from '@/components/ui/LnModal.vue'
@@ -88,17 +89,15 @@ async function copyCreated() {
       <LnField label="有效期">
         <LnSelect v-model="expires" :options="EXPIRES" full />
       </LnField>
-      <label class="scm__opt">
-        <input v-model="allowDl" type="checkbox">
+      <LnCheck v-model="allowDl" class="scm__opt">
         允许下载(取消则只能在线预览)
-      </label>
+      </LnCheck>
       <LnField label="下载次数上限" hint="0 = 不限;达到上限后链接自动失效">
         <LnInput v-model="maxDl" placeholder="0" />
       </LnField>
-      <label class="scm__opt">
-        <input v-model="oneTime" type="checkbox">
+      <LnCheck v-model="oneTime" class="scm__opt">
         单次链接(下载 1 次即失效)
-      </label>
+      </LnCheck>
     </div>
     <template #footer>
       <template v-if="createdUrl">

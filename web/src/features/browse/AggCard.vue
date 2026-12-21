@@ -3,6 +3,7 @@
 // 三处重复卡片模板。共用外壳在 AggScopeView,每张卡的语义由 scope 专属 slot 决定。
 import { computed, ref } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import LnMenu from '@/components/ui/LnMenu.vue'
 import type { MenuItem } from '@/components/ui/LnMenu.vue'
 import { fileIcon, fmtSize } from '@/lib/format'
@@ -107,9 +108,14 @@ function setRoot(el: unknown): void {
     @contextmenu="onContext"
     @dragstart="onDrag"
   >
-    <label v-if="props.showFilters" class="aggcard__check" @click.stop>
-      <input type="checkbox" :checked="props.selected" @change="emit('toggle-select', props.row)">
-    </label>
+    <LnCheck
+      v-if="props.showFilters"
+      class="aggcard__check"
+      :checked="props.selected"
+      :title="props.selected ? '取消选择' : '选择'"
+      @click.stop
+      @change="emit('toggle-select', props.row)"
+    />
     <button class="aggcard__main" type="button">
       <span
         :ref="setRoot"
@@ -184,13 +190,19 @@ function setRoot(el: unknown): void {
   overflow: hidden;
   text-align: left;
   border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--l-surface);
   color: var(--l-text);
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
-.aggcard:not(.aggcard--sel):not(.aggcard--cur):hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
+.aggcard:not(.aggcard--sel):not(.aggcard--cur):not(.aggcard--list):hover {
+  border-color: var(--l-outline);
+  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  box-shadow: var(--sh-2);
+  transform: translateY(-1px);
+}
 /* 选中态:2px 主色内描边 + 12% 主色底 + 名称主色加粗,零 box-shadow(硬约束:扁平无阴影)。
    刻意比 hover(只换 1px 描边)重一档,松手后一眼能看出「它还选着」。 */
 .aggcard--sel {
@@ -239,7 +251,11 @@ function setRoot(el: unknown): void {
   /* 封面严格自包含:任何子项都不允许把卡片撑破(截图6 的文件夹卡片文字溢出)。 */
   contain: paint;
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)),
+    color-mix(in srgb, var(--l-primary) 4%, var(--l-surface))
+  );
   color: var(--l-primary);
 }
 .aggcard__img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: cover; }
@@ -281,29 +297,32 @@ function setRoot(el: unknown): void {
   height: 26px;
   padding: 0;
   border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--l-surface);
   background: color-mix(in srgb, var(--l-surface) 88%, transparent);
   color: var(--l-text-dim);
   cursor: pointer;
+  opacity: 1;
+}
+.aggcard__more:hover { color: var(--l-primary); border-color: var(--l-primary); }
+/* 勾选框与全站统一走 LnCheck(圆角方形 + 主色实底);悬停 / 已选 / 键盘聚焦时显现。 */
+.aggcard__check {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  width: 22px;
+  height: 22px;
+  justify-content: center;
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
 }
-.aggcard:hover .aggcard__more,
-.aggcard__more:focus-visible { opacity: 1; }
-@media (hover: none) { .aggcard__more { opacity: 1; } }
-.aggcard__more:hover { color: var(--l-primary); border-color: var(--l-primary); }
-/* 勾选框默认隐藏:仅卡片 hover / 已选中 / 键盘聚焦时淡入显现(与 FileEntry 的 .fe__check /
-   .feg__check 同一套 opacity 方案)。触摸设备没有 hover,用 @media(hover:none) 常显。 */
-.aggcard__check { position: absolute; top: 6px; left: 6px; z-index: 2; cursor: pointer;
-  opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
-.aggcard__check input { accent-color: var(--l-primary); width: 17px; height: 17px; }
 .aggcard:hover .aggcard__check,
 .aggcard--sel .aggcard__check,
 .aggcard__check:focus-within { opacity: 1; }
 @media (hover: none) { .aggcard__check { opacity: 1; } }
 /* 列表模式:勾选框从「浮在封面左上」改为行内首列——绝对定位会压住 34px 缩略图(用户报重合)。 */
-.aggcard--list .aggcard__check { position: static; flex: none; order: -1; margin-right: var(--sp-2); }
+.aggcard--list .aggcard__check { position: static; margin-right: var(--sp-2); }
 /* 列表模式:卡片压成行(与 BrowseView 既有 .agg__grid--list 视觉一致)。 */
 .aggcard--list { flex-direction: row; align-items: center; padding: 0; }
 .aggcard--list .aggcard__main { flex: 1 1 auto; flex-direction: row; align-items: center; gap: var(--sp-3); padding: 8px 0; }

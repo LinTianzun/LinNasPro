@@ -5,6 +5,7 @@
 // showSort=false 时只留类型/搜索/全选,避免与 BrowseView 既有 FileToolbar 出现两套排序与视图切换。
 import { ref, watch } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import type { AggFilterKind, AggScope } from './aggRows'
@@ -84,15 +85,13 @@ function pickKind(k: AggFilterKind): void {
 
 <template>
   <div class="agfilter" :data-scope="props.scope">
-    <label v-if="props.showSelectAll" class="agfilter__all">
-      <input
-        type="checkbox"
-        :checked="props.allSelected"
-        :indeterminate.prop="props.someSelected"
-        @change="emit('select-all')"
-      >
-      全选
-    </label>
+    <LnCheck
+      v-if="props.showSelectAll"
+      class="agfilter__all"
+      :checked="props.allSelected"
+      :indeterminate="props.someSelected"
+      @change="emit('select-all')"
+    >全选</LnCheck>
     <span v-if="props.selectedCount" class="agfilter__sel">已选 {{ props.selectedCount }} 项</span>
     <div v-if="props.showFilters" class="agfilter__kinds" role="group" aria-label="类型筛选">
       <button
@@ -122,19 +121,28 @@ function pickKind(k: AggFilterKind): void {
         :model-value="props.sortKey"
         title="排序方式"
         :options="[
-          { value: 'name', label: '名称' },
-          { value: 'size', label: '大小' },
-          { value: 'time', label: '时间' },
+          { value: 'name', label: '按名称' },
+          { value: 'size', label: '按大小' },
+          { value: 'time', label: '按时间' },
         ]"
         @update:model-value="emit('update:sort-key', $event as AggSortKey)"
       />
-      <button type="button" :title="props.sortDir === 'asc' ? '当前升序' : '当前降序'" @click="emit('update:sort-dir', props.sortDir === 'asc' ? 'desc' : 'asc')">
+      <button
+        type="button"
+        class="agfilter__dir"
+        :title="props.sortDir === 'asc' ? '当前升序' : '当前降序'"
+        @click="emit('update:sort-dir', props.sortDir === 'asc' ? 'desc' : 'asc')"
+      >
         <LnIcon :name="props.sortDir === 'asc' ? 'arrow-up' : 'arrow-down'" :size="14" />
       </button>
     </label>
     <div v-if="props.showSort" class="agfilter__seg" role="group" aria-label="视图切换">
-      <button type="button" :class="{ on: props.mode === 'list' }" @click="emit('update:mode', 'list')">列表</button>
-      <button type="button" :class="{ on: props.mode === 'grid' }" @click="emit('update:mode', 'grid')">网格</button>
+      <button type="button" :class="{ on: props.mode === 'list' }" title="列表视图" aria-label="列表视图" @click="emit('update:mode', 'list')">
+        <LnIcon name="list" :size="16" />
+      </button>
+      <button type="button" :class="{ on: props.mode === 'grid' }" title="网格视图" aria-label="网格视图" @click="emit('update:mode', 'grid')">
+        <LnIcon name="grid" :size="16" />
+      </button>
     </div>
   </div>
 </template>
@@ -147,54 +155,73 @@ function pickKind(k: AggFilterKind): void {
   flex-wrap: wrap;
   min-width: 0;
 }
-.agfilter__all { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-caption); cursor: pointer; }
+.agfilter__all { font-size: var(--fs-caption); color: var(--l-text-dim); white-space: nowrap; }
+.agfilter__all:hover { color: var(--l-text); }
 .agfilter__sel { font-size: var(--fs-caption); color: var(--l-primary); font-weight: 600; }
-.agfilter__kinds { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-pill); background: var(--l-surface-high); }
+/* 与 FileToolbar / 参考图一致:类型胶囊无边框,选中态浅主题底 + 主题色粗字。 */
+.agfilter__kinds { display: flex; flex: 0 1 auto; gap: 2px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .agfilter__kind {
-  padding: 3px 10px;
+  height: 28px;
+  padding: 0 12px;
+  flex: none;
   border-radius: var(--radius-pill);
-  font-size: var(--fs-caption);
+  background: transparent;
+  font-size: var(--fs-sm);
   color: var(--l-text-dim);
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-.agfilter__kind.on { color: var(--l-on-primary); background: var(--l-primary); }
-.agfilter__search { width: 190px; }
-.agfilter__spacer { flex: 1 1 auto; }
-.agfilter__count { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
-.agfilter__sort { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-caption); color: var(--l-text-dim); }
-.agfilter__sort select {
+.agfilter__kind:hover { color: var(--l-text); background: var(--l-surface-high); }
+.agfilter__kind.on {
+  color: var(--l-primary);
+  background: var(--l-primary); /* fallback */
+  background: color-mix(in srgb, var(--l-primary) 13%, transparent);
+  font-weight: 600;
+}
+.agfilter__search { flex: 0 1 200px; width: 200px; min-width: 120px; }
+.agfilter__search :deep(.ln-input__el) {
   min-height: var(--icon-hit-sm);
-  padding: 0 6px;
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-sm);
-  background: var(--l-surface);
-  color: var(--l-text);
-  font-size: var(--fs-caption);
-}
-.agfilter__sort button {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--radius-sm);
-  color: var(--l-text-dim);
-}
-.agfilter__sort button:hover { color: var(--l-primary); background: var(--l-surface-high); }
-.agfilter__seg {
-  display: flex;
-  padding: 2px;
-  border: var(--stroke) solid var(--l-outline);
+  padding: 0 12px;
+  border-color: transparent;
   border-radius: var(--radius-pill);
   background: var(--l-surface-high);
+  font-size: var(--fs-sm);
 }
-.agfilter__seg button {
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  font-size: var(--fs-caption);
+.agfilter__search :deep(.ln-input__el:focus) { border-color: var(--l-primary); }
+.agfilter__spacer { flex: 1 1 auto; }
+.agfilter__count { font-size: var(--fs-caption); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.agfilter__sort { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-caption); color: var(--l-text-dim); white-space: nowrap; }
+.agfilter__dir {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
   color: var(--l-text-dim);
 }
-.agfilter__seg button.on { color: var(--l-on-primary); background: var(--l-primary); }
+.agfilter__dir:hover { color: var(--l-primary); border-color: var(--l-primary); background: var(--l-surface-high); }
+.agfilter__seg { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: var(--l-surface-high); }
+.agfilter__seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  color: var(--l-text-dim);
+}
+.agfilter__seg button:hover { color: var(--l-primary); }
+.agfilter__seg button.on {
+  color: var(--l-primary);
+  background: var(--l-surface);
+  outline: var(--stroke) solid rgb(15 23 42 / 0.10);
+  outline: var(--stroke) solid color-mix(in srgb, var(--l-ink) 12%, transparent);
+  outline-offset: -1px;
+}
 @media (max-width: 720px) {
-  .agfilter__search { width: 100%; }
-  .agfilter__kinds { width: 100%; overflow-x: auto; }
+  .agfilter__search { flex: 1 1 100%; width: 100%; }
+  .agfilter__kinds { flex: 1 1 100%; width: 100%; }
 }
 </style>

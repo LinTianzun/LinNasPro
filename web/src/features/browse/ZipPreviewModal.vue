@@ -4,6 +4,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
@@ -404,10 +405,9 @@ function close() {
       </div>
 
       <div class="zp__bar">
-        <label class="zp__check">
-          <input type="checkbox" :checked="allSelected" :disabled="selectableEntries.length === 0" @change="toggleAll" />
+        <LnCheck class="zp__check" :checked="allSelected" :disabled="selectableEntries.length === 0" @change="toggleAll">
           <span>全选本目录</span>
-        </label>
+        </LnCheck>
         <span class="zp__hint">
           {{ selected.size > 0 ? `已选 ${selected.size} 项` : '未勾选时将解压全部内容' }}
         </span>
@@ -420,10 +420,12 @@ function close() {
       <LnEmptyState v-else-if="entries.length === 0" icon="archive" title="空目录" hint="该目录下没有可解压的条目" />
       <div v-else class="zp__list">
         <div v-for="e in entries" :key="e.name" class="zp__row" :class="{ 'zp__row--bad': !selectable(e) }">
-          <input
-            type="checkbox"
+          <LnCheck
+            class="zp__rowcheck"
             :checked="entryChecked(e)"
             :disabled="!selectable(e) || coveredBySelection(e.name)"
+            :title="e.name"
+            @click.stop
             @change="toggle(e)"
           />
           <LnIcon :name="e.isDir ? 'folder' : 'file'" :size="16" class="zp__ic" />
@@ -447,10 +449,9 @@ function close() {
           <LnBtn variant="tonal" size="sm" icon="folder" @click="destOpen = true">选择目录</LnBtn>
         </div>
         <div class="zp__opt-row">
-          <label class="zp__check">
-            <input v-model="intoSubdir" type="checkbox" />
+          <LnCheck v-model="intoSubdir" class="zp__check">
             <span>解压到子文件夹</span>
-          </label>
+          </LnCheck>
           <input v-model="subdir" class="zp__subdir" :disabled="!intoSubdir" placeholder="子文件夹名称" maxlength="100" />
         </div>
         <div class="zp__opt-row">
@@ -567,15 +568,8 @@ function close() {
   border-bottom: var(--stroke) solid var(--l-outline);
 }
 .zp__check {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   font-size: var(--fs-sm);
   color: var(--l-text);
-  cursor: pointer;
-}
-.zp__check input {
-  accent-color: var(--l-primary);
 }
 .zp__hint {
   font-size: var(--fs-xs);
@@ -661,8 +655,7 @@ function close() {
 .zp__row--bad {
   opacity: 0.65;
 }
-.zp__row input[type='checkbox'] {
-  accent-color: var(--l-primary);
+.zp__rowcheck {
   flex: none;
 }
 .zp__ic {

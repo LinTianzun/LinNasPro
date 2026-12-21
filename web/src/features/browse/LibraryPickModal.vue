@@ -4,6 +4,7 @@
 import { computed, ref, watch } from 'vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
@@ -174,15 +175,14 @@ const currentSelected = computed(() => isSelected(path.value))
           class="lp__row"
           :class="{ 'lp__row--on': isSelected(vpathOf(e)), 'lp__row--off': !canSelect(e) }"
         >
-          <button
+          <LnCheck
             class="lp__check"
-            type="button"
+            :checked="isSelected(vpathOf(e))"
             :disabled="!canSelect(e)"
             :title="canSelect(e) ? (isSelected(vpathOf(e)) ? '取消选择' : '选择') : '不可选择'"
-            @click.stop="toggleEntry(e)"
-          >
-            <LnIcon :name="isSelected(vpathOf(e)) ? 'check' : 'square'" :size="17" :class="isSelected(vpathOf(e)) ? 'lp__check-on' : 'lp__check-off'" />
-          </button>
+            @click.stop
+            @change="toggleEntry(e)"
+          />
           <button class="lp__main" type="button" @click="e.isDir ? enter(e.name) : toggleEntry(e)">
             <span class="lp__ic" :class="e.isDir ? 'lp__ic--dir' : ''"><LnIcon :name="e.isDir ? 'folder' : 'file'" :size="16" /></span>
             <span class="lp__name" :title="e.name">{{ e.name }}</span>
@@ -215,10 +215,8 @@ const currentSelected = computed(() => isSelected(path.value))
 .lp__row:hover { background: var(--l-surface-high); }
 .lp__row--on { background: rgb(40 91 200 / 0.14); background: color-mix(in srgb, var(--l-primary) 14%, transparent); }
 .lp__row--off { opacity: 0.55; }
-.lp__check { display: inline-flex; width: 30px; height: 34px; align-items: center; justify-content: center; color: var(--l-text-dim); opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+.lp__check { width: 30px; height: 34px; justify-content: center; opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .lp__row:hover .lp__check, .lp__row--on .lp__check { opacity: 1; }
-.lp__check-on { color: var(--l-primary); }
-.lp__check-off { color: var(--l-text-dim); }
 @media (hover: none) { .lp__check { opacity: 1; } }
 .lp__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); height: 34px; text-align: left; color: var(--l-text-dim); }
 .lp__ic--dir { color: var(--l-amber); }
@@ -230,7 +228,7 @@ const currentSelected = computed(() => isSelected(path.value))
 .lp__cell--off { opacity: 0.55; cursor: default; }
 .lp__shot { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--radius-sm); overflow: hidden; background: var(--l-surface-high); color: var(--l-amber); }
 .lp__shot img { width: 100%; height: 100%; object-fit: cover; }
-.lp__tick { position: absolute; top: 5px; right: 5px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--l-primary); color: var(--l-on-primary, #fff); }
+.lp__tick { position: absolute; top: 5px; right: 5px; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 5px; background: var(--l-primary); color: var(--l-on-primary, #fff); }
 .lp__cap { font-size: var(--fs-xs); color: var(--l-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lp__count { margin-right: auto; font-size: var(--fs-sm); color: var(--l-text-dim); }
 </style>

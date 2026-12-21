@@ -290,7 +290,7 @@ onBeforeUnmount(() => {
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-sm);
   background: var(--l-surface-high);
-  font-family: ui-monospace, monospace);
+  font-family: ui-monospace, monospace;
   font-size: var(--fs-xs);
   color: var(--l-text);
   line-height: 1.4;

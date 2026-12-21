@@ -2,6 +2,7 @@
 // 文件条目:列表行 / 网格卡两种形态。网格下图片/视频走服务端缩略图。
 import { computed, ref } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import AggStatusTag from './AggStatusTag.vue'
 import { fileIcon, fileKind, fmtSize, fmtTime } from '@/lib/format'
 import type { LsEntry } from '@/api/modules/files'
@@ -74,9 +75,14 @@ function allowDrop(e: DragEvent) {
     @drop="onDrop"
     @click="emit('open', $event)"
   >
-    <button class="fe__check" data-testid="entry-check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
-      <LnIcon :name="selected ? 'check' : 'square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
-    </button>
+    <LnCheck
+      class="fe__check"
+      data-testid="entry-check"
+      :checked="selected"
+      :title="selected ? '取消选择' : '选择'"
+      @click.stop
+      @change="emit('toggleSelect')"
+    />
     <span v-if="listThumb" class="fe__thumb">
       <img decoding="async" :src="listThumb" loading="lazy" alt="" @error="listThumbFailed = true">
     </span>
@@ -110,9 +116,14 @@ function allowDrop(e: DragEvent) {
     <div class="feg__thumb">
       <img decoding="async" v-if="thumb" :src="thumb" loading="lazy" alt="" @error="gridThumbFailed = true">
       <LnIcon v-else :name="fileIcon(entry.name, entry.isDir)" :size="34" />
-      <button class="feg__check" data-testid="entry-check" type="button" :title="selected ? '取消选择' : '选择'" @click.stop="emit('toggleSelect')">
-        <LnIcon :name="selected ? 'check' : 'square'" :size="17" :class="selected ? 'fe__check-on' : 'fe__check-off'" />
-      </button>
+      <LnCheck
+        class="feg__check"
+        data-testid="entry-check"
+        :checked="selected"
+        :title="selected ? '取消选择' : '选择'"
+        @click.stop
+        @change="emit('toggleSelect')"
+      />
       <button class="feg__more" data-testid="entry-more" type="button" title="更多操作" @click.stop="emit('menu', $event)">
         <LnIcon name="more" :size="15" />
       </button>
@@ -162,7 +173,7 @@ function allowDrop(e: DragEvent) {
   outline-offset: -1px;
 }
 .fe--selected::before { opacity: 1; }
-.fe--selected .fe__nm { color: var(--l-primary); font-weight: 600; }
+.fe--selected .fe__name { color: var(--l-primary); font-weight: 600; }
 /* 扁平约束:当前详情行用内描边标出,不用 inset 阴影。 */
 .fe--active {
   background: var(--l-surface);
@@ -173,30 +184,11 @@ function allowDrop(e: DragEvent) {
 }
 .fe--cut { opacity: 0.55; }
 
-.fe__check { color: var(--l-text-dim); display: inline-flex; }
-/* 选中勾:主色实底 + 主题前景,不依赖图标本身的颜色。 */
-.fe__check-on { color: var(--l-primary); }
-.fe--selected .fe__check {
-  border-radius: 5px;
-  background: var(--l-primary);
-  color: var(--l-on-primary, #fff);
+.fe__check {
+  width: 22px;
+  height: 22px;
+  justify-content: center;
 }
-.fe__check-off { opacity: 0.35; }
-.fe:hover .fe__check-off { opacity: 0.8; }
-/* 选中勾:主色实底 + 主题前景,网格与列表同一套(修掉网格选中只剩一圈白边的观感)。*/
-/* 选中只保留「主色实底 + 白色对勾」:不再给内圈加描边/内边距,
-   否则 check-square 图标自身的外框会在实底上再画一圈白边。 */
-.feg--selected .feg__check,
-.fe--selected .fe__check {
-  border: 0;
-  padding: 0;
-  background: var(--l-primary);
-  color: var(--l-on-primary, #fff);
-}
-.feg--selected .feg__check :deep(.lnicon),
-.fe--selected .fe__check :deep(.lnicon),
-.feg--selected .fe__check-on,
-.fe--selected .fe__check-on { color: inherit; }
 
 .fe__ic {
   display: inline-flex;
@@ -323,28 +315,14 @@ function allowDrop(e: DragEvent) {
   height: 100%;
   object-fit: cover;
 }
-/* 勾选框不再自带「白底 + 描边」的方块:那是选中后看起来像多出一圈白边的原因。
-   未选中时只画一个淡淡的方框图标,悬停时补一层半透明底保证在缩略图上也能看清。 */
+/* 勾选框与全站统一走 LnCheck(圆角方形 + 主色实底),这里只负责定位与命中区。 */
 .feg__check {
   position: absolute;
-  top: 7px;
-  left: 7px;
+  top: 5px;
+  left: 5px;
   width: 22px;
   height: 22px;
-  align-items: center;
   justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--l-text-dim);
-  color: color-mix(in srgb, var(--l-ink) 42%, transparent);
-  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-}
-.feg:hover:not(.feg--selected) .feg__check {
-  background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-surface) 78%, transparent);
-  color: var(--l-text-dim);
 }
 .feg__more {
   position: absolute;
@@ -395,13 +373,13 @@ function allowDrop(e: DragEvent) {
 </style>
 
 <style scoped>
-/* 勾选框默认隐藏(悬停 / 选中 / 键盘聚焦时才显现),更多按钮同理半隐。
-   触摸设备没有 hover,直接常显,否则点不到。 */
+/* 勾选框默认隐藏(悬停 / 选中 / 键盘聚焦时才显现)。
+   更多按钮常显:用户不必先悬停找入口,触屏与桌面行为一致。 */
 .feg__check, .fe__check { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
-.feg__more, .fe__more { opacity: 0.5; transition: opacity var(--dur-fast) var(--ease); }
+.feg__more, .fe__more { opacity: 1; }
 .feg:hover .feg__check, .feg--selected .feg__check, .feg__check:focus-visible,
-.fe:hover .fe__check, .fe--selected .fe__check, .fe__check:focus-visible,
+.fe:hover .fe__check, .fe--selected .fe__check, .fe__check:focus-visible { opacity: 1; }
 .feg:hover .feg__more, .feg--active .feg__more,
 .fe:hover .fe__more, .fe--active .fe__more { opacity: 1; }
-@media (hover: none) { .feg__check, .fe__check, .feg__more, .fe__more { opacity: 1; } }
+@media (hover: none) { .feg__check, .fe__check { opacity: 1; } }
 </style>

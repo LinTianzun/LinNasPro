@@ -4,7 +4,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import LnSelect from '@/components/ui/LnSelect.vue'
+import BrowseRowMenu from './BrowseRowMenu.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
@@ -868,6 +870,12 @@ function enterLib(l: RailLib) {
   clearLib()
   void store.open(l.id, l.name)
   void setDirQuery(l.id, `/${l.id}`)
+}
+
+function onLibUpdated(upd: { id: string; name: string }) {
+  if (detailLib.value?.id === upd.id) detailLib.value = { ...detailLib.value, name: upd.name }
+  void loadRailLibs()
+  void app.refreshLibs()
 }
 
 watch(
@@ -2002,8 +2010,10 @@ const showLoadMore = computed(
         :libs="railLibs"
         :active-id="detailLib?.id"
         :mode="store.mode"
+        :can-manage="auth.isAdmin"
         @select="pickLib"
         @open="enterLib"
+        @updated="onLibUpdated"
       />
       <div v-else-if="typeKind" class="tv">
         <!-- 虚拟滚动上下占位仍由父组件按滚动位置算(滚动容器在父组件手里)。 -->
@@ -2161,34 +2171,8 @@ const showLoadMore = computed(
       />
     </div>
 
-    <!-- 行内浮动菜单(定位到点击处) -->
-    <Teleport to="body">
-      <div v-if="rowMenu" class="rowmenu-mask" @click="closeRowMenu" @contextmenu.prevent="closeRowMenu">
-        <div class="rowmenu ln-pop" :style="{ left: `${rowMenu.x}px`, top: `${rowMenu.y}px` }">
-          <template v-for="(it, idx) in rowMenu.items" :key="it.key">
-            <p
-              v-if="it.group && (idx === 0 || rowMenu.items[idx - 1].group !== it.group)"
-              class="rowmenu__group ln-pop__head"
-              :class="{ 'rowmenu__group--first': idx === 0 }"
-            >{{ it.group }}</p>
-            <div
-              v-if="it.group && idx > 0 && rowMenu.items[idx - 1].group !== it.group && it.group === '危险'"
-              class="ln-pop__sep"
-              aria-hidden="true"
-            />
-            <button
-              class="rowmenu__item ln-pop__item"
-              :class="{ 'ln-pop__item--danger': it.danger, 'ln-pop__item--disabled': it.disabled }"
-              type="button"
-              @click.stop="onMenuSelect(it.key)"
-            >
-              <LnIcon v-if="it.icon" :name="it.icon" :size="15" class="ln-pop__icon" />
-              <span class="ln-pop__label">{{ it.label }}</span>
-            </button>
-          </template>
-        </div>
-      </div>
-    </Teleport>
+    <!-- 行内浮动菜单 / 窄屏底部动作面板 -->
+    <BrowseRowMenu :menu="rowMenu" @select="onMenuSelect" @close="closeRowMenu" />
 
     <!-- 最近访问(锚定按钮下方) -->
     <Teleport to="body">
@@ -2296,10 +2280,9 @@ const showLoadMore = computed(
             <span class="conflict__mode-desc">{{ m.desc }}</span>
           </label>
         </div>
-        <label class="conflict__remember">
-          <input v-model="conflictRemember" type="checkbox" data-testid="conflict-remember" />
+        <LnCheck v-model="conflictRemember" class="conflict__remember" input-test-id="conflict-remember">
           记住这次选择,以后按同样方式处理
-        </label>
+        </LnCheck>
       </div>
       <template #footer>
         <LnBtn variant="ghost" data-testid="conflict-cancel" @click="cancelUploadConflict">取消</LnBtn>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 中上工具条:类型筛选 · 排序 · 视图切换 · 全选。
 // 纯受控组件:所有值来自 props,变更通过事件交回父级(偏好持久化在 browse store)。
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import LnChip from '@/components/ui/LnChip.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
@@ -107,16 +108,6 @@ const FILTERS: { key: TypeFilter; label: string }[] = [
   { key: 'other', label: '其他' },
 ]
 
-// 半选态只能用 DOM 属性设置,无法靠模板绑定。
-const selectAllRef = ref<HTMLInputElement | null>(null)
-watch(
-  () => props.someSelected,
-  (v) => {
-    if (selectAllRef.value) selectAllRef.value.indeterminate = v
-  },
-  { immediate: true },
-)
-
 function toggleDir() {
   emit('update:sortDir', props.sortDir === 'asc' ? 'desc' : 'asc')
 }
@@ -213,16 +204,16 @@ function toggleDir() {
         </button>
       </div>
 
-      <label v-if="showA" class="ftb__selectall" data-testid="select-all" :title="allSelected ? '取消全选' : '全选(Ctrl+A)'">
-        <input
-          ref="selectAllRef"
-          type="checkbox"
-          :checked="allSelected"
-          :disabled="entryCount === 0"
-          @change="emit('toggleAll')"
-        >
-        <span>全选</span>
-      </label>
+      <LnCheck
+        v-if="showA"
+        class="ftb__selectall"
+        data-testid="select-all"
+        :checked="allSelected"
+        :indeterminate="someSelected"
+        :disabled="entryCount === 0"
+        :title="allSelected ? '取消全选' : '全选(Ctrl+A)'"
+        @change="emit('toggleAll')"
+      >全选</LnCheck>
     </div>
   </div>
 </template>
@@ -233,13 +224,15 @@ function toggleDir() {
   flex: 1 1 auto;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-2);
+  gap: 6px var(--sp-2);
   min-width: 0;
-  flex-wrap: nowrap;
-  overflow-x: auto;
+  /* 主区被详情面板 / 侧栏挤窄时整体换行(类型一行、搜索排序一行),
+     而不是让子项在同一个滚动容器里互相压住或溢出到相邻栏。 */
+  flex-wrap: wrap;
+  overflow: visible;
   scrollbar-width: thin;
 }
-.ftb__filterbar { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; }
+.ftb__filterbar { display: flex; flex: 1 1 240px; align-items: center; min-width: 0; }
 .ftb__filterbtn {
   display: inline-flex;
   align-items: center;
@@ -264,7 +257,7 @@ function toggleDir() {
   gap: 6px;
   max-width: min(92vw, 320px);
 }
-.ftb__filters { display: flex; flex: 1 1 auto; gap: 2px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.ftb__filters { display: flex; flex: 1 1 240px; gap: 2px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .ftb__filters > *, .ftb__filters :deep(.ln-chip) { flex: 0 0 auto; white-space: nowrap; }
 /* 参考图:类型胶囊无边框,普通态灰字透明底;选中态浅主题色底 + 主题色粗字。 */
 .ftb__filters :deep(.ln-chip) {
@@ -285,7 +278,7 @@ function toggleDir() {
   color: var(--l-primary);
   font-weight: 600;
 }
-.ftb__ops { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.ftb__ops { display: flex; flex: 0 1 auto; align-items: center; gap: 6px; flex-wrap: nowrap; min-width: 0; margin-left: auto; max-width: 100%; }
 .ftb__search { flex: 0 1 200px; width: 200px; min-width: 120px; }
 /* 工具条内输入框与筛选胶囊/分段控件同高,胶囊圆角与参考图一致。 */
 .ftb__search :deep(.ln-input__el) {
@@ -313,18 +306,11 @@ function toggleDir() {
 }
 .ftb__dir:hover { color: var(--l-primary); border-color: var(--l-primary); background: var(--l-surface-high); }
 .ftb__selectall {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   padding: 0 var(--sp-2);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-caption);
   color: var(--l-text-dim);
-  cursor: pointer;
-  user-select: none;
 }
-.ftb__selectall span { font-size: var(--fs-caption); }
-.ftb__selectall input { width: 16px; height: 16px; accent-color: var(--l-primary); cursor: pointer; }
-.ftb__selectall input:indeterminate { accent-color: var(--l-primary); }
+.ftb__selectall:hover { color: var(--l-text); }
 .ftb__toggle {
   display: inline-flex;
   gap: 2px;

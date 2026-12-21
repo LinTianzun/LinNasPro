@@ -4,6 +4,7 @@
 // 链接·有效期·下载·访问字段、双击打开统计、拖拽归类。封面策略=禁用(零缩略图请求)。
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import { computed } from 'vue'
 import type { AggRow } from './agg'
 import AggStatusTag from './AggStatusTag.vue'
@@ -82,9 +83,14 @@ function onAction(key: string): void {
          操作一律图标按钮(带 title/aria-label):五个文字按钮会吃掉 300px,
          把名称与字段挤成省略号——这就是之前那一版「很难看」的根因。 -->
     <div v-if="props.mode === 'list'" class="sharelist" @click="emit('select', props.row)" @dblclick="emit('open', props.row)">
-      <label v-if="props.showFilters" class="sharecard__check" @click.stop>
-        <input type="checkbox" :checked="props.selected" @change="emit('toggle-select', props.row)">
-      </label>
+      <LnCheck
+        v-if="props.showFilters"
+        class="sharecard__check"
+        :checked="props.selected"
+        :title="props.selected ? '取消选择' : '选择'"
+        @click.stop
+        @change="emit('toggle-select', props.row)"
+      />
       <span class="sharelist__ic"><LnIcon name="link" :size="16" /></span>
       <span class="sharelist__main">
         <span class="sharelist__name" :title="props.row.name">{{ props.row.name }}</span>
@@ -116,9 +122,14 @@ function onAction(key: string): void {
          图标区、名称、一行元信息、分隔线、操作。勾选与状态标不再绝对定位压住图标。 -->
     <div v-if="props.mode !== 'list'" class="sharecard" @click="emit('select', props.row)" @dblclick="emit('open', props.row)">
       <div class="sharecard__top">
-        <label v-if="props.showFilters" class="sharecard__check" @click.stop>
-          <input type="checkbox" :checked="props.selected" @change="emit('toggle-select', props.row)">
-        </label>
+        <LnCheck
+          v-if="props.showFilters"
+          class="sharecard__check"
+          :checked="props.selected"
+          :title="props.selected ? '取消选择' : '选择'"
+          @click.stop
+          @change="emit('toggle-select', props.row)"
+        />
         <span v-else class="sharecard__check-ph" aria-hidden="true" />
         <span class="sharecard__status">
           <AggStatusTag :label="statusLabel" :tone="statusTone" :icon="statusIconOf(statusTone)" />
@@ -140,8 +151,14 @@ function onAction(key: string): void {
 
 <style scoped>
 .aggcard--share { position: relative; padding: 0; min-width: 0; overflow: hidden; text-align: left; cursor: pointer;
-  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); background: var(--l-surface); color: var(--l-text); }
-.aggcard--share:not(.aggcard--sel):not(.aggcard--cur):hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); background: var(--l-surface); color: var(--l-text);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.aggcard--share:not(.aggcard--sel):not(.aggcard--cur):not(.sharecard--list):hover {
+  border-color: var(--l-outline);
+  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  box-shadow: var(--sh-2);
+  transform: translateY(-1px);
+}
 /* 选中态:描边 + outline,零 box-shadow(六主题一致)。 */
 .aggcard--sel {
   border-color: var(--l-primary);
@@ -165,9 +182,8 @@ function onAction(key: string): void {
 .sharecard__top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; min-height: 20px; }
 /* 勾选框在两种模式里共用同一个钩子(.sharecard__check),列表里只是不再绝对定位。
    默认隐藏(hover / 已选中 / 键盘聚焦才显现),触摸设备常显;opacity 方案见 FileEntry。 */
-.sharecard__check { display: inline-flex; align-items: center; cursor: pointer;
+.sharecard__check { justify-content: center; width: 22px; height: 22px;
   opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
-.sharecard__check input { accent-color: var(--l-primary); width: 17px; height: 17px; }
 .aggcard--share:hover .sharecard__check,
 .aggcard--sel .sharecard__check,
 .sharecard__check:focus-within { opacity: 1; }
@@ -286,7 +302,7 @@ function onAction(key: string): void {
 }
 .sharelist__fact b.is-link {
   color: var(--l-primary);
-  font-family: ui-monospace, monospace);
+  font-family: ui-monospace, monospace;
   font-weight: 500;
 }
 .sharelist__ops {

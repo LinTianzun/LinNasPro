@@ -734,8 +734,8 @@
 .vault__ops { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); flex-wrap: nowrap; flex: none; }
 .vrow__check, .vcard__check, .vser__check {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
-  width: 15px; height: 15px; border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-xs); background: var(--l-surface); color: var(--l-on-primary);
+  width: 16px; height: 16px; border: var(--stroke) solid var(--l-outline);
+  border-radius: 5px; background: var(--l-surface); color: var(--l-on-primary, #fff);
   cursor: pointer;
 }
 .vrow__check:focus-visible, .vcard__check:focus-visible, .vser__check:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }

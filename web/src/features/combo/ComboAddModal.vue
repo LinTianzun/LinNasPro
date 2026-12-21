@@ -3,6 +3,7 @@
 // 以前往合集里加东西必须先回到文件浏览、勾选、再走多选栏,路径太长。
 import { computed, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnCheck from '@/components/ui/LnCheck.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
@@ -166,9 +167,13 @@ watch(open, async (v) => {
         <div v-else-if="!entries.length" class="cadd__empty">这个目录是空的</div>
         <ul v-else class="cadd__list">
           <li v-for="e in entries" :key="e._vpath" class="cadd__row" :class="{ 'cadd__row--added': e._added }">
-            <label class="cadd__check">
-              <input type="checkbox" :checked="picked.has(e._vpath) || e._added" :disabled="e._added" @change="toggle(e)">
-            </label>
+            <LnCheck
+              class="cadd__check"
+              :checked="picked.has(e._vpath) || e._added"
+              :disabled="e._added"
+              :title="e._added ? '已在合集中' : (picked.has(e._vpath) ? '取消选择' : '选择')"
+              @change="toggle(e)"
+            />
             <button v-if="e.isDir" type="button" class="cadd__open" :title="`进入 ${e.name}`" @click="enter(e)">
               <LnIcon name="folder" :size="16" />
               <span class="cadd__nm">{{ e.name }}</span>
@@ -222,7 +227,7 @@ watch(open, async (v) => {
 .cadd__row { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: var(--radius-sm); }
 .cadd__row:hover { background: var(--l-surface-high); }
 .cadd__row--added { opacity: .55; }
-.cadd__check { flex: none; display: grid; place-items: center; }
+.cadd__check { flex: none; justify-content: center; }
 .cadd__open, .cadd__file { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; border: 0; background: transparent; color: var(--l-text); font-size: var(--fs-sm); text-align: left; cursor: pointer; padding: 0; }
 .cadd__file { cursor: default; }
 .cadd__nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -118,7 +118,7 @@
 /* 第 2 行收紧内边距腾宽度:按钮 8px、分类胶囊 6px、视图切换 28px。 */
 .combo__bar-l2 .combo__filter { width: 160px; flex: 0 0 160px; }
 .combo__bar-l2 .ln-btn { padding-left: 8px; padding-right: 8px; }
-.combo__bar-l2 .combo__cat { padding: 0 4px; height: 30px; }
+.combo__bar-l2 .combo__cat { padding: 0 8px; height: 28px; }
 .combo__bar-l2 .combo__cats { gap: 2px; flex: 0 0 auto; }
 .combo__bar-l2 .combo__seg button { width: 24px; height: 30px; }
 /* 「最近」与上级页 browse__recent--tool 同形态:图标 + 文字,固定高度不压缩。 */
@@ -199,6 +199,12 @@
 .combo__sub { margin-top: 3px; font-size: var(--fs-sm); color: var(--l-text-dim); }
 .combo__ops { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-width: 0; }
 .combo__filter { width: 176px; }
+.combo__filter :deep(.ln-input__el) {
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  font-size: var(--fs-sm);
+}
 /* 视图切换:两个纯图标按钮(无文字),浅色圆角容器 + 选中态主色图标,扁平无阴影。 */
 .combo__seg {
   display: inline-flex;
@@ -230,26 +236,24 @@
   align-items: center;
   gap: 4px;
   height: 28px;
-  padding: 0 10px;
-  border: var(--stroke) solid var(--l-outline);
+  padding: 0 12px;
+  border: 0;
   border-radius: var(--radius-pill);
-  background: var(--l-surface);
+  background: transparent;
   color: var(--l-text-dim);
-  font-size: var(--fs-caption);
+  font-size: var(--fs-sm);
   white-space: nowrap;
-  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease);
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
-.combo__cat:hover { color: var(--l-primary); border-color: var(--l-primary); }
+.combo__cat:hover { color: var(--l-text); background: var(--l-surface-high); }
 .combo__cat.on {
   color: var(--l-primary);
-  border-color: var(--l-primary);
-  background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
+  background: var(--l-primary); /* fallback */
+  background: color-mix(in srgb, var(--l-primary) 13%, transparent);
+  font-weight: 600;
 }
 /* 输入框与按钮同高,避免一条工具条里出现 44px 与 32px 两种控件。 */
-.combo__all { cursor: pointer; }
-.combo__all input { accent-color: var(--l-primary); width: 15px; height: 15px; margin: 0; }
+.combo__all { display: inline-flex; align-items: center; color: var(--l-text-dim); }
 .combo__sel { color: var(--l-primary); font-weight: 600; }
 /* 工具条里的 label / 计数与 LnBtn、输入框统一 32px,不再靠文字自然行高。 */
 .combo__tbtn { display: inline-flex; align-items: center; min-height: var(--icon-hit-sm); }
@@ -345,8 +349,15 @@
   min-height: 112px;
   padding: var(--sp-3);
   border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   min-width: 0;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.combo__body--grid .crow:not(.crow--sel):not(.crow--current):hover {
+  border-color: var(--l-primary);
+  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  box-shadow: var(--sh-2);
+  transform: translateY(-1px);
 }
 .combo__body--grid .crow:not(.crow--sel):not(.crow--current):hover { border-color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); }
 .combo__body--grid .crow:last-child { border-bottom: var(--stroke) solid var(--l-outline); }
@@ -437,7 +448,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: ui-monospace, monospace);
+  font-family: ui-monospace, monospace;
   font-size: var(--fs-xs);
   color: var(--l-text-dim);
 }
