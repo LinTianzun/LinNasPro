@@ -101,6 +101,9 @@ type PublicProfile struct {
 	// 只应出现在滤镜面板,不能列进清晰度菜单。客户端按此字段过滤(旧服务端无该字段时
 	// 可按 filters 非空且无分辨率上限兜底)。
 	Kind        string       `json:"kind,omitempty"`
+	// Preset 标记该纯滤镜档是「内置/管理端的滤镜预设」(如 preset-vivid、管理员自建滤镜档),
+	// 供客户端在滤镜面板里列出可选预设;用户烧录生成的 filter-xxxx 档位不带此标记。
+	Preset      bool         `json:"preset,omitempty"`
 	Label       string       `json:"label"`
 	Clarity     ClaritySpec  `json:"clarity"`
 	Filters     []FilterSpec `json:"filters,omitempty"`
@@ -1131,9 +1134,11 @@ func (r *ProfileRegistry) PublicFor(role, client string) ([]PublicProfile, strin
 			}
 		}
 		avail, reason := publicAvailability(p)
+		kind := profileKind(&p)
 		out = append(out, PublicProfile{
 			ID:          p.ID,
-			Kind:        profileKind(&p),
+			Kind:        kind,
+			Preset:      kind == "filter" && p.Origin != "user",
 			Label:       p.Label,
 			Clarity:     p.Clarity,
 			Filters:     append([]FilterSpec(nil), p.Filters...),

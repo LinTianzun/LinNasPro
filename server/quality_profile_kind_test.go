@@ -27,7 +27,20 @@ func TestPublicProfileKindSeparatesFilterPresets(t *testing.T) {
 			t.Errorf("%s 应为 clarity, got %q", id, kinds[id])
 		}
 	}
-	// 用户烧录的滤镜档(无分辨率上限 + 带滤镜)同样归为 filter。
+	// 内置滤镜预设带 preset 标记,清晰度档不带;用户烧录的 filter-* 由 CreateWithOrigin 生成,
+	// 同样不带 preset 标记(不能在客户端滤镜面板里重复出现)。
+	for _, p := range out {
+		switch p.ID {
+		case "preset-vivid", "preset-warm", "preset-vintage", "preset-noir":
+			if !p.Preset {
+				t.Errorf("内置滤镜预设 %s 应带 preset 标记", p.ID)
+			}
+		case "original", "720p", "480p", "enhance-1080p", "enhance-4k":
+			if p.Preset {
+				t.Errorf("清晰度档 %s 不应带 preset 标记", p.ID)
+			}
+		}
+	}
 	userFilter := QualityProfile{
 		ID: "filter-abc123", Label: "自定义滤镜", Enabled: true, UserUsable: true,
 		Clients:  []ClientScope{ScopeAnyPC, ScopeAndroid},
@@ -77,6 +90,12 @@ func TestUserFilterCreationEvictsOldestFilterAtLimit(t *testing.T) {
 	}
 	if _, err := reg.Resolve(created.ID); err != nil {
 		t.Fatalf("新用户滤镜应存在: %v", err)
+	}
+	pub, _ := reg.PublicFor("admin", "pc")
+	for _, p := range pub {
+		if p.ID == created.ID && p.Preset {
+			t.Errorf("用户烧录滤镜档 %s 不应带 preset 标记(应只在预设列表里展示内置预设)", p.ID)
+		}
 	}
 	// 种子清晰度档必须一个都不能少。
 	for _, id := range []string{"original", "720p", "enhance-1080p", "preset-vivid"} {
