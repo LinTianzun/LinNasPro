@@ -261,6 +261,18 @@ function fmtClock(s: number): string {
 const { seekHover, previewTime, previewImg, previewLeft, clearSeekPreview, onSeekHover } =
   usePlayerSeekPreview({ isVideo, cur, duration })
 
+// ---------- 保险箱直链失败兜底状态 ----------
+// 这些 let/const 必须声明在下方 { immediate: true } 的换源 watcher 之前,否则 setup 阶段
+// 立即执行 watcher 时会触发 TDZ(ReferenceError: Cannot access '...' before initialization)。
+let vaultFallbackSeq = 0
+let vaultFallbackBusy = false
+const vaultFallbackTried = new Set<string>()
+// 在途导出任务(切集 / 关窗 / 组件卸载时中止并通知服务端取消)与进度提示。
+let vaultExportAbort: AbortController | null = null
+let vaultExportToastId = 0
+// 用户主动点 toast 上的「取消」:中止后不要误报「视频源加载失败」。
+let vaultExportCancelled = false
+
 // ---------- 换源与恢复 ----------
 let saveTimer: number | null = null
 
@@ -531,15 +543,6 @@ function onVideoLoadedMetadata(): void {
 // 直链(/api/vault/raw)按块解密 + Range,能原生解码的容器秒开;浏览器解不了的
 // (HEVC/AVI/WMV/RMVB 等)出错后才导出一次性临时源走 /api/stream?force=1。
 // 导出大文件可能要好几分钟,所以期间保留进度、提示用户,并允许切集作废在途请求。
-let vaultFallbackSeq = 0
-let vaultFallbackBusy = false
-const vaultFallbackTried = new Set<string>()
-// 在途导出任务(切集 / 关窗 / 组件卸载时中止并通知服务端取消)与进度提示。
-let vaultExportAbort: AbortController | null = null
-let vaultExportToastId = 0
-// 用户主动点 toast 上的「取消」:中止后不要误报「视频源加载失败」。
-let vaultExportCancelled = false
-
 /** 取消在途的保险箱导出任务并收掉进度提示;没有任务时是空操作。 */
 function cancelVaultExport(userInitiated = false): void {
   if (userInitiated) vaultExportCancelled = true

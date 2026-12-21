@@ -57,6 +57,15 @@ describe('BrowseView split guard: useBrowseTypeView', () => {
     expect(src).not.toContain('function openTypeScope')
     expect(src).not.toContain('const typeNavEnabled')
   })
+
+  it('行菜单样式归 BrowseRowMenu 自己的 scoped 样式(BrowseView scoped 命中不到 Teleport 子组件)', () => {
+    const css = readFileSync(new URL('./browseView.css', import.meta.url), 'utf8')
+    const menu = readFileSync(new URL('./BrowseRowMenu.vue', import.meta.url), 'utf8')
+    expect(css).not.toContain('.rowmenu-mask')
+    expect(menu).toContain('<style scoped>')
+    expect(menu).toMatch(/\.rowmenu-mask\s*\{[^}]*position:\s*fixed/)
+    expect(menu).toMatch(/\.rowmenu\s*\{[^}]*position:\s*fixed/)
+  })
 })
 
 describe('BrowseView split guard: useBrowseKeyboard(第6批)', () => {

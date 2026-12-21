@@ -19,4 +19,12 @@ describe('PlayerModal split guard: usePlayerSeekPreview', () => {
     expect(src).not.toContain('function onSeekHover')
     expect(src).not.toContain('let previewSeq')
   })
+
+  it('立即执行的换源 watcher 依赖的兜底状态必须先声明(防 setup TDZ)', () => {
+    const watchAt = src.indexOf('() => [player.open, player.index, player.mode]')
+    const declAt = src.indexOf('let vaultFallbackSeq')
+    expect(watchAt).toBeGreaterThan(-1)
+    expect(declAt).toBeGreaterThan(-1)
+    expect(declAt).toBeLessThan(watchAt)
+  })
 })

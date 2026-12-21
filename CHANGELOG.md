@@ -1,3 +1,10 @@
+## 服务端 2.0.31 / Web 2.5.92（2026-12-21，热修）
+
+- **修复「文件行「⋯」更多菜单点了没反应，并且页面抖动」**：根因是 `browseView.css` 以 `<style scoped>` 挂在 `BrowseView.vue` 上，但行菜单 DOM 由子组件 `BrowseRowMenu.vue` Teleport 到 `body`，带的是子组件自己的 scope id，导致 `.rowmenu` / `.rowmenu-mask` 的 `position: fixed`、层级、宽高、圆角等样式全部失效；菜单掉进文档流尾部（视口下方）把页面高度瞬间顶高约 577px、出现/消失滚动条（页面抖动），菜单本体在首屏之外看不见，点外部也无法关闭。修复：将全部行菜单/窄屏上滑面板样式迁入 `BrowseRowMenu.vue` 的 `<style scoped>`，并移除 `browseView.css` 中失效规则；用真实 2.0.30 服务 + 无头浏览器实测：菜单出现在光标附近（204×560，位于视口内），遮罩铺满视口，点外部正常关闭，页面高度不再变化。
+- **修复播放器 setup 阶段 TDZ 报错**：`PlayerModal.vue` 的 `{ immediate: true }` 换源 watcher 在声明 `vaultFallbackSeq / vaultFallbackBusy / vaultFallbackTried` 之前就执行，启动即抛 `ReferenceError: Cannot access '...' before initialization`（`AppLayout` chunk）；已将保险箱直链兜底状态声明前移到 watcher 之前。
+- **E2E 修正**：`efficiency.spec.ts` 批量删除用例仍在点旧版 `select-all`，改为新顶栏 `toolbar-select-all`（`efficiency.spec` 11/11 通过）。
+- 验证：Web `vue-tsc -b`、ESLint 0 error、Vitest **130 文件 / 999 例**通过（新增 行菜单样式归属、播放器 watcher 声明顺序 2 例守卫）；服务端发布构建 + `go test` 通过；Android 端本轮无改动（仍 2.4.117 / vc328）。
+
 ## 服务端 2.0.30 / Web 2.5.91 / Android 2.4.117（2026-12-21）
 
 - **双端修复「开了滤镜再切换清晰度视频播放报错」**：

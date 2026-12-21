@@ -264,85 +264,8 @@
   color: var(--l-text-dim);
 }
 
-/* 行内浮动菜单 */
-.rowmenu-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 1100;
-}
-.rowmenu {
-  position: fixed;
-  min-width: 204px;
-  padding: var(--sp-2);
-  z-index: 1101;
-  max-height: min(70vh, 560px);
-  overflow-y: auto;
-  border-radius: var(--radius-lg);
-}
-/* 行菜单分组标题(传输 / 组织 / 管理 / 危险) */
-.rowmenu__group {
-  margin: 0;
-  padding: 8px 10px 4px;
-  color: var(--l-text-dim);
-  font-size: var(--fs-caption);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  user-select: none;
-}
-.rowmenu__group--first { padding-top: 2px; }
-.rowmenu .ln-pop__sep { margin: 4px 6px 2px; }
-.rowmenu .ln-pop__item + .ln-pop__item { margin-top: 1px; }
-.rowmenu .ln-pop__item { height: 36px; }
-.rowmenu__item--disabled { opacity: 0.45; }
-/* 窄屏:底部上滑动作面板(替代按鼠标坐标定位的浮动菜单,按钮更大、单手可达)。 */
-.rowmenu-mask--sheet {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: rgb(15 23 42 / 32%);
-  animation: rowsheet-fade var(--dur-fast) var(--ease);
-}
-.rowmenu.rowmenu--sheet {
-  left: 0;
-  right: 0;
-  top: auto;
-  bottom: 0;
-  width: min(100%, 520px);
-  min-width: 0;
-  max-height: min(78vh, 620px);
-  margin: 0 auto;
-  padding: 8px var(--sp-3) calc(var(--sp-3) + env(safe-area-inset-bottom, 0px));
-  border: var(--stroke) solid var(--l-outline);
-  border-bottom: 0;
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: var(--l-surface);
-  box-shadow: var(--sh-ink-5);
-  animation: rowsheet-up var(--dur) var(--ease);
-}
-.rowmenu__handle {
-  display: block;
-  width: 36px;
-  height: 4px;
-  margin: 0 auto var(--sp-2);
-  border-radius: var(--radius-pill);
-  background: var(--l-outline);
-  flex: none;
-}
-.rowmenu--sheet .rowmenu__group { padding: 10px 10px 4px; }
-.rowmenu--sheet .ln-pop__item { height: var(--touch-target); font-size: var(--fs-md); }
-.rowmenu__cancel { margin-top: var(--sp-2); color: var(--l-text-dim); }
-@keyframes rowsheet-up {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
-}
-@keyframes rowsheet-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rowmenu-mask--sheet,
-  .rowmenu.rowmenu--sheet { animation: none; }
-}
+/* 行内浮动菜单样式已随组件迁到 BrowseRowMenu.vue(独立子组件 + Teleport 到 body,
+   BrowseView 的 scoped 样式命中不到它的 DOM,曾导致菜单掉到文档流底部把页面顶高)。 */
 
 .browse__loading {
   align-self: center;
