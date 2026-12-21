@@ -520,6 +520,24 @@ internal fun syntheticFilterProfile(
 )
 
 /**
+ * 关闭当前滤镜/恢复原画:滤镜面板做完预览后无法「只取消滤镜」时,在这里一键回到原画,
+ * 保留进度与播放状态。只有当前档位确实带滤镜时才动作,避免把 720P 等清晰度档误降回原画。
+ */
+internal fun PlayerController.clearPlayerFilters() {
+    val vp = playbackKey
+    val vaultVideo = isVaultVpath(vp) && !isVaultAudioKey(vp)
+    if ((!vp.startsWith("/") && !vaultVideo) || uiState.filterApplying || uiState.qualitySwitchingTo.isNotBlank()) return
+    val cur = uiState.qualityProfiles.firstOrNull { it.id == uiState.qualityProfileId }
+    val hasFilters = cur != null && (cur.filters.isNotEmpty() || isFilterOnlyProfile(cur))
+    if (!hasFilters) return
+    val wasPlaying = player?.playWhenReady ?: true
+    applyQualitySelection("original", uiState.qualityProfiles)
+    dismissPlayerSheets()
+    val pos = qualitySwitchPosition(logicalPosition(), logicalDuration())
+    prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true, autoPlay = wasPlaying)
+}
+
+/**
  * 应用滤镜:POST /api/quality/filters/apply,成功后与服务端切档一致 ——
  * 记录当前逻辑位置与播放态、写入档位状态、换流并保留进度、toast note、关闭弹层。
  * 防重复点击;期间换集/退出则丢弃结果(播放键与请求代号双重校验)。

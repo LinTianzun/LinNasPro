@@ -68,11 +68,27 @@ import okhttp3.RequestBody.Companion.toRequestBody
 internal const val PREF_QUALITY_PROFILE = "player_quality_profile"
 
 /**
- * 档位列表过滤:只展示可用且启用的档位,并去掉重复 id。
+ * 是否为「纯滤镜档」:保留源分辨率、只烧录滤镜的转码档(preset-* 预设 / filter-* 用户滤镜)。
+ * 优先用服务端下发的 kind;旧服务端没有该字段时按「无分辨率上限 + 带滤镜」兜底。
+ */
+internal fun isFilterOnlyProfile(profile: PublicProfile?): Boolean {
+    if (profile == null) return false
+    if (profile.kind == "filter") return true
+    if (profile.kind == "clarity") return false
+    return profile.clarity.mode == "transcode" &&
+        profile.clarity.maxWidth == 0 &&
+        profile.clarity.maxHeight == 0 &&
+        profile.filters.isNotEmpty()
+}
+
+/**
+ * 清晰度菜单列表过滤:只展示可用且启用的「清晰度」档位(剔除纯滤镜档),并去掉重复 id。
  * 顺序保持服务端下发顺序(与 Web / 服务端配置一致)。
  */
 internal fun qualityMenuProfiles(profiles: List<PublicProfile>): List<PublicProfile> =
-    profiles.filter { it.id.isNotBlank() && it.id != "null" && it.enabled && it.available }
+    profiles.filter {
+        it.id.isNotBlank() && it.id != "null" && it.enabled && it.available && !isFilterOnlyProfile(it)
+    }
         .distinctBy { it.id }
 
 /** 初始 / 回退档位:本机记忆 → 服务端默认 → 第一个可用;都不行返回 empty。 */
@@ -230,8 +246,12 @@ internal fun PlayerController.loadQualityProfiles() {
         // 局域网带宽足够直连,自动转码反而让起播变慢并吃服务端 CPU/GPU;
         // 记忆偏好仍保留,换到外网 / 手动在清晰度菜单选择时照常生效。
         val lan = isLanServerUrl(ServerConfig.baseUrl)
-        val remembered = qualityProfileId.takeIf { it.isNotBlank() && it != "original" }
+        val rememberedRaw = qualityProfileId.takeIf { it.isNotBlank() && it != "original" }
             ?: uiPrefs.getString(PREF_QUALITY_PROFILE, "").orEmpty()
+        // 纯滤镜档不参与清晰度记忆,避免下一集/启动时被当成默认清晰度。
+        val remembered = rememberedRaw.takeIf { id ->
+            id.isNotBlank() && available.profiles.none { it.id == id && isFilterOnlyProfile(it) }
+        }.orEmpty()
         val preferred = qualityInitialPreferred(deepPreferred, remembered, lan)
         val initial = resolveQualityProfile(available.profiles, preferred, available.defaultProfile)
         if (initial.isNotBlank()) {
@@ -305,7 +325,13 @@ internal fun PlayerController.applyQualitySelection(profileId: String, profiles:
     } else {
         context.getString(R.string.player_quality_auto)
     }
-    uiState.quality = qualityProfileLabel(profiles, profileId, fallback)
+    // 纯滤镜档保留源分辨率,清晰度仍按原画显示,不让底栏清晰度胶囊冒出滤镜名。
+    val clarityLabel = if (isFilterOnlyProfile(profile)) {
+        qualityProfileLabel(profiles, "original", context.getString(R.string.player_quality_original))
+    } else {
+        qualityProfileLabel(profiles, profileId, fallback)
+    }
+    uiState.quality = clarityLabel
 }
 
 /**

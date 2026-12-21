@@ -174,6 +174,7 @@ import com.linnaspro.app.player.pickQualityProfile
 import com.linnaspro.app.ui.player.FilterSheet
 
 import com.linnaspro.app.player.applyFilterPreset
+import com.linnaspro.app.player.clearPlayerFilters
 
 import com.linnaspro.app.player.applyPlayerFilter
 
@@ -661,6 +662,7 @@ internal fun PlayerController.showFilterSheet() {
                             onValue = { kind, value -> setFilterValue(kind, value) },
                             onApply = { applyPlayerFilter() },
                             onReset = { resetPlayerFilters() },
+                            onClear = { clearPlayerFilters() },
                             onClose = { sheetPanel?.dismiss() },
                         )
                     } else if (quality) {

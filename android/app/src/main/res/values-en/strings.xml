@@ -94,6 +94,7 @@
     <string name="player_filter_chip_on">Filters · On</string>
     <string name="player_filter_status_on">Applied</string>
     <string name="player_filter_status_off">Off</string>
+    <string name="player_filter_clear">Original</string>
     <string name="player_filter_apply">Apply</string>
     <string name="player_filter_applying">Applying…</string>
     <string name="player_filter_reset">Reset</string>

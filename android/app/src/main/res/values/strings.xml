@@ -94,6 +94,7 @@
     <string name="player_filter_chip_on">滤镜 · 已应用</string>
     <string name="player_filter_status_on">已应用</string>
     <string name="player_filter_status_off">未应用</string>
+    <string name="player_filter_clear">恢复原画</string>
     <string name="player_filter_apply">应用</string>
     <string name="player_filter_applying">应用中…</string>
     <string name="player_filter_reset">重置</string>

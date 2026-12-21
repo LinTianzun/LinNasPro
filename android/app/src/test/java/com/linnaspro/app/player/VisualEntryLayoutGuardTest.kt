@@ -61,6 +61,37 @@ class VisualEntryLayoutGuardTest {
     }
 
     @Test
+    fun qualityMenuExcludesFilterOnlyProfiles() {
+        val clarity = PublicProfile(
+            id = "720p", kind = "clarity", label = "720P",
+            clarity = ClaritySpec(mode = "transcode", maxWidth = 1280, maxHeight = 720, videoBps = 1500000, audioBps = 160000, container = "frag-mp4"),
+        )
+        val preset = PublicProfile(
+            id = "preset-vivid", kind = "filter", label = "鲜艳",
+            clarity = ClaritySpec(mode = "transcode", videoBps = 8000000, audioBps = 160000, container = "frag-mp4"),
+            filters = listOf(QualityFilter("saturate", 1.3)),
+        )
+        // 旧服务端没有 kind 字段:按「无分辨率上限 + 带滤镜」兜底识别为滤镜档。
+        val legacyFilter = PublicProfile(
+            id = "filter-abc123", label = "自定义滤镜",
+            clarity = ClaritySpec(mode = "transcode", videoBps = 8000000, audioBps = 160000, container = "frag-mp4"),
+            filters = listOf(QualityFilter("sharpen", 0.5)),
+        )
+        val enhance = PublicProfile(
+            id = "enhance-1080p", kind = "clarity", label = "1080P 增强",
+            clarity = ClaritySpec(mode = "transcode", maxWidth = 1920, maxHeight = 1080, videoBps = 4000000, audioBps = 192000, container = "frag-mp4"),
+            filters = listOf(QualityFilter("sharpen", 0.5)),
+        )
+        val menu = qualityMenuProfiles(listOf(clarity, preset, legacyFilter, enhance))
+        assertTrue("清晰度档与增强档应保留", menu.any { it.id == "720p" } && menu.any { it.id == "enhance-1080p" })
+        assertFalse("滤镜预设不应进入清晰度菜单", menu.any { it.id == "preset-vivid" })
+        assertFalse("用户滤镜档不应进入清晰度菜单", menu.any { it.id == "filter-abc123" })
+        assertTrue(isFilterOnlyProfile(preset))
+        assertTrue(isFilterOnlyProfile(legacyFilter))
+        assertFalse(isFilterOnlyProfile(enhance))
+    }
+
+    @Test
     fun vaultVideosAllowedInQualityAndFilterPipelines() {
         val menu = src("player/QualityMenu.kt")
         val filters = src("player/QualityFilters.kt")

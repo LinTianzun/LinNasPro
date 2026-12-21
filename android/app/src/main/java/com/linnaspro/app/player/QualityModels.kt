@@ -76,6 +76,8 @@ data class SuperResSpec(
 /** 公开可见的清晰度档位。[available] / [reason] 由服务端按文件 + 客户端能力计算。 */
 data class PublicProfile(
     val id: String = "",
+    /** clarity = 清晰度档;filter = 保留源分辨率只烧滤镜的纯滤镜档(不进清晰度菜单)。 */
+    val kind: String = "",
     val label: String = "",
     val clarity: ClaritySpec = ClaritySpec(),
     val filters: List<QualityFilter> = emptyList(),
@@ -89,6 +91,7 @@ data class PublicProfile(
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
+        .put("kind", kind)
         .put("label", label)
         .put("clarity", clarity.toJson())
         .put("filters", JSONArray().also { arr -> filters.forEach { arr.put(it.toJson()) } })
@@ -111,6 +114,7 @@ data class PublicProfile(
             } ?: emptyList()
             return PublicProfile(
                 id = id,
+                kind = o.optString("kind"),
                 label = o.optString("label").ifBlank { id },
                 clarity = ClaritySpec.parse(o.optJSONObject("clarity")),
                 filters = filters,

@@ -2,6 +2,7 @@ package com.linnaspro.app.ui.player
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.player.FilterKind
+import com.linnaspro.app.player.isFilterOnlyProfile
 import com.linnaspro.app.player.PublicProfile
 import com.linnaspro.app.player.defaultFilterParams
 
@@ -422,7 +423,9 @@ fun PlayerBottomBar(
             PlayerChip(
                 text = ui.quality,
                 onClick = onQuality,
-                active = ui.qualityProfileId.isNotBlank() && ui.qualityProfileId != "original",
+                active = ui.qualityProfileId.isNotBlank() &&
+                    ui.qualityProfileId != "original" &&
+                    ui.qualityProfiles.none { it.id == ui.qualityProfileId && isFilterOnlyProfile(it) },
             )
             Spacer(Modifier.width(4.dp))
             PlayerChip(

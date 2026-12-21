@@ -173,6 +173,7 @@ fun PlayerLandSheet(
     onFilterValue: (FilterKind, Double) -> Unit = { _, _ -> },
     onFilterApply: () -> Unit = {},
     onFilterReset: () -> Unit = {},
+    onFilterClear: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize()) {
@@ -261,6 +262,7 @@ fun PlayerLandSheet(
                     onValue = onFilterValue,
                     onApply = onFilterApply,
                     onReset = onFilterReset,
+                    onClear = onFilterClear,
                     modifier = Modifier.weight(1f),
                 )
             }

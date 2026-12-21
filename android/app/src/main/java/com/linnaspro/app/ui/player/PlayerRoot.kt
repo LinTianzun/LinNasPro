@@ -225,6 +225,7 @@ private fun LandscapeRoot(
                 onFilterValue = actions.setFilter,
                 onFilterApply = actions.applyFilter,
                 onFilterReset = actions.resetFilter,
+                onFilterClear = actions.clearFilter,
             )
         }
     }
@@ -492,6 +493,7 @@ class PlayerActions(
     val setFilter: (FilterKind, Double) -> Unit,
     val applyFilter: () -> Unit,
     val resetFilter: () -> Unit,
+    val clearFilter: () -> Unit,
     val aspect: () -> Unit,
     val pip: () -> Unit,
     val episodes: () -> Unit,

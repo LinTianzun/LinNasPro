@@ -52,6 +52,7 @@ internal fun FilterSheet(
     onValue: (FilterKind, Double) -> Unit,
     onApply: () -> Unit,
     onReset: () -> Unit,
+    onClear: () -> Unit,
     onClose: () -> Unit,
 ) {
     PlayerSheetCard(bottomInsetPx, drag = drag) {
@@ -62,6 +63,7 @@ internal fun FilterSheet(
             onValue = onValue,
             onApply = onApply,
             onReset = onReset,
+            onClear = onClear,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -78,10 +80,13 @@ internal fun FilterSections(
     onValue: (FilterKind, Double) -> Unit,
     onApply: () -> Unit,
     onReset: () -> Unit,
+    onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.62f
     val enabled = !ui.filterApplying
+    val activeProfile = ui.qualityProfiles.firstOrNull { it.id == ui.qualityProfileId }
+    val filterActive = activeProfile != null && activeProfile.filters.isNotEmpty()
     Column(
         modifier
             .heightIn(max = maxHeight)
@@ -148,6 +153,13 @@ internal fun FilterSections(
                 .padding(top = 10.dp, bottom = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            FilterActionButton(
+                label = stringResource(R.string.player_filter_clear),
+                primary = false,
+                enabled = enabled && filterActive,
+                onClick = onClear,
+                modifier = Modifier.weight(1f),
+            )
             FilterActionButton(
                 label = stringResource(R.string.player_filter_reset),
                 primary = false,

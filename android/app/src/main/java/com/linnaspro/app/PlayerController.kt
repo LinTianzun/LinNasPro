@@ -74,6 +74,7 @@ import com.linnaspro.app.player.loadQualityProfiles
 import com.linnaspro.app.player.pickQualityProfile
 import com.linnaspro.app.player.PlaybackService
 import com.linnaspro.app.player.applyFilterPreset
+import com.linnaspro.app.player.clearPlayerFilters
 import com.linnaspro.app.player.applyPlayerFilter
 import com.linnaspro.app.player.resetPlayerFilters
 import com.linnaspro.app.player.resetQualityForPlayback
@@ -543,6 +544,7 @@ class PlayerController(internal val host: PlayerHost) {
         setFilter = { kind, value -> setFilterValue(kind, value) },
         applyFilter = { applyPlayerFilter() },
         resetFilter = { resetPlayerFilters() },
+        clearFilter = { clearPlayerFilters() },
         aspect = { cycleResize() },
         pip = { enterPictureInPictureIfPossible() },
         episodes = { showEpisodeSheet() },
