@@ -1,3 +1,13 @@
+## 服务端 2.0.24 / Web 2.5.85 / Android 2.4.112（2026-12-21）
+
+- **大文件拆分第三批（纯重构，无行为变更）**：
+  - **Web**：`ComboView.vue` 1469→1005 行，465 行 scoped 样式外移到 `comboView.css`，SFC 改为 `<style scoped src="./comboView.css">`；`comboViewSplitGuard.test.ts` 行数上限收紧到 1010，并新增样式外移防回抄断言。
+  - **Android**：`MainActivity.kt` 1114→1051 行，关于弹窗 / 更多菜单 / 当前库只读判定 / 通用动作面板抽到 `MainActivityDialogs.kt`（`MainActivity` 扩展函数），`currentTab`、`transferTab`、`downloadTreeLauncher`、`meVersion` 放宽为 internal。
+  - **Android 测试与基线**：`SheetMigrationTest` 主页弹层检查合并读取 `MainActivityDialogs.kt`；`i18n-baseline.txt` 中 `MainActivity.kt` 中文字面量 19→13，新增 `MainActivityDialogs.kt` 6 条。
+- **测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 985 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。
+- **版本与发版**：服务端 **2.0.24**、Web **2.5.85**、Android **2.4.112（versionCode 323）**；产物 `release/linNasPro-server-2.0.24-windows-amd64.exe` 与 `release/linNasPro-2.4.112-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.24` 标签。
+- **剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`PlayerModal.vue` 1402、`SearchView.vue` 896、`SpaceConversations.vue` 882、`MusicView.vue` 773；Android `PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716、`ClientAdmin.kt` 713；服务端 Go 文件内聚度高，优先级最低。
+
 ## 服务端 2.0.23 / Web 2.5.84 / Android 2.4.111（2026-12-21）
 
 - **大文件拆分第二批（纯重构，无行为变更）**：
