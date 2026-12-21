@@ -540,91 +540,29 @@
 .agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0; background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }
 
-/* 我的收藏:收藏夹像文件夹一样展示(单击选中,双击下钻) */
-.favmain { padding: var(--sp-4) 0 var(--sp-2); }
-.favmain__head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
-.favmain__count { font-size: var(--fs-xs); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
-.favmain__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-4); }
-.favfoldercard {
-  position: relative; display: flex; flex-direction: column; min-width: 0; padding: 0 0 10px; overflow: hidden; text-align: left;
+/* 我的收藏:有收藏夹但无散落收藏时的矮提示条(替代大号空态,避免整页留白);收藏夹卡片样式在 FavFolderShelf.vue */
+.favhint {
+  display: flex; align-items: center; gap: 12px; padding: 10px 14px;
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg);
-  background: var(--l-surface); color: var(--l-text); cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
-}
-.favfoldercard:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline)); box-shadow: var(--sh-2); transform: translateY(-1px); }
-.favfoldercard.is-cur { border-color: var(--l-primary); outline: 1px solid var(--l-primary); outline-offset: -1px; }
-/* 拖入态:整卡描边高亮,明确「松手就放进这个收藏夹」 */
-.favfoldercard.is-drop {
-  border-color: var(--l-primary);
-  background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
-  outline: 2px dashed var(--l-primary);
-  outline-offset: -2px;
-}
-.favfoldercard__thumb {
-  position: relative;
-  aspect-ratio: 16 / 10;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background: var(--l-surface-high);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)), color-mix(in srgb, var(--l-primary) 4%, var(--l-surface)));
-  color: var(--l-primary);
-}
-.favfoldercard__ficon { grid-area: 1 / 1; z-index: 0; opacity: 0.55; }
-.favfoldercard__thumb--collage {
-  grid-template-columns: repeat(2, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-  gap: 1px;
-  place-items: stretch;
-}
-.favfoldercard__thumb--collage .favfoldercard__ficon { display: none; }
-.favfoldercard__tile { width: 100%; height: 100%; object-fit: cover; display: block; }
-.favfoldercard__name { margin: 9px 11px 0; font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.favfoldercard__meta { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Q1 兜底:双击下钻仍是主语义,触屏用显式「打开」按钮(不引入 UI 框架、不投影)。 */
-.favfoldercard__open {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-sm);
   background: var(--l-surface);
-  color: var(--l-primary);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
 }
-.favfoldercard:hover .favfoldercard__open,
-.favfoldercard.is-cur .favfoldercard__open,
-.favfoldercard__open:focus-visible { opacity: 1; }
-@media (hover: none) { .favfoldercard__open { opacity: 1; } }
-.favfoldercard__open:hover { border-color: var(--l-primary); }
-/* 列表模式:收藏夹卡片压成行(与 aggcard 列表行一致) */
-.favmain__grid.agg__grid--list { display: flex; flex-direction: column; gap: 0; padding: 0; background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); overflow: hidden; }
-.favmain__grid.agg__grid--list .favfoldercard { flex-direction: row; align-items: center; padding: 0 var(--sp-3); border: 0;
-  border-bottom: var(--stroke) solid var(--l-outline); border-radius: 0; background: transparent; min-height: 52px; }
-.favmain__grid.agg__grid--list .favfoldercard:last-child { border-bottom: 0; }
-.favmain__grid.agg__grid--list .favfoldercard:hover { background: var(--l-surface-high); box-shadow: none; transform: none; }
-/* 选中态:整行通栏底色,与容器圆角对齐;卡片自身不再画一圈内缩 outline。 */
-.favmain__grid.agg__grid--list .favfoldercard.is-cur {
-  outline: 0;
+.favhint__ic {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px;
+  border-radius: var(--radius-pill);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); color: var(--l-primary);
 }
-.favmain__grid.agg__grid--list .favfoldercard.is-drop { outline: 2px dashed var(--l-primary); outline-offset: -3px; }
-.favmain__grid.agg__grid--list .favfoldercard__thumb { aspect-ratio: auto; width: 34px; height: 34px; flex: none; border-radius: var(--radius-sm); }
-.favmain__grid.agg__grid--list .favfoldercard__tile:nth-child(n+2) { display: none; }
-.favmain__grid.agg__grid--list .favfoldercard__name { margin: 0; flex: 0 1 auto; }
-.favmain__grid.agg__grid--list .favfoldercard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
+.favhint__txt { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.favhint__txt b { font-size: var(--fs-sm); font-weight: 600; }
+.favhint__txt span { font-size: var(--fs-xs); color: var(--l-text-dim); line-height: 1.5; }
+@media (max-width: 720px) { .favhint { flex-wrap: wrap; } }
 
+/* 散落收藏小节头:与「收藏夹」同一套标题层级 */
+.favloosehead { display: flex; align-items: center; gap: 6px; padding: 4px 2px 0; color: var(--l-text); font-size: var(--fs-sm); }
+.favloosehead .ln-ic { color: var(--l-primary); }
+.favloosehead__title { font-weight: 600; }
+.favloosehead__count { margin-left: 2px; font-size: var(--fs-xs); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 /* 分享栅格列宽已收进 AggScopeView:信息型卡用 260px,窄屏降到 220px,
    与收藏/合集的 180→132px 同一套密度规则。 */
 

@@ -37,6 +37,33 @@ func TestFavFolderCreateRenameDelete(t *testing.T) {
 	}
 }
 
+func TestFavFolderCreateSameSecondUniqueID(t *testing.T) {
+	st := newTestFavFolderStore(t)
+	seen := map[string]bool{}
+	for _, name := range []string{"单图", "三图", "四图"} {
+		f, err := st.create("alice", name)
+		if err != nil {
+			t.Fatalf("create %s: %v", name, err)
+		}
+		if seen[f.ID] {
+			t.Fatalf("同秒创建的收藏夹 ID 碰撞: %q", f.ID)
+		}
+		seen[f.ID] = true
+	}
+	list := st.list("alice")
+	if len(list) != 3 {
+		t.Fatalf("应有 3 个收藏夹: %+v", list)
+	}
+	// 向第二个收藏夹加条目不应落到第一个上。
+	if _, err := st.addEntries("alice", list[1].ID, []favFolderEntry{{VPath: "/lib1/b.mp4", Name: "b.mp4"}}); err != nil {
+		t.Fatalf("addEntries: %v", err)
+	}
+	list = st.list("alice")
+	if len(list[0].Entries) != 0 || len(list[1].Entries) != 1 || len(list[2].Entries) != 0 {
+		t.Fatalf("条目应只写入目标收藏夹: %+v", list)
+	}
+}
+
 func TestFavFolderEntries(t *testing.T) {
 	st := newTestFavFolderStore(t)
 	f, _ := st.create("alice", "收藏夹")

@@ -183,11 +183,12 @@ const entryPreviewable = computed(() => {
       </div>
       <div class="dpanel__name2" :title="aggRow.name">{{ aggRow.name }}</div>
       <dl class="dpanel__card">
-        <div><dt>类型</dt><dd>{{ aggRow.isDir ? '文件夹' : fileTypeLabel(aggRow.name) }}</dd></div>
-        <div v-if="aggRow.size"><dt>大小</dt><dd>{{ fmtSize(aggRow.size) }}</dd></div>
+        <div><dt>类型</dt><dd>{{ aggRow.favFolder ? '收藏夹' : aggRow.isDir ? '文件夹' : fileTypeLabel(aggRow.name) }}</dd></div>
+        <div v-if="aggRow.favFolder"><dt>包含</dt><dd>{{ fmtInt(aggRow.count ?? 0) }} 项内容</dd></div>
+        <div v-else-if="aggRow.size"><dt>大小</dt><dd>{{ fmtSize(aggRow.size) }}</dd></div>
         <div v-if="aggRow.libName"><dt>存储库</dt><dd>{{ aggRow.libName }}</dd></div>
         <div v-if="aggRow.path"><dt>路径</dt><dd class="dpanel__path" :title="aggRow.path">{{ aggRow.path }}</dd></div>
-        <div v-if="aggRow.time"><dt>时间</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
+        <div v-if="aggRow.time"><dt>{{ aggRow.favFolder ? '更新' : '时间' }}</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
       </dl>
       <div class="dpanel__grid">
         <LnBtn

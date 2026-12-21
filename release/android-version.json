@@ -1,9 +1,9 @@
 {
-    "versionName":  "2.4.117",
-    "versionCode":  328,
-    "file":  "linNasPro-2.4.117-release.apk",
-    "sha256":  "6be0fa794082485c58f288c208dd8f49e26329a9c69f8a0a6e1bbb1e8506a43f",
-    "notes":  "**双端修复「开了滤镜再切换清晰度视频播放报错」**：\n**测试**：Web `vue-tsc -b`、ESLint 0 error、Vitest **130 文件 / 997 例**通过（新增 force load 防旧响应覆盖、upsertProfile 补齐滤镜档 2 例）；Android 全量单测通过（新增管线错误判定、切流前同步效果与兜底关滤镜护栏 2 例）。",
+    "versionName":  "2.4.118",
+    "versionCode":  329,
+    "file":  "linNasPro-2.4.118-release.apk",
+    "sha256":  "bb73ebf38566a303d7973c972f5264ed527562ca5b4ac8492ef83b301adc64d5",
+    "notes":  "LinNasPro Android 2.4.118",
     "history":  [
                     {
                         "version":  "2.4.117",

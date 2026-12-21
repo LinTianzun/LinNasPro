@@ -1,3 +1,13 @@
+## 服务端 2.0.32 / Web 2.5.93 / Android 2.4.118 vc329（2026-12-21）
+
+- **修复 Android 滤镜切换又失效（根因：首次未建立 VideoSink 效果管线）**：反编译 Media3 1.4.1 `MediaCodecVideoRenderer.onEnabled` 确认——渲染器只在播放器实例第一次 `onEnabled` 时根据 `videoEffects != null` 决定是否创建 `VideoSink`（GPU 效果管线），随后把 `hasSetVideoSink` 永久置 true 不再创建；2.4.117 为避开切清晰度报错，在无滤镜时跳过首次 `setVideoEffects(emptyList())`，导致 `videoEffects` 保持 null、走直通输出，之后点击预设的 `setVideoEffects(非空)` 只改字段（`videoSink == null`）画面毫无变化。修复（`player/LiveVideoFilters.kt` `syncLiveVideoEffectsBeforePrepare`）：每个新播放器实例首次 prepare 前**必须无条件下发一次** `setVideoEffects(effects)`（哪怕是空列表）先建立效果管线；同一播放器实例后续 `force=false` 且效果状态一致时仍不重复下发（保留「开滤镜切清晰度不报错」修复），`force=true`（点预设/拖滑杆/恢复原画/出错恢复）立即生效。新增单测 `firstSyncOnNewPlayerAlwaysSendsEffectsEvenWhenEmpty` 守护。
+- **Web「我的收藏」界面继续优化**：
+  - 新增 `FavFolderShelf.vue`（收藏夹小节头 + 卡片网格 + scoped 样式）：卡片放大到 `minmax(212px,1fr)`、圆角卡片悬停浮起/按压缩放/键盘聚焦环；封面按张数拼贴（1 张铺满、2 张并排、3 张首图占左列两行、4 张 2×2，修复单图只占左上角）；封面底部渐变 + 项数角标，右侧悬停「打开 ›」胶囊按钮；卡片正文显示名称 + 「N 项内容」+ 更新时间；支持 Tab/Enter/Space 键盘操作；列表模式只显示首张封面（修复原 `nth-child` 误伤首图）并把「打开」压成图标按钮。
+  - 有收藏夹但没有散落收藏时：大号居中空态改为矮提示条（图标 + 「收藏都在收藏夹里」+ 拖拽归组说明 + 去浏览文件），消除整页大片留白；有散落收藏时补「散落的收藏 N 项」小节头与「收藏夹」层级对齐。
+  - 计数口径统一：页头 `跨存储库聚合 · N 个收藏夹 · M 项`（收藏夹内条目 + 散落收藏）；页脚 `收藏夹 N 个 · 散落收藏 M 项`；详情空态摘要位置同步。
+  - 修复选中收藏夹卡片后详情面板「打开」报「缺少存储库信息」及出现「取消收藏」误操作：收藏夹行标记 `favFolder`，主按钮改「打开收藏夹」并走收藏夹下钻，动作列表为空；详情面板类型显示「收藏夹」、包含「N 项内容」、更新日期。
+- **修复收藏夹同秒创建 ID 碰撞（顺手发现的 bug）**：`newFavFolderID` 只用秒级时间戳，同一秒内创建多个收藏夹会得到相同 ID，后续对其中一个加条目/改名/删除会命中错误收藏夹（实测连续创建 3 个全部落到第一个）。新增 `uniqueFavFolderID` 在冲突时追加递增序号，并补 Go 测试 `TestFavFolderCreateSameSecondUniqueID`。
+- 验证：Web `vue-tsc -b`、ESLint 0 error、Vitest **130 文件 / 999 例**、Playwright 收藏/聚合/合集/QA 回归 **96 例**通过；Android 全量单测 **1186 例** 0 失败；go test 全绿；`release.ps1 -AndroidOnly` 产出 `release/linNasPro-2.4.118-release.apk`（+sha256）。
 ## 服务端 2.0.31 / Web 2.5.92（2026-12-21，热修）
 
 - **修复「文件行「⋯」更多菜单点了没反应，并且页面抖动」**：根因是 `browseView.css` 以 `<style scoped>` 挂在 `BrowseView.vue` 上，但行菜单 DOM 由子组件 `BrowseRowMenu.vue` Teleport 到 `body`，带的是子组件自己的 scope id，导致 `.rowmenu` / `.rowmenu-mask` 的 `position: fixed`、层级、宽高、圆角等样式全部失效；菜单掉进文档流尾部（视口下方）把页面高度瞬间顶高约 577px、出现/消失滚动条（页面抖动），菜单本体在首屏之外看不见，点外部也无法关闭。修复：将全部行菜单/窄屏上滑面板样式迁入 `BrowseRowMenu.vue` 的 `<style scoped>`，并移除 `browseView.css` 中失效规则；用真实 2.0.30 服务 + 无头浏览器实测：菜单出现在光标附近（204×560，位于视口内），遮罩铺满视口，点外部正常关闭，页面高度不再变化。

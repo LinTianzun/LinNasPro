@@ -244,11 +244,19 @@ private val pendingFilterApply = HashMap<PlayerController, Runnable>()
 /**
  * 把当前滤镜参数同步到播放器,不重新 prepare、不换流。
  *
- * - force = false(换流/换集/切清晰度前的同步):同一播放器实例上的 Media3 渲染器会保留
- *   已设置的 videoEffects,若效果已生效则**不再重复调用 setVideoEffects**。切清晰度会重建解码器,
- *   此时再发一条效果更新消息会在流切换瞬间重建 VideoSink/GPU 管线,部分机型直接抛
+ * Media3(1.4.1)的 MediaCodecVideoRenderer 只在**该播放器实例第一次 onEnabled** 时看
+ * `videoEffects != null` 来决定是否创建 VideoSink(GPU 效果管线),随后把 `hasSetVideoSink`
+ * 永久置 true、再也不会创建。从未调用过 setVideoEffects → videoEffects 保持 null → 走直通输出,
+ * 之后任何 `setVideoEffects(非空)` 都只会改字段(videoSink==null)而画面毫无变化。
+ *
+ * - 新播放器实例(此前未成功下发过):首次 prepare 前必须调用一次 `setVideoEffects(effects)`,
+ *   即使当前没有滤镜(空列表)也要发,先把 videoSink 建起来,后续点预设/拖滑杆才有效。
+ * - 同一播放器实例 force = false(换流/换集/切清晰度前的同步):渲染器会保留已设置的
+ *   videoEffects,若效果状态一致则**不再重复调用 setVideoEffects**。切清晰度会重建解码器,
+ *   此时再发一条效果更新消息会在流切换瞬间重建 GPU 管线,部分机型直接抛
  *   ExoPlaybackException(表现为开滤镜后切清晰度就播放报错)。
- * - force = true(用户拖滑杆 / 点预设):参数确实变化,立即重建效果链。
+ * - 同一播放器实例 force = true(用户拖滑杆 / 点预设 / 恢复原画 / 出错恢复):参数确实变化,
+ *   立即重建效果链。
  */
 @OptIn(UnstableApi::class)
 internal fun PlayerController.syncLiveVideoEffectsBeforePrepare(force: Boolean = false) {
@@ -262,21 +270,24 @@ internal fun PlayerController.syncLiveVideoEffectsBeforePrepare(force: Boolean =
     }
     val p = player ?: return
     val effects = liveVideoEffects(uiState.filterParams)
-    val samePlayer = liveEffectsPlayer === p
-    if (effects.isEmpty()) {
-        // 没有滤镜:只有此前确实挂过效果时才需要清空,避免无滤镜视频也走 VideoSink 管线。
-        if (!samePlayer || !liveEffectsApplied) return
-        runCatching { p.setVideoEffects(emptyList()) }
-            .onSuccess { liveEffectsApplied = false }
-            .onFailure { liveEffectsPlayer = null; liveEffectsApplied = false }
+    val initialized = liveEffectsPlayer === p
+    if (!initialized) {
+        // 首次下发(可以是空列表):建立 VideoSink 管线,否则后续实时滤镜永远不会生效。
+        runCatching { p.setVideoEffects(effects) }
+            .onSuccess {
+                liveEffectsPlayer = p
+                liveEffectsApplied = effects.isNotEmpty()
+            }
+            .onFailure {
+                liveEffectsPlayer = null
+                liveEffectsApplied = false
+            }
         return
     }
-    if (!force && samePlayer && liveEffectsApplied) return
+    // 同一播放器实例:效果状态一致且不是强制刷新时不重复调用,避免换流瞬间重配管线报错。
+    if (!force && liveEffectsApplied == effects.isNotEmpty()) return
     runCatching { p.setVideoEffects(effects) }
-        .onSuccess {
-            liveEffectsPlayer = p
-            liveEffectsApplied = true
-        }
+        .onSuccess { liveEffectsApplied = effects.isNotEmpty() }
         .onFailure {
             liveEffectsPlayer = null
             liveEffectsApplied = false

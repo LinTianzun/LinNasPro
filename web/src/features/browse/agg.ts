@@ -38,6 +38,8 @@ export interface AggRow {
   collEntries?: { vpath: string; isDir: boolean }[]
   /** 条目数(收藏夹卡片等聚合行用) */
   count?: number
+  /** 收藏夹行标记(key 为 `favfolder:<id>`):详情面板按「收藏夹」展示,不套用收藏条目的动作。 */
+  favFolder?: boolean
   /** 卡片右上角的小徽标(分享:公开 / 口令 / 一次性 / 已失效) */
   chips?: string[]
   /** 卡片内联的键值行(分享:链接 / 有效期 / 下载 / 访问) */
@@ -79,6 +81,8 @@ export function pathInLib(origPath: string, libId: string): string {
 export function aggActionList(scope: AggScope, row: AggRow): AggAction[] {
   switch (scope) {
     case 'favorites':
+      // 收藏夹行不是收藏条目:没有 vpath,不能「取消收藏」,由详情面板的主按钮「打开收藏夹」下钻。
+      if (row.favFolder) return []
       return [
         // 收藏本身已带 lib/path,可直接定位;后端异常缺 lib 时不显示该动作。
         ...(row.lib ? [{ key: 'locate', label: '定位到所在库', icon: 'folder' }] : []),

@@ -62,4 +62,24 @@ class LiveVideoFiltersTest {
         assertTrue(progress.contains("disableLocalFiltersForRecovery()"))
         assertTrue(progress.contains("isLikelyVideoPipelineError()"))
     }
+
+    @Test fun firstSyncOnNewPlayerAlwaysSendsEffectsEvenWhenEmpty() {
+        val src = File("../app/src/main/java/com/linnaspro/app/player/LiveVideoFilters.kt").readText()
+        val start = src.indexOf("internal fun PlayerController.syncLiveVideoEffectsBeforePrepare(")
+        val end = src.indexOf("internal fun PlayerController.disableLocalFiltersForRecovery(")
+        assertTrue(start in 0 until end)
+        val body = src.substring(start, end)
+        // Media3 的 MediaCodecVideoRenderer 只在首次 onEnabled 时看到 videoEffects != null 才创建
+        // VideoSink(GPU 效果管线),hasSetVideoSink 后不再创建;新播放器实例必须先无条件发一次
+        // setVideoEffects(允许是空列表),不能因为当前没有滤镜就直接 return。
+        assertTrue(body.contains("val initialized = liveEffectsPlayer === p"))
+        val initAt = body.indexOf("if (!initialized)")
+        assertTrue(initAt >= 0)
+        assertFalse(body.contains("if (effects.isEmpty())"))
+        val firstSet = body.indexOf("p.setVideoEffects(effects)", initAt)
+        val firstReturn = body.indexOf("return", initAt)
+        assertTrue("首次同步必须在 return 前下发 setVideoEffects", firstSet in initAt until firstReturn)
+        // 同一播放器实例在状态一致且非强制时跳过重复下发(避免换流瞬间重配管线报错)。
+        assertTrue(body.contains("if (!force && liveEffectsApplied == effects.isNotEmpty()) return"))
+    }
 }

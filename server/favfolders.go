@@ -120,6 +120,26 @@ func newFavFolderID(now int64) string {
 	return "ff_" + strconv.FormatInt(now, 10) + "_" + strconv.FormatInt(now%1000, 10)
 }
 
+// uniqueFavFolderID 在 newFavFolderID 基础上保证不与已有收藏夹冲突:
+// 同一秒内连续创建多个收藏夹时(如导入/脚本批量创建),时间戳 ID 会相同,
+// 导致后续对其中一个的改名/删除/加条目命中错误的收藏夹,这里追加递增序号。
+func uniqueFavFolderID(list []favFolder, now int64) string {
+	base := newFavFolderID(now)
+	used := make(map[string]bool, len(list))
+	for _, f := range list {
+		used[f.ID] = true
+	}
+	if !used[base] {
+		return base
+	}
+	for i := 2; ; i++ {
+		id := base + "_" + strconv.Itoa(i)
+		if !used[id] {
+			return id
+		}
+	}
+}
+
 func (st *favFolderStore) create(user, name string) (favFolder, error) {
 	n, err := normalizeFavFolderName(name)
 	if err != nil {
@@ -132,7 +152,7 @@ func (st *favFolderStore) create(user, name string) (favFolder, error) {
 		return favFolder{}, errBadReq("收藏夹数量已达上限")
 	}
 	now := time.Now().Unix()
-	f := favFolder{ID: newFavFolderID(now), Name: n, CreatedAt: now, UpdatedAt: now, Entries: []favFolderEntry{}}
+	f := favFolder{ID: uniqueFavFolderID(list, now), Name: n, CreatedAt: now, UpdatedAt: now, Entries: []favFolderEntry{}}
 	st.users[user] = append(list, f)
 	if err := st.saveLocked(); err != nil {
 		return favFolder{}, err

@@ -76,6 +76,7 @@ import { useBrowseUploadConflict } from './useBrowseUploadConflict'
 import { useBrowseRowMenu } from './useBrowseRowMenu'
 import { typeIcon, typeLabel } from './typeLabels'
 import AggScopeView from './AggScopeView.vue'
+import FavFolderShelf from './FavFolderShelf.vue'
 import AggCard from './AggCard.vue'
 import ShareCard from './ShareCard.vue'
 import TrashRow from './TrashRow.vue'
@@ -415,15 +416,31 @@ const favFolderCovers = computed(() => {
   }
   return map
 })
-/** 单张封面失败只隐藏该图,不影响其余拼贴与图标兜底。 */
-function hideBrokenImage(e: Event): void {
-  const el = e.target as HTMLImageElement | null
-  if (el) el.style.display = 'none'
-}
+
+/** 收藏夹条目总数(各收藏夹 count 之和)与收藏页总数(收藏夹内 + 散落),统一页头/页脚口径。 */
+const favFolderItemTotal = computed(() => favFolders.value.reduce((n, f) => n + (f.count ?? 0), 0))
+/** 未筛选的散落收藏数(aggRows 是未过滤的全量;looseFavRows 会随类型/关键词筛选变化)。 */
+const looseFavTotal = computed(() => aggRows.value.filter((r) => !r.vpath || !favFolderVpaths.value.has(r.vpath)).length)
+const favTotalCount = computed(() => favFolderItemTotal.value + looseFavTotal.value)
 
 /** 收藏夹卡片单击:选中(看详情),双击才下钻。 */
 function onFavCardClick(f: FavFolder) {
-  aggRow.value = { key: 'favfolder:' + f.id, name: f.name, isDir: true, lib: '', vpath: '', time: 0, size: 0, count: f.count }
+  aggRow.value = {
+    key: 'favfolder:' + f.id,
+    name: f.name,
+    isDir: true,
+    lib: '',
+    vpath: '',
+    time: f.updatedAt,
+    size: 0,
+    count: f.count,
+    favFolder: true,
+  }
+}
+/** 当前选中的是否收藏夹卡片行(详情面板主按钮走收藏夹下钻,而不是「定位到所在库」)。 */
+function openFavFolderById(id: string): void {
+  const f = favFolders.value.find((x) => x.id === id)
+  if (f) openFavFolder(f)
 }
 
 /** 收藏夹当文件夹用:把内部拖拽的条目直接放进这个收藏夹。 */
@@ -473,7 +490,10 @@ const idleSummary = computed(() => {
         bytes += r.size ?? 0
       }
     }
-    return { label: aggInfo.value.title, where: aggInfo.value.sub, dirs, files, bytes }
+    const where = aggScope.value === 'favorites' && favFolders.value.length
+      ? `收藏夹 ${favFolders.value.length} 个 · 散落收藏 ${looseFavTotal.value} 项`
+      : aggInfo.value.sub
+    return { label: aggInfo.value.title, where, dirs, files, bytes }
   }
   if (typeKind.value) {
     return {
@@ -539,6 +559,8 @@ function openAggMedia(r: AggRow): boolean {
 /** 双击聚合行:收藏里的媒体直接看,文件夹跳到所在目录;回收站/合集/分享提示或跳转 */
 function openAggRow(r: AggRow) {
   if (aggScope.value === 'favorites') {
+    // 收藏夹卡片行:主按钮/双击统一走收藏夹下钻(此前落入 locateAggRow 报「缺少存储库信息」)。
+    if (r.favFolder) { openFavFolderById(r.key.replace(/^favfolder:/, '')); return }
     if (r.missing) { toast('文件已不存在(可能被移动或删除)', 'err'); return }
     if (openAggMedia(r)) return
     if (!r.isDir) {
@@ -597,7 +619,7 @@ function onCollManaged(c: { id: string; name?: string }) {
 
 const aggOpenLabel = computed(() => {
   switch (aggScope.value) {
-    case 'favorites': return '打开'
+    case 'favorites': return aggRow.value?.favFolder ? '打开收藏夹' : '打开'
     case 'collections': return '合集管理'
     case 'shares': return '分享管理'
     default: return ''
@@ -931,7 +953,13 @@ const totalBytes = computed(() =>
 const dirCount = computed(() => store.viewEntries.filter((e) => e.isDir).length)
 const fileCount = computed(() => store.viewEntries.length - dirCount.value)
 const contentStats = computed(() => {
-  if (aggScope.value) return `${aggViewRows.value.length} 项`
+  if (aggScope.value) {
+    // 收藏页页脚只统计实际渲染的内容:收藏夹 N 个 + 散落收藏(随筛选变化),不再把夹内条目混进「N 项」。
+    if (aggScope.value === 'favorites' && favFolders.value.length) {
+      return `收藏夹 ${favFolders.value.length} 个 · 散落收藏 ${looseFavRows.value.length} 项`
+    }
+    return aggScope.value === 'favorites' ? `${looseFavRows.value.length} 项` : `${aggViewRows.value.length} 项`
+  }
   if (typeKind.value) return `${typeItems.value.length} / ${typeTotal.value} 项`
   if (!store.libId) return `${railLibs.value.length} 个存储库`
   if (!dirCount.value) return `${fileCount.value} 个文件 · ${fmtSize(totalBytes.value)}`
@@ -1047,6 +1075,11 @@ const headTitle = computed(() => (aggScope.value ? aggInfo.value.title : '我的
 /** 页头概要:全部文件 · 存储库根目录汇总 · N 项 · 共 X */
 const headSub = computed(() => {
   if (aggScope.value) {
+    // 收藏页口径:有收藏夹时把「收藏夹内条目 + 散落收藏」一起算进来,避免收藏夹里有内容却显示 0/1 项。
+    if (aggScope.value === 'favorites' && favFolders.value.length) {
+      const n = favTotalCount.value
+      return `${aggInfo.value.sub} · ${favFolders.value.length} 个收藏夹${n ? ` · ${n} 项` : ''}`
+    }
     const n = aggRows.value.length
     return n ? `${aggInfo.value.sub} · ${n} 项` : aggInfo.value.sub
   }
@@ -1708,62 +1741,27 @@ const showLoadMore = computed(
           />
         </div>
         <template v-else>
-        <!-- 我的收藏:先展示收藏夹(文件夹样式卡片;双击下钻,触屏用「打开」按钮兜底) -->
-        <div v-if="aggScope === 'favorites' && favFolders.length" class="favmain">
-          <!-- 收藏夹独立小节头:与散落收藏拉开层级,可折叠(折叠态不留空网格)。 -->
-          <div class="favmain__head" data-testid="favfolder-section">
-            <LnBtn
-              size="sm"
-              variant="ghost"
-              :icon="favFoldersCollapsed ? 'chevron-right' : 'chevron-down'"
-              data-testid="favfolder-collapse"
-              @click="favFoldersCollapsed = !favFoldersCollapsed"
-            >收藏夹</LnBtn>
-            <span class="favmain__count">{{ favFolders.length }} 个</span>
-          </div>
-          <div v-if="!favFoldersCollapsed" class="favmain__grid" :class="{ 'agg__grid--list': store.mode === 'list' }">
-            <div
-              v-for="f in favFolders"
-              :key="f.id"
-              class="favfoldercard"
-              :class="{ 'is-cur': aggRow?.key === 'favfolder:' + f.id, 'is-drop': favDropKey === f.id }"
-              :data-testid="'favfolder-' + f.id"
-              @click="onFavCardClick(f)"
-              @dblclick="openFavFolder(f)"
-              @dragenter="onFavCardDragOver(f, $event)"
-              @dragover="onFavCardDragOver(f, $event)"
-              @dragleave="onFavCardDragLeave(f)"
-              @drop="onFavCardDrop(f, $event)"
-            >
-              <div
-                class="favfoldercard__thumb"
-                :class="{ 'favfoldercard__thumb--collage': (favFolderCovers.get(f.id)?.length ?? 0) > 0 }"
-              >
-                <LnIcon class="favfoldercard__ficon" name="folder" :size="26" />
-                <img
-                  v-for="(u, i) in favFolderCovers.get(f.id) ?? []"
-                  :key="`${f.id}-${i}`"
-                  class="favfoldercard__tile"
-                  :src="u"
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  @error="hideBrokenImage"
-                >
-              </div>
-              <div class="favfoldercard__name" :title="f.name">{{ f.name }}</div>
-              <div class="favfoldercard__meta">{{ f.count }} 项内容</div>
-              <button
-                class="favfoldercard__open"
-                type="button"
-                title="打开收藏夹"
-                data-testid="favfolder-open"
-                @click.stop="openFavFolder(f)"
-              >
-                <LnIcon name="chevron-right" :size="14" />
-              </button>
-            </div>
-          </div>
+        <!-- 我的收藏:先展示收藏夹卡片区(逻辑留在这里,模板与样式在 FavFolderShelf) -->
+        <FavFolderShelf
+          v-if="aggScope === 'favorites' && favFolders.length"
+          :folders="favFolders"
+          :covers="favFolderCovers"
+          :collapsed="favFoldersCollapsed"
+          :active-key="aggRow?.key"
+          :drop-key="favDropKey"
+          :mode="store.mode"
+          @toggle-collapse="favFoldersCollapsed = !favFoldersCollapsed"
+          @select="onFavCardClick"
+          @open="openFavFolder"
+          @drag-enter="({ folder, event }) => onFavCardDragOver(folder, event)"
+          @drag-leave="onFavCardDragLeave"
+          @drop="({ folder, event }) => onFavCardDrop(folder, event)"
+        />
+        <!-- 有收藏夹且散落收藏 > 0 时补一行小节头,层级与「收藏夹」对齐 -->
+        <div v-if="aggScope === 'favorites' && favFolders.length && looseFavRows.length" class="favloosehead" data-testid="favloose-section">
+          <LnIcon name="star" :size="14" />
+          <span class="favloosehead__title">散落的收藏</span>
+          <span class="favloosehead__count">{{ looseFavRows.length }} 项</span>
         </div>
         <!-- 我的收藏·散落条目:AggScopeView + AggCard,与合集共用真实封面/角标/扁平样式。
              批 2 开启类型筛选/搜索/多选;收藏夹卡片仍保留原模板(双击下钻 + 显式「打开」按钮)。 -->
@@ -1803,9 +1801,22 @@ const showLoadMore = computed(
             />
           </template>
           <template #empty>
+            <!-- 有收藏夹但没有散落收藏(且未筛选):用矮提示条代替大号空态,避免整页大片留白。 -->
+            <div
+              v-if="!aggLoading && !aggError && favFolders.length && aggKind === 'all' && !aggKeyword && looseFavRows.length === 0"
+              class="favhint"
+              data-testid="agg-empty"
+            >
+              <span class="favhint__ic"><LnIcon name="star" :size="15" /></span>
+              <div class="favhint__txt">
+                <b>收藏都在收藏夹里</b>
+                <span>双击上方收藏夹卡片查看分组内容;把文件拖到卡片上可归入收藏夹,散落的收藏会显示在这里。</span>
+              </div>
+              <LnBtn v-if="aggEmptyCta" size="sm" variant="tonal" data-testid="agg-empty-cta" @click="runAggEmptyCta">{{ aggEmptyCta.label }}</LnBtn>
+            </div>
             <!-- 有内容时绝不显示「还没有收藏」;只有筛选成 0 行、或全部收藏都在收藏夹里时提示。 -->
             <LnEmptyState
-              v-if="!aggLoading && (!favHasContent || aggKind !== 'all' || !!aggKeyword || looseFavRows.length === 0)"
+              v-else-if="!aggLoading && (!favHasContent || aggKind !== 'all' || !!aggKeyword || looseFavRows.length === 0)"
               compact
               :icon="aggInfo.ic"
               :title="favEmptyTitle"
