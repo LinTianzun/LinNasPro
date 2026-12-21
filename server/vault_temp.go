@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -80,7 +81,10 @@ func (t *transcodeTempStore) sweepLoop() {
 	}
 }
 
-// sweep 删除已过期或已被外部删除的登记项。
+// sweep 删除已过期或已被外部删除的登记项,并做异常占用收尾:
+//   - 超时排队 / 运行卡死的后台任务标记失败并取消;
+//   - 未提交(0 字节)且超过孤儿时限的保留条目释放;
+//   - 临时目录里未登记且超时的残片文件擦除。
 func (t *transcodeTempStore) sweep() {
 	now := time.Now()
 	var stale []string
@@ -92,13 +96,65 @@ func (t *transcodeTempStore) sweep() {
 		}
 		if _, err := os.Lstat(e.path); err != nil {
 			stale = append(stale, tok)
+			continue
+		}
+		if e.size == 0 && now.Sub(e.expiresAt.Add(-transcodeTempTTL)) > vaultTempOrphanMaxAge {
+			stale = append(stale, tok)
 		}
 	}
 	t.mu.Unlock()
 	for _, tok := range stale {
 		t.release(tok)
 	}
+	cancels, toks := vaultTempJobs.sweepStale(now)
+	for _, c := range cancels {
+		c()
+	}
+	for _, tok := range toks {
+		t.release(tok)
+	}
 	vaultTempJobs.prune(now)
+	t.sweepOrphans(now)
+}
+
+// sweepOrphans 删除临时目录里没有对应登记项、且超过孤儿时限的残留文件。
+// 活跃任务在 entries 中登记,不会被误删。
+func (t *transcodeTempStore) sweepOrphans(now time.Time) (removed int) {
+	t.mu.Lock()
+	dir := t.dir
+	registered := make(map[string]bool, len(t.entries))
+	for _, e := range t.entries {
+		registered[e.path] = true
+	}
+	t.mu.Unlock()
+	if dir == "" {
+		return 0
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	for _, de := range ents {
+		if de.IsDir() {
+			continue
+		}
+		p := filepath.Join(dir, de.Name())
+		if registered[p] {
+			continue
+		}
+		info, ierr := de.Info()
+		if ierr != nil || now.Sub(info.ModTime()) < vaultTempOrphanMaxAge {
+			continue
+		}
+		if f, oerr := os.OpenFile(p, os.O_RDWR, 0o600); oerr == nil {
+			_ = f.Truncate(0)
+			_ = f.Close()
+		}
+		if os.Remove(p) == nil {
+			removed++
+		}
+	}
+	return removed
 }
 
 // reserve 为一个新导出登记一个会话令牌;超出并发上限时返回 "" 与 http.StatusServiceUnavailable。
@@ -317,10 +373,22 @@ func (s *Server) handleVaultTemp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner := transcodeTempOwner(r)
+	// 创建限流:同一登录态每分钟最多发起 vaultTempStartMaxPerMin 次导出,
+	// 超限回 429 + Retry-After,避免脚本/异常客户端把磁盘和 CPU 打满。
+	if ok, retry := vaultTempStartLimiter.allow(owner, vaultTempStartMaxPerMin); !ok {
+		sec := int(retry.Seconds() + 0.999)
+		if sec < 1 {
+			sec = 1
+		}
+		w.Header().Set("Retry-After", strconv.Itoa(sec))
+		s.addAudit(r, "vault.temp.export", http.StatusTooManyRequests, "rate-limited")
+		writeErr(w, 429, "导出请求过于频繁,请稍后再试")
+		return
+	}
 	key := owner + "\x00" + path
 	// 异步模式(async=1):立即返回任务快照,客户端轮询进度并可取消。
 	if wantAsyncVaultTemp(r) {
-		s.startVaultTempJob(w, vmk, abs, encrypted, st.Size(), owner, key)
+		s.startVaultTempJob(w, r, vmk, abs, encrypted, st.Size(), owner, key)
 		return
 	}
 	// 同一登录态重复点播同一文件(重试 / 兜底 / 重进播放页):直接复用已导出的临时地址,
@@ -368,6 +436,7 @@ func (s *Server) handleVaultTemp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = hideVaultPath(ent.path)
+	s.addAudit(r, "vault.temp.export", http.StatusOK, "sync")
 	writeJSON(w, 200, map[string]any{"url": "/api/temp?sid=" + tok, "bytes": size})
 }
 
@@ -395,6 +464,17 @@ func writePlainFileCtx(ctx context.Context, dst string, src io.Reader, onProgres
 		if e := ctx.Err(); e != nil {
 			cerr = e
 			break
+		}
+		// 有播放转码在跑时让出磁盘带宽:每块之间小睡片刻,避免后台导出把正在看的视频拖卡。
+		if playbackTranscodeActive() {
+			select {
+			case <-ctx.Done():
+				cerr = ctx.Err()
+			case <-time.After(vaultExportYieldDelay):
+			}
+			if cerr != nil {
+				break
+			}
 		}
 		n, rerr := src.Read(buf)
 		if n > 0 {

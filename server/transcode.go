@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -232,6 +233,12 @@ var transcodeBufPool = sync.Pool{New: func() any { return make([]byte, 256<<10) 
 
 var transcodeWaitMax = 30 * time.Second
 
+// activePlaybackStreams 记录正在运行的播放转码进程数;保险箱后台导出在拷贝每块数据前
+// 会看它一眼并主动让路(见 writePlainFileCtx),保证「正在看的视频」优先于「后台导出」。
+var activePlaybackStreams int64
+
+func playbackTranscodeActive() bool { return atomic.LoadInt64(&activePlaybackStreams) > 0 }
+
 // registerTranscode 登记一次进行中的转码;返回登记句柄,完成后 close。
 func registerTranscode(key string) *transcodeCall {
 	call := &transcodeCall{done: make(chan struct{})}
@@ -252,9 +259,13 @@ func (s *Server) serveTranscodeCache(w http.ResponseWriter, r *http.Request, fin
 	if err != nil {
 		return false
 	}
+	// 命中缓存时刷新 mtime:trimTranscodeCache 按 mtime 做 LRU,常看的旧文件不该先被淘汰。
+	now := time.Now()
+	_ = os.Chtimes(final, now, now)
 	w.Header().Set("Content-Type", "video/mp4")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.Header().Set("Accept-Ranges", "bytes")
+	w.Header().Set("X-Transcode-Cache", "hit")
 	http.ServeContent(w, r, filepath.Base(final), st.ModTime(), f)
 	return true
 }
@@ -462,6 +473,9 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 	var final, part string
 	var pf *os.File
 	var cacheKey string
+	// partOpened 标记本请求是否已经拿过 .part 写权限;只在成为单飞生产者后才打开,
+	// 避免等待者提前 O_EXCL 占坑导致后续无人能写缓存,也顺手清掉上次崩溃残留的 .part。
+	partOpened := false
 	if cacheAllowed {
 		// v4:在 v3 基础上把画质档位参数签名（profileSig）并入 key，
 		// 档位变化生成独立缓存；v3 旧缓存随 LRU 自然淘汰。
@@ -473,9 +487,6 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 				return
 			}
 			part = final + ".part"
-			if f, err := os.OpenFile(part, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644); err == nil {
-				pf = f
-			}
 		}
 	}
 
@@ -502,11 +513,23 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 			close(call.done)
 		}()
 	}
+	if part != "" {
+		if f, err := os.OpenFile(part, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644); err == nil {
+			pf = f
+			partOpened = true
+		} else {
+			log.Printf("打开转码缓存临时文件失败 %s: %v", part, err)
+		}
+	}
 
 	cleanup := func() {
 		if pf != nil {
 			_ = pf.Close()
 			pf = nil
+		}
+		if part != "" && partOpened {
+			_ = os.Remove(part)
+			partOpened = false
 		}
 	}
 
@@ -553,6 +576,10 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 	args = append(args,
 		// 章节/元数据对播放没用,省掉可避免个别容器因元数据不兼容而失败。
 		"-map_chapters", "-1", "-map_metadata", "-1",
+		// 每 2 秒强制一个关键帧 + 每个包立刻刷出:起播首帧和拖动 seek 都不必等长 GOP,
+		// 也避免 stdout 缓冲把已经编好的分片憋在管道里造成「明明局域网却半天不播」。
+		"-force_key_frames", "expr:gte(t,n_forced*2)",
+		"-flush_packets", "1",
 		"-movflags", "frag_keyframe+empty_moov+default_base_moof",
 		"-f", "mp4",
 		"pipe:1",
@@ -573,14 +600,13 @@ func (s *Server) streamVideo(w http.ResponseWriter, r *http.Request, abs string,
 	acquireIOSlot() // 转码读源 + 写分段 MP4 是磁盘密集操作,限住并行转码数
 	if err := cmd.Start(); err != nil {
 		releaseIOSlot()
-		if part != "" {
-			cleanup()
-			_ = os.Remove(part)
-		}
+		cleanup()
 		writeErr(w, 500, "启动转码失败: "+err.Error())
 		return
 	}
 	defer releaseIOSlot()
+	atomic.AddInt64(&activePlaybackStreams, 1)
+	defer atomic.AddInt64(&activePlaybackStreams, -1)
 	stop := make(chan struct{})
 	go func() {
 		select {

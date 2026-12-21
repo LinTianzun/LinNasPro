@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"io"
+	"math"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -39,7 +41,22 @@ const (
 	vaultTempExportConcurrency = 2
 	// 终态任务的保留时间(秒级进度查询偶尔晚到也还能拿到结果)。
 	vaultTempJobKeepDone = 15 * time.Minute
+	// 同一登录态每分钟最多发起多少次导出(含异步/同步、复用命中不额外计费口径一致)。
+	// 正常点播远低于此;脚本刷 /api/vault/temp 起大量解密任务会被 429 + Retry-After 拦住。
+	vaultTempStartMaxPerMin = 20
+	// 排队超过该时长仍未拿到并发槽 → 自动失败,避免异常任务长期占着临时文件名额。
+	vaultTempPendingMax = 10 * time.Minute
+	// 运行中超过该时长无任何进度 → 判定卡死并取消,由 runVaultTempExport 清理残片。
+	vaultTempRunningMax = 30 * time.Minute
+	// 未提交的保留条目 / 目录里未登记的残片超过该时长视为孤儿占用。
+	vaultTempOrphanMaxAge = 30 * time.Minute
 )
+
+// vaultTempStartLimiter 按 owner 限制导出创建频率;测试可直接替换/重置。
+var vaultTempStartLimiter = newRateLimiter()
+
+// vaultExportYieldDelay 是播放转码进行中时,后台导出每拷贝 512KiB 后主动让出的时长(测试可调)。
+var vaultExportYieldDelay = 25 * time.Millisecond
 
 // vaultTempExportSlots 是导出任务的全局并发闸门。测试直接复用即可。
 var vaultTempExportSlots = make(chan struct{}, vaultTempExportConcurrency)
@@ -62,19 +79,27 @@ type vaultTempJob struct {
 	errMsg     string
 	cancel     context.CancelFunc
 	createdAt  time.Time
+	startedAt  time.Time
 	finishedAt time.Time
+	// 速率估算:记录上一次进度采样点,用指数滑动平均抹平单次抖动。
+	lastReportAt    time.Time
+	lastReportBytes int64
+	speedBps        int64
 }
 
 // vaultTempJobView 是对外的 JSON 快照。Done/Total 为字节数,Percent 为 0-100。
 type vaultTempJobView struct {
-	ID      string `json:"id,omitempty"`
-	State   string `json:"state"`
-	Done    int64  `json:"done"`
-	Total   int64  `json:"total"`
-	Percent int    `json:"percent"`
-	URL     string `json:"url,omitempty"`
-	Bytes   int64  `json:"bytes,omitempty"`
-	Error   string `json:"error,omitempty"`
+	ID            string `json:"id,omitempty"`
+	State         string `json:"state"`
+	Done          int64  `json:"done"`
+	Total         int64  `json:"total"`
+	Percent       int    `json:"percent"`
+	URL           string `json:"url,omitempty"`
+	Bytes         int64  `json:"bytes,omitempty"`
+	Error         string `json:"error,omitempty"`
+	QueuePosition int    `json:"queuePosition,omitempty"`
+	SpeedBps      int64  `json:"speedBps,omitempty"`
+	EtaSeconds    int    `json:"etaSeconds,omitempty"`
 }
 
 func (j *vaultTempJob) viewLocked() vaultTempJobView {
@@ -101,6 +126,13 @@ func (j *vaultTempJob) viewLocked() vaultTempJobView {
 			}
 			v.Percent = p
 		}
+		if j.state == vaultTempJobRunning && j.speedBps > 0 {
+			v.SpeedBps = j.speedBps
+			if j.total > j.done {
+				eta := float64(j.total-j.done) / float64(j.speedBps)
+				v.EtaSeconds = int(math.Ceil(eta))
+			}
+		}
 	}
 	return v
 }
@@ -126,6 +158,36 @@ func (j *vaultTempJobStore) add(job *vaultTempJob) {
 	j.mu.Unlock()
 }
 
+// queuePositionsLocked 计算当前排队中(pending)任务的位置:1 表示下一个拿到并发槽。
+// 全局槽位共享,按 createdAt + id 稳定排序。调用方需持有 j.mu。
+func (j *vaultTempJobStore) queuePositionsLocked() map[string]int {
+	pending := make([]*vaultTempJob, 0)
+	for _, job := range j.jobs {
+		if job.state == vaultTempJobPending {
+			pending = append(pending, job)
+		}
+	}
+	sort.Slice(pending, func(a, b int) bool {
+		if !pending[a].createdAt.Equal(pending[b].createdAt) {
+			return pending[a].createdAt.Before(pending[b].createdAt)
+		}
+		return pending[a].id < pending[b].id
+	})
+	pos := make(map[string]int, len(pending))
+	for i, job := range pending {
+		pos[job.id] = i + 1
+	}
+	return pos
+}
+
+func (j *vaultTempJobStore) withQueueLocked(job *vaultTempJob, pos map[string]int) vaultTempJobView {
+	v := job.viewLocked()
+	if v.State == vaultTempJobPending {
+		v.QueuePosition = pos[job.id]
+	}
+	return v
+}
+
 // findRunning 找同一 owner 同一路径正在导出/排队的任务,返回其快照。
 func (j *vaultTempJobStore) findRunning(owner, key string) (vaultTempJobView, bool) {
 	j.mu.Lock()
@@ -135,7 +197,7 @@ func (j *vaultTempJobStore) findRunning(owner, key string) (vaultTempJobView, bo
 			continue
 		}
 		if job.state == vaultTempJobPending || job.state == vaultTempJobRunning {
-			return job.viewLocked(), true
+			return j.withQueueLocked(job, j.queuePositionsLocked()), true
 		}
 	}
 	return vaultTempJobView{}, false
@@ -148,7 +210,45 @@ func (j *vaultTempJobStore) viewFor(id, owner string) (vaultTempJobView, bool) {
 	if !ok || job.owner != owner {
 		return vaultTempJobView{}, false
 	}
-	return job.viewLocked(), true
+	return j.withQueueLocked(job, j.queuePositionsLocked()), true
+}
+
+// listFor 返回某 owner 的任务快照:运行中 → 排队中(按位置) → 最近结束的终态,最多 limit 条。
+func (j *vaultTempJobStore) listFor(owner string, limit int) []vaultTempJobView {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	pos := j.queuePositionsLocked()
+	rows := make([]vaultTempJobView, 0)
+	for _, job := range j.jobs {
+		if job.owner != owner {
+			continue
+		}
+		rows = append(rows, j.withQueueLocked(job, pos))
+	}
+	rank := func(v vaultTempJobView) int {
+		switch v.State {
+		case vaultTempJobRunning:
+			return 0
+		case vaultTempJobPending:
+			return 1
+		default:
+			return 2
+		}
+	}
+	sort.Slice(rows, func(a, b int) bool {
+		ra, rb := rank(rows[a]), rank(rows[b])
+		if ra != rb {
+			return ra < rb
+		}
+		if ra == 1 {
+			return rows[a].QueuePosition < rows[b].QueuePosition
+		}
+		return rows[a].ID < rows[b].ID
+	})
+	if limit > 0 && len(rows) > limit {
+		rows = rows[:limit]
+	}
+	return rows
 }
 
 func (j *vaultTempJobStore) markRunning(id string) bool {
@@ -158,7 +258,11 @@ func (j *vaultTempJobStore) markRunning(id string) bool {
 	if !ok || job.state != vaultTempJobPending {
 		return false
 	}
+	now := time.Now()
 	job.state = vaultTempJobRunning
+	job.startedAt = now
+	job.lastReportAt = now
+	job.lastReportBytes = job.done
 	return true
 }
 
@@ -169,9 +273,67 @@ func (j *vaultTempJobStore) setProgress(id string, done int64) {
 	if !ok || job.state != vaultTempJobRunning {
 		return
 	}
-	if done > job.done {
-		job.done = done
+	if done <= job.done {
+		return
 	}
+	now := time.Now()
+	if !job.lastReportAt.IsZero() {
+		if dt := now.Sub(job.lastReportAt).Seconds(); dt > 0 {
+			inst := float64(done-job.lastReportBytes) / dt
+			if inst > 0 {
+				if job.speedBps > 0 {
+					job.speedBps = int64(0.6*float64(job.speedBps) + 0.4*inst)
+				} else {
+					job.speedBps = int64(inst)
+				}
+			}
+		}
+	}
+	job.lastReportAt = now
+	job.lastReportBytes = done
+	job.done = done
+}
+
+// sweepStale 处理异常占用:排队超时 / 运行卡死(长时间无进度)的任务标记失败,
+// 并返回它们的 cancel 与临时令牌,由调用方取消协程并释放明文条目。
+func (j *vaultTempJobStore) sweepStale(now time.Time) (cancels []context.CancelFunc, toks []string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for _, job := range j.jobs {
+		switch job.state {
+		case vaultTempJobPending:
+			if now.Sub(job.createdAt) <= vaultTempPendingMax {
+				continue
+			}
+			job.state = vaultTempJobFailed
+			job.errMsg = "排队超时,请重试"
+			job.finishedAt = now
+		case vaultTempJobRunning:
+			ref := job.startedAt
+			if job.lastReportAt.After(ref) {
+				ref = job.lastReportAt
+			}
+			if ref.IsZero() {
+				ref = job.createdAt
+			}
+			if now.Sub(ref) <= vaultTempRunningMax {
+				continue
+			}
+			job.state = vaultTempJobFailed
+			job.errMsg = "导出超时,请重试"
+			job.finishedAt = now
+		default:
+			continue
+		}
+		if job.cancel != nil {
+			cancels = append(cancels, job.cancel)
+			job.cancel = nil
+		}
+		if job.tok != "" {
+			toks = append(toks, job.tok)
+		}
+	}
+	return cancels, toks
 }
 
 func (j *vaultTempJobStore) finishDone(id, url string, size int64) {
@@ -290,10 +452,11 @@ func writeVaultTempErr(w http.ResponseWriter, code int) {
 }
 
 // startVaultTempJob 处理异步导出请求:复用已完成条目 / 进行中的任务,否则新建后台任务。
-func (s *Server) startVaultTempJob(w http.ResponseWriter, vmk []byte, abs string, encrypted bool, total int64, owner, key string) {
+func (s *Server) startVaultTempJob(w http.ResponseWriter, r *http.Request, vmk []byte, abs string, encrypted bool, total int64, owner, key string) {
 	if existing, ok := transcodeTemps.findKey(owner, key); ok {
 		if ent, iok := transcodeTemps.lookup(existing, owner); iok {
 			size := ent.size
+			s.addAudit(r, "vault.temp.export", http.StatusOK, "reuse")
 			writeJSON(w, 200, vaultTempJobView{
 				State:   vaultTempJobDone,
 				Done:    size,
@@ -306,6 +469,7 @@ func (s *Server) startVaultTempJob(w http.ResponseWriter, vmk []byte, abs string
 		}
 	}
 	if view, ok := vaultTempJobs.findRunning(owner, key); ok {
+		s.addAudit(r, "vault.temp.export", http.StatusOK, "job="+view.ID+" reuse")
 		writeJSON(w, 200, view)
 		return
 	}
@@ -344,6 +508,7 @@ func (s *Server) startVaultTempJob(w http.ResponseWriter, vmk []byte, abs string
 	// 后台解密要用到 vmk;请求返回后外层 defer 会清零原切片,这里先复制一份交给任务。
 	vmkCopy := append([]byte(nil), vmk...)
 	go runVaultTempExport(ctx, jobID, tok, ent.path, abs, encrypted, total, vmkCopy)
+	s.addAudit(r, "vault.temp.export", http.StatusOK, "job="+jobID)
 	if view, ok := vaultTempJobs.viewFor(jobID, owner); ok {
 		writeJSON(w, 200, view)
 		return
@@ -463,8 +628,22 @@ func (s *Server) handleVaultTempCancel(w http.ResponseWriter, r *http.Request) {
 	}
 	view, found := vaultTempJobs.cancel(id, transcodeTempOwner(r))
 	if !found {
+		s.addAudit(r, "vault.temp.cancel", http.StatusNotFound, "job="+id)
 		writeErr(w, 404, "导出任务不存在或已过期")
 		return
 	}
+	s.addAudit(r, "vault.temp.cancel", http.StatusOK, "job="+view.ID+" state="+view.State)
 	writeJSON(w, 200, map[string]any{"ok": true, "id": view.ID, "state": view.State})
+}
+
+// handleVaultTempJobs GET /api/vault/temp/jobs?vt=
+// 返回当前登录态的导出任务列表(运行中 / 排队中带位次 / 最近结束),便于客户端展示队列。
+func (s *Server) handleVaultTempJobs(w http.ResponseWriter, r *http.Request) {
+	vmk, ok := s.vaultRequestKey(w, r)
+	if !ok {
+		return
+	}
+	zeroKeyBytes(vmk)
+	vaultTempJobs.prune(time.Now())
+	writeJSON(w, 200, map[string]any{"jobs": vaultTempJobs.listFor(transcodeTempOwner(r), 50)})
 }

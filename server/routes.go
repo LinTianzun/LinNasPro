@@ -194,6 +194,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/vault/temp", accessUser, (*Server).handleVaultTemp},
 	{http.MethodGet, "/api/vault/temp/status", accessUser, (*Server).handleVaultTempStatus},
 	{http.MethodPost, "/api/vault/temp/cancel", accessUser, (*Server).handleVaultTempCancel},
+	{http.MethodGet, "/api/vault/temp/jobs", accessUser, (*Server).handleVaultTempJobs},
 	{http.MethodGet, "/api/temp", accessUser, (*Server).handleTempMedia},
 	{http.MethodGet, "/api/vault/thumb", accessUser, (*Server).handleVaultThumb},
 	{http.MethodPost, "/api/vault/delete", accessUser, (*Server).handleVaultDelete},

@@ -18,12 +18,14 @@ func testTranscodeTempDir(t *testing.T) string {
 	transcodeTemps.mu.Lock()
 	transcodeTemps.entries = map[string]*transcodeTempEntry{}
 	transcodeTemps.mu.Unlock()
+	vaultTempStartLimiter = newRateLimiter()
 	transcodeTemps.setDir(dir)
 	t.Cleanup(func() {
 		transcodeTemps.purgeAll()
 		transcodeTemps.mu.Lock()
 		transcodeTemps.dir = ""
 		transcodeTemps.mu.Unlock()
+		vaultTempStartLimiter = newRateLimiter()
 	})
 	return dir
 }
