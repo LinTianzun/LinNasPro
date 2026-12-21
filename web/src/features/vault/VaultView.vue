@@ -1463,7 +1463,8 @@ useVaultKeyboard({
               已解锁 · {{ sessionLeftText }} · AES-256
             </span>
           </div>
-          <p v-if="!isAdmin" class="vhead__sub">修改密码与加密旧文件是管理员专属操作，请联系管理员在服务器上操作。</p>
+          <p v-if="isRootOverview" class="vhead__sub">选择存储库进入对应的保险箱；保险箱内容逐文件加密存放。</p>
+          <p v-else-if="!isAdmin" class="vhead__sub">修改密码与加密旧文件是管理员专属操作，请联系管理员在服务器上操作。</p>
         </div>
         <div class="vhead__acts">
           <LnBtn
@@ -1695,14 +1696,17 @@ useVaultKeyboard({
             还没有可用的存储库保险箱。先在「我的文件」里添加存储库,再回到这里。
           </p>
           <article
-            v-for="r in roots"
+            v-for="(r, i) in roots"
             :key="r.id || 'primary'"
             class="vroot"
-            :class="{
-              'vroot--off': !r.available,
-              'is-sel': isRootSelected(selectedRoot, r),
-              'is-cursor': rootIsCursor(r),
-            }"
+            :class="[
+              `vroot--t${i % 3}`,
+              {
+                'vroot--off': !r.available,
+                'is-sel': isRootSelected(selectedRoot, r),
+                'is-cursor': rootIsCursor(r),
+              },
+            ]"
             tabindex="0"
             role="button"
             :aria-pressed="isRootSelected(selectedRoot, r)"
@@ -1713,7 +1717,7 @@ useVaultKeyboard({
             @focus="selectRoot(r)"
           >
             <div class="vroot__icon" :class="{ 'vroot__icon--primary': !r.id }">
-              <LnIcon name="folder" :size="26" />
+              <span class="vroot__tile"><LnIcon name="folder" :size="26" /></span>
             </div>
             <div class="vroot__main">
               <div class="vroot__name">{{ r.id ? r.name : '默认保险箱' }}</div>

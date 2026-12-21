@@ -201,12 +201,20 @@
   border-bottom: var(--stroke) solid var(--l-outline);
   background: var(--l-surface);
 }
-.browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: var(--icon-hit); padding: 4px var(--sp-3) 0; }
+.browse__head-l1 { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; min-height: var(--icon-hit); padding: 6px var(--sp-4) 0; }
+/* 顶栏第一行右侧图标组:最近 + 视图/列表/全选/刷新 */
+.browse__head-tools { display: flex; align-items: center; gap: var(--sp-2); flex: none; margin-left: auto; }
+.browse__head-tools .browse__recent--tool { margin-left: 0; }
 /* 聚合范围的路径行:与普通目录的面包屑行同高同内边距,只是内容是静态「上级 › 当前」。 */
 .browse__head-l1--agg { gap: var(--sp-2); }
 .browse__crumb-sep { color: var(--l-text-dim); font-size: var(--fs-sm); flex: none; }
-/* 第二行:类型筛选 + 排序 + 视图 + 全选;单列一行后 1440 下不再互相挤压 */
-.browse__head-l2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 2px var(--sp-3) 6px; flex-wrap: nowrap; }
+.browse__scope--crumb { gap: 6px; font-weight: 400; }
+.browse__scope-root,
+.browse__scope-cur { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.browse__scope-root { color: var(--l-text-dim); font-weight: 500; }
+.browse__scope-cur { color: var(--l-text); font-weight: 700; }
+/* 第二行:类型筛选 + 搜索 + 排序;单列一行后 1440 下不再互相挤压 */
+.browse__head-l2 { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 2px var(--sp-4) 8px; flex-wrap: nowrap; }
 /* 按类型页:标题进工具栏,不占内容区一行。 */
 .browse__l2title { flex: none; font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); white-space: nowrap; }
 .browse__recent--tool { height: 32px; flex: none; margin-left: auto; }
@@ -262,11 +270,27 @@
 }
 .rowmenu {
   position: fixed;
-  min-width: 168px;
+  min-width: 204px;
+  padding: var(--sp-2);
   z-index: 1101;
-  max-height: min(70vh, 520px);
+  max-height: min(70vh, 560px);
   overflow-y: auto;
+  border-radius: var(--radius-lg);
 }
+/* 行菜单分组标题(传输 / 组织 / 管理 / 危险) */
+.rowmenu__group {
+  margin: 0;
+  padding: 8px 10px 4px;
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+.rowmenu__group--first { padding-top: 2px; }
+.rowmenu .ln-pop__sep { margin: 4px 6px 2px; }
+.rowmenu .ln-pop__item + .ln-pop__item { margin-top: 1px; }
+.rowmenu .ln-pop__item { height: 36px; }
 .rowmenu__item--disabled { opacity: 0.45; }
 
 .browse__loading {
@@ -399,7 +423,7 @@
 .browse__railbtn:hover { color: var(--l-primary); border-color: var(--l-primary); }
 .browse__wrap {
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr) 280px;
+  grid-template-columns: 190px minmax(0, 1fr) 300px;
   grid-template-rows: auto minmax(0, 1fr);
   /* 撑满主区剩余高度(主区是纵向 flex),不再写死 720px 上限 */
   flex: 1 1 auto;

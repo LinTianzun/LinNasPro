@@ -22,6 +22,9 @@ import KindBrowser from './KindBrowser.vue'
 import ScopeRail from './ScopeRail.vue'
 import ViewSeg from './ViewSeg.vue'
 import { useDetailPanel } from './useDetailPanel'
+import { buildRowMenuItems } from './useBrowseRowMenuItems'
+import { useBrowseDetailExtras } from './useBrowseDetailExtras'
+import { useBrowseHeaderNav } from './useBrowseHeaderNav'
 import { useComboDrill } from './useComboDrill'
 import { useBrowseBatch } from './useBrowseBatch'
 import type { AggAction, AggRow, AggScope } from './agg'
@@ -278,6 +281,15 @@ function clearLib() {
   detailEntry.value = null
   detailLib.value = null
 }
+const { onCrumbNav, refreshCurrent } = useBrowseHeaderNav({
+  store,
+  router,
+  typeKind,
+  clearLib,
+  goToVPath: (libId, vp, libName) => goToVPath(libId, vp, libName),
+  loadRailLibs,
+  loadType: (kind) => loadType(kind),
+})
 
 function onRailSelect(key: string) {
   railOpen.value = false
@@ -488,6 +500,14 @@ const idleSummary = computed(() => {
 
 /** 当前聚合视图的元信息（模板里避免对可空 scope 做索引收窄） */
 const aggInfo = computed(() => AGG_META[(aggScope.value ?? 'favorites') as AggScope])
+
+/** 详情补充状态:文件夹「包含 N 项」异步统计 + 空态「操作」提示。 */
+const { detailDirCount, idleHint } = useBrowseDetailExtras({
+  detailEntry,
+  joinPath: (name) => store.joinPath(name),
+  aggScope,
+  typeKind,
+})
 
 /** 单击聚合卡片:一律只选中(看详情);进入由双击负责(收藏/合集的统一规则)。 */
 function onAggCardClick(r: AggRow) {
@@ -1251,28 +1271,13 @@ async function toggleFavorite(vp: string) {
 
 function rowMenuItems(e: LsEntry): MenuItem[] {
   const vp = store.joinPath(e.name)
-  const hidden = isHidden(vp)
-  const isArchive = !e.isDir && isArchiveName(e.name)
-  return [
-    ...(e.isDir ? [] : [{ key: 'download', label: '下载', icon: 'download' }]),
-    ...(isArchive ? [{ key: 'unzip', label: '预览 / 解压', icon: 'archive' }] : []),
-    { key: 'zip', label: e.isDir ? '打包下载' : 'Zip 下载', icon: 'archive' },
-    { key: 'share', label: '分享', icon: 'link' },
-    ...(e.isDir ? [] : [{ key: 'spaceshare', label: '分享到对话空间', icon: 'chat' }]),
-    { key: 'collect', label: '加入合集', icon: 'film' },
-    { key: 'fav', label: favSet.value.has(vp) ? '取消收藏' : '加入收藏', icon: 'star' },
-    ...(store.readonly
-      ? []
-      : [
-          { key: 'mediahide', label: hidden ? '在媒体库展示' : '不在媒体库展示', icon: hidden ? 'eye' : 'eye-off' },
-          { key: 'rename', label: '重命名', icon: 'edit' },
-          { key: 'move', label: '移动到…', icon: 'move' },
-          { key: 'copy', label: '复制到…', icon: 'copy' },
-          { key: 'vault', label: '移入保险箱', icon: 'lock' },
-          { key: 'delete', label: '删除', icon: 'trash', danger: true },
-        ]),
-    { key: 'info', label: '详情', icon: 'info' },
-  ]
+  return buildRowMenuItems(e, {
+    vp,
+    hidden: isHidden(vp),
+    isArchive: !e.isDir && isArchiveName(e.name),
+    readonly: store.readonly,
+    faved: favSet.value.has(vp),
+  })
 }
 
 function onDragStart(e: LsEntry, ev: DragEvent) {
@@ -1506,9 +1511,7 @@ const showLoadMore = computed(
          占的是工具条那一格(不是页头),所以上方标题永远是「我的收藏 / 我的合集」。 -->
     <div v-if="comboDrill" id="browse-combo-slot" class="browse__comboslot" />
 
-    <!-- 顶部工具条:聚合范围与「我的文件」一样分两行。
-         第 1 行 = 范围路径(全部存储库 › 我的收藏),第 2 行 = 类型/搜索/排序/视图/全选/最近。
-         下钻收藏夹/合集时整行让位给上面的容器工具条,不再多叠一条空条。 -->
+    <!-- 顶部工具条:聚合范围与「我的文件」一样分两行:路径行 + 筛选/搜索/排序行。 -->
     <div v-if="!comboDrill" class="browse__head">
       <template v-if="aggScope">
         <!-- 聚合范围没有 /libId 路径语义,所以不用 Breadcrumb 组件,只做「上级 › 当前」的静态路径。 -->
@@ -1571,28 +1574,47 @@ const showLoadMore = computed(
           </button>
           <Breadcrumb
             v-if="store.libId"
+            root-label="全部存储库"
             :path="store.path"
             :lib-name="store.libName"
             :list-dirs="listCrumbDirs"
-            @navigate="(vp) => goToVPath(store.libId, vp, store.libName)"
+            @navigate="onCrumbNav"
             @drop-on="(e, vp) => onDropTo(vp, e)"
           />
-          <div v-else class="browse__scope">
-            <LnIcon name="folder" :size="15" />
-            <span>全部文件</span>
+          <div v-else class="browse__scope browse__scope--crumb" data-testid="root-path">
+            <span class="browse__scope-root"><LnIcon name="drive" :size="15" /><span>全部存储库</span></span>
+            <span class="browse__crumb-sep" aria-hidden="true">›</span>
+            <span class="browse__scope-cur"><LnIcon name="folder" :size="15" /><span>全部文件</span></span>
           </div>
-          <button
-            v-if="narrow"
-            class="browse__recent browse__detailbtn"
-            type="button"
-            data-testid="detail-open"
-            aria-label="查看详情"
-            @click="sheetOpen = true"
-          >
-            <LnIcon name="info" :size="15" /><span>详情</span>
-          </button>
+          <div class="browse__head-tools">
+            <button
+              v-if="narrow"
+              class="browse__recent browse__detailbtn"
+              type="button"
+              data-testid="detail-open"
+              aria-label="查看详情"
+              @click="sheetOpen = true"
+            >
+              <LnIcon name="info" :size="15" /><span>详情</span>
+            </button>
+            <button
+              class="browse__recent browse__recent--tool"
+              type="button"
+              data-testid="recent-btn"
+              aria-label="最近访问"
+              @click="toggleRecent"
+            >
+              <LnIcon name="refresh" :size="15" /><span>最近</span>
+            </button>
+            <ViewSeg v-if="store.libId" :mode="store.mode" :show-select-all="true" :show-refresh="true"
+              :all-selected="allSelected" :some-selected="someSelected"
+              @update:mode="(v) => store.setPrefs({ mode: v })" @toggle-all="store.toggleSelectAll()" @refresh="refreshCurrent" />
+            <ViewSeg v-else :mode="store.mode" :show-refresh="true"
+              @update:mode="(v) => store.setPrefs({ mode: v })" @refresh="refreshCurrent" />
+          </div>
         </div>
-        <div class="browse__head-l2">
+        <!-- 根层(全部存储库)不再渲染空工具条,直接进入存储库卡片 -->
+        <div v-if="typeKind || store.libId" class="browse__head-l2">
           <span v-if="typeKind" class="browse__l2title">{{ typeLabel(typeKind) }} · 全部存储库</span>
           <FileToolbar
             :type-filter="store.typeFilter"
@@ -1605,9 +1627,9 @@ const showLoadMore = computed(
             :full="!!store.libId && !typeKind"
             :show-filters="!!store.libId && !typeKind"
             :show-sort="!!store.libId && !typeKind"
-            :show-select-all="!!store.libId && !typeKind"
+            :show-select-all="false"
             :compact="narrowSm"
-            :show-view-toggle="!typeKind && !!store.libId"
+            :show-view-toggle="false"
             :show-search="!!store.libId && !typeKind"
             :search="store.keyword"
             search-test-id="dir-search"
@@ -1636,6 +1658,7 @@ const showLoadMore = computed(
             <LnIcon name="info" :size="15" /><span>详情</span>
           </button>
           <button
+            v-if="!store.libId || typeKind"
             class="browse__recent browse__recent--tool"
             type="button"
             data-testid="recent-btn"
@@ -1644,13 +1667,6 @@ const showLoadMore = computed(
           >
             <LnIcon name="refresh" :size="15" /><span>最近</span>
           </button>
-          <!-- 全部文件根:工具条只有视图段一个控件,放在工具栏左端会孤零零悬着,
-               统一贴到最右侧(库内目录的视图段仍由 FileToolbar 负责)。 -->
-          <ViewSeg
-            v-if="!store.libId && !typeKind"
-            :mode="store.mode"
-            @update:mode="(v) => store.setPrefs({ mode: v })"
-          />
         </div>
         <form
           v-if="pathOpen"
@@ -2124,9 +2140,13 @@ const showLoadMore = computed(
         :lib="detailLib"
         :dir-path="detailTag === 'entry' && comboPreviewDir ? comboPreviewDir : store.path"
         :idle-summary="idleSummary"
+        :idle-hint="idleHint"
         :preview-url="detailPreviewUrl"
         :favorite="detailFavorite"
         :readonly="store.readonly"
+        :dir-count="detailDirCount"
+        :hidden="!!detailEntry?.mediaHidden"
+        :show-idle-actions="!!store.libId && !store.readonly && !typeKind && !aggScope"
         :agg-actions="aggRowActions"
         :agg-open-label="aggOpenLabel"
         @close="clearDetail(); syncAggDetailQuery(''); sheetOpen = false"
@@ -2136,6 +2156,8 @@ const showLoadMore = computed(
         @open-agg="detailOpenAgg"
         @agg-action="runAggRowAction"
         @enter-lib="detailEnterLib"
+        @mkdir="openMkdir()"
+        @upload="pickFiles()"
       />
     </div>
 
@@ -2143,17 +2165,27 @@ const showLoadMore = computed(
     <Teleport to="body">
       <div v-if="rowMenu" class="rowmenu-mask" @click="closeRowMenu" @contextmenu.prevent="closeRowMenu">
         <div class="rowmenu ln-pop" :style="{ left: `${rowMenu.x}px`, top: `${rowMenu.y}px` }">
-          <button
-            v-for="it in rowMenu.items"
-            :key="it.key"
-            class="rowmenu__item ln-pop__item"
-            :class="{ 'ln-pop__item--danger': it.danger, 'ln-pop__item--disabled': it.disabled }"
-            type="button"
-            @click.stop="onMenuSelect(it.key)"
-          >
-            <LnIcon v-if="it.icon" :name="it.icon" :size="15" class="ln-pop__icon" />
-            <span class="ln-pop__label">{{ it.label }}</span>
-          </button>
+          <template v-for="(it, idx) in rowMenu.items" :key="it.key">
+            <p
+              v-if="it.group && (idx === 0 || rowMenu.items[idx - 1].group !== it.group)"
+              class="rowmenu__group ln-pop__head"
+              :class="{ 'rowmenu__group--first': idx === 0 }"
+            >{{ it.group }}</p>
+            <div
+              v-if="it.group && idx > 0 && rowMenu.items[idx - 1].group !== it.group && it.group === '危险'"
+              class="ln-pop__sep"
+              aria-hidden="true"
+            />
+            <button
+              class="rowmenu__item ln-pop__item"
+              :class="{ 'ln-pop__item--danger': it.danger, 'ln-pop__item--disabled': it.disabled }"
+              type="button"
+              @click.stop="onMenuSelect(it.key)"
+            >
+              <LnIcon v-if="it.icon" :name="it.icon" :size="15" class="ln-pop__icon" />
+              <span class="ln-pop__label">{{ it.label }}</span>
+            </button>
+          </template>
         </div>
       </div>
     </Teleport>

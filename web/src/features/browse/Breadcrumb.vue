@@ -2,6 +2,7 @@
 // 面包屑:库名 + 各级目录;支持拖拽条目到某一级完成移动,以及点击右侧箭头展开同级目录。
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 
 export interface CrumbDir {
@@ -19,8 +20,10 @@ const props = withDefaults(
     segmentLabels?: Record<string, string>
     /** 追加在路径末尾的虚拟层级(如保险箱「系列」层),点击同样 emit navigate */
     trailing?: { label: string; vpath: string }[]
+    /** 可选:最前面追加一级「全部存储库」入口,点击 emit navigate('') 回到根总览 */
+    rootLabel?: string
   }>(),
-  { listDirs: undefined, segmentLabels: undefined, trailing: undefined },
+  { listDirs: undefined, segmentLabels: undefined, trailing: undefined, rootLabel: '' },
 )
 const emit = defineEmits<{ navigate: [vpath: string]; dropOn: [e: DragEvent, vpath: string] }>()
 
@@ -152,6 +155,12 @@ onMounted(async () => {
 
 <template>
   <nav class="crumbs" data-testid="breadcrumb" aria-label="路径">
+    <template v-if="rootLabel">
+      <span class="crumbs__cell">
+        <LnBtn variant="ghost" size="sm" icon="drive" class="crumbs__root" data-testid="crumb-root" @click="emit('navigate', '')">{{ rootLabel }}</LnBtn>
+      </span>
+      <span class="crumbs__sep" aria-hidden="true"><LnIcon name="chevron-right" :size="14" /></span>
+    </template>
     <template v-for="(c, i) in crumbs" :key="c.vpath">
       <span v-if="i > 0" class="crumbs__sep"><LnIcon name="chevron-right" :size="14" /></span>
       <span class="crumbs__cell">
@@ -231,6 +240,28 @@ onMounted(async () => {
   white-space: nowrap;
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
+.crumbs .crumbs__root {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  min-height: 0;
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--l-text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.crumbs .crumbs__root:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+  filter: none;
+  background: var(--l-surface-high);
+  color: var(--l-text);
+}
+.crumbs .crumbs__root::after { display: none; }
 .crumbs__item:hover { background: var(--l-surface-high); color: var(--l-text); }
 .crumbs__item--current { color: var(--l-text); font-weight: 600; }
 .crumbs__caret {

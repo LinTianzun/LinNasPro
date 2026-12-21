@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 「全部文件」= 各存储库的根；跨库不能批量操作，故卡片不带勾选/⋯
 // 单击 = 选中并在右侧显示库信息；双击 = 进入该库
-// 列表模式是一条「库行」：库标 + 名称/状态标/路径 + 容量条 + 已用/共 + 文件数与占比；网格模式是封面卡。
+// 视觉按参考图:白底圆角卡片 + 顶部淡色渐变封面区 + 居中圆角字母图标 + 名称/用量/进度条/文件数与占比。
+// 列表模式保留一条「库行」，同一套主色（蓝 / 紫 / 青三色轮换）保持一致。
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import AggStatusTag from './AggStatusTag.vue'
@@ -14,6 +15,10 @@ type LibInfo = OverviewResp['libs'][number]
 defineProps<{ libs: LibInfo[]; activeId?: string; mode?: 'list' | 'grid' }>()
 const emit = defineEmits<{ (e: 'select', lib: LibInfo): void; (e: 'open', lib: LibInfo): void }>()
 
+const TONES = ['blue', 'purple', 'teal'] as const
+function toneOf(i: number): string {
+  return TONES[i % TONES.length]
+}
 function cap(l: LibInfo) {
   return libCapacity(l)
 }
@@ -41,16 +46,19 @@ function mediaLabel(l: LibInfo): string {
 <template>
   <div class="libgrid" :class="{ 'libgrid--list': mode === 'list' }">
     <button
-      v-for="l in libs"
+      v-for="(l, i) in libs"
       :key="l.id"
       class="libcard"
       :data-testid="`lib-card-${l.id}`"
-      :class="{
-        'libcard--on': activeId === l.id,
-        'libcard--off': l.offline,
-        'libcard--list': mode === 'list',
-        [`libcard--${cap(l).level}`]: true,
-      }"
+      :class="[
+        `libcard--tone-${toneOf(i)}`,
+        {
+          'libcard--on': activeId === l.id,
+          'libcard--off': l.offline,
+          'libcard--list': mode === 'list',
+        },
+        `libcard--${cap(l).level}`,
+      ]"
       type="button"
       :aria-label="`${l.name},${l.offline ? '离线' : l.readOnly ? '只读' : '在线'},${usageLabel(l)}`"
       :title="`${l.name} · ${l.path} · 双击进入`"
@@ -83,7 +91,7 @@ function mediaLabel(l: LibInfo): string {
         </span>
       </template>
 
-      <!-- 网格模式:封面 + 名称 + 容量条 -->
+      <!-- 网格模式:淡色渐变封面 + 圆角字母图标 + 名称 + 用量 + 进度条 + 文件数/占比 -->
       <template v-else>
         <div class="libcard__preview">
           <span class="libcard__mono" aria-hidden="true">{{ libInitial(l.name) }}</span>
@@ -120,44 +128,49 @@ function mediaLabel(l: LibInfo): string {
 <style scoped>
 .libgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: var(--sp-3);
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--sp-4);
 }
 .libcard {
+  --lib-tone: var(--l-primary);
+  --lib-level: var(--lib-tone);
   display: flex;
   flex-direction: column;
   min-width: 0;
   padding: 0;
   overflow: hidden;
   border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--l-surface);
   color: var(--l-text);
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
-/* 扁平约束:悬停只改描边与底色,不再投影。 */
+.libcard--tone-blue { --lib-tone: var(--l-primary); }
+.libcard--tone-purple { --lib-tone: #6366f1; }
+.libcard--tone-teal { --lib-tone: #0d9488; }
 .libcard:not(.libcard--on):hover {
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  border-color: color-mix(in srgb, var(--lib-tone) 55%, var(--l-outline));
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
+  background: color-mix(in srgb, var(--lib-tone) 4%, var(--l-surface));
+  box-shadow: var(--sh-2);
+  transform: translateY(-1px);
 }
 /* 选中态:边框 + 内描边,零 box-shadow(与 AggCard / ShareCard 同一写法)。
-   注意 outline 必须 1px 且 offset -1px —— 2px + -1px 会有 1px 落在圆角外侧,
-   四个角露出方角(看起来像多了一个小方块)。 */
+   注意 outline 必须 2px 且 offset -2px —— 否则圆角外会露出方角。 */
 .libcard--on {
-  border-color: var(--l-primary);
-  outline: 2px solid var(--l-primary);
+  border-color: var(--lib-tone);
+  outline: 2px solid var(--lib-tone);
   outline-offset: -2px;
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
+  background: color-mix(in srgb, var(--lib-tone) 8%, var(--l-surface));
 }
 .libcard--off { opacity: 0.68; }
 
 /* 容量告警配色:进度条与百分比一起变,列表模式不靠颜色也读得懂(百分比是文本)。 */
-.libcard { --lib-level: var(--l-primary); }
 .libcard--warn { --lib-level: var(--l-amber); }
 .libcard--high { --lib-level: var(--l-danger); }
 
@@ -172,10 +185,13 @@ function mediaLabel(l: LibInfo): string {
   position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 4 / 3;
-  background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
-  color: var(--l-primary);
+  height: 108px;
+  background: var(--l-surface-high);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--lib-tone) 14%, var(--l-surface)),
+    color-mix(in srgb, var(--lib-tone) 5%, var(--l-surface))
+  );
 }
 .libcard__mono {
   display: grid;
@@ -183,26 +199,28 @@ function mediaLabel(l: LibInfo): string {
   width: 52px;
   height: 52px;
   border-radius: var(--radius-md);
-  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 16%, transparent);
-  color: var(--l-primary);
+  background: var(--lib-tone);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--lib-tone) 72%, #fff), var(--lib-tone));
+  color: #fff;
   font-size: var(--fs-xl);
-  font-weight: 600;
+  font-weight: 700;
+  box-shadow: var(--sh-2);
 }
 /* 状态标在封面右上角:位置由这里定,外观交给 AggStatusTag(全站一份)。 */
 .libcard__preview .libcard__badge {
   position: absolute;
-  top: 7px;
-  right: 7px;
+  top: 8px;
+  right: 8px;
 }
 .libcard__body {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
-  padding: 9px 11px 10px;
+  padding: var(--sp-3) var(--sp-4) var(--sp-3);
+  text-align: center;
 }
-.libcard__name { font-size: var(--fs-sm); font-weight: 500; }
+.libcard__name { font-size: var(--fs-md); font-weight: 700; }
 .libcard__meta,
 .libcard__foot {
   color: var(--l-text-dim);
@@ -211,20 +229,25 @@ function mediaLabel(l: LibInfo): string {
 }
 .libcard__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .libcard__bar {
-  height: 3px;
-  margin-top: 5px;
+  height: 5px;
+  margin-top: 4px;
   overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--lib-tone) 10%, var(--l-surface-high));
 }
-.libcard__bar > i {
+.libcard__bar > i,
+.librow__bar > i {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--lib-level);
+  background: linear-gradient(90deg, var(--lib-level), color-mix(in srgb, var(--lib-level) 72%, #fff));
   transition: width var(--dur) var(--ease);
 }
-.libcard__foot { display: flex; justify-content: space-between; gap: var(--sp-2); }
+.libcard__foot { display: flex; justify-content: space-between; gap: var(--sp-2); margin-top: 2px; }
+.libcard--warn .libcard__foot > :last-child { color: var(--l-amber); }
+.libcard--high .libcard__foot > :last-child { color: var(--l-danger); }
 .libgrid__empty {
   grid-column: 1 / -1;
   margin: 0;
@@ -247,18 +270,21 @@ function mediaLabel(l: LibInfo): string {
   gap: var(--sp-3);
   padding: 10px 10px 10px 12px;
   border-color: transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
+  overflow: visible;
 }
 .libcard--list:hover {
   border-color: transparent;
+  box-shadow: none;
   background: var(--l-surface);
+  transform: none;
 }
 .libcard--list.libcard--on {
-  border-color: var(--l-primary); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-primary) 45%, transparent);
+  border-color: var(--lib-tone); /* fallback: color-mix 不支持时 */
+  border-color: color-mix(in srgb, var(--lib-tone) 45%, transparent);
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
+  background: color-mix(in srgb, var(--lib-tone) 10%, var(--l-surface));
   outline: none;
 }
 .libcard__mark {
@@ -266,15 +292,15 @@ function mediaLabel(l: LibInfo): string {
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: var(--radius-sm);
-  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface-high));
-  color: var(--l-primary);
+  border-radius: var(--radius-md);
+  background: var(--lib-tone);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--lib-tone) 72%, #fff), var(--lib-tone));
+  color: #fff;
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
 }
-.libcard--off .libcard__mark { color: var(--l-text-dim); }
+.libcard--off .libcard__mark { color: #fff; filter: saturate(0.5); }
 .librow__main {
   display: flex;
   flex-direction: column;
@@ -287,7 +313,7 @@ function mediaLabel(l: LibInfo): string {
   gap: 6px;
   min-width: 0;
 }
-.librow__title .libcard__name { font-size: var(--fs-sm); font-weight: 500; }
+.librow__title .libcard__name { font-size: var(--fs-sm); font-weight: 600; }
 /* 状态标不参与收缩,否则窄列下会先被压成「离…」而不是让库名省略。 */
 .librow__title > :deep(.aggstatus) { flex: none; }
 .librow__path {
@@ -305,17 +331,11 @@ function mediaLabel(l: LibInfo): string {
 }
 .librow__bar {
   display: block;
-  height: 4px;
+  height: 5px;
   overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--l-surface-high);
-}
-.librow__bar > i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--lib-level);
-  transition: width var(--dur) var(--ease);
+  background: color-mix(in srgb, var(--lib-tone) 10%, var(--l-surface-high));
 }
 .librow__used {
   overflow: hidden;
@@ -345,7 +365,7 @@ function mediaLabel(l: LibInfo): string {
   transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .libcard--list:hover .librow__go { opacity: 1; }
-.librow__go.is-on { color: var(--l-primary); opacity: 1; }
+.librow__go.is-on { color: var(--lib-tone); opacity: 1; }
 
 /* 窄屏:省掉路径与指标列,只留库标 + 名称 + 容量。 */
 @media (max-width: 720px) {

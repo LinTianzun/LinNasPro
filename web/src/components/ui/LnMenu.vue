@@ -9,6 +9,8 @@ export interface MenuItem {
   icon?: string
   danger?: boolean
   disabled?: boolean
+  /** 可选分组标题；相邻不同分组的菜单项之间渲染分组标题与分隔线。 */
+  group?: string
 }
 
 const props = defineProps<{ items: MenuItem[]; open: boolean }>()

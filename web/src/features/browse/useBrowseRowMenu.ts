@@ -52,11 +52,17 @@ export function useBrowseRowMenu(deps: {
   /** 行内浮动菜单(定位到点击处) */
   const rowMenu = ref<{ items: MenuItem[]; x: number; y: number; entry?: LsEntry; agg?: AggRow } | null>(null)
 
+  /** 估算菜单高度:菜单项 40px + 每个分组标题约 27px + 分隔线/内边距,避免贴底被裁切。 */
+  function menuHeight(items: MenuItem[]): number {
+    const groups = new Set(items.map((i) => i.group).filter(Boolean)).size
+    return items.length * 40 + groups * 27 + 28
+  }
+
   function onRowMenu(e: LsEntry, ev: MouseEvent) {
     const items = deps.rowMenuItems(e)
-    const x = Math.min(ev.clientX, window.innerWidth - 170)
-    const y = Math.min(ev.clientY, window.innerHeight - 40 * items.length - 16)
-    rowMenu.value = { items, entry: e, x, y }
+    const x = Math.min(ev.clientX, window.innerWidth - 210)
+    const y = Math.min(ev.clientY, window.innerHeight - menuHeight(items))
+    rowMenu.value = { items, entry: e, x: Math.max(8, x), y: Math.max(8, y) }
   }
 
   /** 聚合卡片右上角「⋯」:菜单项按当前范围生成,并顺手把该行选进右侧详情。 */
@@ -64,9 +70,9 @@ export function useBrowseRowMenu(deps: {
     ev.stopPropagation()
     const items = deps.aggMenuItems(r)
     if (items.length === 0) return
-    const x = Math.min(ev.clientX, window.innerWidth - 170)
-    const y = Math.min(ev.clientY, window.innerHeight - 40 * items.length - 16)
-    rowMenu.value = { items, agg: r, x, y }
+    const x = Math.min(ev.clientX, window.innerWidth - 210)
+    const y = Math.min(ev.clientY, window.innerHeight - menuHeight(items))
+    rowMenu.value = { items, agg: r, x: Math.max(8, x), y: Math.max(8, y) }
   }
 
   function closeRowMenu() {

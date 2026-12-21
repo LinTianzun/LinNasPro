@@ -91,9 +91,9 @@ const emit = defineEmits<{
 }>()
 
 const SORT_OPTIONS = [
-  { value: 'name', label: '名称' },
-  { value: 'size', label: '大小' },
-  { value: 'time', label: '时间' },
+  { value: 'name', label: '按名称' },
+  { value: 'size', label: '按大小' },
+  { value: 'time', label: '按时间' },
 ]
 
 const FILTERS: { key: TypeFilter; label: string }[] = [
@@ -162,16 +162,15 @@ function toggleDir() {
       </LnChip>
     </div>
 
-    <LnInput
-      v-if="props.showSearch"
-      class="ftb__search"
-      :model-value="props.search"
-      :placeholder="props.searchPlaceholder"
-      :data-testid="props.searchTestId"
-      @update:model-value="emit('update:search', $event)"
-    />
-
     <div class="ftb__ops">
+      <LnInput
+        v-if="props.showSearch"
+        class="ftb__search"
+        :model-value="props.search"
+        :placeholder="props.searchPlaceholder"
+        :data-testid="props.searchTestId"
+        @update:model-value="emit('update:search', $event)"
+      />
       <template v-if="showS">
         <LnSelect
           :model-value="sortKey"
@@ -265,25 +264,54 @@ function toggleDir() {
   gap: 6px;
   max-width: min(92vw, 320px);
 }
-.ftb__filters { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.ftb__filters { display: flex; flex: 1 1 auto; gap: 2px; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
 .ftb__filters > *, .ftb__filters :deep(.ln-chip) { flex: 0 0 auto; white-space: nowrap; }
-.ftb__filters :deep(.ln-chip) { --chip-h: 24px; padding: 0 9px; font-size: var(--fs-caption); }
-.ftb__filters :deep(.ln-chip__tx) { font-size: var(--fs-caption); white-space: nowrap; }
-.ftb__ops { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; flex-wrap: nowrap; }
-.ftb__search { flex: 0 1 190px; width: 190px; min-width: 120px; }
-/* 工具条内输入框与筛选胶囊/分段控件同高,避免一条栏里两种高度。 */
-.ftb__search :deep(.ln-input__el) { min-height: var(--icon-hit-sm); }
-.ftb__sort { width: auto; min-width: 92px; }
+/* 参考图:类型胶囊无边框,普通态灰字透明底;选中态浅主题色底 + 主题色粗字。 */
+.ftb__filters :deep(.ln-chip) {
+  height: 28px;
+  padding: 0 12px;
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--l-text-dim);
+  font-size: var(--fs-sm);
+}
+.ftb__filters :deep(.ln-chip:hover) { color: var(--l-text); background: var(--l-surface-high); }
+.ftb__filters :deep(.ln-chip--active) {
+  background: var(--l-primary); /* fallback */
+  background: color-mix(in srgb, var(--l-primary) 13%, transparent);
+  border-color: var(--l-primary); /* fallback */
+  border-color: color-mix(in srgb, var(--l-primary) 28%, transparent);
+  color: var(--l-primary);
+  font-weight: 600;
+}
+.ftb__ops { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.ftb__search { flex: 0 1 200px; width: 200px; min-width: 120px; }
+/* 工具条内输入框与筛选胶囊/分段控件同高,胶囊圆角与参考图一致。 */
+.ftb__search :deep(.ln-input__el) {
+  min-height: var(--icon-hit-sm);
+  padding: 0 12px;
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  font-size: var(--fs-sm);
+}
+.ftb__search :deep(.ln-input__el:focus) {
+  border-color: var(--l-primary);
+}
+.ftb__sort { width: 104px; min-width: 104px; }
 .ftb__dir {
   width: 32px;
   height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-md);
+  background: var(--l-surface);
   color: var(--l-text-dim);
 }
-.ftb__dir:hover { color: var(--l-primary); background: var(--l-surface-high); }
+.ftb__dir:hover { color: var(--l-primary); border-color: var(--l-primary); background: var(--l-surface-high); }
 .ftb__selectall {
   display: inline-flex;
   align-items: center;
