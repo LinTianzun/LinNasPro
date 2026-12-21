@@ -1,7 +1,7 @@
-## 服务端 2.0.29 / Web 2.5.90 / Android 2.4.115（2026-12-21）
+## 服务端 2.0.29 / Web 2.5.90 / Android 2.4.116（2026-12-21）
 
 - **Android 滤镜改为本地实时 GPU 效果（不再黑屏/不再需要「应用」）**：
-  - 新增 `player/LiveVideoFilters.kt`：用 Media3 `setVideoEffects`（新增 `media3-effect:1.4.1` 依赖）把 brightness/contrast/saturate/grayscale/sepia/hue/sharpen 合成 4x4 色彩矩阵，blur 走 `GaussianBlur`，参数变化直接刷新渲染链，不向服务端烧录、不重新 prepare/拉流；因此本地 `file://`、任意第三方直链、普通库、保险箱、对话空间附件全部即时支持滤镜。
+  - 新增 `player/LiveVideoFilters.kt`：用 Media3 `setVideoEffects`（新增 `media3-effect:1.4.1` 依赖）把 brightness/contrast/saturate/grayscale/sepia/hue/sharpen 合成 4x4 色彩矩阵，blur 走 `GaussianBlur`，vignette 通过 `PlayerView` foreground 的径向渐变叠层实时预览，参数变化直接刷新渲染链，不向服务端烧录、不重新 prepare/拉流；因此本地 `file://`、任意第三方直链、普通库、保险箱、对话空间附件全部即时支持滤镜。
   - 预设点击 → `applyFilterPreset` 立即生效；拖动滑杆 → `setFilterValue` 以约 20fps 合并刷新，边拖边看效果；移除滤镜面板底部「应用」按钮（保留「恢复原画 / 重置」）；换流/清晰度切换/重试兜底后自动重刷本地效果。
 - **Android 文件页顶部工具栏按参考图两行重构**：第一行标题/面包屑 + 右侧视图切换/更多；第二行类型胶囊（全部/文件夹/视频/图片/音频/压缩包/其他，横向滚动）+ 搜索图标 + 排序；类型筛选直接从胶囊切换，不再只藏在筛选弹层里，`FileTabController` / `FileTabSortView` 同步 `headerState.typeFilter`。
 - **全站「⋯」点击修复（Web）**：

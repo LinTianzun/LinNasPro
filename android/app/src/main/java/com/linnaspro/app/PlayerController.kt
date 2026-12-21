@@ -389,6 +389,8 @@ class PlayerController(internal val host: PlayerHost) {
         val surface = android.view.LayoutInflater.from(context)
             .inflate(R.layout.view_player_surface, null, false) as PlayerView
         view = surface
+        // 暗角滤镜本地实时预览层(置于 PlayerView foreground,不挡 Compose 控件)。
+        surface.foreground = com.linnaspro.app.player.VignetteDrawable()
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         actions = buildActions()
         (activity as? ComponentActivity)?.setContent {

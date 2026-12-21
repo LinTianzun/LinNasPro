@@ -1,12 +1,12 @@
 {
-    "versionName":  "2.4.115",
-    "versionCode":  326,
-    "file":  "linNasPro-2.4.115-release.apk",
-    "sha256":  "3f621bfe38dc5f76db14d2bd14e7414889f52faf6a0c5d8ae51d78832034b925",
+    "versionName":  "2.4.116",
+    "versionCode":  327,
+    "file":  "linNasPro-2.4.116-release.apk",
+    "sha256":  "840b1438665e3f947e2d8e85e664e51303dafebb6c96271e0860fe45e5e78b91",
     "notes":  "**Android 滤镜改为本地实时 GPU 效果（不再黑屏/不再需要「应用」）**：\n**Android 文件页顶部工具栏按参考图两行重构**：第一行标题/面包屑 + 右侧视图切换/更多；第二行类型胶囊（全部/文件夹/视频/图片/音频/压缩包/其他，横向滚动）+ 搜索图标 + 排序；类型筛选直接从胶囊切换，不再只藏在筛选弹层里，`FileTabController` / `FileTabSortView` 同步 `headerState.typeFilter`。\n**全站「⋯」点击修复（Web）**：\n**Web 媒体库工具栏视觉对齐**：类型/视图 `.med__seg` 改为参考图同款无边框胶囊（选中浅主题底 + 主色文字）；媒体内联播放器控制条在 ≤1440 下收紧按钮/间距并隐藏音量百分比，修复新增画质/滤镜入口后控制条换行导致的几何失败（`qa-independent-fixes` 现已通过）。\n**测试**：Web `vue-tsc -b`、ESLint 0 error、Vitest 130 文件 / 995 例全绿；`qa-independent-fixes` + `aggregate` + `layout` + `media-order-fit` 41 例 E2E 全过；Android 全量单测通过（新增 `LiveVideoFiltersTest`）。",
     "history":  [
                     {
-                        "version":  "2.4.115",
+                        "version":  "2.4.116",
                         "notes":  [
                                       "**Android 滤镜改为本地实时 GPU 效果（不再黑屏/不再需要「应用」）**：",
                                       "**Android 文件页顶部工具栏按参考图两行重构**：第一行标题/面包屑 + 右侧视图切换/更多；第二行类型胶囊（全部/文件夹/视频/图片/音频/压缩包/其他，横向滚动）+ 搜索图标 + 排序；类型筛选直接从胶囊切换，不再只藏在筛选弹层里，`FileTabController` / `FileTabSortView` 同步 `headerState.typeFilter`。",

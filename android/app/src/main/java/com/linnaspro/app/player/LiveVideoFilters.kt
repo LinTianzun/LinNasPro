@@ -1,5 +1,13 @@
 package com.linnaspro.app.player
 
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
@@ -19,7 +27,7 @@ import kotlin.math.sin
  *
  * 矩阵与 Web / 服务端滤镜语义对齐:
  * - brightness / contrast / saturate 为倍率(1 = 不变)
- * - grayscale / sepia / vignette 为 0..1 混合量(vignette 为纯空间效果,本地预览暂不处理)
+ * - grayscale / sepia 为 0..1 混合量;vignette 由 PlayerView foreground 的径向渐变叠加层实时预览
  * - hue 为角度(-180..180)
  * - sharpen 用轻微对比度增强近似(本地预览无卷积锐化)
  * - blur 走 GaussianBlur(sigma = 0.5 * v,与服务端 gblur 映射一致)
@@ -117,7 +125,7 @@ private fun hueMatrix(degrees: Float): FloatArray {
 
 /**
  * 把当前滤镜参数合成一个 4x4 色彩矩阵;仅当有可生效的色彩参数时返回矩阵,
- * 纯 blur / vignette 返回 null(由 [liveVideoEffects] 单独处理或忽略)。
+ * 纯 blur / vignette 返回 null(blur 由 GaussianBlur 处理,vignette 由叠层处理)。
  */
 internal fun buildLiveFilterMatrix(params: Map<FilterKind, Double>?): FloatArray? {
     if (params.isNullOrEmpty()) return null
@@ -180,6 +188,44 @@ internal fun liveVideoEffects(params: Map<FilterKind, Double>?): List<Effect> {
     return out
 }
 
+/**
+ * 暗角本地实时预览:画在 PlayerView foreground 上(不影响播放器内部的字幕/画面渲染面),
+ * 中心透明、边缘按 vignette 值叠加最多 85% 的黑色径向渐变,滑杆拖动即时变化。
+ */
+internal class VignetteDrawable : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var amount: Float = 0f
+
+    fun setAmount(value: Float) {
+        val v = value.coerceIn(0f, 1f)
+        if (v == amount) return
+        amount = v
+        invalidateSelf()
+    }
+
+    override fun draw(canvas: Canvas) {
+        if (amount <= 1e-4f) return
+        val b = bounds
+        if (b.width() <= 0 || b.height() <= 0) return
+        val cx = b.exactCenterX()
+        val cy = b.exactCenterY()
+        val radius = kotlin.math.hypot(b.width().toDouble(), b.height().toDouble()).toFloat() * 0.62f
+        val edgeAlpha = (amount * 0.85f * 255f).toInt().coerceIn(0, 255)
+        paint.shader = RadialGradient(
+            cx, cy, radius.coerceAtLeast(1f),
+            intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, Color.argb(edgeAlpha, 0, 0, 0)),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(b, paint)
+    }
+
+    override fun setAlpha(alpha: Int) { /* 透明度由 amount 控制 */ }
+    override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
 private val filterApplyHandler by lazy { Handler(Looper.getMainLooper()) }
 private val pendingFilterApply = HashMap<PlayerController, Runnable>()
 
@@ -194,6 +240,13 @@ internal fun PlayerController.applyLiveVideoEffects(immediate: Boolean = false) 
     pendingFilterApply.remove(this)?.let { filterApplyHandler.removeCallbacks(it) }
     val run = Runnable {
         pendingFilterApply.remove(this)
+        val vig = (uiState.filterParams[FilterKind.VIGNETTE] ?: FilterKind.VIGNETTE.neutral)
+            .toFloat().coerceIn(0f, 1f)
+        val v = runCatching { view }.getOrNull()
+        if (v != null) {
+            val fg = v.foreground as? VignetteDrawable
+            fg?.setAmount(vig)
+        }
         val p = player ?: return@Runnable
         runCatching { p.setVideoEffects(liveVideoEffects(uiState.filterParams)) }
     }
