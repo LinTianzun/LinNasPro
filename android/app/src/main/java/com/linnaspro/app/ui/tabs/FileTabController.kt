@@ -354,6 +354,10 @@ class FileTabController(
                         onMore = { host.showOverflowMenu() },
                         onSelectAll = { selectAllFiles() },
                         onCancelSelection = { exitSelection() },
+                        onTypeFilter = { key ->
+                            typeFilter = key
+                            filterFiles()
+                        },
                         collapsed = headerCollapsed.value,
                     )
                 }
@@ -551,6 +555,7 @@ class FileTabController(
         // A-14:空态必须按「过滤后」的条数判定;否则筛选无结果时列表空白却不显示空态,像加载失败。
         headerState.filtered = rows.isEmpty() && allRowsPrivate.isNotEmpty()
         headerState.sortLabel = sortLabelText()
+        headerState.typeFilter = typeFilter
     }
 
     /** v1.8.0 类型 / 大小 / 时间筛选(委托 FileFilters 纯函数,便于单测)。 */

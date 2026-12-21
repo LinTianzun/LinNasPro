@@ -205,10 +205,7 @@ async function submitRename(): Promise<void> {
       <div
         v-if="props.canManage"
         class="libcard__menu"
-        @click.stop
         @dblclick.stop
-        @keydown.enter.stop
-        @keydown.space.stop
       >
         <LnMenu
           :items="MENU_ITEMS"
@@ -223,6 +220,7 @@ async function submitRename(): Promise<void> {
             :aria-label="`${l.name} 更多操作`"
             :aria-expanded="menuId === l.id"
             :data-testid="`lib-more-${l.id}`"
+            @dblclick.stop
           >
             <LnIcon name="more" :size="16" />
           </button>

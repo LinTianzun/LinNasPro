@@ -260,7 +260,6 @@ fun PlayerLandSheet(
                     ui = ui,
                     onPickPreset = onFilterPreset,
                     onValue = onFilterValue,
-                    onApply = onFilterApply,
                     onReset = onFilterReset,
                     onClear = onFilterClear,
                     modifier = Modifier.weight(1f),

@@ -36,6 +36,7 @@ import com.linnaspro.app.player.FilterKind
 import com.linnaspro.app.player.FilterPreset
 import com.linnaspro.app.player.filterPresetsFor
 import com.linnaspro.app.player.formatFilterValue
+import com.linnaspro.app.player.hasActiveFilterParams
 import com.linnaspro.app.player.matchesFilterPreset
 import com.linnaspro.app.player.snapFilterSliderValue
 import com.linnaspro.app.ui.sheet.SheetDragState
@@ -50,7 +51,6 @@ internal fun FilterSheet(
     drag: SheetDragState? = null,
     onPickPreset: (String) -> Unit,
     onValue: (FilterKind, Double) -> Unit,
-    onApply: () -> Unit,
     onReset: () -> Unit,
     onClear: () -> Unit,
     onClose: () -> Unit,
@@ -61,7 +61,6 @@ internal fun FilterSheet(
             ui = ui,
             onPickPreset = onPickPreset,
             onValue = onValue,
-            onApply = onApply,
             onReset = onReset,
             onClear = onClear,
             modifier = Modifier.fillMaxWidth(),
@@ -70,23 +69,21 @@ internal fun FilterSheet(
 }
 
 /**
- * 竖屏玻璃卡与横屏右侧面板共用的滤镜内容:预设行 + 9 条滑杆 + 重置 / 应用。
- * 高度上限与清晰度面板一致(屏高 62%),内容超出时在面板内滚动。
+ * 竖屏玻璃卡与横屏右侧面板共用的滤镜内容:预设行 + 9 条滑杆 + 恢复原画 / 重置。
+ * 所有调整都在本地 GPU 实时生效,不需要「应用」按钮,也不会重新拉流黑屏。
  */
 @Composable
 internal fun FilterSections(
     ui: PlayerUiState,
     onPickPreset: (String) -> Unit,
     onValue: (FilterKind, Double) -> Unit,
-    onApply: () -> Unit,
     onReset: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val maxHeight = LocalConfiguration.current.screenHeightDp.dp * 0.62f
-    val enabled = !ui.filterApplying
-    val activeProfile = ui.qualityProfiles.firstOrNull { it.id == ui.qualityProfileId }
-    val filterActive = activeProfile != null && activeProfile.filters.isNotEmpty()
+    val enabled = true
+    val filterActive = hasActiveFilterParams(ui.filterParams)
     Column(
         modifier
             .heightIn(max = maxHeight)
@@ -158,24 +155,15 @@ internal fun FilterSections(
             FilterActionButton(
                 label = stringResource(R.string.player_filter_clear),
                 primary = false,
-                enabled = enabled && filterActive,
+                enabled = filterActive,
                 onClick = onClear,
                 modifier = Modifier.weight(1f),
             )
             FilterActionButton(
                 label = stringResource(R.string.player_filter_reset),
                 primary = false,
-                enabled = enabled,
+                enabled = true,
                 onClick = onReset,
-                modifier = Modifier.weight(1f),
-            )
-            FilterActionButton(
-                label = stringResource(
-                    if (ui.filterApplying) R.string.player_filter_applying else R.string.player_filter_apply,
-                ),
-                primary = true,
-                enabled = enabled,
-                onClick = onApply,
                 modifier = Modifier.weight(1f),
             )
         }

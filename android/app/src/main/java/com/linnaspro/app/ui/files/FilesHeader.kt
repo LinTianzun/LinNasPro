@@ -59,6 +59,8 @@ class FilesHeaderState {
     /** 面包屑:(标签, 虚拟路径);空列表表示「存储库」根。 */
     var crumbs by mutableStateOf<List<Pair<String, String>>>(emptyList())
     var sortLabel by mutableStateOf("")
+    /** 当前类型筛选档位:all / dir / video / image / audio / archive / other(与 FileFilters 同口径)。 */
+    var typeFilter by mutableStateOf("all")
     var gridMode by mutableStateOf(false)
     var empty by mutableStateOf(false)
     /** 列表为空是因为筛选把结果滤空了(A-14):空态改说「没有匹配的文件」并给出清除筛选。 */
@@ -100,6 +102,8 @@ fun FilesHeaderBar(
     onMore: () -> Unit = {},
     onSelectAll: () -> Unit = {},
     onCancelSelection: () -> Unit = {},
+    /** 第二行类型胶囊点击:直接把类型筛选提上来,不再藏进筛选弹层。 */
+    onTypeFilter: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     collapsed: Boolean = false,
 ) {
@@ -146,87 +150,151 @@ fun FilesHeaderBar(
                             modifier = Modifier.padding(start = 10.dp, bottom = 1.dp),
                         )
                     }
+                    Spacer(modifier = Modifier.weight(1f))
+                    FilesHeaderActions(state = state, onViewToggle = onViewToggle, onMore = onMore)
                 }
             }
         }
         // 根视图只显示标题,进入子目录后才出现面包屑
         if (state.crumbs.size > 1) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(bottom = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                trail.forEachIndexed { index, (label, vpath) ->
-                    if (index > 0) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    trail.forEachIndexed { index, (label, vpath) ->
+                        if (index > 0) {
+                            Text(
+                                text = "/",
+                                color = colors.outline,
+                                fontSize = LinNasType.CAPTION.sp,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
+                        val active = index == trail.lastIndex
                         Text(
-                            text = "/",
-                            color = colors.outline,
-                            fontSize = LinNasType.CAPTION.sp,
-                            modifier = Modifier.padding(horizontal = 4.dp),
+                            text = label.ifEmpty { stringResource(R.string.files_root) },
+                            color = if (active) colors.primary else colors.textDim,
+                            fontSize = LinNasType.BODY_SMALL.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .widthIn(max = 150.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colors.surfaceHigh)
+                                .clickable { onCrumb(vpath) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
-                    val active = index == trail.lastIndex
-                    Text(
-                        text = label.ifEmpty { stringResource(R.string.files_root) },
-                        color = if (active) colors.primary else colors.textDim,
-                        fontSize = LinNasType.BODY_SMALL.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .widthIn(max = 150.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(colors.surfaceHigh)
-                            .clickable { onCrumb(vpath) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
                 }
+                FilesHeaderActions(state = state, onViewToggle = onViewToggle, onMore = onMore)
             }
         }
 
+        // 参考图两行工具栏:
+        // 第一行 = 标题/面包屑 + 右侧视图切换 / 更多;
+        // 第二行 = 类型胶囊(横向滚动) + 搜索入口 + 排序。
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 2.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HeaderTextButton(
-                text = state.sortLabel.ifEmpty { stringResource(sortKeyRes("name")) + sortArrow(true) },
-                active = false,
-                onClick = onSortClick,
-                iconRes = R.drawable.ic_sort,
-            )
-            Spacer(modifier = Modifier.weight(1f))
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                FILE_TYPE_FILTERS.forEach { (key, labelRes) ->
+                    TypeFilterChip(
+                        label = stringResource(labelRes),
+                        selected = state.typeFilter == key,
+                        onClick = { onTypeFilter(key) },
+                    )
+                }
+            }
             Icon(
-                painter = painterResource(if (state.gridMode) R.drawable.ic_list else R.drawable.ic_grid),
-                contentDescription = stringResource(R.string.files_toggle_view),
+                painter = painterResource(R.drawable.ic_search),
+                contentDescription = stringResource(R.string.search_hint),
                 tint = colors.textDim,
-                // 命中区 48dp(触控目标),内边距同步放大保持图标视觉尺寸
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .clickable { onViewToggle() }
-                    .padding(16.dp),
+                    .clickable { onOpenSearch() }
+                    .padding(15.dp),
             )
-            IconButton(onClick = onMore, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    painterResource(R.drawable.ic_more),
-                    contentDescription = stringResource(R.string.action_more),
-                    tint = colors.textDim,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
+            HeaderTextButton(
+                text = state.sortLabel.ifEmpty { stringResource(sortKeyRes("name")) + sortArrow(true) },
+                active = state.typeFilter != "all",
+                onClick = onSortClick,
+                iconRes = R.drawable.ic_sort,
+            )
         }
+    }
+}
 
-        // v6.1:搜索改成「入口」——点一下进入专门的搜索页(设计稿的独立 Search 屏),
-        // 文件页不再就地过滤,避免两套搜索行为不一致。
-        SearchEntry(
-            hint = stringResource(R.string.search_hint),
-            onClick = onOpenSearch,
+/** 第一行右侧动作组:视图切换 + 更多。 */
+@Composable
+private fun FilesHeaderActions(state: FilesHeaderState, onViewToggle: () -> Unit, onMore: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Icon(
+        painter = painterResource(if (state.gridMode) R.drawable.ic_list else R.drawable.ic_grid),
+        contentDescription = stringResource(R.string.files_toggle_view),
+        tint = colors.textDim,
+        // 命中区 48dp(触控目标),内边距同步放大保持图标视觉尺寸
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .clickable { onViewToggle() }
+            .padding(16.dp),
+    )
+    IconButton(onClick = onMore, modifier = Modifier.size(48.dp)) {
+        Icon(
+            painterResource(R.drawable.ic_more),
+            contentDescription = stringResource(R.string.action_more),
+            tint = colors.textDim,
+            modifier = Modifier.size(18.dp),
         )
     }
 }
+
+/** 类型筛选胶囊(与 Web 工具栏同一套语言:无边框、选中浅主题底 + 主题色加粗)。 */
+@Composable
+private fun TypeFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    Text(
+        text = label,
+        color = if (selected) colors.primary else colors.textDim,
+        fontSize = LinNasType.CAPTION.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) colors.primary.copy(alpha = 0.12f) else Color.Transparent)
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+    )
+}
+
+/** 第二行类型筛选键与文案资源(顺序与 Web 工具栏 / 旧筛选弹层一致)。 */
+internal val FILE_TYPE_FILTERS: List<Pair<String, Int>> = listOf(
+    "all" to R.string.media_all,
+    "dir" to R.string.ft_filter_dirs_only,
+    "video" to R.string.media_video,
+    "image" to R.string.media_image,
+    "audio" to R.string.media_music,
+    "archive" to R.string.ft_filter_archives,
+    "other" to R.string.ft_filter_other,
+)
 
 @Composable
 private fun HeaderTextButton(

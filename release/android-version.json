@@ -1,10 +1,20 @@
 {
-    "versionName":  "2.4.114",
-    "versionCode":  325,
-    "file":  "linNasPro-2.4.114-release.apk",
-    "sha256":  "1243ca4fa8fa022305bc35628a8c7fd5ae9a6b4797381313037cfb207f7b173e",
-    "notes":  "**Android 对话空间收藏跳转修复**（`SpaceHomeScreen.kt` / `SpaceHomeFlows.kt` / `SpaceSelectSearch.kt` / `SpaceChatScreen.kt` / `SpaceActivity.kt` / `SpaceConversationFlows.kt`）：\n**Android 对话空间视频滤镜/清晰度修复**（服务端 `quality_profile_api.go` / `space_attachments.go`；Android `QualityFilters.kt` / `QualityMenu.kt` / `PlayerProgressTranscode.kt`）：\n**Android 多选栏主题化**（`SpaceChatScreen.kt`）：`SpaceMultiBar` 改用主题 token（`surface/surfaceHigh/outline/primary/danger`），浅色/深色主题一致；消息选中框由圆形统一为 4dp 圆角方形。\n**Web 全站「⋯」交互与展示**：\n**Web 顶部工具栏统一**（`BrowseView.vue` / `ViewSeg.vue` / `browseView.css`）：目录、全部存储库、收藏、合集、分享、回收站、按类型页全部统一为参考图两行——第一行面包屑/范围标题 + 右侧「最近 / 视图 / 全选 / 刷新」，第二行类型胶囊 + 搜索 + 排序 + 升降序；按类型页补齐页头图标映射；同步更新 E2E 几何断言。\n**测试**：Go 新增附件滤镜 URL 测试并通过；Web `vue-tsc -b`、ESLint 0 error（5 既有 warning）、Vitest 130 文件 / 995 例全绿、聚合/工具栏 Playwright 29 例通过；Android `:app:compileDebugKotlin` 与相关单测（QualityFilters / Space / 拆分守卫）通过。",
+    "versionName":  "2.4.115",
+    "versionCode":  326,
+    "file":  "linNasPro-2.4.115-release.apk",
+    "sha256":  "3f621bfe38dc5f76db14d2bd14e7414889f52faf6a0c5d8ae51d78832034b925",
+    "notes":  "**Android 滤镜改为本地实时 GPU 效果（不再黑屏/不再需要「应用」）**：\n**Android 文件页顶部工具栏按参考图两行重构**：第一行标题/面包屑 + 右侧视图切换/更多；第二行类型胶囊（全部/文件夹/视频/图片/音频/压缩包/其他，横向滚动）+ 搜索图标 + 排序；类型筛选直接从胶囊切换，不再只藏在筛选弹层里，`FileTabController` / `FileTabSortView` 同步 `headerState.typeFilter`。\n**全站「⋯」点击修复（Web）**：\n**Web 媒体库工具栏视觉对齐**：类型/视图 `.med__seg` 改为参考图同款无边框胶囊（选中浅主题底 + 主色文字）；媒体内联播放器控制条在 ≤1440 下收紧按钮/间距并隐藏音量百分比，修复新增画质/滤镜入口后控制条换行导致的几何失败（`qa-independent-fixes` 现已通过）。\n**测试**：Web `vue-tsc -b`、ESLint 0 error、Vitest 130 文件 / 995 例全绿；`qa-independent-fixes` + `aggregate` + `layout` + `media-order-fit` 41 例 E2E 全过；Android 全量单测通过（新增 `LiveVideoFiltersTest`）。",
     "history":  [
+                    {
+                        "version":  "2.4.115",
+                        "notes":  [
+                                      "**Android 滤镜改为本地实时 GPU 效果（不再黑屏/不再需要「应用」）**：",
+                                      "**Android 文件页顶部工具栏按参考图两行重构**：第一行标题/面包屑 + 右侧视图切换/更多；第二行类型胶囊（全部/文件夹/视频/图片/音频/压缩包/其他，横向滚动）+ 搜索图标 + 排序；类型筛选直接从胶囊切换，不再只藏在筛选弹层里，`FileTabController` / `FileTabSortView` 同步 `headerState.typeFilter`。",
+                                      "**全站「⋯」点击修复（Web）**：",
+                                      "**Web 媒体库工具栏视觉对齐**：类型/视图 `.med__seg` 改为参考图同款无边框胶囊（选中浅主题底 + 主色文字）；媒体内联播放器控制条在 ≤1440 下收紧按钮/间距并隐藏音量百分比，修复新增画质/滤镜入口后控制条换行导致的几何失败（`qa-independent-fixes` 现已通过）。",
+                                      "**测试**：Web `vue-tsc -b`、ESLint 0 error、Vitest 130 文件 / 995 例全绿；`qa-independent-fixes` + `aggregate` + `layout` + `media-order-fit` 41 例 E2E 全过；Android 全量单测通过（新增 `LiveVideoFiltersTest`）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.114",
                         "notes":  [
@@ -109,16 +119,6 @@
                                       "**测试**：Go `go vet ./...` / `go test ./...` 全绿（36.4s）；Web `npm run lint` 0 error（5 warning）、Vitest 125 文件 / 965 例全绿、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` 1155 例全绿、`:app:lintDebug` 通过。",
                                       "**版本与发版**：服务端 **2.0.16**、Web **2.5.77**、Android **2.4.104（versionCode 315）**；产物 `release/linNasPro-server-2.0.16-windows-amd64.exe` 与 `release/linNasPro-2.4.104-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.16` 标签。",
                                       "**待真机 / CI**：Space、登录、搜索三页截图基线（需 Linux CI 录制）；Baseline Profile 与冷启动数据（需真机）；预测性返回与键盘阈值手感。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.103",
-                        "notes":  [
-                                      "**服务端 2.0.15**：① **P1 写路径回收站守卫**：新增 `resolveWritable`（Resolve → 越界 → excluded → inTrash 四道守卫），统一用于 mkdir / rename / move·copy 源与目标 / 空间附件保存 / 收件箱归档 / 保险箱导入导出，补 `writable_guard_test.go`（含源码护栏）；② **保险箱视频转码桥修复**：`/api/stream`、`/api/info` 识别 `/api/temp?sid=` 临时导出地址并强制走转码流水线（`info` 返回 mp4/video 与时长），同一文件重复导出复用 sid，同 owner 满额淘汰最旧临时件，补 `vault_temp_stream_test.go`；③ **归档合集服务端同步**：新增 `space_archives` 表与 `GET/POST /api/space/archives`、`POST /api/space/archives/delete`，按账号隔离、按 id 幂等 upsert，限制条目数与总量，补 `space_archives_test.go`。",
-                                      "**Web 2.5.76**：① 收藏面板接入关键词筛选（与归档共用侧栏搜索框，按正文 / 引用 / 附件名过滤，带「没有匹配的收藏」空态）；② 归档改服务端同步（localStorage 作为离线缓存：待删队列重放、本地独有条目补传、其他端归档回填）；③ 归档导出 JSON 带 `conv` 归属会话，新增「导入归档 JSON」（兼容 Android 导出格式，id 冲突自动换新）；新增 `useSpaceArchives.test.ts` 4 例。",
-                                      "**Android 2.4.103（versionCode 314）**：① 会话 Tab 新增筛选输入（标题 / 成员 / 最近消息，大小写不敏感）与「我的设备 / 单聊 / 群聊」分组（组内按最近更新倒序）；② 图片附件操作条三图标拆成真正的下载 / 保存到存储库 / 复制链接（复制带签名绝对地址），附件面板同步补「复制链接」；③ 合并记录 / 引用树 / 合并转发对齐 Web：新增「合并记录」查看器（线性记录 + 引用树两 Tab，点击定位原消息）、引用树改为完整引用森林并高亮当前消息及祖先链、合并转发真正转发到目标会话；④ 移除没有真实落地的「转入保险箱」占位按钮（旧实现清空草稿却未保存）；⑤ 归档服务端同步（本地缓存 + 离线待删队列 + 补传）与归档 Tab「导入」JSON（兼容 Web 导出）；⑥ 进入会话不再自动弹键盘；预测性返回覆盖首页 Tab（收藏 / 归档 → 会话 Tab 跟手预览）并给 Tab 切换加横滑转场；⑦ 保险箱视频播放改异步导出临时源并走转码会话（修复主线程网络异常吞掉转码桥导致 HEVC / MKV / AVI 等「播放失败请重试」），失败回退提示走字符串资源。",
-                                      "**测试**：Go `go vet ./...` / `go test ./...` 全绿；Web Vitest **125 文件 / 960 例**全绿、`npm run lint` 0 error、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1144 例**全绿、`:app:lintDebug` 0 error。",
-                                      "**版本与发版**：服务端 **2.0.15**、Web **2.5.76**、Android **2.4.103（versionCode 314）**；产物 `release/linNasPro-server-2.0.15-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.103-release.apk` 与 `.sha256`、`android-version.json`；改动已提交并推送，附 `v2.0.15` 标签（P1-2 可追溯）。"
                                   ]
                     }
                 ]

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// 浮动菜单:锚定在相对定位容器内,点击外部 / ESC 收起。
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+// 浮动菜单:弹层 Teleport 到 body 并用 fixed 定位,避免被卡片 overflow / 相邻层叠上下文裁切;
+// 点击外部 / ESC 收起,空间不足时自动向上翻转。
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import LnIcon from './LnIcon.vue'
 
 export interface MenuItem {
@@ -16,21 +17,56 @@ export interface MenuItem {
 const props = defineProps<{ items: MenuItem[]; open: boolean }>()
 const emit = defineEmits<{ 'update:open': [v: boolean]; select: [key: string] }>()
 
-const wrap = ref<HTMLElement | null>(null)
+const anchor = ref<HTMLElement | null>(null)
+const pop = ref<HTMLElement | null>(null)
+const popStyle = ref<Record<string, string>>({ left: '0px', top: '0px' })
+
+function place(): void {
+  const a = anchor.value
+  const p = pop.value
+  if (!a || !p) return
+  const r = a.getBoundingClientRect()
+  const pr = p.getBoundingClientRect()
+  const margin = 8
+  const w = pr.width || 140
+  const h = pr.height || 200
+  let left = r.right - w
+  left = Math.max(margin, Math.min(left, window.innerWidth - w - margin))
+  let top = r.bottom + 4
+  if (top + h > window.innerHeight - margin) top = r.top - h - 4
+  top = Math.max(margin, Math.min(top, window.innerHeight - h - margin))
+  popStyle.value = { left: `${Math.round(left)}px`, top: `${Math.round(top)}px` }
+}
+
+function toggle(): void {
+  const next = !props.open
+  emit('update:open', next)
+  if (next) void nextTick(place)
+}
 
 function onDocClick(e: MouseEvent) {
-  if (props.open && wrap.value && !wrap.value.contains(e.target as Node)) emit('update:open', false)
+  if (!props.open) return
+  const t = e.target as Node
+  if (anchor.value?.contains(t) || pop.value?.contains(t)) return
+  emit('update:open', false)
 }
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape' && props.open) emit('update:open', false)
 }
+function onViewport(): void {
+  if (props.open) place()
+}
 onMounted(() => {
   document.addEventListener('click', onDocClick)
   document.addEventListener('keydown', onKey)
+  window.addEventListener('resize', onViewport)
+  window.addEventListener('scroll', onViewport, true)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('keydown', onKey)
+  window.removeEventListener('resize', onViewport)
+  window.removeEventListener('scroll', onViewport, true)
 })
 
 function pick(item: MenuItem) {
@@ -41,24 +77,26 @@ function pick(item: MenuItem) {
 </script>
 
 <template>
-  <div ref="wrap" class="ln-menu">
-    <span class="ln-menu__anchor" @click.stop="emit('update:open', !open)"><slot /></span>
-    <Transition name="pop">
-      <div v-if="open" class="ln-menu__pop" role="menu">
-        <button
-          v-for="it in items"
-          :key="it.key"
-          class="ln-menu__item"
-          :class="{ 'ln-menu__item--danger': it.danger, 'ln-menu__item--disabled': it.disabled }"
-          type="button"
-          role="menuitem"
-          @click.stop="pick(it)"
-        >
-          <LnIcon v-if="it.icon" :name="it.icon" :size="15" />
-          <span>{{ it.label }}</span>
-        </button>
-      </div>
-    </Transition>
+  <div class="ln-menu">
+    <span ref="anchor" class="ln-menu__anchor" @click.stop="toggle"><slot /></span>
+    <Teleport to="body">
+      <Transition name="pop">
+        <div v-if="open" ref="pop" class="ln-menu__pop ln-pop" :style="popStyle" role="menu">
+          <button
+            v-for="it in items"
+            :key="it.key"
+            class="ln-menu__item ln-pop__item"
+            :class="{ 'ln-pop__item--danger': it.danger, 'ln-pop__item--disabled': it.disabled }"
+            type="button"
+            role="menuitem"
+            @click.stop="pick(it)"
+          >
+            <LnIcon v-if="it.icon" :name="it.icon" :size="15" class="ln-pop__icon" />
+            <span class="ln-pop__label">{{ it.label }}</span>
+          </button>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -72,33 +110,12 @@ function pick(item: MenuItem) {
   cursor: pointer;
 }
 .ln-menu__pop {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
+  position: fixed;
   min-width: 140px;
-  padding: var(--sp-1);
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-md);
-  z-index: 300;
+  z-index: 1200;
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
 }
-.ln-menu__item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  min-height: var(--icon-hit-sm);
-  padding: 0 var(--sp-3);
-  border-radius: var(--radius-sm);
-  font-size: var(--fs-sm);
-  color: var(--l-text);
-  text-align: left;
-}
-.ln-menu__item:hover { background: var(--l-surface-high); }
-.ln-menu__item--danger { color: var(--l-danger); }
-.ln-menu__item--danger:hover { background: rgb(220 38 38 / 0.12); background: color-mix(in srgb, var(--l-danger) 12%, transparent); }
-.ln-menu__item--disabled { opacity: 0.45; }
-
 .pop-enter-active, .pop-leave-active { transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
 .pop-enter-from, .pop-leave-to { opacity: 0; transform: translateY(-4px); }
 </style>

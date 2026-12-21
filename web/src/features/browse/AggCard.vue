@@ -159,6 +159,7 @@ function setRoot(el: unknown): void {
     </button>
     <LnMenu
       v-if="hasMenu"
+      class="aggcard__menu"
       :items="props.moreActions"
       :open="menuOpen"
       @update:open="menuOpen = $event"
@@ -288,11 +289,14 @@ function setRoot(el: unknown): void {
 .aggcard__tag { display: none; }
 .aggcard__meta { display: block; margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aggcard__size { margin: 3px 11px 0; color: var(--l-text-dim); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.aggcard__more {
+/* LnMenu 根节点作为卡片右上角定位锚点;弹层已 Teleport 到 body,不受卡片裁切。 */
+.aggcard__menu {
   position: absolute;
   top: 6px;
   right: 6px;
   z-index: 2;
+}
+.aggcard__more {
   display: grid;
   place-items: center;
   width: 26px;
@@ -308,6 +312,8 @@ function setRoot(el: unknown): void {
   transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease);
 }
+/* 无 moreActions 时按钮直接挂在卡片上(BrowseView 聚合页走浮动菜单),仍定位在右上角。 */
+.aggcard > .aggcard__more { position: absolute; top: 6px; right: 6px; z-index: 2; }
 .aggcard:hover .aggcard__more,
 .aggcard__more:focus-visible,
 .aggcard__more:focus,
@@ -345,7 +351,8 @@ function setRoot(el: unknown): void {
 }
 .aggcard--list .aggcard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
 .aggcard--list .aggcard__size { display: none; }
-.aggcard--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; }
+.aggcard--list .aggcard__menu { position: static; margin-left: var(--sp-2); flex: none; }
+.aggcard--list .aggcard__more { position: static; flex: none; }
 .aggcard--list .aggcard__badge { display: none; }
 /* 列表态选中/详情态交给容器通栏背景:卡片自身不再画内缩 outline。 */
 .aggcard--list.aggcard--sel,

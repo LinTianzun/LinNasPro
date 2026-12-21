@@ -168,11 +168,11 @@
   .med__axis { flex: none; }
   .med__seg { flex: none; }
 }
-.med__seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--l-surface-high); }
+.med__seg { display: inline-flex; gap: 2px; padding: 0; border-radius: var(--radius-pill); background: transparent; }
 .med__seg button {
   position: relative; height: calc(var(--touch-target) - 12px);
-  padding: 0 14px;
-  border-radius: calc(var(--radius-md) - 4px);
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
   font-size: var(--fs-sm);
   color: var(--l-text-dim);
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
@@ -185,10 +185,11 @@
 .med__seg-split { width: 1px; height: 16px; margin: 0 3px; background: var(--l-outline); }
 .med__seg button:disabled { opacity: 0.45; cursor: default; }
 .med__seg button.on {
-  background: var(--l-surface);
-  color: var(--l-text);
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
+  color: var(--l-primary);
   font-weight: 600;
-  box-shadow: var(--card-shadow);
+  box-shadow: none;
 }
 /* 筛选组独占一行:避免 1440 下与类型/视图切换组挤在同一行,不重叠不溢出(审核项)。 */
 .med__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); width: 100%; }
@@ -836,6 +837,15 @@
   .med__stage--imgwide { max-height: 46vh; }
   .med__stage--imgwide img { max-height: none; }
   .med__thumbstrip-item { width: 46px; height: 46px; }
+}
+/* 双栏布局下左卡较窄:略收紧间距与按钮宽度,保证新增的画质 / 滤镜入口后仍保持单行。 */
+@media (max-width: 1440px) {
+  .med__controls { gap: 2px; padding: 4px 6px; }
+  .med__ctl { width: 32px; height: 32px; }
+  .med__ctl--main { width: 46px; height: 46px; }
+  .med__ctl--text { width: auto; min-width: 36px; }
+  .med__vol { flex: 0 1 44px; min-width: 28px; }
+  .med__vol-pct { display: none; }
 }
 @media (max-width: 720px) {
   .med__player-hint, .med__vol-pct { display: none; }

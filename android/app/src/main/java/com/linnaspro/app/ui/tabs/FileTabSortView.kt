@@ -129,6 +129,7 @@ import java.util.Locale
     internal fun FileTabController.setupSortView() {
         headerState.sortLabel = sortLabelText()
         headerState.gridMode = viewMode == "grid"
+        headerState.typeFilter = typeFilter
     }
 
     internal fun FileTabController.showSortPopup() {
@@ -162,6 +163,7 @@ import java.util.Locale
         UiPrefs.setSortKey(ctx, sortKey)
         UiPrefs.setSortAsc(ctx, sortAsc)
         headerState.sortLabel = sortLabelText()
+        headerState.typeFilter = typeFilter
         filterFiles()
     }
 

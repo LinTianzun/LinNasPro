@@ -44,8 +44,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 325
-        versionName = "2.4.114"
+        versionCode = 326
+        versionName = "2.4.115"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只打包手机需要的 ABI,去掉 x86/x86_64 的 native 库,减小安装包体积。
         ndk {
@@ -164,6 +164,8 @@ dependencies {
     // 视频播放(M3 集成播放器时用,先引入避免二次编译等待)
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
+    // 本地实时滤镜(播放器 GPU 色彩矩阵效果,不重新拉流/不黑屏)
+    implementation("androidx.media3:media3-effect:1.4.1")
     // 播放器的数据源改走 OkHttp:302 跨主机重定向时能在每一跳剥掉 X-Token。
     implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
     // 缩略图加载

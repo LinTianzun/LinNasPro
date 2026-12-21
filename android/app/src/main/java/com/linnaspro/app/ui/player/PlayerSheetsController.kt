@@ -660,7 +660,6 @@ internal fun PlayerController.showFilterSheet() {
                             drag = sheetDrag,
                             onPickPreset = { id -> applyFilterPreset(id) },
                             onValue = { kind, value -> setFilterValue(kind, value) },
-                            onApply = { applyPlayerFilter() },
                             onReset = { resetPlayerFilters() },
                             onClear = { clearPlayerFilters() },
                             onClose = { sheetPanel?.dismiss() },

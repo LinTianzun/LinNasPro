@@ -96,7 +96,7 @@ class VisualEntryLayoutGuardTest {
         val menu = src("player/QualityMenu.kt")
         val filters = src("player/QualityFilters.kt")
         assertTrue("清晰度/切档入口应使用统一的 canApplyQualityToVpath", menu.contains("canApplyQualityToVpath(vp)"))
-        assertTrue(filters.contains("canApplyQualityToVpath(vp)"))
+        assertTrue("滤镜已改为本地实时效果,参数变更需立即刷新播放器", filters.contains("applyLiveVideoEffects()"))
         assertTrue("保险箱视频需继续放行", filters.contains("isVaultVpath(vpath) && !isVaultAudioKey(vpath)"))
         assertTrue("对话空间视频附件直链需放行", filters.contains("isSpaceAttachmentUrl(vpath)"))
     }

@@ -62,6 +62,7 @@ import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.player.BackgroundPlaybackControls
 import com.linnaspro.app.player.DetachedPlayer
 import com.linnaspro.app.player.PlaybackService
+import com.linnaspro.app.player.applyLiveVideoEffects
 import com.linnaspro.app.player.applyQualitySelection
 import com.linnaspro.app.player.isSpaceAttachmentUrl
 import com.linnaspro.app.player.qualityStreamProfileId
@@ -168,6 +169,8 @@ internal fun PlayerController.prepareMedia(
         autoPlay: Boolean = true,
     ) {
         prepareMediaEx(vp, startMs, sub, ignoreLocal, force, autoPlay)
+        // 换流 / 重试兜底后本地滤镜仍然生效(不依赖服务端烧录)。
+        applyLiveVideoEffects(immediate = true)
     }
 
 /** prepareMediaEx 与 prepareMedia 相同,另给两个兜底专用参数:

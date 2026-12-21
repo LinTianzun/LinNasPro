@@ -548,26 +548,26 @@ internal fun PlayerController.maybeSuggestLowData(profileId: String, profiles: L
 
 // ---------- 播放器控制器扩展:滤镜面板交互与应用 ----------
 
-/** 拖动/点选某条滤镜滑杆:只改本地参数与清除错误,不发请求;应用期间忽略编辑。 */
+/** 拖动/点选某条滤镜滑杆:改本地参数后立即刷到播放器 GPU 效果,实时预览(不重新拉流)。 */
 internal fun PlayerController.setFilterValue(kind: FilterKind, value: Double) {
-    if (uiState.filterApplying) return
     uiState.filterParams = filterParamsWith(uiState.filterParams, kind, value)
     uiState.filterError = ""
+    applyLiveVideoEffects()
 }
 
-/** 一键套用预设参数(0 = 原图 / 中性值)。应用期间忽略编辑。 */
+/** 一键套用预设参数(0 = 原图 / 中性值),并立即生效。 */
 internal fun PlayerController.applyFilterPreset(presetId: String) {
-    if (uiState.filterApplying) return
     val preset = filterPresetById(presetId, filterPresetsFor(uiState.qualityProfiles)) ?: return
     uiState.filterParams = presetFilterParams(preset)
     uiState.filterError = ""
+    applyLiveVideoEffects(immediate = true)
 }
 
-/** 重置为全部中性值。 */
+/** 重置为全部中性值(立即恢复原画)。 */
 internal fun PlayerController.resetPlayerFilters() {
-    if (uiState.filterApplying) return
     uiState.filterParams = defaultFilterParams()
     uiState.filterError = ""
+    applyLiveVideoEffects(immediate = true)
 }
 
 /** 当前参数命中预设的本地化名;未命中回落「自定义滤镜」。 */
@@ -603,74 +603,21 @@ internal fun syntheticFilterProfile(
 )
 
 /**
- * 关闭当前滤镜/恢复原画:滤镜面板做完预览后无法「只取消滤镜」时,在这里一键回到原画,
- * 保留进度与播放状态。只有当前档位确实带滤镜时才动作,避免把 720P 等清晰度档误降回原画。
+ * 清除滤镜 / 恢复原画:现在滤镜是本地实时效果,只需把参数归中并刷新播放器效果,
+ * 不换流、不重新缓冲。
  */
 internal fun PlayerController.clearPlayerFilters() {
-    val vp = playbackKey
-    if (!canApplyQualityToVpath(vp) || uiState.filterApplying || uiState.qualitySwitchingTo.isNotBlank()) return
-    val cur = uiState.qualityProfiles.firstOrNull { it.id == uiState.qualityProfileId }
-    val hasFilters = cur != null && (cur.filters.isNotEmpty() || isFilterOnlyProfile(cur))
-    if (!hasFilters) return
-    val wasPlaying = player?.playWhenReady ?: true
-    applyQualitySelection("original", uiState.qualityProfiles)
-    dismissPlayerSheets()
-    val pos = qualitySwitchPosition(logicalPosition(), logicalDuration())
-    prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true, autoPlay = wasPlaying)
+    if (!hasActiveFilterParams(uiState.filterParams)) return
+    uiState.filterParams = defaultFilterParams()
+    uiState.filterError = ""
+    applyLiveVideoEffects(immediate = true)
 }
 
 /**
- * 应用滤镜:POST /api/quality/filters/apply,成功后与服务端切档一致 ——
- * 记录当前逻辑位置与播放态、写入档位状态、换流并保留进度、toast note、关闭弹层。
- * 防重复点击;期间换集/退出则丢弃结果(播放键与请求代号双重校验)。
+ * 兼容旧调用入口:滤镜已改为本地实时生效,预设/滑杆变化时已即时刷新播放器;
+ * 这里只需关闭面板,不再向服务端烧录、不再重新 prepare。
  */
 internal fun PlayerController.applyPlayerFilter() {
-    val vp = playbackKey
-    if (!canApplyQualityToVpath(vp) || uiState.filterApplying || uiState.qualitySwitchingTo.isNotBlank()) return
-    val specs = paramsToFilterSpecs(uiState.filterParams)
-    if (specs.isEmpty()) {
-        uiState.filterError = context.getString(R.string.player_filter_empty)
-        return
-    }
-    val wasPlaying = player?.playWhenReady ?: true
-    val label = filterApplyLabel()
-    val requestId = uiState.filterRequestId + 1
-    uiState.filterRequestId = requestId
-    uiState.filterApplying = true
-    uiState.filterError = ""
-    host.scope.launch {
-        val result = withContext(Dispatchers.IO) {
-            runCatching { client.applyQualityFilters(vp, specs, label) }.getOrNull()
-        }
-        if (uiState.filterRequestId != requestId || playbackKey != vp) return@launch
-        uiState.filterApplying = false
-        when (result) {
-            is FilterApplyResult.Ok -> {
-                val resp = result.response
-                if (!resp.available || resp.profileId.isBlank()) {
-                    uiState.filterError = context.getString(R.string.player_filter_error_generic)
-                    return@launch
-                }
-                val profile = syntheticFilterProfile(resp, specs, label)
-                val current = uiState.qualityProfiles
-                uiState.qualityProfiles = if (current.any { it.id == profile.id }) {
-                    current.map { if (it.id == profile.id) profile else it }
-                } else {
-                    current + profile
-                }
-                applyQualitySelection(resp.profileId, uiState.qualityProfiles)
-                dismissPlayerSheets()
-                // 保持进度与播放/暂停状态:应用期间用户 seek 的位置以此刻为准。
-                val pos = qualitySwitchPosition(logicalPosition(), logicalDuration())
-                prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true, autoPlay = wasPlaying)
-                if (resp.note.isNotBlank()) toast(resp.note)
-            }
-            is FilterApplyResult.Error -> {
-                uiState.filterError = context.getString(filterErrorRes(result.code))
-            }
-            null -> {
-                uiState.filterError = context.getString(R.string.player_filter_error_generic)
-            }
-        }
-    }
+    applyLiveVideoEffects()
+    dismissPlayerSheets()
 }
