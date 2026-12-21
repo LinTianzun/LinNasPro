@@ -32,9 +32,9 @@ import androidx.compose.ui.unit.sp
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LocalLinNasColors
-import com.linnaspro.app.player.FILTER_PRESETS
 import com.linnaspro.app.player.FilterKind
 import com.linnaspro.app.player.FilterPreset
+import com.linnaspro.app.player.filterPresetsFor
 import com.linnaspro.app.player.formatFilterValue
 import com.linnaspro.app.player.matchesFilterPreset
 import com.linnaspro.app.player.snapFilterSliderValue
@@ -111,7 +111,9 @@ internal fun FilterSections(
             maxLines = 1,
             modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp),
         )
-        FILTER_PRESETS.chunked(3).forEach { row ->
+        // 优先服务端下发的滤镜预设(管理端增改预设两端同步),未下发时回退本地内置预设。
+        val presets = filterPresetsFor(ui.qualityProfiles)
+        presets.chunked(3).forEach { row ->
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -200,7 +202,7 @@ private fun FilterPresetChip(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = stringResource(preset.nameRes),
+            text = if (preset.nameRes != 0) stringResource(preset.nameRes) else preset.label,
             color = if (selected) colors.onPrimary else TextStrong,
             fontSize = LinNasType.BODY_SMALL.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,

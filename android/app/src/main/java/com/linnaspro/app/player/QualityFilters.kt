@@ -67,11 +67,15 @@ enum class FilterKind(
     }
 }
 
-/** 滤镜预设:全部由白名单 kind 与合法区间内的值组合而成,与 Web FILTER_PRESETS 一致。 */
+/**
+ * 滤镜预设:全部由白名单 kind 与合法区间内的值组合而成。
+ * 本地内置预设用 nameRes 做多语言;服务端下发的自定义预设(nameRes=0)用 label。
+ */
 internal data class FilterPreset(
     val id: String,
     @StringRes val nameRes: Int,
     val params: Map<FilterKind, Double>,
+    val label: String = "",
 )
 
 /** 12 个通用滤镜预设(original + 11 个风格预设)。 */
@@ -250,8 +254,8 @@ internal fun paramsToFilterSpecs(params: Map<FilterKind, Double>?): List<FilterS
 internal fun presetFilterParams(preset: FilterPreset): Map<FilterKind, Double> =
     clampFilterParams(defaultFilterParams() + preset.params)
 
-internal fun filterPresetById(id: String): FilterPreset? =
-    FILTER_PRESETS.firstOrNull { it.id == id }
+internal fun filterPresetById(id: String, presets: List<FilterPreset> = FILTER_PRESETS): FilterPreset? =
+    presets.firstOrNull { it.id == id }
 
 /** 当前参数是否与某个预设逐项一致(按 clamp 后比较)。 */
 internal fun matchesFilterPreset(params: Map<FilterKind, Double>, preset: FilterPreset): Boolean {
@@ -261,8 +265,50 @@ internal fun matchesFilterPreset(params: Map<FilterKind, Double>, preset: Filter
 }
 
 /** 当前参数命中的预设(没有则 null);用于选中态与请求 label。 */
-internal fun matchedFilterPreset(params: Map<FilterKind, Double>): FilterPreset? =
-    FILTER_PRESETS.firstOrNull { matchesFilterPreset(params, it) }
+internal fun matchedFilterPreset(
+    params: Map<FilterKind, Double>,
+    presets: List<FilterPreset> = FILTER_PRESETS,
+): FilterPreset? = presets.firstOrNull { matchesFilterPreset(params, it) }
+
+/** 把服务端档位的滤镜列表转为完整参数表(未知 kind 忽略、数值 clamp、缺省补中性值)。 */
+internal fun filterParamsFromQualityFilters(filters: List<QualityFilter>): Map<FilterKind, Double> {
+    val params = defaultFilterParams().toMutableMap()
+    for (f in filters) {
+        val kind = FilterKind.byId(f.kind) ?: continue
+        params[kind] = clampFilterValue(kind, f.value)
+    }
+    return clampFilterParams(params)
+}
+
+/**
+ * 服务端下发的滤镜预设(带 preset 标记、可用、纯滤镜档且带滤镜)-> 本地 FilterPreset 列表。
+ * 内置预设 id 去掉 preset- 前缀以复用本地多语言名,自定义预设用服务端 label。
+ * 服务端未下发预设时返回空列表,由 [filterPresetsFor] 回退本地内置预设。
+ */
+internal fun presetsFromProfiles(profiles: List<PublicProfile>): List<FilterPreset> {
+    val out = ArrayList<FilterPreset>()
+    for (p in profiles) {
+        if (!p.available || !p.preset || !isFilterOnlyProfile(p) || p.filters.isEmpty()) continue
+        val id = if (p.id.startsWith("preset-")) p.id.removePrefix("preset-") else p.id
+        if (id.isBlank() || id == "original") continue
+        val local = FILTER_PRESETS.firstOrNull { it.id == id }
+        out += FilterPreset(
+            id = id,
+            nameRes = local?.nameRes ?: 0,
+            params = filterParamsFromQualityFilters(p.filters),
+            label = p.label.trim().ifEmpty { id },
+        )
+    }
+    return out
+}
+
+/** 滤镜面板可选项:优先服务端预设并始终保留首位「原图」;服务端无预设时回退本地 FILTER_PRESETS。 */
+internal fun filterPresetsFor(profiles: List<PublicProfile>): List<FilterPreset> {
+    val remote = presetsFromProfiles(profiles)
+    if (remote.isEmpty()) return FILTER_PRESETS
+    val original = FILTER_PRESETS.first()
+    return listOf(original) + remote.filter { it.id != original.id }
+}
 
 /**
  * POST /api/quality/filters/apply 请求体(纯函数便于单测):
@@ -475,7 +521,7 @@ internal fun PlayerController.setFilterValue(kind: FilterKind, value: Double) {
 /** 一键套用预设参数(0 = 原图 / 中性值)。应用期间忽略编辑。 */
 internal fun PlayerController.applyFilterPreset(presetId: String) {
     if (uiState.filterApplying) return
-    val preset = filterPresetById(presetId) ?: return
+    val preset = filterPresetById(presetId, filterPresetsFor(uiState.qualityProfiles)) ?: return
     uiState.filterParams = presetFilterParams(preset)
     uiState.filterError = ""
 }
@@ -489,11 +535,11 @@ internal fun PlayerController.resetPlayerFilters() {
 
 /** 当前参数命中预设的本地化名;未命中回落「自定义滤镜」。 */
 internal fun PlayerController.filterApplyLabel(): String {
-    val preset = matchedFilterPreset(uiState.filterParams)
-    return if (preset != null) {
-        context.getString(preset.nameRes)
-    } else {
-        context.getString(R.string.player_filter_custom_label)
+    val preset = matchedFilterPreset(uiState.filterParams, filterPresetsFor(uiState.qualityProfiles))
+    return when {
+        preset == null -> context.getString(R.string.player_filter_custom_label)
+        preset.nameRes != 0 -> context.getString(preset.nameRes)
+        else -> preset.label.ifBlank { context.getString(R.string.player_filter_custom_label) }
     }
 }
 

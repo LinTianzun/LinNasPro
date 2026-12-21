@@ -391,6 +391,15 @@ internal fun LinNasProClient.archiveExtractStatus(id: String): ArchiveJob {
     )
 }
 
+/** 归档内容预览(只读):GET /api/zip/list?vpath=&dir=,返回当前目录的直接子项。 */
+internal fun LinNasProClient.archiveList(vpath: String, dir: String = ""): ArchiveListing {
+    val q = buildMap {
+        put("vpath", vpath)
+        if (dir.isNotBlank()) put("dir", dir)
+    }
+    return ArchiveListing.parse(get("/api/zip/list", q))
+}
+
 // ---- 活跃会话管理 ----
 
 /** GET /api/auth/sessions → 活跃会话(非管理员仅本人)。 */

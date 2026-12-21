@@ -42,6 +42,8 @@ import com.linnaspro.app.ui.prefetchImage
 import com.linnaspro.app.ui.sheet.ActionItem
 import com.linnaspro.app.ui.sheet.ActionSheet
 import com.linnaspro.app.ui.sheet.ActionSheetState
+import com.linnaspro.app.ui.sheet.ArchivePreviewSheet
+import com.linnaspro.app.ui.sheet.ArchivePreviewState
 import com.linnaspro.app.ui.sheet.ConfirmSheet
 import com.linnaspro.app.ui.sheet.ChoiceOption
 import com.linnaspro.app.ui.sheet.ChoiceSheet
@@ -653,6 +655,20 @@ class FileTabController(
         showRowActionsFor(row.e)
     }
 
+    /** 打开压缩包内容预览(只读,不落盘;目录进入/返回由弹层内部处理)。 */
+    internal fun openArchivePreview(vp: String, name: String) {
+        host.sheets.show {
+            ArchivePreviewSheet(
+                state = ArchivePreviewState(
+                    vpath = vp,
+                    title = name,
+                    load = { dir -> host.repo.archiveList(vp, dir) },
+                ),
+                onDismiss = { host.sheets.dismiss() },
+            )
+        }
+    }
+
     /**
      * 打开一个条目的动作单。
      *
@@ -685,9 +701,12 @@ class FileTabController(
             }
             actions += ctx.getString(R.string.action_detail) to { FileDetailActivity.start(ctx, vp, e.name, e.size) }
             actions += ctx.getString(R.string.ft_download_zip) to { downloadZip(vp, e) }
-            // 归档解压(ZIP / TAR / TAR.GZ / TGZ / GZ):需要写权限与可写目标目录。
-            if (!e.isDir && host.canWrite() && FileFilters.isExtractableArchive(e.name)) {
-                actions += ctx.getString(R.string.ft_extract_to) to { showDirPicker { dest -> extractArchive(vp, e, dest) } }
+            // 归档(ZIP / TAR / TAR.GZ / TGZ / GZ):内容预览只读即可用;解压需要写权限与可写目标目录。
+            if (!e.isDir && FileFilters.isExtractableArchive(e.name)) {
+                actions += ctx.getString(R.string.ft_archive_preview) to { openArchivePreview(vp, e.name) }
+                if (host.canWrite()) {
+                    actions += ctx.getString(R.string.ft_extract_to) to { showDirPicker { dest -> extractArchive(vp, e, dest) } }
+                }
             }
             if (playable) {
                 when (offline?.status) {

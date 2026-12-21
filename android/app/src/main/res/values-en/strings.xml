@@ -882,6 +882,17 @@
     <string name="ft_share_to_space">Share to conversations</string>
     <string name="ft_download_zip">Download as ZIP</string>
     <string name="ft_extract_to">Extract to…</string>
+    <string name="ft_archive_preview">Preview archive</string>
+    <string name="archive_preview_root">Root</string>
+    <string name="archive_preview_up">Up</string>
+    <string name="archive_preview_summary">%1$d files · %2$s</string>
+    <string name="archive_preview_empty">This folder is empty</string>
+    <string name="archive_preview_loading">Loading…</string>
+    <string name="archive_preview_truncated">Too many entries; only the first part is shown</string>
+    <string name="archive_preview_unsafe">Unsafe path</string>
+    <string name="archive_preview_encrypted">Encrypted</string>
+    <string name="archive_preview_symlink">Symbolic link</string>
+    <string name="archive_preview_unsupported">Preview not supported</string>
     <string name="ft_remove_offline">Remove from offline cache</string>
     <string name="ft_offline_downloading">Downloading for offline…</string>
     <string name="ft_cache_to_phone">Cache to phone</string>

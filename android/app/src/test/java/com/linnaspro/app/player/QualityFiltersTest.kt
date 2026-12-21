@@ -304,4 +304,56 @@ class QualityFiltersTest {
         assertFalse(QualityWhitelist.isValidFilter(QualityFilter("hue", 180.1)))
         assertFalse(QualityWhitelist.isValidFilter(QualityFilter("vignette", -0.01)))
     }
+
+    @Test
+    fun serverFilterPresetsDriveFilterPanel() {
+        val transcode = ClaritySpec("transcode", 0, 0, 8_000_000, 160_000, "frag-mp4")
+        val vivid = PublicProfile(
+            id = "preset-vivid", kind = "filter", label = "鲜艳", clarity = transcode,
+            filters = listOf(QualityFilter("saturate", 1.3), QualityFilter("contrast", 1.08)),
+            preset = true,
+        )
+        val custom = PublicProfile(
+            id = "look-custom", kind = "filter", label = "自定义预设", clarity = transcode,
+            filters = listOf(QualityFilter("sepia", 0.5)), preset = true,
+        )
+        val user = PublicProfile(
+            id = "filter-abc", kind = "filter", label = "我的滤镜", clarity = transcode,
+            filters = listOf(QualityFilter("sepia", 0.5)),
+        )
+        val off = vivid.copy(id = "preset-off", preset = true, available = false)
+        val presets = filterPresetsFor(listOf(vivid, custom, user, off))
+        assertEquals(listOf("original", "vivid", "look-custom"), presets.map { it.id })
+        // 内置预设复用本地多语言名;自定义预设用服务端 label
+        assertEquals(R.string.player_filter_preset_vivid, presets[1].nameRes)
+        assertEquals(1.3, presets[1].params[FilterKind.SATURATE]!!, 0.0)
+        assertEquals(0, presets[2].nameRes)
+        assertEquals("自定义预设", presets[2].label)
+        assertEquals("look-custom", matchedFilterPreset(presetFilterParams(presets[2]), presets)?.id)
+        // 用户烧录滤镜、不可用预设不进滤镜面板预设列表
+        assertNull(presets.firstOrNull { it.id == "filter-abc" })
+        assertNull(presets.firstOrNull { it.id == "off" })
+    }
+
+    @Test
+    fun filterPresetsFallBackToLocalWhenServerHasNoPresets() {
+        assertEquals(FILTER_PRESETS.map { it.id }, filterPresetsFor(emptyList()).map { it.id })
+        val userOnly = PublicProfile(
+            id = "filter-abc", kind = "filter", label = "我的滤镜",
+            clarity = ClaritySpec("transcode", 0, 0, 8_000_000, 160_000, "frag-mp4"),
+            filters = listOf(QualityFilter("sepia", 0.5)),
+        )
+        assertEquals(FILTER_PRESETS.map { it.id }, filterPresetsFor(listOf(userOnly)).map { it.id })
+        assertNotNull(filterPresetById("vivid"))
+    }
+
+    @Test
+    fun publicProfileParsePresetFlag() {
+        val p = PublicProfile.parse(JSONObject("""{"id":"preset-vivid","kind":"filter","preset":true,"label":"鲜艳"}"""))!!
+        assertTrue(p.preset)
+        assertTrue(p.toJson().optBoolean("preset"))
+        // 旧服务端没有 preset 字段 → false
+        val old = PublicProfile.parse(JSONObject("""{"id":"preset-vivid","kind":"filter","label":"鲜艳"}"""))!!
+        assertFalse(old.preset)
+    }
 }

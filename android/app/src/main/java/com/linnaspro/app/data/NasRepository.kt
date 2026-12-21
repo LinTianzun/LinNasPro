@@ -74,6 +74,8 @@ class NasRepository @Inject constructor(
 
     suspend fun archiveExtractStatus(id: String) = io { client.archiveExtractStatus(id) }
 
+    suspend fun archiveList(vpath: String, dir: String = "") = io { client.archiveList(vpath, dir) }
+
     suspend fun info(vpath: String) = io { client.info(vpath) }
 
     suspend fun playbackRecent(limit: Int = 20) = io { client.playbackRecent(limit) }

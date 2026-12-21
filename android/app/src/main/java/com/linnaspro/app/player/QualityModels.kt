@@ -88,10 +88,13 @@ data class PublicProfile(
     val reason: String = "",
     /** 兼容本地 / 旧响应:`enabled=false` 的档位不展示。 */
     val enabled: Boolean = true,
+    /** 内置/管理端的滤镜预设标记(服务端下发);用户烧录的 filter-* 档位不带此标记。 */
+    val preset: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("kind", kind)
+        .put("preset", preset)
         .put("label", label)
         .put("clarity", clarity.toJson())
         .put("filters", JSONArray().also { arr -> filters.forEach { arr.put(it.toJson()) } })
@@ -124,6 +127,7 @@ data class PublicProfile(
                 available = o.optBoolean("available", true),
                 reason = o.optString("reason"),
                 enabled = o.optBoolean("enabled", true),
+                preset = o.optBoolean("preset", false),
             )
         }
     }

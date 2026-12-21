@@ -458,6 +458,77 @@ data class ArchiveJob(
     val error: String,
 )
 
+/** 归档内容预览条目(GET /api/zip/list 的 entries[]),与 Web ZipEntry 字段一致。 */
+data class ArchiveEntry(
+    /** 归档内完整路径;目录以 "/" 结尾 */
+    val name: String,
+    /** 当前目录下的显示名 */
+    val rel: String,
+    val isDir: Boolean,
+    val size: Long,
+    val modTime: Long = 0,
+    val unsafe: Boolean = false,
+    val symlink: Boolean = false,
+    val encrypted: Boolean = false,
+    val unsupported: Boolean = false,
+) {
+    companion object {
+        fun parse(o: org.json.JSONObject): ArchiveEntry? {
+            val name = o.optString("name")
+            val rel = o.optString("rel").ifBlank {
+                name.trimEnd('/').substringAfterLast('/')
+            }
+            if (name.isBlank() && rel.isBlank()) return null
+            return ArchiveEntry(
+                name = name.ifBlank { rel },
+                rel = rel.ifBlank { name },
+                isDir = o.optBoolean("isDir", false),
+                size = o.optLong("size", 0L),
+                modTime = o.optLong("modTime", 0L),
+                unsafe = o.optBoolean("unsafe", false),
+                symlink = o.optBoolean("symlink", false),
+                encrypted = o.optBoolean("encrypted", false),
+                unsupported = o.optBoolean("unsupported", false),
+            )
+        }
+    }
+}
+
+/** 归档内容预览的一页(只读,不落盘);对应 GET /api/zip/list。 */
+data class ArchiveListing(
+    val name: String = "",
+    val dir: String = "",
+    val entries: List<ArchiveEntry> = emptyList(),
+    /** 已扫描的归档条目总数 */
+    val total: Int = 0,
+    /** 归档内文件总数 */
+    val files: Int = 0,
+    /** 归档内文件未压缩大小合计 */
+    val totalSize: Long = 0,
+    /** 条目过多被截断时为 true */
+    val truncated: Boolean = false,
+) {
+    companion object {
+        fun parse(text: String): ArchiveListing = parse(org.json.JSONObject(text))
+
+        fun parse(o: org.json.JSONObject): ArchiveListing {
+            val arr = o.optJSONArray("entries")
+            val entries = if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { i ->
+                arr.optJSONObject(i)?.let { ArchiveEntry.parse(it) }
+            }
+            return ArchiveListing(
+                name = o.optString("name"),
+                dir = o.optString("dir"),
+                entries = entries,
+                total = o.optInt("total", 0),
+                files = o.optInt("files", 0),
+                totalSize = o.optLong("totalSize", 0L),
+                truncated = o.optBoolean("truncated", false),
+            )
+        }
+    }
+}
+
 // ---------- 服务器配置(单服务器,M2 简化) ----------
 
 object ServerConfig {
