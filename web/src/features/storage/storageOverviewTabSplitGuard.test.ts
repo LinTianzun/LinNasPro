@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 /**
@@ -14,8 +14,8 @@ describe('StorageOverviewTab split guard: breakdown / stale', () => {
   const breakdown = readFileSync(new URL('./useStorageOverviewBreakdown.ts', import.meta.url), 'utf8')
   const stale = readFileSync(new URL('./useStorageOverviewStale.ts', import.meta.url), 'utf8')
 
-  it('StorageOverviewTab.vue 行数上限 2095(拆完 2090,只减不增)', () => {
-    expect(src.split('\n').length).toBeLessThanOrEqual(2095)
+  it('StorageOverviewTab.vue 行数上限 1150(样式外移后 1142,只减不增)', () => {
+    expect(src.split('\n').length).toBeLessThanOrEqual(1150)
   })
 
   it('StorageOverviewTab 通过两个组合式取空间构成与长期未访问状态', () => {
@@ -55,6 +55,12 @@ describe('StorageOverviewTab split guard: breakdown / stale', () => {
     ]) {
       expect(stale).toMatch(new RegExp(`\\b${name}\\b`))
     }
+  })
+
+  it('StorageOverviewTab 的 scoped 样式已外移到 storageOverviewTab.css(防回抄)', () => {
+    expect(src).toContain('<style scoped src="./storageOverviewTab.css"></style>')
+    expect(src).not.toContain('<style scoped>')
+    expect(existsSync(new URL('./storageOverviewTab.css', import.meta.url))).toBe(true)
   })
 
   it('StorageOverviewTab 不得回抄空间构成 / 长期未访问的实现', () => {
