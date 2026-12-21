@@ -18,7 +18,6 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.DocumentsContract
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
@@ -32,7 +31,6 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatImageView
-import androidx.core.content.FileProvider
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.Modifier
@@ -135,8 +133,8 @@ class ImageActivity : AppCompatActivity() {
     }
 
     private lateinit var vpaths: ArrayList<String>
-    private lateinit var names: ArrayList<String>
-    private lateinit var urls: ArrayList<String>
+    internal lateinit var names: ArrayList<String>
+    internal lateinit var urls: ArrayList<String>
 
     private var pager0: ViewPager2? = null
 
@@ -151,9 +149,9 @@ class ImageActivity : AppCompatActivity() {
     private val canSaveImage = androidx.compose.runtime.mutableStateOf(false)
     private val imageState = ImageActionsState()
 
-    private var currentIndex = 0
+    internal var currentIndex = 0
     // AND-P-03:这些请求只取图片字节,用全应用共享的客户端,不再单独建连接池。
-    private val httpClient: OkHttpClient get() = SharedHttp.client
+    internal val httpClient: OkHttpClient get() = SharedHttp.client
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(ThemeStore.styleRes(this))
@@ -385,109 +383,7 @@ class ImageActivity : AppCompatActivity() {
         chromeVisible.value = !chromeVisible.value
     }
 
-    // ---------- 保存 ----------
-
-    private fun saveCurrent() {
-        val url = urls.getOrElse(currentIndex) { "" }
-        if (!isHttp(url)) {
-            toast(getString(R.string.image_save_network_only))
-            return
-        }
-        val tree = UiPrefs.downloadTreeUri(this)
-        if (tree.isBlank()) {
-            toast(getString(R.string.download_no_dir))
-            return
-        }
-        val name = names.getOrElse(currentIndex) { "" }.ifBlank { "image_${System.currentTimeMillis()}.jpg" }
-        lifecycleScope.launch {
-            val ok = withContext(Dispatchers.IO) { saveToTree(tree, url, name) }
-            val where = UiPrefs.downloadTreeName(this@ImageActivity).ifBlank { getString(R.string.download_dir_default) }
-            toast(if (ok) getString(R.string.saved_to_named, where) else getString(R.string.save_failed_retry))
-        }
-    }
-
-    /** 下载 http(s) 图片字节流,写入用户选的 SAF 下载目录。 */
-    private fun saveToTree(treeUri: String, url: String, fileName: String): Boolean {
-        return try {
-            val tree = Uri.parse(treeUri)
-            // tree 只是授权根,createDocument 要的是「目录文档」URI,与 MainActivity.copyToDownloadTree 一致。
-            val parent = DocumentsContract.buildDocumentUriUsingTree(
-                tree, DocumentsContract.getTreeDocumentId(tree)
-            )
-            val request = Request.Builder().url(url).build()
-            httpClient.newCall(request).execute().use { resp ->
-                if (!resp.isSuccessful) return false
-                val body = resp.body ?: return false
-                val doc = DocumentsContract.createDocument(contentResolver, parent, "image/*", fileName)
-                    ?: return false
-                contentResolver.openOutputStream(doc)?.use { out ->
-                    body.byteStream().use { input -> input.copyTo(out) }
-                } ?: return false
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    // ---------- 分享 ----------
-
-    private fun shareCurrent() {
-        val url = urls.getOrElse(currentIndex) { "" }
-        if (url.isBlank()) {
-            toast(getString(R.string.image_nothing_to_share))
-            return
-        }
-        val name = names.getOrElse(currentIndex) { "" }
-        lifecycleScope.launch {
-            val uri = withContext(Dispatchers.IO) { prepareShareUri(url, name) }
-            if (uri == null) {
-                toast(getString(R.string.share_failed_retry))
-                return@launch
-            }
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "image/*"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            try {
-                startActivity(Intent.createChooser(send, getString(R.string.image_share_title)))
-            } catch (_: Exception) {
-                toast(getString(R.string.share_no_target))
-            }
-        }
-    }
-
-    private fun prepareShareUri(url: String, rawName: String): Uri? {
-        return try {
-            if (isHttp(url)) {
-                var safe = sanitize(rawName)
-                if (!safe.contains('.')) safe += ".jpg"
-                // 落到 cacheDir/share/:FileProvider 只暴露该子目录,避免把整个 cache 目录(含缩略图)开放出去。
-                val shareDir = File(cacheDir, "share").apply { mkdirs() }
-                val file = File(shareDir, "share_${System.currentTimeMillis()}_$safe")
-                val request = Request.Builder().url(url).build()
-                httpClient.newCall(request).execute().use { resp ->
-                    if (!resp.isSuccessful) return null
-                    val body = resp.body ?: return null
-                    file.outputStream().use { out ->
-                        body.byteStream().use { input -> input.copyTo(out) }
-                    }
-                }
-                FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            } else {
-                val file: File? = if (url.startsWith("file://")) {
-                    Uri.parse(url).path?.let { File(it) }
-                } else {
-                    File(url)
-                }
-                if (file == null || !file.isFile) return null
-                FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
+    // 保存 / 分享已抽到 ImageShareActions.kt(第6批,纯重构)
 
     // ---------- v6 信息卡 ----------
 
@@ -586,13 +482,13 @@ class ImageActivity : AppCompatActivity() {
 
     // ---------- 工具 ----------
 
-    private fun isHttp(url: String) = url.startsWith("http://") || url.startsWith("https://")
+    internal fun isHttp(url: String) = url.startsWith("http://") || url.startsWith("https://")
 
-    private fun sanitize(name: String): String =
+    internal fun sanitize(name: String): String =
         name.replace(Regex("[^\\w.\\-]"), "_").trim('_', '.', '-')
             .ifBlank { "image_${System.currentTimeMillis()}.jpg" }
 
-    private fun toast(msg: String) {
+    internal fun toast(msg: String) {
         Snack.show(msg)
     }
 

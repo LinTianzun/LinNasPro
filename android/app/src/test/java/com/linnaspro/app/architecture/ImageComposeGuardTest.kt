@@ -46,7 +46,17 @@ class ImageComposeGuardTest {
     @Test
     fun activityStaysUnderLineBudget() {
         val lines = File(root, "ImageActivity.kt").readLines().size
-        assertTrue("ImageActivity.kt 现为 $lines 行，超过 1000 行上限", lines <= 1000)
+        assertTrue("ImageActivity.kt 现为 $lines 行，超过 880 行上限", lines <= 880)
+    }
+
+    @Test
+    fun shareActionsExtractedAndNotBackCopied() {
+        val src = read("ImageActivity.kt")
+        val actions = read("ImageShareActions.kt")
+        assertTrue("保存/分享必须走 ImageShareActions", actions.contains("internal fun ImageActivity.saveCurrent()"))
+        assertTrue(actions.contains("internal fun ImageActivity.shareCurrent()"))
+        assertFalse("saveToTree 不得回抄", src.contains("fun saveToTree"))
+        assertFalse("prepareShareUri 不得回抄", src.contains("fun prepareShareUri"))
     }
 
     @Test
