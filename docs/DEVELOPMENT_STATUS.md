@@ -1,6 +1,7 @@
 # 开发状态（DEVELOPMENT STATUS）
 
 > 快照时间：2026-12-20（Asia/Shanghai）。
+> 最新一轮（2026-12-21，服务端 2.0.21 / Web 2.5.82 / Android 2.4.109 vc320 发版）：滤镜预设改为服务端下发——服务端 `PublicProfile.preset` 标记内置/管理端滤镜预设（用户烧录的 `filter-*` 不带），Web `presetsFromProfiles` + `quality.filterPresets` + `FilterPanel` 动态预设，Android `presetsFromProfiles` / `filterPresetsFor` + `FilterSections` / `applyFilterPreset` / `filterApplyLabel` 动态预设，两端在服务端未下发预设时回退本地 12 预设；Android 接入 `GET /api/zip/list` 新增压缩包内容预览弹层（目录进入/上一级、文件大小、不安全/加密/符号链接/不支持标记、截断提示），文件动作单新增「查看压缩包内容」。Go/Web/Android 全量测试与 lint、Web build:embed 通过。
 > 最新一轮（2026-12-21，服务端 2.0.20 / Web 2.5.81 / Android 2.4.108 vc319 发版）：清晰度与滤镜彻底分离（服务端 `PublicProfile.kind` 区分 `clarity` / `filter`，默认档回退忽略滤镜档，用户滤镜档满 64 时淘汰最旧；Web/Android 清晰度菜单只列清晰度档、清晰度记忆与底栏 label 忽略滤镜档；两端滤镜面板新增「恢复原画」；Web 媒体库滤镜按钮在滤镜生效时高亮）；Go/Web/Android 全量测试与 lint、Web build:embed 通过。
 > 最新一轮（2026-12-21，服务端 2.0.19 / Web 2.5.80 / Android 2.4.107 vc318 发版）：保险箱「文件不存在」根因修复（`vaultRekeyTree` 不中断 + `vaultRenameFile` 先改名后改头 + `vaultFindByDisplay` 自愈，28 个残档内容完好非损坏）；保险箱视频接入清晰度/滤镜（直链优先，非原画档位导出临时源后走转码）；清晰度与滤镜入口从「更多」拆出为底栏独立按钮并重做面板样式。详见 `docs/VAULT_AND_QUALITY_UI_2026-12-21.md`。
 > 最新一轮（2026-12-21，服务端 2.0.18 / Web 2.5.79 / Android 2.4.106 vc317 发版）：② Web 导出进度 toast 加「取消」；⑤ 播放优化（服务端关键帧 2s + flush，Android 起播 0.7s / 重缓冲 1.5s / 预读 60s / 错误重试 5 次，Web preload=auto）；⑥ 转码缓存 LRU 刷新 + `X-Transcode-Cache` 头 + `.part` 单飞后截断复用 + 播放期间导出让路；⑦ 导出队列位次 / 速率 / ETA / 任务列表 / 自动重试；⑧ 真实并发压测 3 路转码 + 3 路导出 0 失败（`docs/PERF_STRESS_2026-12.md`）；⑬ 导出限流 / 超时 / 孤儿清理 / 审计 / 越权回归；⑫ PlayerModal 样式与 Android 导出逻辑拆分。Go/Web/Android 全量测试与 lint、Web build:embed 通过。
@@ -43,9 +44,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 2.0.20 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.108（versionCode 319，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.81（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 2.0.21 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.109（versionCode 320，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.82（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 
