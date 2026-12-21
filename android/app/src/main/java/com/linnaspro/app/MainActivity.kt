@@ -86,7 +86,7 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     // Phase A 渐进式现代化:仓库层 + 连接状态机(连接流程唯一事实源,见 domain/ConnectionStateMachine)
     override val repo = NasRepository(client)
-    private val connMachine = ConnectionStateMachine()
+    internal val connMachine = ConnectionStateMachine()
     // Phase A3a:4 Tab 状态交给 ViewModel(纯判定在 domain/TabState,可 JVM 单测)
     private val mainVm: MainViewModel by viewModels()
 
@@ -193,23 +193,23 @@ class MainActivity : AppCompatActivity(), TabHost {
     // Phase A3b:传输 Tab 的三段列表渲染与管理已搬到 ui/tabs/TransferTabController
     private lateinit var transferTab: TransferTabController
     // Phase A3b:文件 Tab 的视图绑定 / 加载 / 交互已搬到 ui/tabs/FileTabController
-    private lateinit var fileTab: FileTabController
+    internal lateinit var fileTab: FileTabController
     // Phase A3c:ViewBinding 绑定宿主视图,替换散落的 findViewById
-    private lateinit var binding: ActivityMainBinding
+    internal lateinit var binding: ActivityMainBinding
 
     /** v6:底部导航当前 Tab(Compose 底栏的数据源,与 mainVm.currentTab 同步)。 */
     private var bottomTab by mutableStateOf(Tab.Home)
 
-    private var mLibs: List<Library> = emptyList()
+    internal var mLibs: List<Library> = emptyList()
     /** 当前 Activity 实际应用的主题索引;从设置页返回时若已变化则重建,避免「要退出重进才生效」。 */
     private var appliedThemeIndex: Int = -1
     /** 上次已知的服务器地址;设置页扫码/换服务器后回到本页自动重连。 */
     private var lastKnownBaseUrl: String = ""
     /** 强制改密页是否已在前台(避免 onResume 反复弹)。 */
     private var passwordGateLaunched: Boolean = false
-    private var onboardLaunched: Boolean = false
-    private var mServerVersion = ""
-    private var disksList: List<DiskInfo> = emptyList()
+    internal var onboardLaunched: Boolean = false
+    internal var mServerVersion = ""
+    internal var disksList: List<DiskInfo> = emptyList()
 
     // 上传 FAB(文件 Tab 控制器通过 fabUpload 引用控制可见性,点击回调留在宿主)
     private val fabUpload: View get() = binding.fabUpload
@@ -287,7 +287,7 @@ class MainActivity : AppCompatActivity(), TabHost {
         if (r.resultCode == android.app.Activity.RESULT_OK) connectAndLoad(silent = true)
     }
 
-    private val loginLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+    internal val loginLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == RESULT_OK) {
             // 登录成功,继续加载主流程
             connectAndLoad(silent = true)
@@ -563,7 +563,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     }
 
     /** 弹强制改密页(改完由 [passwordGateLauncher] 继续连接流程)。 */
-    private fun launchPasswordGate() {
+    internal fun launchPasswordGate() {
         if (passwordGateLaunched) return
         if (!ServerConfig.mustChangePassword) return
         passwordGateLaunched = true
@@ -685,9 +685,9 @@ class MainActivity : AppCompatActivity(), TabHost {
     private val meUsed = androidx.compose.runtime.mutableStateOf("")
     private val meTotal = androidx.compose.runtime.mutableStateOf("")
     private val meUsedPercent = androidx.compose.runtime.mutableStateOf(0)
-    private val meConnected = androidx.compose.runtime.mutableStateOf(false)
+    internal val meConnected = androidx.compose.runtime.mutableStateOf(false)
     private val meFree = androidx.compose.runtime.mutableStateOf("")
-    private val meDisks = androidx.compose.runtime.mutableStateOf<List<com.linnaspro.app.ui.me.MeDiskRow>>(emptyList())
+    internal val meDisks = androidx.compose.runtime.mutableStateOf<List<com.linnaspro.app.ui.me.MeDiskRow>>(emptyList())
     private val meExpanded = androidx.compose.runtime.mutableStateOf(com.linnaspro.app.ui.me.defaultExpandedGroups())
 
     /** 「我的」入口路由:只做导航,不改既有页面行为;未实现的入口明确提示。 */
@@ -895,105 +895,11 @@ class MainActivity : AppCompatActivity(), TabHost {
 
     // ---------- 连接 ----------
 
-    private fun setConnState(state: String) {
-        val (color, label) = when (state) {
-            "online" -> R.color.mint to getString(R.string.ui_connected)
-            "connecting" -> R.color.amber to getString(R.string.ui_connecting)
-            else -> R.color.danger to "未连接"
-        }
-        binding.connDot.backgroundTintList = ContextCompat.getColorStateList(this, color)
-        binding.connText.text = label
-        meConnected.value = state == "online"
-    }
-
-    /** 执行连接状态机产出的副作用(点灯/弹窗/跳登录/清会话/toast)。 */
-    private fun List<ConnEffect>.executeConnEffects() {
-        for (fx in this) when (fx) {
-            is ConnEffect.SetLed -> setConnState(
-                when (fx.status) {
-                    ConnectionStateMachine.ConnStatus.Online -> "online"
-                    ConnectionStateMachine.ConnStatus.Connecting -> "connecting"
-                    ConnectionStateMachine.ConnStatus.Offline -> "offline"
-                }
-            )
-            is ConnEffect.ShowDiscovery -> ServerConnectActivity.start(this@MainActivity)
-            is ConnEffect.ShowLogin -> launchLogin()
-            is ConnEffect.ClearSession -> ServerConfig.clearSession()
-            is ConnEffect.Toast -> toast(fx.msg)
-        }
-    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         // 文件页是主页面:记住当前目录,被杀后能回到原处(排序/视图已在 UiPrefs 里)。
         outState.putString(STATE_FILE_VPATH, fileTab.pathState.path)
-    }
-
-    private fun connectAndLoad(silent: Boolean = false) {
-        if (ServerConfig.baseUrl.isBlank()) {
-            ServerConnectActivity.start(this)
-            return
-        }
-        connMachine.on(ConnEvent.ProbeStarted).executeConnEffects()
-        lifecycleScope.launch {
-            val ok = repo.health()
-            connMachine.on(ConnEvent.HealthResult(ok, mLibs.isEmpty(), silent)).executeConnEffects()
-            if (!ok) return@launch
-            // M7 多用户:探测 /api/auth/status,未登录则跳登录页
-            val auth = repo.authStatus()
-            val multiUser = auth?.optBoolean("multiUser") == true
-            ServerConfig.multiUser = multiUser
-            connMachine.on(ConnEvent.AuthStatusResult(multiUser, ServerConfig.sessionToken.isNotBlank())).executeConnEffects()
-            if (multiUser && ServerConfig.sessionToken.isBlank()) return@launch
-            loadAfterAuth(silent)
-        }
-    }
-
-    private fun launchLogin() {
-        loginLauncher.launch(Intent(this, LoginActivity::class.java))
-    }
-
-    private fun loadAfterAuth(silent: Boolean = true) {
-        if (ServerConfig.mustChangePassword) {
-            launchPasswordGate()
-            return
-        }
-        lifecycleScope.launch {
-            val loadedLibs = try { repo.libs() }
-            catch (e: PasswordChangeRequiredException) {
-                withContext(Dispatchers.Main) { launchPasswordGate() }
-                return@launch
-            } catch (e: Exception) {
-                connMachine.on(ConnEvent.LibsResult(false, ServerConfig.multiUser, e.message)).executeConnEffects()
-                return@launch
-            }
-            // B4:disks / version / serverName 与 libs 无依赖,并发取 —— 原来 5 个请求严格串行。
-            val disksDeferred = async { repo.disks() }
-            val versionDeferred = async { repo.version() }
-            val nameDeferred = async { repo.serverName() }
-            mServerVersion = versionDeferred.await()
-            // 服务端自定义显示名(如「客厅NAS」):缓存后用于替代 IP 展示。
-            val remoteName = nameDeferred.await()
-            val loadedDisks = disksDeferred.await()
-            if (remoteName.isNotBlank()) Prefs.setServerName(ServerConfig.baseUrl, remoteName)
-            withContext(Dispatchers.Main) {
-                mLibs = loadedLibs
-                // B4:直接用已经拉到的 disks,不再多发一次 /api/disks(冷启动共 3 次 → 1 次)。
-                meDisks.value = com.linnaspro.app.ui.me.meDiskRows(loadedLibs, loadedDisks)
-                disksList = loadedDisks
-                connMachine.on(ConnEvent.LibsResult(true, ServerConfig.multiUser)).executeConnEffects()
-                if (fileTab.atRoot) fileTab.showRoot() else fileTab.loadDir()
-                fileTab.updateDiskInfo()
-                maybeStartOnboarding()
-            }
-        }
-    }
-
-    /** 登录成功后,若从未看过首启向导则自动进入一次(每个进程最多一次)。 */
-    private fun maybeStartOnboarding() {
-        if (onboardLaunched) return
-        onboardLaunched = true
-        if (!Prefs.onboarded()) startActivity(Intent(this, OnboardActivity::class.java))
     }
 
     private fun showRoot() {

@@ -126,7 +126,8 @@ class PerfBudgetTest {
 
     @Test
     fun coldStartFetchesDisksInParallelOnce() {
-        val src = readMain("java/com/linnaspro/app/MainActivity.kt")
+        val src = readMain("java/com/linnaspro/app/MainActivity.kt") +
+            readMain("java/com/linnaspro/app/MainActivityConnection.kt")
         assertTrue(src.contains("async { repo.disks() }"))
         assertTrue(
             "me-page disks must reuse the already loaded disk list",
