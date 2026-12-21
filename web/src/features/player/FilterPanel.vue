@@ -29,6 +29,16 @@ const emit = defineEmits<{
 const quality = useQualityStore()
 const busy = ref(false)
 
+/**
+ * 滤镜预设列表:优先使用服务端下发的内置预设(管理端改参数 / 新增滤镜预设后两端同步),
+ * 服务端未返回(旧服务端或首次请求未完成)时回退本地 FILTER_PRESETS;首位始终保留「原图」。
+ */
+const displayPresets = computed<readonly FilterPreset[]>(() => {
+  const remote = quality.filterPresets
+  if (!remote.length) return FILTER_PRESETS
+  return [FILTER_PRESETS[0], ...remote.filter((p) => p.id !== FILTER_PRESETS[0].id)]
+})
+
 /** 当前正在播放的档位是否带烧录滤镜;带滤镜时提供「恢复原画」出口,避免只能去清晰度菜单里绕。 */
 const filterApplied = computed(() => {
   const filters = (quality.currentProfile as { filters?: unknown[] } | null)?.filters
@@ -141,7 +151,7 @@ async function applyBurn() {
 
     <div class="fp__presets" role="group" aria-label="滤镜预设">
       <LnBtn
-        v-for="p in FILTER_PRESETS"
+        v-for="p in displayPresets"
         :key="p.id"
         variant="ghost"
         size="sm"

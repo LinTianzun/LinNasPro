@@ -19,8 +19,10 @@ import {
   isFilterOnlyProfile,
   paramsToCss,
   paramsToVignette,
+  presetsFromProfiles,
   type FilterKind,
   type FilterParams,
+  type FilterPreset,
 } from '@/lib/qualityFilters'
 import { isWeakNetworkConnection, pickLowProfile, LOW_DATA_PROFILE_IDS } from '@/lib/networkQuality'
 import { lsGet, lsSet } from '@/lib/safeStorage'
@@ -75,6 +77,10 @@ export const useQualityStore = defineStore('quality', {
     /** 清晰度菜单可选项:剔除纯滤镜档(preset-* / filter-*)与不可用项。 */
     clarityProfiles(state): PublicQualityProfile[] {
       return state.profiles.filter((p) => p.available !== false && !isFilterOnlyProfile(p))
+    },
+    /** 服务端下发的内置滤镜预设(仅带 preset 标记的纯滤镜档);为空时滤镜面板回退本地预设。 */
+    filterPresets(state): FilterPreset[] {
+      return presetsFromProfiles(state.profiles)
     },
     /** 当前实际生效的清晰度档位 id:若当前是纯滤镜档,清晰度视为原画(保留源分辨率)。 */
     currentClarityProfileId(state): string {

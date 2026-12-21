@@ -347,6 +347,7 @@ export function filtersToPreview(filters: ReadonlyArray<{ kind: string; value: n
  */
 export function isFilterOnlyProfile(p: {
   kind?: string
+  preset?: boolean
   clarity?: { mode?: string; maxWidth?: number; maxHeight?: number }
   filters?: unknown[]
 }): boolean {
@@ -355,6 +356,43 @@ export function isFilterOnlyProfile(p: {
   const c = p.clarity
   const noCap = !c || (!(Number(c.maxWidth) > 0) && !(Number(c.maxHeight) > 0))
   return noCap && Array.isArray(p.filters) && p.filters.length > 0
+}
+
+/**
+ * 把服务端下发的滤镜预设档位转成滤镜面板可直接套用的预设列表:
+ *   - 只取带 preset 标记、可用、确实是纯滤镜档且有滤镜的档位(用户烧录的 filter-* 不带 preset);
+ *   - 内置预设 id 去掉 `preset-` 前缀,与本地预设 id(如 vivid)保持一致,便于选中态匹配与既有测试;
+ *   - 参数经 filtersToParams 归一化,label/desc 直接取服务端 label/note。
+ * 服务端未下发预设(旧服务端 / 请求失败)时返回空数组,由面板回退到本地内置预设。
+ */
+export function presetsFromProfiles(
+  profiles: ReadonlyArray<{
+    id: string
+    label?: string
+    note?: string
+    preset?: boolean
+    kind?: string
+    available?: boolean
+    clarity?: { mode?: string; maxWidth?: number; maxHeight?: number }
+    filters?: ReadonlyArray<{ kind: string; value: number }>
+  }> | null | undefined,
+): FilterPreset[] {
+  if (!Array.isArray(profiles)) return []
+  const out: FilterPreset[] = []
+  for (const p of profiles) {
+    if (!p || p.available === false || !p.preset || !isFilterOnlyProfile(p)) continue
+    const filters = Array.isArray(p.filters) ? p.filters : []
+    if (filters.length === 0) continue
+    const id = p.id.startsWith('preset-') ? p.id.slice('preset-'.length) : p.id
+    if (!id || id === 'original') continue
+    out.push({
+      id,
+      label: (p.label ?? '').trim() || id,
+      desc: (p.note ?? '').trim(),
+      params: filtersToParams(filters),
+    })
+  }
+  return out
 }
 
 export function buildStreamSrc(

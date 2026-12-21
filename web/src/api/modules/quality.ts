@@ -38,6 +38,8 @@ export interface PublicQualityProfile {
   id: string
   /** clarity = 清晰度档位;filter = 纯滤镜档(保留源分辨率只烧滤镜),不在清晰度菜单展示。 */
   kind?: 'clarity' | 'filter'
+  /** 内置/管理端的滤镜预设档位标记(用户烧录的 filter-* 档位不带此标记)。 */
+  preset?: boolean
   label: string
   clarity: ClaritySpec
   filters?: FilterSpec[]

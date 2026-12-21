@@ -16,6 +16,7 @@ import {
   paramsToCss,
   paramsToFilterSpecs,
   paramsToVignette,
+  presetsFromProfiles,
   streamBaseSeconds,
 } from './qualityFilters'
 
@@ -395,5 +396,61 @@ describe('画质档位文案只来自服务端', () => {
     const src = read('../features/player/QualityMenu.vue')
     expect(src.includes('FALLBACK_ORIGINAL')).toBe(false)
     expect(src).toMatch(/\(p\.label \?\? ''\)\.trim\(\) \|\| p\.id/)
+  })
+})
+
+describe('presetsFromProfiles 服务端滤镜预设', () => {
+  const base = {
+    clarity: { mode: 'transcode', maxWidth: 0, maxHeight: 0, videoBps: 8000000, audioBps: 160000 },
+    available: true,
+    label: '鲜艳',
+    note: '提高饱和度',
+    filters: [
+      { kind: 'saturate', value: 1.3 },
+      { kind: 'contrast', value: 1.08 },
+      { kind: 'sharpen', value: 0.3 },
+    ],
+  }
+
+  it('内置 preset 标记档位转为本地 id 相同时的预设(去掉 preset- 前缀、参数归一化)', () => {
+    const out = presetsFromProfiles([
+      { ...base, id: 'preset-vivid', kind: 'filter', preset: true },
+      {
+        id: 'look-custom',
+        kind: 'filter',
+        preset: true,
+        label: '自定义预设',
+        note: '管理端新建',
+        available: true,
+        clarity: base.clarity,
+        filters: [{ kind: 'sepia', value: 0.5 }],
+      },
+    ])
+    expect(out.map((p) => p.id)).toEqual(['vivid', 'look-custom'])
+    expect(out[0].label).toBe('鲜艳')
+    expect(out[0].desc).toBe('提高饱和度')
+    expect(out[0].params.saturate).toBe(1.3)
+    expect(out[0].params.brightness).toBe(1)
+    expect(out[1].label).toBe('自定义预设')
+    expect(out[1].params.sepia).toBe(0.5)
+  })
+
+  it('用户烧录滤镜(无 preset)、不可用项、非滤镜档与缺 id 均被排除', () => {
+    const out = presetsFromProfiles([
+      { ...base, id: 'filter-abc123', kind: 'filter' },
+      { ...base, id: 'preset-off', kind: 'filter', preset: true, available: false },
+      { ...base, id: 'preset-clarity', kind: 'clarity', preset: true },
+      { ...base, id: 'preset-empty', kind: 'filter', preset: true, filters: [] },
+      { ...base, id: 'preset-vintage', kind: 'filter', preset: true },
+    ])
+    expect(out.map((p) => p.id)).toEqual(['vintage'])
+  })
+
+  it('旧服务端无 preset 字段 / 空输入返回空数组(面板回退本地预设)', () => {
+    expect(
+      presetsFromProfiles([{ ...base, id: 'preset-vivid', kind: 'filter' }]),
+    ).toEqual([])
+    expect(presetsFromProfiles([])).toEqual([])
+    expect(presetsFromProfiles(null)).toEqual([])
   })
 })
