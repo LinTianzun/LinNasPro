@@ -203,3 +203,16 @@
 | 保险箱外视频全部「播放失败」 | 2.0.15 `handleStream` 普通路径分支用 `:=` 遮蔽外层 `abs`，ffmpeg 收到空输入立即退出，HTTP 已回 200 空流；任何走转码的普通视频（Android 记住的 2K 增强档、非原生容器）全挂 | 抽出 `streamSource` 返回真实绝对路径，`stream_source_test.go` 锁死 `-i` 参数非空 |
 | 局域网也慢、经常卡顿 | ① 硬件编码器探测源 `testsrc` 为 rgb24，AMF 初始化报错致探测恒失败、永远 libx264 软件编码（1080p→1440p 增强转码跟不上实时）；② 大文件保险箱导出慢（32KiB 读导致 64KiB 块解两遍） | 探测参数补 `-pix_fmt yuv420p`（本机 AMF 实测 2K 增强约 75fps）；保险箱导出改 512KiB 缓冲 + 单块解密缓存 |
 | 保险箱内部分视频播放失败 | 2.4.103 对所有保险箱视频先整文件解密导出，4.9GB 导出约 5 分钟，Android 共享客户端 60s 读超时打断被吞成空串 → 退回仅发原生字节的直链，非原生容器必失败 | Android / Web 均改为直链优先、仅解码失败才导出；Android vaultTempUrl 用 30 分钟超时派生客户端并 toast 提示；Web PlayerModal 导出成功后保进度续播 |
+---
+
+## 追加：按建议推进（2026-12-21 第四轮：2 / 5 / 6 / 7 / 8 / 13 / 12，随 2.0.18 / 2.5.79 / 2.4.106 发布）
+
+| 建议项 | 状态 | 说明 |
+|---|---|---|
+| ② Web 导出进度加取消按钮 | 已完成 | 进度 toast 带「取消」动作；取消通知服务端并停止任务，不再误报加载失败 |
+| ⑤ 视频缓冲与起播 / seek 优化 | 已完成 | 服务端 ffmpeg `-force_key_frames 2s` + `-flush_packets 1`；Android LoadControl 起播 0.7s / 重缓冲 1.5s / 预读 60s、HTTP 连接失败重试、加载错误策略重试 5 次；Web `<video preload="auto">` |
+| ⑥ 转码缓存与并发调度复用 | 已完成 | 缓存命中刷新 mtime + `X-Transcode-Cache: hit`；`.part` 在拿到单飞执行权后截断复用并清残片；存在活跃播放转码流时导出让路 |
+| ⑦ 保险箱导出增强 | 已完成 | 队列位次 / 速率 / ETA、`/api/vault/temp/jobs` 任务列表、Web/Android 失败自动重试一次、进度气泡显示详细信息 |
+| ⑧ 真实并发压测 | 已完成 | `LINNAS_STRESS=1` 3 路真实 ffmpeg 转码 + 3 路 16MiB 导出并发：0 失败，stream TTFB 337–343ms，导出 16.1–18.0 MB/s（`docs/PERF_STRESS_2026-12.md`） |
+| ⑬ 异步导出安全收尾 | 已完成 | 20 次/分钟限流 + `Retry-After`；pending/running 超时失败；孤儿残片清理；export/cancel 审计；越权隔离回归 |
+| ⑫ 巨型组件继续拆分 | 部分完成 | `PlayerModal.vue` 样式外移 `playerModal.css`；Android 导出逻辑拆出 `PlayerVaultExport.kt`；Web 导出文案纯函数拆出 `vaultExportText.ts`；`SpaceView.vue` 维持在 1800 行守卫内（约 1637 行），后续可继续拆列表渲染 |
