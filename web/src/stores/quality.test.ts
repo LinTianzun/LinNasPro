@@ -331,6 +331,54 @@ describe('quality store 档位展示名 currentLabel', () => {
   })
 })
 
+describe('quality store 区分清晰度档与纯滤镜档', () => {
+  const filterPreset = (id: string, label: string): PublicQualityProfile =>
+    profile(id, {
+      label,
+      kind: 'filter',
+      clarity: { mode: 'transcode', videoBps: 8_000_000, container: 'frag-mp4' },
+      filters: [{ kind: 'saturate', value: 1.3 }],
+    })
+
+  beforeEach(() => {
+    installStorage()
+    setActivePinia(createPinia())
+    mockAvailable.mockReset()
+  })
+
+  it('清晰度菜单列表剔除 preset-* / filter-* 纯滤镜档', async () => {
+    await loadWith([
+      ...defaultProfiles(),
+      filterPreset('preset-vivid', '鲜艳'),
+      filterPreset('filter-abc123', '自定义滤镜'),
+    ])
+    const s = useQualityStore()
+    expect(s.clarityProfiles.map((p) => p.id)).toEqual([
+      'original',
+      'mobile-data',
+      '480p',
+      'mobile-lite',
+    ])
+  })
+
+  it('正在播纯滤镜档时清晰度展示回落原画,且不写入清晰度记忆', async () => {
+    await loadWith([...defaultProfiles(), filterPreset('filter-abc123', '自定义滤镜')])
+    const s = useQualityStore()
+    expect(s.setProfile('filter-abc123')).toBe(true)
+    expect(s.currentProfileId).toBe('filter-abc123')
+    expect(s.currentClarityProfileId).toBe('original')
+    expect(s.currentLabel).toBe('原画')
+    expect(localStorage.getItem(PROFILE_MEMORY_KEY)).toBeNull()
+  })
+
+  it('旧记忆是纯滤镜档时加载忽略它并回落原画', async () => {
+    localStorage.setItem(PROFILE_MEMORY_KEY, 'preset-vivid')
+    await loadWith([...defaultProfiles(), filterPreset('preset-vivid', '鲜艳')])
+    const s = useQualityStore()
+    expect(s.currentProfileId).toBe('original')
+  })
+})
+
 describe('quality store 预览参数与暗角', () => {
   beforeEach(() => {
     installStorage()

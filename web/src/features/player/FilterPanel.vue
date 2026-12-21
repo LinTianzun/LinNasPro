@@ -29,6 +29,18 @@ const emit = defineEmits<{
 const quality = useQualityStore()
 const busy = ref(false)
 
+/** 当前正在播放的档位是否带烧录滤镜;带滤镜时提供「恢复原画」出口,避免只能去清晰度菜单里绕。 */
+const filterApplied = computed(() => {
+  const filters = (quality.currentProfile as { filters?: unknown[] } | null)?.filters
+  return Array.isArray(filters) && filters.length > 0
+})
+
+function clearFilter() {
+  if (busy.value || props.switching || !filterApplied.value || !props.vpath) return
+  quality.resetPreviewFilters()
+  emit('select', { profileId: 'original', src: buildStreamSrc(props.vpath, 'original') })
+}
+
 /**
  * 滑杆覆盖除 sharpen 外的全部规则(hue 与 vignette 都显示):
  * vignette 没有 CSS filter 等价物,预览靠播放器叠加的遮罩层(previewVignette),
@@ -170,6 +182,16 @@ async function applyBurn() {
     </div>
 
     <div class="fp__actions">
+      <LnBtn
+        variant="ghost"
+        size="sm"
+        class="fp__clear"
+        data-testid="filter-clear"
+        :disabled="busy || props.switching || !filterApplied"
+        @click="clearFilter"
+      >
+        恢复原画
+      </LnBtn>
       <LnBtn
         variant="primary"
         size="sm"
@@ -338,12 +360,24 @@ async function applyBurn() {
 }
 
 .fp__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-top: 6px;
   padding-top: 8px;
   border-top: var(--stroke) solid #2a323e;
 }
 
+.fp .fp__clear.ln-btn {
+  flex: none;
+  min-height: var(--icon-hit-sm);
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-xs);
+}
+
 .fp .fp__apply.ln-btn {
+  flex: 1;
+  min-width: 0;
   min-height: var(--icon-hit-sm);
   font-size: var(--fs-sm);
 }

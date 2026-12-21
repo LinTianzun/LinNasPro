@@ -16,6 +16,7 @@ import {
   FILTER_DEFAULTS,
   buildStreamSrc,
   clampFilterValue,
+  isFilterOnlyProfile,
   paramsToCss,
   paramsToVignette,
   type FilterKind,
@@ -71,6 +72,16 @@ export const useQualityStore = defineStore('quality', {
     selectableProfiles(state): PublicQualityProfile[] {
       return state.profiles.filter((p) => p.available !== false)
     },
+    /** 清晰度菜单可选项:剔除纯滤镜档(preset-* / filter-*)与不可用项。 */
+    clarityProfiles(state): PublicQualityProfile[] {
+      return state.profiles.filter((p) => p.available !== false && !isFilterOnlyProfile(p))
+    },
+    /** 当前实际生效的清晰度档位 id:若当前是纯滤镜档,清晰度视为原画(保留源分辨率)。 */
+    currentClarityProfileId(state): string {
+      const hit = state.profiles.find((p) => p.id === state.currentProfileId)
+      if (hit && isFilterOnlyProfile(hit)) return ORIGINAL_PROFILE_ID
+      return state.currentProfileId
+    },
     currentProfile(state): PublicQualityProfile | null {
       return state.profiles.find((p) => p.id === state.currentProfileId) ?? null
     },
@@ -83,9 +94,12 @@ export const useQualityStore = defineStore('quality', {
      * 不在这里拼中文——档位叫什么由服务端（profiles.json / 种子）唯一决定。
      */
     currentLabel(state): string {
-      const hit = state.profiles.find((p) => p.id === state.currentProfileId)
+      // 当前是纯滤镜档时,清晰度仍按原画显示:底栏清晰度按钮不该冒出滤镜名。
+      const filt = state.profiles.find((p) => p.id === state.currentProfileId)
+      const id = filt && isFilterOnlyProfile(filt) ? ORIGINAL_PROFILE_ID : state.currentProfileId
+      const hit = state.profiles.find((p) => p.id === id)
       const label = (hit?.label ?? '').trim()
-      return label || state.currentProfileId
+      return label || id
     },
     /** 当前预览参数映射出的 CSS filter 字符串(空串 = 无滤镜)。 */
     previewCss(state): string {
@@ -108,9 +122,10 @@ export const useQualityStore = defineStore('quality', {
     lowProfileSuggestion(state): PublicQualityProfile | null {
       if (!state.loaded) return null
       if (!isWeakNetworkConnection()) return null
-      if (LOW_DATA_PROFILE_IDS.includes(state.currentProfileId)) return null
-      const usable = state.profiles.filter((p) => p.available !== false)
-      const id = pickLowProfile(usable, state.currentProfileId)
+      // 弱网建议只挑清晰度档位,不把纯滤镜档当低流量档推荐。
+      if (LOW_DATA_PROFILE_IDS.includes(this.currentClarityProfileId)) return null
+      const usable = state.profiles.filter((p) => p.available !== false && !isFilterOnlyProfile(p))
+      const id = pickLowProfile(usable, this.currentClarityProfileId)
       return id ? (usable.find((p) => p.id === id) ?? null) : null
     },
   },
@@ -134,19 +149,20 @@ export const useQualityStore = defineStore('quality', {
             (p) => p.superRes?.mode === 'ai' && p.available !== false,
           )
           // 当前档位失效(被禁用/删除/不适用)时回退:
-          // 优先本机记忆且仍可用的档位,其次原画,最后第一个可用档。
+          // 优先本机记忆且仍可用的「清晰度」档位,其次原画,最后第一个可用清晰度档。
           const usable = this.profiles.filter((p) => p.available !== false)
+          const clarityUsable = usable.filter((p) => !isFilterOnlyProfile(p))
           const remembered = readRememberedProfile()
-          const rememberedOk = remembered !== '' && usable.some((p) => p.id === remembered)
+          const rememberedOk = remembered !== '' && clarityUsable.some((p) => p.id === remembered)
           const stillOk = usable.some((p) => p.id === this.currentProfileId)
           if (!stillOk) {
             const fallback =
-              (rememberedOk ? usable.find((p) => p.id === remembered) : undefined) ??
-              usable.find((p) => p.id === ORIGINAL_PROFILE_ID) ??
-              usable[0]
+              (rememberedOk ? clarityUsable.find((p) => p.id === remembered) : undefined) ??
+              clarityUsable.find((p) => p.id === ORIGINAL_PROFILE_ID) ??
+              clarityUsable[0]
             this.currentProfileId = fallback?.id ?? ORIGINAL_PROFILE_ID
           } else if (this.currentProfileId === ORIGINAL_PROFILE_ID && rememberedOk && remembered !== ORIGINAL_PROFILE_ID) {
-            // 仍是原画(首次加载)时采用本机记忆的档位;用户已显式选过的档位不覆盖。
+            // 仍是原画(首次加载)时采用本机记忆的清晰度档位;用户已显式选过的档位不覆盖。
             this.currentProfileId = remembered
           }
         } catch (e) {
@@ -173,7 +189,8 @@ export const useQualityStore = defineStore('quality', {
       const p = this.profiles.find((it) => it.id === id)
       if (!p || p.available === false) return false
       this.currentProfileId = id
-      rememberProfile(id)
+      // 纯滤镜档不写入清晰度记忆,避免下一集/下次启动把滤镜当默认清晰度套上。
+      if (!isFilterOnlyProfile(p)) rememberProfile(id)
       return true
     },
 
@@ -192,7 +209,9 @@ export const useQualityStore = defineStore('quality', {
       const remembered = readRememberedProfile()
       const hit =
         remembered !== ''
-          ? this.profiles.find((p) => p.id === remembered && p.available !== false)
+          ? this.profiles.find(
+              (p) => p.id === remembered && p.available !== false && !isFilterOnlyProfile(p),
+            )
           : undefined
       this.currentProfileId = hit?.id ?? ORIGINAL_PROFILE_ID
       this.previewFilters = freshFilters()

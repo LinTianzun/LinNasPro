@@ -36,6 +36,8 @@ export interface SuperResSpec {
 /** 普通登录用户可见的脱敏档位。 */
 export interface PublicQualityProfile {
   id: string
+  /** clarity = 清晰度档位;filter = 纯滤镜档(保留源分辨率只烧滤镜),不在清晰度菜单展示。 */
+  kind?: 'clarity' | 'filter'
   label: string
   clarity: ClaritySpec
   filters?: FilterSpec[]

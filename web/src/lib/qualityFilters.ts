@@ -340,6 +340,23 @@ export function filtersToPreview(filters: ReadonlyArray<{ kind: string; value: n
  *   - original 档(或未指定档位)保持老地址 `/api/stream?vpath=...` 不带 profile,零回退;
  *   - 非原画档追加 `&profile=<id>`;可选 `t=<正整数秒>`(切档从当前进度继续转码)。
  */
+/**
+ * 是否是「纯滤镜档」:保留源分辨率、只烧录滤镜的转码档(服务端 preset-* 预设与用户
+ * filter-* 自定义滤镜)。这类档位只能出现在滤镜面板,不能列进清晰度菜单。
+ * 优先用服务端下发的 kind;旧服务端没有该字段时按「无分辨率上限 + 带滤镜」兜底。
+ */
+export function isFilterOnlyProfile(p: {
+  kind?: string
+  clarity?: { mode?: string; maxWidth?: number; maxHeight?: number }
+  filters?: unknown[]
+}): boolean {
+  if (p.kind === 'filter') return true
+  if (p.kind === 'clarity') return false
+  const c = p.clarity
+  const noCap = !c || (!(Number(c.maxWidth) > 0) && !(Number(c.maxHeight) > 0))
+  return noCap && Array.isArray(p.filters) && p.filters.length > 0
+}
+
 export function buildStreamSrc(
   vpath: string,
   profileId?: string | null,

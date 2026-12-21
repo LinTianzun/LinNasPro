@@ -22,10 +22,13 @@ const quality = useQualityStore()
 const busy = ref(false)
 const pendingId = ref('')
 
-/** 服务端下发的档位原样列出(不再本地补一条兜底 original 文案)。 */
+/** 只列出清晰度档位:服务端标为 filter 的纯滤镜档(含 preset-* / filter-*)归滤镜面板。 */
 const entries = computed<PublicQualityProfile[]>(() => {
-  return quality.profiles.slice()
+  return quality.clarityProfiles.slice()
 })
+
+/** 当前实际生效的清晰度档位;正在播纯滤镜档时回落到档位列表里代表源画质的档位。 */
+const activeClarityId = computed(() => quality.currentClarityProfileId)
 
 /** 档位展示名:服务端 label,缺省回退 id(与 store.currentLabel 口径一致)。 */
 function labelText(p: PublicQualityProfile): string {
@@ -95,10 +98,10 @@ async function pick(p: PublicQualityProfile) {
         role="option"
         class="qm__card"
         :class="{
-          'qm__card--on': p.id === quality.currentProfileId,
+          'qm__card--on': p.id === activeClarityId,
           'qm__card--off': p.available === false,
         }"
-        :aria-selected="p.id === quality.currentProfileId"
+        :aria-selected="p.id === activeClarityId"
         :aria-disabled="p.available === false || busy || props.switching"
         :disabled="p.available === false || busy || props.switching"
         :data-testid="`quality-option-${p.id}`"
@@ -107,7 +110,7 @@ async function pick(p: PublicQualityProfile) {
         <span class="qm__card-top">
           <span class="qm__label">{{ labelText(p) }}</span>
           <span v-if="busy && pendingId === p.id" class="qm__state">切换中…</span>
-          <LnIcon v-else-if="p.id === quality.currentProfileId" name="check" :size="15" class="qm__check" />
+          <LnIcon v-else-if="p.id === activeClarityId" name="check" :size="15" class="qm__check" />
         </span>
         <span v-if="p.note" class="qm__tag">{{ p.note }}</span>
         <span v-if="p.available === false && p.reason" class="qm__reason">{{ p.reason }}</span>

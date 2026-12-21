@@ -19,6 +19,11 @@ const quality = useQualityStore()
 const menu = ref<'quality' | 'filter' | null>(null)
 // 档位展示名只来自服务端 store(quality.currentLabel):这里不拼任何档位译名。
 const label = computed(() => quality.currentLabel)
+/** 当前档位是否带烧录滤镜:媒体库内联播放器的「滤镜」按钮同步高亮。 */
+const filterApplied = computed(() => {
+  const filters = (quality.currentProfile as { filters?: unknown[] } | null)?.filters
+  return Array.isArray(filters) && filters.length > 0
+})
 
 function toggle(next: 'quality' | 'filter'): void {
   if (props.switching) return
@@ -52,7 +57,7 @@ watch(() => props.switching, (v) => { if (v) menu.value = null })
       variant="ghost"
       size="sm"
       class="mq__btn"
-      :class="{ on: menu === 'filter' }"
+      :class="{ on: menu === 'filter' || filterApplied }"
       title="画面滤镜"
       data-testid="media-filter-btn"
       @click="toggle('filter')"
