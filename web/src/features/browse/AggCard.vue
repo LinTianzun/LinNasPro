@@ -99,6 +99,7 @@ function setRoot(el: unknown): void {
       'aggcard--missing': !!props.row.missing,
       'aggcard--drag': props.draggable,
       'aggcard--list': props.mode === 'list',
+      'aggcard--menu-open': menuOpen,
     }"
     :data-scope="props.scope"
     :draggable="props.draggable"
@@ -163,7 +164,7 @@ function setRoot(el: unknown): void {
       @update:open="menuOpen = $event"
       @select="(key) => emit('action', { row: props.row, key })"
     >
-      <button class="aggcard__more" type="button" title="更多操作" data-testid="agg-more" @click.stop>
+      <button class="aggcard__more" type="button" title="更多操作" data-testid="agg-more">
         <LnIcon name="more" :size="14" />
       </button>
     </LnMenu>
@@ -291,6 +292,7 @@ function setRoot(el: unknown): void {
   position: absolute;
   top: 6px;
   right: 6px;
+  z-index: 2;
   display: grid;
   place-items: center;
   width: 26px;
@@ -302,9 +304,18 @@ function setRoot(el: unknown): void {
   background: color-mix(in srgb, var(--l-surface) 88%, transparent);
   color: var(--l-text-dim);
   cursor: pointer;
-  opacity: 1;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
 }
+.aggcard:hover .aggcard__more,
+.aggcard__more:focus-visible,
+.aggcard__more:focus,
+.aggcard--menu-open .aggcard__more { opacity: 1; }
+@media (hover: none) { .aggcard__more { opacity: 1; } }
 .aggcard__more:hover { color: var(--l-primary); border-color: var(--l-primary); }
+/* 菜单打开时卡片不裁切弹层,并临时抬高层级盖住相邻卡片。 */
+.aggcard--menu-open { overflow: visible; z-index: 20; }
 /* 勾选框与全站统一走 LnCheck(圆角方形 + 主色实底);悬停 / 已选 / 键盘聚焦时显现。 */
 .aggcard__check {
   position: absolute;
@@ -334,7 +345,7 @@ function setRoot(el: unknown): void {
 }
 .aggcard--list .aggcard__meta { margin: 0 0 0 auto; padding-left: var(--sp-3); flex: 0 1 auto; max-width: 42%; }
 .aggcard--list .aggcard__size { display: none; }
-.aggcard--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; opacity: 1; }
+.aggcard--list .aggcard__more { position: static; margin-left: var(--sp-2); flex: none; }
 .aggcard--list .aggcard__badge { display: none; }
 /* 列表态选中/详情态交给容器通栏背景:卡片自身不再画内缩 outline。 */
 .aggcard--list.aggcard--sel,

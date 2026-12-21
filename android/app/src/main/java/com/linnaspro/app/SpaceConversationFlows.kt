@@ -135,6 +135,7 @@ internal fun SpaceActivity.switchConversation(conv: SpaceConversation) {
     reportedSeq = 0L
     loaded = false
     selectedSeqs = emptySet()
+    pendingRevealSeq = 0L
     lifecycleScope.launch {
         loadLatest()
         startSse()

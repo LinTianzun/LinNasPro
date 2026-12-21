@@ -32,25 +32,24 @@ test.describe('聚合范围', () => {
     const wrap = await page.locator('.browse__head-l2--agg').evaluate((el) => getComputedStyle(el).flexWrap)
     expect(wrap).toBe('nowrap')
 
-    // 与「我的文件」同布局:第一行是范围路径(全部存储库 › 我的收藏),第二行才是工具条。
+    // 与「我的文件」统一两行:第一行范围路径 + 最近/视图/全选/刷新,第二行类型胶囊/搜索/排序。
     const pathRow = page.locator('.browse__head-l1--agg')
     await expect(pathRow).toBeVisible()
     await expect(pathRow).toContainText('全部存储库')
     await expect(pathRow).toContainText('我的收藏')
 
-    // 第二行右侧同样有「最近」,且与左侧类型胶囊同一行。
+    // 第一行右侧有「最近」与视图组,二者与路径处于同一行。
     const recentAgg = page.getByTestId('recent-btn')
     await expect(recentAgg).toBeVisible()
-    const filtersBox = await page.locator('.ftb__filters').boundingBox()
+    const pathBox = await pathRow.boundingBox()
     const recentBox = await recentAgg.boundingBox()
-    expect(filtersBox).not.toBeNull()
+    expect(pathBox).not.toBeNull()
     expect(recentBox).not.toBeNull()
-    expect(Math.abs(recentBox!.y - filtersBox!.y)).toBeLessThan(8)
+    expect(Math.abs(recentBox!.y - pathBox!.y)).toBeLessThan(16)
+    expect(recentBox!.x).toBeGreaterThan(pathBox!.x)
 
     // 两行结构:路径行的 y 必须明显小于工具条行的 y(否则又并回一行了)。
-    const pathBox = await pathRow.boundingBox()
     const l2Box = await page.locator('.browse__head-l2--agg').boundingBox()
-    expect(pathBox).not.toBeNull()
     expect(l2Box).not.toBeNull()
     expect(pathBox!.y).toBeLessThan(l2Box!.y - 20)
     expect(pathBox!.y + pathBox!.height).toBeLessThanOrEqual(l2Box!.y + 1)
@@ -375,30 +374,29 @@ test.describe('聚合范围的列表与网格切换', () => {
     expect(await list.evaluate((el) => getComputedStyle(el).display)).toBe('flex')
   })
 
-  test('按类型页:工具条紧贴页头,视图切换在「最近」左侧同一行', async ({ page }) => {
+  test('按类型页:页头一行显示面包屑+最近+视图组,工具条行紧随其后', async ({ page }) => {
     await page.goto('/#/browse?scope=type:video')
     await expect(page.locator('.browse__l2title')).toContainText('视频 · 全部存储库')
     await expect(page.locator('.tv__head')).toHaveCount(0)
     await expect(page.locator('.browse__sub')).not.toContainText('已隐藏')
-    // 顶部不再空出一行:面包屑行完全不渲染,工具栏就是页头第一行
-    await expect(page.locator('.browse__head-l1')).toHaveCount(0)
-    const head = await page.locator('.browse__head').boundingBox()
-    const toolbar = await page.locator('.browse__head-l2').boundingBox()
-    expect(head).not.toBeNull()
-    expect(toolbar).not.toBeNull()
-    expect(toolbar!.y - head!.y).toBeLessThan(12)
+    const l1 = await page.locator('.browse__head-l1').boundingBox()
+    const l2 = await page.locator('.browse__head-l2').boundingBox()
+    expect(l1).not.toBeNull()
+    expect(l2).not.toBeNull()
+    expect(l1!.y).toBeLessThan(l2!.y)
+    await expect(page.locator('.browse__head-l1')).toContainText('视频')
     const recent = page.getByTestId('recent-btn')
     await expect(recent).toBeVisible()
     const box = await recent.boundingBox()
     expect(box).not.toBeNull()
     expect(box!.x).toBeGreaterThan(700)
-    // 列表/网格段紧挨「最近」左侧,且与之同处一条工具条
+    // 视图组在「最近」右侧,与参考图一致,且同处第一行工具区。
     const list = await page.getByTestId('view-list').boundingBox()
     const grid = await page.getByTestId('view-grid').boundingBox()
     expect(list).not.toBeNull()
     expect(grid).not.toBeNull()
-    expect(list!.x).toBeLessThan(box!.x)
-    expect(grid!.x).toBeLessThan(box!.x)
+    expect(list!.x).toBeGreaterThan(box!.x)
+    expect(grid!.x).toBeGreaterThan(box!.x)
     expect(Math.abs(list!.y - box!.y)).toBeLessThan(8)
   })
 

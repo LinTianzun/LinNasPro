@@ -311,6 +311,43 @@ internal fun filterPresetsFor(profiles: List<PublicProfile>): List<FilterPreset>
 }
 
 /**
+ * 是否为对话空间附件地址(绝对或相对 /api/space/attachment?...)。
+ * 这类地址是已签名直链,由服务端 handleSpaceAttachment 按 profile 转码/烧录。
+ */
+internal fun isSpaceAttachmentUrl(vpath: String): Boolean {
+    val raw = vpath.trim()
+    if (raw.isEmpty()) return false
+    val path = raw.substringBefore('#').substringBefore('?')
+    return path.endsWith("/api/space/attachment")
+}
+
+/** 当前播放键是否允许套用清晰度/滤镜档位(普通库、保险箱视频、对话空间视频附件)。 */
+internal fun canApplyQualityToVpath(vpath: String): Boolean {
+    val vaultVideo = isVaultVpath(vpath) && !isVaultAudioKey(vpath)
+    val spaceVideo = isSpaceAttachmentUrl(vpath)
+    return vpath.startsWith("/") || vaultVideo || spaceVideo
+}
+
+/**
+ * 给对话空间附件等直链追加 profile/client 查询参数(纯函数便于单测):
+ * 保留既有签名参数,替换已有 profile/client,不改动片段。
+ */
+internal fun withDirectStreamProfile(url: String, profileId: String): String {
+    if (profileId.isBlank() || profileId == "original") return url
+    val frag = if ('#' in url) url.substringAfter('#') else ""
+    val base = url.substringBefore('#')
+    val path = base.substringBefore('?')
+    val q = if ('?' in base) base.substringAfter('?') else ""
+    val parts = q.split('&')
+        .filter { it.isNotEmpty() && !it.startsWith("profile=") && !it.startsWith("client=") }
+        .toMutableList()
+    parts += "profile=" + java.net.URLEncoder.encode(profileId, "UTF-8")
+    parts += "client=android"
+    val out = path + "?" + parts.joinToString("&")
+    return if (frag.isNotEmpty()) "$out#$frag" else out
+}
+
+/**
  * POST /api/quality/filters/apply 请求体(纯函数便于单测):
  * {vpath, filters:[{kind,value}], client:"android", label} —— 令牌只走 X-Token 头。
  */
@@ -571,8 +608,7 @@ internal fun syntheticFilterProfile(
  */
 internal fun PlayerController.clearPlayerFilters() {
     val vp = playbackKey
-    val vaultVideo = isVaultVpath(vp) && !isVaultAudioKey(vp)
-    if ((!vp.startsWith("/") && !vaultVideo) || uiState.filterApplying || uiState.qualitySwitchingTo.isNotBlank()) return
+    if (!canApplyQualityToVpath(vp) || uiState.filterApplying || uiState.qualitySwitchingTo.isNotBlank()) return
     val cur = uiState.qualityProfiles.firstOrNull { it.id == uiState.qualityProfileId }
     val hasFilters = cur != null && (cur.filters.isNotEmpty() || isFilterOnlyProfile(cur))
     if (!hasFilters) return
@@ -590,8 +626,7 @@ internal fun PlayerController.clearPlayerFilters() {
  */
 internal fun PlayerController.applyPlayerFilter() {
     val vp = playbackKey
-    val vaultVideo = isVaultVpath(vp) && !isVaultAudioKey(vp)
-    if ((!vp.startsWith("/") && !vaultVideo) || uiState.filterApplying || uiState.qualitySwitchingTo.isNotBlank()) return
+    if (!canApplyQualityToVpath(vp) || uiState.filterApplying || uiState.qualitySwitchingTo.isNotBlank()) return
     val specs = paramsToFilterSpecs(uiState.filterParams)
     if (specs.isEmpty()) {
         uiState.filterError = context.getString(R.string.player_filter_empty)

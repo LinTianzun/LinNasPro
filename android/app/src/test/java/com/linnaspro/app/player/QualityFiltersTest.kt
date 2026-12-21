@@ -348,6 +348,23 @@ class QualityFiltersTest {
     }
 
     @Test
+    fun spaceAttachmentDirectProfileAllowedAndQueryPreserved() {
+        val url = "http://nas.local/api/space/attachment?id=att1&exp=123&sig=a%2Bb"
+        assertTrue(isSpaceAttachmentUrl(url))
+        assertFalse(isSpaceAttachmentUrl("http://nas.local/api/space/attachment/thumb?id=1"))
+        assertTrue(canApplyQualityToVpath(url))
+        val out = withDirectStreamProfile(url, "filter-abc")
+        assertTrue(out.contains("profile=filter-abc"))
+        assertTrue(out.contains("client=android"))
+        assertTrue(out.contains("id=att1"))
+        assertTrue(out.contains("sig=a%2Bb"))
+        assertEquals(url, withDirectStreamProfile(url, "original"))
+        val again = withDirectStreamProfile(out, "filter-xyz")
+        assertTrue(again.contains("profile=filter-xyz"))
+        assertFalse(again.contains("filter-abc"))
+    }
+
+    @Test
     fun publicProfileParsePresetFlag() {
         val p = PublicProfile.parse(JSONObject("""{"id":"preset-vivid","kind":"filter","preset":true,"label":"鲜艳"}"""))!!
         assertTrue(p.preset)

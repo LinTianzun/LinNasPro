@@ -123,6 +123,30 @@ func (s *Server) handleSpaceAttachment(w http.ResponseWriter, r *http.Request) {
 	}
 	// 附件按随机 ID 不可变,允许客户端缓存,减少重复下载。
 	w.Header().Set("Cache-Control", "private, max-age=86400")
+	// 对话空间附件同样支持清晰度/滤镜档位:带 profile 时复用普通视频的转码/烧录管线。
+	// 只对视频附件启用;其它类型保持直接返回原文件。
+	if profileParam := normalizeProfileQueryParam(q.Get("profile")); profileParam != "" &&
+		(strings.HasPrefix(strings.ToLower(att.Mime), "video/") || isVideoExt(fileExt(att.Name))) {
+		qp, perr := s.resolveStreamProfile(r)
+		if perr != nil {
+			writeProfileErr(w, perr)
+			return
+		}
+		if profileNeedsQualityPipeline(qp) {
+			abs, aerr := s.spaceAttachmentAbsPath(sp, att)
+			if aerr != nil {
+				writeErr(w, http.StatusNotFound, "附件文件不存在")
+				return
+			}
+			info, serr := os.Stat(abs)
+			if serr != nil {
+				writeErr(w, http.StatusNotFound, "附件文件不存在")
+				return
+			}
+			s.streamVideo(w, r, abs, info, q.Get("t"), qp)
+			return
+		}
+	}
 	http.ServeContent(w, r, att.Name, modTime, f)
 }
 

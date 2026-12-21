@@ -41,7 +41,9 @@ import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.R
 import com.linnaspro.app.SpaceActivity
 import com.linnaspro.app.SpaceMessage
+import com.linnaspro.app.refreshHomeData
 import com.linnaspro.app.compose.LinNasAccents
+import com.linnaspro.app.locateMessageSeq
 import com.linnaspro.app.compose.LinNasRadius
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LocalLinNasColors
@@ -572,12 +574,33 @@ private fun SpaceSideCard(
 }
 
 private fun openStarredMessage(a: SpaceActivity, m: SpaceMessage) {
-    val conv = a.conversations.firstOrNull { it.id == a.activeConv }
-        ?: a.conversations.firstOrNull { it.isSelf }
-        ?: return
-    a.openChatFromHome(conv)
     a.lifecycleScope.launch {
-        delay(160)
-        a.revealMessage(m.seq)
+        // 以收藏列表加载时的会话为准;会话列表尚未拉取/已过期时先刷新一次,避免误回落到自会话或报错。
+        var conv = starredTargetConv(a)
+        if (conv == null) {
+            a.refreshHomeData(silent = true)
+            conv = starredTargetConv(a)
+        }
+        if (conv == null) {
+            a.toast(a.getString(R.string.ui_original_message_not_found))
+            return@launch
+        }
+        a.openChatFromHome(conv)
+        // 无论是否需要切换会话,都等当前会话最新一页加载完再定位:
+        // 固定延时在慢网下会抢跑导致跳转失败/报错。
+        val deadline = android.os.SystemClock.uptimeMillis() + 4000
+        while (a.activeConv != conv.id || !a.loaded) {
+            if (android.os.SystemClock.uptimeMillis() > deadline) break
+            delay(40)
+        }
+        if (a.activeConv != conv.id) return@launch
+        a.locateMessageSeq(m.seq)
     }
+}
+
+private fun starredTargetConv(a: SpaceActivity): SpaceConversation? {
+    val list = a.conversations
+    val targetId = a.starredConv
+    if (targetId.isNotBlank()) return list.firstOrNull { it.id == targetId }
+    return list.firstOrNull { it.id == a.activeConv } ?: list.firstOrNull { it.isSelf }
 }

@@ -1,3 +1,18 @@
+## 服务端 2.0.28 / Web 2.5.89 / Android 2.4.114（2026-12-21）
+
+- **Android 对话空间收藏跳转修复**（`SpaceHomeScreen.kt` / `SpaceHomeFlows.kt` / `SpaceSelectSearch.kt` / `SpaceChatScreen.kt` / `SpaceActivity.kt` / `SpaceConversationFlows.kt`）：
+  - `loadStarred` 记录收藏列表对应的会话 `starredConv`，切会话时丢弃过期请求；点收藏优先定位原会话，会话列表未加载/过期时先刷新一次再跳转，不再误回落自会话或弹「暂无可选账号」。
+  - 去掉固定 160ms 延时，等待目标会话最新一页加载完成后再定位；`revealMessage` 改为 `pendingRevealSeq`，由 `SpaceProtoMessageList` 在真实渲染行集合（已按撤回/系统消息开关过滤）上消费，彻底消除与自动滚底的竞态与行索引错位；目标已不在可见行时清掉标记，滚动加 `runCatching` 兜底。
+- **Android 对话空间视频滤镜/清晰度修复**（服务端 `quality_profile_api.go` / `space_attachments.go`；Android `QualityFilters.kt` / `QualityMenu.kt` / `PlayerProgressTranscode.kt`）：
+  - 根因:空间附件走 `http://.../api/space/attachment?id=...` 签名直链，`applyPlayerFilter`/`pickQualityProfile`/`loadQualityProfiles` 原先只接受 `/` 与 `vault:` 键，直接静默返回；现在允许空间附件直链并给直链追加 `profile`/`client=android`（保留签名参数），拖动/重试兜底同步带 `profile`/`t`，失败自动降回原画。
+  - 服务端：`handleQualityFilterBurn` / `handleQualityActivate` 对附件 URL 直接返回原附件直链 + `profile/client` 而非无效的 `/api/stream?vpath=...`；`handleSpaceAttachment` 对带 `profile` 的视频附件复用 `streamVideo` 转码/烧录管线；新增 Go 测试覆盖附件 URL 与签名参数保留。
+- **Android 多选栏主题化**（`SpaceChatScreen.kt`）：`SpaceMultiBar` 改用主题 token（`surface/surfaceHigh/outline/primary/danger`），浅色/深色主题一致；消息选中框由圆形统一为 4dp 圆角方形。
+- **Web 全站「⋯」交互与展示**：
+  - 修复聚合卡片「⋯」点击无效果：`AggCard.vue` 去掉按钮上多余的 `@click.stop`（此前拦截冒泡导致外层 `LnMenu` 锚点收不到点击），菜单打开时卡片 `overflow: visible` 不再裁切弹层。
+  - 文件行/网格、聚合卡、会话列表、存储库卡片、保险箱行/网格统一恢复为悬停才显示，保留键盘聚焦、当前/选中态、菜单展开（触屏 `hover: none` 常显兜底）。
+- **Web 顶部工具栏统一**（`BrowseView.vue` / `ViewSeg.vue` / `browseView.css`）：目录、全部存储库、收藏、合集、分享、回收站、按类型页全部统一为参考图两行——第一行面包屑/范围标题 + 右侧「最近 / 视图 / 全选 / 刷新」，第二行类型胶囊 + 搜索 + 排序 + 升降序；按类型页补齐页头图标映射；同步更新 E2E 几何断言。
+- **测试**：Go 新增附件滤镜 URL 测试并通过；Web `vue-tsc -b`、ESLint 0 error（5 既有 warning）、Vitest 130 文件 / 995 例全绿、聚合/工具栏 Playwright 29 例通过；Android `:app:compileDebugKotlin` 与相关单测（QualityFilters / Space / 拆分守卫）通过。
+
 ## 服务端 2.0.27 / Web 2.5.88 / Android 2.4.113（2026-12-21）
 
 - **Web 聚合页与交互视觉统一（用户 6 条清单）**：

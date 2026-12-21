@@ -385,7 +385,7 @@ async function submitRename(): Promise<void> {
 .libcard--warn .libcard__foot > :last-child { color: var(--l-amber); }
 .libcard--high .libcard__foot > :last-child { color: var(--l-danger); }
 
-/* 卡片「⋯」:常显;网格定位右上角,列表作为最后一列。 */
+/* 卡片「⋯」:悬停/聚焦/菜单打开时显现,触屏常显兜底可点;网格定位右上角,列表作为最后一列。 */
 .libcard__menu {
   position: absolute;
   top: 8px;
@@ -404,9 +404,14 @@ async function submitRename(): Promise<void> {
   background: color-mix(in srgb, var(--l-surface) 90%, transparent);
   color: var(--l-text-dim);
   cursor: pointer;
-  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
+.libcard:hover .libcard__more,
+.libcard__more:focus-visible,
+.libcard__more[aria-expanded='true'] { opacity: 1; }
+@media (hover: none) { .libcard__more { opacity: 1; } }
 .libcard__more:hover,
 .libcard__more[aria-expanded='true'] {
   color: var(--lib-tone);

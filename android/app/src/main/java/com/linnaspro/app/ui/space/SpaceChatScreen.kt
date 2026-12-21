@@ -344,41 +344,63 @@ private fun SpacePinnedBar(a: SpaceActivity, m: SpaceMessage) {
 @Composable
 private fun SpaceMultiBar(a: SpaceActivity) {
     val lin = LocalLinNasColors.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(LinNasAccents.scrimStrong)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 9.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Text(
-            stringResource(R.string.space_selected_count, a.selectedSeqs.size),
-            style = LinNasType.overline.copy(color = LinNasAccents.blue),
+    Column(Modifier.fillMaxWidth().background(lin.surface)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(lin.outline.copy(alpha = 0.55f)),
         )
-        MultiAction(stringResource(R.string.space_multi_select_all)) { a.toggleSelectAllVisible() }
-        MultiAction(stringResource(R.string.space_action_copy)) { a.copySelected() }
-        MultiAction(stringResource(R.string.space_multi_merge_forward)) { showProtoMergeForwardSheet(a) }
-        MultiAction(stringResource(R.string.space_multi_archive)) { a.archiveSelectedMessages() }
-        MultiAction(stringResource(R.string.space_action_export)) { a.exportSelectedMessages() }
-        MultiAction(stringResource(R.string.action_delete), danger = true, enabled = a.selectedSeqs.isNotEmpty()) { a.deleteSelected() }
-        MultiAction(stringResource(R.string.action_cancel)) { a.exitSelect() }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                stringResource(R.string.space_selected_count, a.selectedSeqs.size),
+                style = LinNasType.overline.copy(color = lin.primary),
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(lin.primary.copy(alpha = 0.12f))
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
+            )
+            MultiAction(stringResource(R.string.space_multi_select_all)) { a.toggleSelectAllVisible() }
+            MultiAction(stringResource(R.string.space_action_copy)) { a.copySelected() }
+            MultiAction(stringResource(R.string.space_multi_merge_forward)) { showProtoMergeForwardSheet(a) }
+            MultiAction(stringResource(R.string.space_multi_archive)) { a.archiveSelectedMessages() }
+            MultiAction(stringResource(R.string.space_action_export)) { a.exportSelectedMessages() }
+            MultiAction(stringResource(R.string.action_delete), danger = true, enabled = a.selectedSeqs.isNotEmpty()) { a.deleteSelected() }
+            MultiAction(stringResource(R.string.action_cancel)) { a.exitSelect() }
+        }
     }
 }
 
 @Composable
 private fun MultiAction(label: String, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val lin = LocalLinNasColors.current
+    val fg = when {
+        !enabled -> lin.textDim.copy(alpha = 0.5f)
+        danger -> lin.danger
+        else -> lin.text
+    }
     Text(
         label,
-        style = LinNasType.overline.copy(color = LinNasAccents.onHero.copy(alpha = if (enabled) 1f else 0.4f)),
+        style = LinNasType.overline.copy(color = fg),
         maxLines = 1,
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (danger) lin.danger else LinNasAccents.onHero.copy(alpha = 0.14f))
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                when {
+                    danger -> lin.danger.copy(alpha = 0.10f)
+                    else -> lin.surfaceHigh
+                },
+            )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 9.dp, vertical = 5.dp),
     )
 }
 
@@ -459,8 +481,21 @@ private fun SpaceProtoMessageList(
         SpaceProtoRow.Sending -> "sending"
         null -> ""
     }
-    LaunchedEffect(a.activeConv, rows.size, lastKey) {
+    LaunchedEffect(a.activeConv, rows.size, lastKey, a.pendingRevealSeq) {
         if (rows.isEmpty()) return@LaunchedEffect
+        val pendingSeq = a.pendingRevealSeq
+        if (pendingSeq > 0) {
+            val target = rows.indexOfFirst { it is SpaceProtoRow.Msg && it.m.seq == pendingSeq }
+            if (target >= 0) {
+                // 按当前渲染的真实行集合定位(已剔除折叠的系统消息),不会与自动滚底抢位置。
+                runCatching { a.listState.scrollToItem(target) }
+                scrolledConv = a.activeConv
+                a.pendingRevealSeq = 0L
+                return@LaunchedEffect
+            }
+            // 目标已不在可见行(被撤回/被系统消息开关隐藏):清掉标记,避免后续新消息反复触发定位。
+            a.pendingRevealSeq = 0L
+        }
         val switched = scrolledConv != a.activeConv
         val info = a.listState.layoutInfo
         val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
@@ -551,8 +586,8 @@ private fun SpaceProtoMessageRow(a: SpaceActivity, m: SpaceMessage, searching: B
             Box(
                 Modifier
                     .size(18.dp)
-                    .clip(RoundedCornerShape(50))
-                    .border(2.dp, if (selected) lin.primary else lin.outline, RoundedCornerShape(50))
+                    .clip(RoundedCornerShape(4.dp))
+                    .border(2.dp, if (selected) lin.primary else lin.outline, RoundedCornerShape(4.dp))
                     .background(if (selected) lin.primary else lin.surface)
                     .clickable { a.toggleSelect(m.seq) },
                 contentAlignment = Alignment.Center,

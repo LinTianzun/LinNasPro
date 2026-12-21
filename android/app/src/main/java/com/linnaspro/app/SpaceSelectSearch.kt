@@ -363,22 +363,35 @@ internal fun SpaceActivity.sourceText(m: SpaceMessage): String {
     return if (m.deviceName.isBlank()) platform else "$platform · ${m.deviceName}"
 }
 
-/** 点击搜索结果:退出搜索并把目标消息滚到可见处(不在当前页时按 before 补一页)。 */
+/** 点击搜索结果/收藏:退出搜索并把目标消息滚到可见处(不在当前页时按 before 补一页)。 */
 internal fun SpaceActivity.locateMessage(m: SpaceMessage) {
+    locateMessageSeq(m.seq)
+}
+
+/** 按 seq 定位消息:目标不在当前已加载列表时补拉一页,再交给消息列表在真实行集合上滚动。 */
+internal fun SpaceActivity.locateMessageSeq(seq: Long) {
+    if (seq <= 0) return
     exitSearch()
+    val conv = activeConv
     lifecycleScope.launch {
-        if (messages.none { it.seq == m.seq }) {
+        if (messages.none { it.seq == seq }) {
             try {
                 val r = withContext(Dispatchers.IO) {
-                    client.spaceMessages(before = m.seq + 1, limit = 50, conv = activeConv)
+                    client.spaceMessages(before = seq + 1, limit = 50, conv = conv)
                 }
+                if (activeConv != conv) return@launch
                 merge(r.messages)
                 cursor = maxOf(cursor, r.latest, r.messages.maxOfOrNull { it.seq } ?: 0L)
             } catch (_: Exception) {
-                // 定位失败就停在当前列表,不打扰用户。
+                // 网络失败时继续尝试滚动已加载的消息。
             }
         }
-        revealMessage(m.seq)
+        if (activeConv != conv) return@launch
+        if (messages.any { it.seq == seq }) {
+            revealMessage(seq)
+        } else {
+            toast(getString(R.string.ui_original_message_not_found))
+        }
     }
 }
 
@@ -403,9 +416,7 @@ internal fun SpaceActivity.scrollToSeq(seq: Long) {
     }
 }
 
-/** 把 seq 对应的消息行滚到列表可见区(行索引由 [spaceRowIndex] 从当前状态推导)。 */
+/** 请求把 seq 对应的消息行滚到可见区;真正滚动由消息列表按当前可见行集合执行。 */
 internal fun SpaceActivity.revealMessage(seq: Long) {
-    val idx = spaceRowIndex(seq)
-    if (idx < 0) return
-    lifecycleScope.launch { listState.animateScrollToItem(idx) }
+    pendingRevealSeq = seq
 }

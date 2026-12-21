@@ -63,7 +63,9 @@ import com.linnaspro.app.player.BackgroundPlaybackControls
 import com.linnaspro.app.player.DetachedPlayer
 import com.linnaspro.app.player.PlaybackService
 import com.linnaspro.app.player.applyQualitySelection
+import com.linnaspro.app.player.isSpaceAttachmentUrl
 import com.linnaspro.app.player.qualityStreamProfileId
+import com.linnaspro.app.player.withDirectStreamProfile
 import com.linnaspro.app.ui.player.EPISODE_ORDER_ASC
 import com.linnaspro.app.ui.player.GESTURE_SENS_FACTORS
 import com.linnaspro.app.ui.player.GESTURE_SENS_OPTIONS
@@ -224,7 +226,14 @@ internal fun PlayerController.prepareMediaEx(
         }
         var localSeek = startMs.coerceAtLeast(0L)
         currentMediaUrl = if (direct) {
-            vp
+            // 对话空间附件直链:带上 profile 由服务端按档位转码/烧录滤镜(不额外套 /api/stream)。
+            if (isSpaceAttachmentUrl(vp) && qProfile.isNotBlank() && qProfile != "original") {
+                transcodeMode = true
+                transcodeBaseMs = 0L
+                withDirectStreamProfile(vp, qProfile)
+            } else {
+                vp
+            }
         } else if (vaultKey) {
             vaultUrlFor(vp)
         } else {
@@ -309,6 +318,16 @@ internal fun PlayerController.tryPlaybackFallback(): Boolean {
                     prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true)
                     return true
                 }
+                // 对话空间视频附件的滤镜/清晰度转码流失败:退回原直链,不把用户卡在报错上。
+                if (isSpaceAttachmentUrl(vp) && qualityProfileTranscode && qualityProfileId != "original") {
+                    playbackFallbacks = 3
+                    val wasPlaying = player?.playWhenReady ?: true
+                    forceTranscode = false
+                    applyQualitySelection("original", uiState.qualityProfiles)
+                    toast(host.context.getString(R.string.ui_playback_downgraded_original))
+                    prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true, autoPlay = wasPlaying)
+                    return true
+                }
                 if (!transcodeMode && vp.startsWith("/")) {
                     forceTranscode = true
                     prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true)
@@ -376,7 +395,13 @@ internal fun PlayerController.reloadTranscode(targetMs: Long) {
         // (服务端 Resolve 会 400 存储库不存在,此前拖进度条/重试就会报播放失败)。
         val srcVp = if (vaultSession && vaultTempVPath.isNotBlank()) vaultTempVPath else vp
         val profile = qualityStreamProfileId()
-        currentMediaUrl = client.streamUrl(srcVp, tSec, forceTranscode = forceTranscode || vaultSession, profileId = profile)
+        currentMediaUrl = if (isSpaceAttachmentUrl(srcVp)) {
+            // 对话空间附件不能套 /api/stream?vpath=;直接在签名直链上带 profile/t。
+            val base = withDirectStreamProfile(srcVp, profile)
+            if (tSec > 0) base + (if ('?' in base) "&" else "?") + "t=" + tSec else base
+        } else {
+            client.streamUrl(srcVp, tSec, forceTranscode = forceTranscode || vaultSession, profileId = profile)
+        }
         p.setMediaItem(buildMediaItem(currentMediaUrl, currentSubtitleUrl))
         p.prepare()
         val local = targetMs - transcodeBaseMs

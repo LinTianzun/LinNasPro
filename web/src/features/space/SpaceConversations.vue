@@ -777,15 +777,20 @@ async function submitClear(): Promise<void> {
   place-items: center;
   border-radius: var(--radius-sm);
   color: var(--l-text-dim);
-  opacity: 1;
-  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-/* 更多按钮常显:不再等鼠标移到行上才出现;给标题行右侧留出按钮宽度,时间不被遮挡。 */
+/* 更多按钮悬停 / 键盘聚焦 / 菜单打开时显现,触屏常显;标题行右侧留出按钮宽度,时间不被遮挡。 */
 .spc__tx-top { padding-right: 22px; }
+.spc__row:hover .spc__more,
+.spc__row:focus-within .spc__more,
+.spc__more.on,
+.spc__more:focus-visible { opacity: 1; }
 .spc__more:hover,
 .spc__more.on { background: var(--l-surface-high); color: var(--l-text); }
 @media (hover: none) {
   .spc__time { display: none; }
+  .spc__more { opacity: 1; }
 }
 
 .spc__menu {

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,6 +75,46 @@ func TestQualityFilterBurnWhitelistAndPersistence(t *testing.T) {
 	reloaded := newProfileRegistry(s.cfg.DataDir)
 	if _, err := reloaded.Resolve(pid); err != nil {
 		t.Fatalf("重启后烧录档位应仍在: %v", err)
+	}
+}
+
+func TestQualityFilterBurnSpaceAttachmentURL(t *testing.T) {
+	s := newQualityTestServer(t)
+	attURL := "http://nas.local/api/space/attachment?id=att1&exp=1700000000&sig=abc123"
+	body, _ := json.Marshal(map[string]any{
+		"vpath":   attURL,
+		"filters": []map[string]any{{"kind": "saturate", "value": 1.2}},
+		"client":  "android",
+	})
+	code, out, raw := qualityCall(s, qualityReq("android", http.MethodPost, "/api/quality/filters/apply", string(body)), (*Server).handleQualityFilterBurn)
+	if code != http.StatusOK {
+		t.Fatalf("space attachment filter burn: %d %s", code, raw)
+	}
+	pid, _ := out["profileId"].(string)
+	streamURL, _ := out["url"].(string)
+	if strings.Contains(streamURL, "vpath=") || !strings.Contains(streamURL, "/api/space/attachment?") {
+		t.Fatalf("空间附件应返回原附件直链而非 /api/stream?vpath=: %q", streamURL)
+	}
+	u, err := url.Parse(streamURL)
+	if err != nil {
+		t.Fatalf("parse stream url: %v", err)
+	}
+	q := u.Query()
+	if q.Get("id") != "att1" || q.Get("exp") != "1700000000" || q.Get("sig") != "abc123" {
+		t.Fatalf("附件签名参数应保留: %q", streamURL)
+	}
+	if q.Get("profile") != pid || q.Get("client") != "android" {
+		t.Fatalf("附件 URL 应带 profile/client: %q", streamURL)
+	}
+	// 手动切档同样应返回附件直链。
+	actBody, _ := json.Marshal(map[string]any{"profileId": pid, "vpath": attURL, "client": "android"})
+	code, actOut, actRaw := qualityCall(s, qualityReq("android", http.MethodPost, "/api/quality/activate", string(actBody)), (*Server).handleQualityActivate)
+	if code != http.StatusOK {
+		t.Fatalf("space attachment activate: %d %s", code, actRaw)
+	}
+	actURL, _ := actOut["url"].(string)
+	if strings.Contains(actURL, "/api/stream?") || !strings.Contains(actURL, "profile="+pid) {
+		t.Fatalf("activate 应返回附件直链+profile: %q", actURL)
 	}
 }
 

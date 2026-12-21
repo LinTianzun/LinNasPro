@@ -95,7 +95,9 @@ class VisualEntryLayoutGuardTest {
     fun vaultVideosAllowedInQualityAndFilterPipelines() {
         val menu = src("player/QualityMenu.kt")
         val filters = src("player/QualityFilters.kt")
-        assertTrue(menu.contains("isVaultVpath(vp) && !isVaultAudioKey(vp)"))
-        assertTrue(filters.contains("isVaultVpath(vp) && !isVaultAudioKey(vp)"))
+        assertTrue("清晰度/切档入口应使用统一的 canApplyQualityToVpath", menu.contains("canApplyQualityToVpath(vp)"))
+        assertTrue(filters.contains("canApplyQualityToVpath(vp)"))
+        assertTrue("保险箱视频需继续放行", filters.contains("isVaultVpath(vpath) && !isVaultAudioKey(vpath)"))
+        assertTrue("对话空间视频附件直链需放行", filters.contains("isSpaceAttachmentUrl(vpath)"))
     }
 }

@@ -291,8 +291,7 @@ func (s *Server) handleQualityActivate(w http.ResponseWriter, r *http.Request) {
 	s.appendQualityUsage(usage)
 	streamURL := ""
 	if vpath != "" {
-		streamURL = "/api/stream?vpath=" + url.QueryEscape(vpath) +
-			"&profile=" + url.QueryEscape(p.ID) + "&client=" + url.QueryEscape(client)
+		streamURL = qualityStreamURL(vpath, p.ID, client)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "kind": "stream", "url": streamURL, "profile": p.ID,
@@ -403,13 +402,32 @@ func (s *Server) handleQualityFilterBurn(w http.ResponseWriter, r *http.Request)
 		Profile: stored.ID, Client: client, Kind: "filter_apply", Result: "ok",
 	}
 	s.appendQualityUsage(usage)
-	streamURL := "/api/stream?vpath=" + url.QueryEscape(vpath) +
-		"&profile=" + url.QueryEscape(stored.ID) + "&client=" + url.QueryEscape(client)
+	streamURL := qualityStreamURL(vpath, stored.ID, client)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "profileId": stored.ID, "url": streamURL,
 		"note": stored.Note, "burnEnabled": true,
 		"available": true, "label": stored.Label,
 	})
+}
+
+// qualityStreamURL 拼可直接播放的流地址。
+// 普通存储库路径走 /api/stream?vpath=;对话空间附件是已签名直链,不支持被 /api/stream 二次解析,
+// 因此直接在原附件地址上追加 profile/client,由 handleSpaceAttachment 按档位转码/烧录。
+func qualityStreamURL(vpath, profileID, client string) string {
+	raw := strings.TrimSpace(vpath)
+	if u, err := url.Parse(raw); err == nil {
+		path := strings.TrimRight(u.Path, "/")
+		if path == "/api/space/attachment" || strings.HasSuffix(path, "/api/space/attachment") {
+			q := u.Query()
+			q.Set("profile", profileID)
+			q.Set("client", client)
+			q.Del("dl")
+			u.RawQuery = q.Encode()
+			return u.String()
+		}
+	}
+	return "/api/stream?vpath=" + url.QueryEscape(vpath) +
+		"&profile=" + url.QueryEscape(profileID) + "&client=" + url.QueryEscape(client)
 }
 
 // GET /api/quality/superres/status —— AI 超分能力占位（P0 恒不可用）。

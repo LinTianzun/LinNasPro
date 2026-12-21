@@ -207,6 +207,8 @@
 .browse__head-tools .browse__recent--tool { margin-left: 0; }
 /* 聚合范围的路径行:与普通目录的面包屑行同高同内边距,只是内容是静态「上级 › 当前」。 */
 .browse__head-l1--agg { gap: var(--sp-2); }
+.browse__head-l1--agg .browse__scope { min-width: 0; }
+.browse__head-l1--agg .browse__scope > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .browse__crumb-sep { color: var(--l-text-dim); font-size: var(--fs-sm); flex: none; }
 .browse__scope--crumb { gap: 6px; font-weight: 400; }
 .browse__scope-root,

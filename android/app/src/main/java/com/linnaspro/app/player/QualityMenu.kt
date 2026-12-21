@@ -38,8 +38,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.PlayerController
 import com.linnaspro.app.R
-import com.linnaspro.app.isVaultAudioKey
-import com.linnaspro.app.isVaultVpath
 import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.ServerConfig
 import com.linnaspro.app.dismissPlayerSheets
@@ -217,9 +215,8 @@ internal fun PlayerController.resetQualityForPlayback() {
 /** 播放页绑定后异步拉取档位列表;失败时保持旧播放行为,不阻塞起播。 */
 internal fun PlayerController.loadQualityProfiles() {
     val vp = playbackKey
-    // 保险箱视频(vault:键)同样接入清晰度/滤镜:切到非原画时由 prepareMediaEx 走临时源转码。
-    val vaultVideo = isVaultVpath(vp) && !isVaultAudioKey(vp)
-    if (!vp.startsWith("/") && !vaultVideo) {
+    // 保险箱视频(vault:键)与对话空间视频附件直链同样接入清晰度/滤镜。
+    if (!canApplyQualityToVpath(vp)) {
         resetQualityForPlayback()
         return
     }
@@ -342,9 +339,8 @@ internal fun PlayerController.pickQualityProfile(profileId: String) {
     val profiles = uiState.qualityProfiles
     val profile = qualityMenuProfiles(profiles).firstOrNull { it.id == profileId } ?: return
     val vp = playbackKey
-    // 保险箱视频同样允许手动切档(普通视频以 / 开头,保险箱用 vault: 前缀)。
-    val vaultVideo = isVaultVpath(vp) && !isVaultAudioKey(vp)
-    if ((!vp.startsWith("/") && !vaultVideo) || uiState.qualitySwitchingTo.isNotBlank() || uiState.filterApplying) return
+    // 保险箱视频与对话空间视频附件同样允许手动切档。
+    if (!canApplyQualityToVpath(vp) || uiState.qualitySwitchingTo.isNotBlank() || uiState.filterApplying) return
     if (profileId == qualityProfileId) return
     val wasPlaying = player?.playWhenReady ?: true
     uiState.qualitySwitchingTo = profileId

@@ -282,14 +282,15 @@ test.describe('QA 第二轮:按类型页工具栏几何', () => {
     await login(page)
   })
 
-  test('首行空行消失、工具栏贴顶、视图段在最近左侧同行;窄屏保留详情入口', async ({ page }) => {
+  test('页头为两行:首行面包屑+最近+视图段,次行工具条;窄屏保留详情入口', async ({ page }) => {
     await page.goto('/#/browse?scope=type:video')
-    await expect(page.locator('.browse__head-l1')).toHaveCount(0)
-    const head = await page.locator('.browse__head').boundingBox()
-    const toolbar = await page.locator('.browse__head-l2').boundingBox()
-    expect(head).not.toBeNull()
-    expect(toolbar).not.toBeNull()
-    expect(toolbar!.y - head!.y).toBeLessThan(12)
+    await expect(page.locator('.browse__head-l1')).toHaveCount(1)
+    await expect(page.locator('.browse__head-l1')).toContainText('视频')
+    const l1 = await page.locator('.browse__head-l1').boundingBox()
+    const l2 = await page.locator('.browse__head-l2').boundingBox()
+    expect(l1).not.toBeNull()
+    expect(l2).not.toBeNull()
+    expect(l1!.y).toBeLessThan(l2!.y)
 
     const recent = await page.getByTestId('recent-btn').boundingBox()
     const list = await page.getByTestId('view-list').boundingBox()
@@ -297,8 +298,8 @@ test.describe('QA 第二轮:按类型页工具栏几何', () => {
     expect(recent).not.toBeNull()
     expect(list).not.toBeNull()
     expect(grid).not.toBeNull()
-    expect(list!.x).toBeLessThan(recent!.x)
-    expect(grid!.x).toBeLessThan(recent!.x)
+    expect(list!.x).toBeGreaterThan(recent!.x)
+    expect(grid!.x).toBeGreaterThan(recent!.x)
     expect(Math.abs(list!.y - recent!.y)).toBeLessThan(8)
     await expect(page.getByTestId('view-list')).toHaveCount(1)
     await expect(page.getByTestId('view-grid')).toHaveCount(1)

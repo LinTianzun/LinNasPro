@@ -108,15 +108,20 @@ internal fun SpaceActivity.toggleSpaceTheme() {
 
 /** 从服务端拉当前会话全历史收藏(不受首屏 50 条限制)。空会话 id 即「我的设备」，同样要拉。 */
 internal suspend fun SpaceActivity.loadStarred(silent: Boolean = false) {
+    val conv = activeConv
     starredLoading = true
     try {
         val r = withContext(Dispatchers.IO) {
-            client.spaceMessages(limit = 1000, conv = activeConv, starred = true)
+            client.spaceMessages(limit = 1000, conv = conv, starred = true)
         }
+        // 请求期间切了会话:结果已过期,丢弃,等新会话自己的刷新。
+        if (activeConv != conv) return
+        starredConv = conv
         starredMessages = r.messages.filter { it.starred }.sortedBy { it.created }
         starredError = ""
         starredLoaded = true
     } catch (e: Exception) {
+        if (activeConv != conv) return
         starredError = ErrorText.reason(applicationContext, e)
         if (!silent) toast(getString(R.string.space_action_failed, ErrorText.reason(applicationContext, e)))
     } finally {

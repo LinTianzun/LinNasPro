@@ -74,7 +74,7 @@ import { useBrowseOpenEntry } from './useBrowseOpenEntry'
 import { useBrowseVaultImport } from './useBrowseVaultImport'
 import { useBrowseUploadConflict } from './useBrowseUploadConflict'
 import { useBrowseRowMenu } from './useBrowseRowMenu'
-import { typeLabel } from './typeLabels'
+import { typeIcon, typeLabel } from './typeLabels'
 import AggScopeView from './AggScopeView.vue'
 import AggCard from './AggCard.vue'
 import ShareCard from './ShareCard.vue'
@@ -1522,7 +1522,7 @@ const showLoadMore = computed(
     <!-- 顶部工具条:聚合范围与「我的文件」一样分两行:路径行 + 筛选/搜索/排序行。 -->
     <div v-if="!comboDrill" class="browse__head">
       <template v-if="aggScope">
-        <!-- 聚合范围没有 /libId 路径语义,所以不用 Breadcrumb 组件,只做「上级 › 当前」的静态路径。 -->
+        <!-- 统一两行:第一行路径 + 最近/视图/全选/刷新,第二行类型胶囊 + 搜索/排序。 -->
         <div class="browse__head-l1 browse__head-l1--agg" data-testid="agg-path">
           <span class="browse__scope">
             <LnIcon name="drive" :size="15" /><span>全部存储库</span>
@@ -1531,6 +1531,28 @@ const showLoadMore = computed(
           <span class="browse__scope" data-testid="agg-path-current">
             <LnIcon :name="aggInfo.ic" :size="15" /><span>{{ aggInfo.title }}</span>
           </span>
+          <div class="browse__head-tools">
+            <button
+              class="browse__recent browse__recent--tool"
+              type="button"
+              data-testid="recent-btn"
+              aria-label="最近访问"
+              @click="toggleRecent"
+            >
+              <LnIcon name="refresh" :size="15" /><span>最近</span>
+            </button>
+            <ViewSeg
+              :mode="store.mode"
+              :show-select-all="true"
+              :show-refresh="true"
+              select-test-id="select-all"
+              :all-selected="trashAllSelected"
+              :some-selected="trashSomeSelected"
+              @update:mode="(v) => store.setPrefs({ mode: v })"
+              @toggle-all="aggSel.toggleAll"
+              @refresh="() => loadAgg({ force: true })"
+            />
+          </div>
         </div>
         <div class="browse__head-l2 browse__head-l2--agg">
           <FileToolbar
@@ -1543,8 +1565,9 @@ const showLoadMore = computed(
             :entry-count="aggSelectableRows.length"
             :show-filters="true"
             :show-sort="true"
-            :show-select-all="true"
+            :show-select-all="false"
             :show-search="true"
+            :show-view-toggle="false"
             :search="aggKeyword"
             :compact="narrowSm"
             @update:type-filter="onAggKind"
@@ -1554,23 +1577,12 @@ const showLoadMore = computed(
             @update:search="onAggFilter"
             @toggle-all="aggSel.toggleAll"
           />
-          <!-- 右侧与「我的文件」一致:最近放在工具条同一行最右端。 -->
-          <button
-            class="browse__recent browse__recent--tool"
-            type="button"
-            data-testid="recent-btn"
-            aria-label="最近访问"
-            @click="toggleRecent"
-          >
-            <LnIcon name="refresh" :size="15" /><span>最近</span>
-          </button>
         </div>
       </template>
 
-      <!-- 普通文件浏览:面包屑 + 工具栏(保持原样) -->
+      <!-- 统一两行:第一行 面包屑/范围标题 + 最近/视图/全选/刷新,第二行 类型胶囊 + 搜索/排序。 -->
       <template v-else>
-        <!-- 按类型页没有面包屑:整行不渲染,工具条紧贴页头,不再空出一行。 -->
-        <div v-if="!typeKind" class="browse__head-l1">
+        <div class="browse__head-l1">
           <button
             class="browse__railbtn"
             type="button"
@@ -1592,11 +1604,14 @@ const showLoadMore = computed(
           <div v-else class="browse__scope browse__scope--crumb" data-testid="root-path">
             <span class="browse__scope-root"><LnIcon name="drive" :size="15" /><span>全部存储库</span></span>
             <span class="browse__crumb-sep" aria-hidden="true">›</span>
-            <span class="browse__scope-cur"><LnIcon name="folder" :size="15" /><span>全部文件</span></span>
+            <span class="browse__scope-cur">
+              <LnIcon :name="typeKind ? typeIcon(typeKind) : 'folder'" :size="15" />
+              <span>{{ typeKind ? typeLabel(typeKind) : '全部文件' }}</span>
+            </span>
           </div>
           <div class="browse__head-tools">
             <button
-              v-if="narrow"
+              v-if="narrow && (store.libId || typeKind)"
               class="browse__recent browse__detailbtn"
               type="button"
               data-testid="detail-open"
@@ -1649,32 +1664,6 @@ const showLoadMore = computed(
             @update:search="(v) => store.setKeyword(v)"
             @toggle-all="store.toggleSelectAll()"
           />
-          <!-- 按类型页:视图段与「最近」同处工具栏同一行,且紧挨在「最近」左侧。 -->
-          <ViewSeg
-            v-if="typeKind"
-            :mode="store.mode"
-            @update:mode="(v) => store.setPrefs({ mode: v })"
-          />
-          <button
-            v-if="typeKind && narrow"
-            class="browse__recent browse__detailbtn"
-            type="button"
-            data-testid="detail-open"
-            aria-label="查看详情"
-            @click="sheetOpen = true"
-          >
-            <LnIcon name="info" :size="15" /><span>详情</span>
-          </button>
-          <button
-            v-if="!store.libId || typeKind"
-            class="browse__recent browse__recent--tool"
-            type="button"
-            data-testid="recent-btn"
-            aria-label="最近访问"
-            @click="toggleRecent"
-          >
-            <LnIcon name="refresh" :size="15" /><span>最近</span>
-          </button>
         </div>
         <form
           v-if="pathOpen"

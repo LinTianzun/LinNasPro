@@ -843,7 +843,14 @@
   justify-content: center;
   border-radius: var(--radius-sm);
   color: var(--l-text-dim);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
+.vrow:hover .vrow__more,
+.vrow--sel .vrow__more,
+.vrow--on .vrow__more,
+.vrow__more:focus-visible { opacity: 1; }
+@media (hover: none) { .vrow__more { opacity: 1; } }
 .vrow__more:hover { color: var(--l-text); background: var(--l-outline); }
 
 /* 网格:与「我的文件」FileGrid/FileEntry 同一套规格(列宽/比例/hover/标签) */
@@ -903,7 +910,14 @@
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
   background: color-mix(in srgb, var(--l-surface) 82%, transparent);
   color: var(--l-text-dim);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
+.vcard:hover .vcard__more,
+.vcard--sel .vcard__more,
+.vcard__more:focus-visible { opacity: 1; }
+@media (hover: none) { .vcard__more { opacity: 1; } }
+.vcard__more:hover { color: var(--l-text); background: var(--l-surface); }
 .vcard__label { padding: var(--sp-2) var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .vcard__name { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vcard__meta { font-size: var(--fs-xs); color: var(--l-text-dim); }

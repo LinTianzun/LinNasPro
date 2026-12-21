@@ -94,6 +94,8 @@ class SpaceActivity : AppCompatActivity() {
 
     // ---- 全历史收藏 / 本地归档 / 成员与落盘 ----
     internal var starredMessages by mutableStateOf<List<SpaceMessage>>(emptyList())
+    /** 当前收藏列表对应的会话 id:跳转原消息时以它为准,避免列表与会话切换竞态导致跳错/报错。 */
+    internal var starredConv = ""
     /** 收藏是否已成功加载过 / 是否加载中 / 最近一次错误（收藏 Tab 据此展示错误与重试）。 */
     internal var starredLoaded by mutableStateOf(false)
     internal var starredLoading by mutableStateOf(false)
@@ -132,6 +134,8 @@ class SpaceActivity : AppCompatActivity() {
 
     /** 消息列表滚动状态:revealMessage / 自动滚底都经它驱动。 */
     internal val listState = LazyListState()
+    /** 从收藏/搜索结果待定位的消息 seq:由消息列表在真实行集合上消费,避免与自动滚底竞态。 */
+    internal var pendingRevealSeq by mutableStateOf(0L)
 
     /** 发送失败待重试:复用同一 clientId,服务端按 clientId 幂等。 */
     internal class PendingSend(

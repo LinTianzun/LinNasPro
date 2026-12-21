@@ -17,8 +17,10 @@ withDefaults(
     /** 全选状态:决定图标显示为未选 / 半选 / 已选 */
     allSelected?: boolean
     someSelected?: boolean
+    /** 全选按钮 data-testid:聚合页沿用旧 testid 兼容既有用例 */
+    selectTestId?: string
   }>(),
-  { ariaLabel: '视图切换', showSelectAll: false, showRefresh: false, allSelected: false, someSelected: false },
+  { ariaLabel: '视图切换', showSelectAll: false, showRefresh: false, allSelected: false, someSelected: false, selectTestId: 'toolbar-select-all' },
 )
 const emit = defineEmits<{
   (e: 'update:mode', v: ViewMode): void
@@ -62,7 +64,7 @@ const emit = defineEmits<{
       :icon="allSelected ? 'check-square' : someSelected ? 'minus' : 'square'"
       :title="allSelected ? '取消全选' : '全选'"
       :aria-label="allSelected ? '取消全选' : '全选'"
-      data-testid="toolbar-select-all"
+      :data-testid="selectTestId"
       :aria-pressed="allSelected"
       @click="emit('toggleAll')"
     />

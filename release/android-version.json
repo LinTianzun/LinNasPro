@@ -1,123 +1,125 @@
 {
-  "versionName": "2.4.113",
-  "versionCode": 324,
-  "file": "linNasPro-2.4.113-release.apk",
-  "sha256": "7cdffe179d6bceccb43920607577edca6a191ac88a9635b1d9efe7410e7b3819",
-  "notes": "**大文件拆分第四批（纯重构，无行为变更）**：\n**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **128 文件 / 989 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest`（1178 例）全绿、`:app:lintDebug` 通过。\n**版本与发版**：服务端 **2.0.25**、Web **2.5.86**、Android **2.4.113（versionCode 324）**；产物 `release/linNasPro-server-2.0.25-windows-amd64.exe` 与 `release/linNasPro-2.4.113-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.25` 标签。\n**剩余大文件（后续可继续）**：Web `SpaceView.vue` 1536、`PlayerModal.vue` 1331、`SearchView.vue` 896、`SpaceConversations.vue` 882、`MusicView.vue` 773；Android `PlayerController.kt` 1012、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716、`ClientAdmin.kt` 713；服务端 Go 文件内聚度高，优先级最低。",
-  "history": [
-    {
-      "version": "2.4.113",
-      "notes": [
-        "**大文件拆分第四批（纯重构，无行为变更）**：",
-        "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **128 文件 / 989 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest`（1178 例）全绿、`:app:lintDebug` 通过。",
-        "**版本与发版**：服务端 **2.0.25**、Web **2.5.86**、Android **2.4.113（versionCode 324）**；产物 `release/linNasPro-server-2.0.25-windows-amd64.exe` 与 `release/linNasPro-2.4.113-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.25` 标签。",
-        "**剩余大文件（后续可继续）**：Web `SpaceView.vue` 1536、`PlayerModal.vue` 1331、`SearchView.vue` 896、`SpaceConversations.vue` 882、`MusicView.vue` 773；Android `PlayerController.kt` 1012、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716、`ClientAdmin.kt` 713；服务端 Go 文件内聚度高，优先级最低。"
-      ]
-    },
-    {
-      "version": "2.4.112",
-      "notes": [
-        "**大文件拆分第三批（纯重构，无行为变更）**：",
-        "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 985 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。",
-        "**版本与发版**：服务端 **2.0.24**、Web **2.5.85**、Android **2.4.112（versionCode 323）**；产物 `release/linNasPro-server-2.0.24-windows-amd64.exe` 与 `release/linNasPro-2.4.112-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.24` 标签。",
-        "**剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`PlayerModal.vue` 1402、`SearchView.vue` 896、`SpaceConversations.vue` 882、`MusicView.vue` 773；Android `PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716、`ClientAdmin.kt` 713；服务端 Go 文件内聚度高，优先级最低。"
-      ]
-    },
-    {
-      "version": "2.4.111",
-      "notes": [
-        "**大文件拆分第二批（纯重构，无行为变更）**：",
-        "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 984 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。",
-        "**版本与发版**：服务端 **2.0.23**、Web **2.5.84**、Android **2.4.111（versionCode 322）**；产物 `release/linNasPro-server-2.0.23-windows-amd64.exe` 与 `release/linNasPro-2.4.111-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.23` 标签。",
-        "**剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`SpaceConversations.vue` 882、`SearchView.vue` 896；Android `MainActivity.kt` 1114、`PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716；服务端 Go 文件内聚度高，优先级最低。"
-      ]
-    },
-    {
-      "version": "2.4.110",
-      "notes": [
-        "**大文件拆分第一批（纯重构，无行为变更）**：",
-        "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 982 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1177 例**全绿、`:app:lintDebug` 通过。",
-        "**版本与发版**：服务端 **2.0.22**、Web **2.5.83**、Android **2.4.110（versionCode 321）**；产物 `release/linNasPro-server-2.0.22-windows-amd64.exe` 与 `release/linNasPro-2.4.110-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.22` 标签。",
-        "**剩余大文件（后续可继续）**：Web `MediaView.vue` 2376、`StorageOverviewTab.vue` 2090、`OverviewView.vue` 1848、`SettingsPanel.vue` 1709、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`ZipPreviewModal.vue` 797、`SpaceConversations.vue` 882；Android `PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/FileTabController.kt` 1054、`ui/tabs/TransferTabController.kt` 839、`ui/storage/StorageScreen.kt` 973、`ui/player/PlayerSheetsController.kt` 831；服务端 Go 文件（`space_store.go` 1273、`api.go` 1204 等）内聚度高，优先级最低。"
-      ]
-    },
-    {
-      "version": "2.4.109",
-      "notes": [
-        "**滤镜预设改为服务端下发（闭环上一轮审计项）**：① **服务端 2.0.21**：`PublicProfile` 新增 `preset` 标记（`kind==\"filter\"` 且 `Origin!=\"user\"` 的内置/管理端滤镜档为 true，用户烧录的 `filter-*` 不带），`quality_profile_kind_test.go` 补齐断言；② **Web 2.5.82**：`lib/qualityFilters.ts` 新增 `presetsFromProfiles`（只取带 `preset` 标记、可用且有滤镜的纯滤镜档，内置预设去掉 `preset-` 前缀，参数经 `filtersToParams` 归一化），quality store 新增 `filterPresets` getter，`FilterPanel` 优先渲染服务端预设并始终保留首位「原图」，服务端未下发时回退本地 12 预设；新增 3 例单测；③ **Android 2.4.109（versionCode 320）**：`PublicProfile` 解析/透传 `preset`，`QualityFilters.kt` 新增 `presetsFromProfiles` / `filterPresetsFor`（内置预设复用本地多语言名、自定义预设用服务端 label），`FilterSections`、`applyFilterPreset`、`filterApplyLabel` 改用动态预设列表，服务端无预设时回退本地 12 预设；新增 3 例单测。",
-        "**Android 压缩包内容预览（对齐 Web）**：接入 `GET /api/zip/list`（`ClientFiles.archiveList` / `NasRepository.archiveList`），新增 `ArchivePreviewSheet`（只读列出当前目录，目录可进入 / 返回上一级，文件显示未压缩大小，标记不安全 / 加密 / 符号链接 / 不支持条目与截断提示）；文件动作单新增「查看压缩包内容」（只读角色可用，解压仍需写权限），原「解压到…」保留；新增中英字符串各 11 条与 `ArchiveListingTest` 2 例。",
-        "**审计澄清**：Android `StorageActivity` 明确只提供整理规则 / 作业查看，执行 / 撤销整理仍走 Web 管理端（原设计，非遗漏）；`/api/vault/dupes*`、`/api/tools/*` 等管理端能力同理。剩余待真机 / CI 项同上一轮。",
-        "**测试**：Go `go vet ./...` / `go test ./...` 全绿；Web ESLint 0 error（5 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 981 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1177 例**全绿、`:app:lintDebug` 通过。"
-      ]
-    },
-    {
-      "version": "2.4.108",
-      "notes": [
-        "**清晰度与滤镜彻底分离**：界面样式拆开后，服务端 `/api/quality/available` 仍把 `preset-vivid/warm/film/...` 等纯滤镜预设和用户烧录滤镜生成的 `filter-xxxx` 档位混在清晰度档位里下发，导致底栏清晰度菜单仍出现滤镜名。① **服务端 2.0.20**：`PublicProfile` 新增 `kind`（`clarity` / `filter`，由 `profileKind` 按「转码 + 无分辨率上限 + 带滤镜」归类），`PublicFor` 下发 `kind`；若 `defaultProfile` 指向滤镜档则回退 `original`；`CreateWithOrigin` 在用户档位达 64 上限时淘汰最旧的用户滤镜档，修复连续调滤镜滑块后烧录失败；新增 `quality_profile_kind_test.go` 3 例。② **Web 2.5.81**：`quality` store 新增 `clarityProfiles` / `currentClarityProfileId`，`QualityMenu` 只列清晰度档；当前播放档为纯滤镜档时底栏清晰度名回退到原画档，且纯滤镜档不写入/不读取本地记忆（`load`、`setProfile`、`resetForNewVideo`、弱网建议均只认清晰度档）；`FilterPanel` 新增「恢复原画」按钮（无滤镜时禁用），当前档带滤镜时媒体库滤镜按钮高亮；新增 3 例单测。③ **Android 2.4.108（versionCode 319）**：`PublicProfile.kind` 解析透传，新增 `isFilterOnlyProfile` / `qualityMenuProfiles` 过滤纯滤镜档；清晰度记忆忽略滤镜档、底栏清晰度胶囊在滤镜档下不高亮且显示原画档 label；滤镜面板新增「恢复原画」（`clearPlayerFilters`，保留进度播放态），新增中英字符串 `player_filter_clear`；源码护栏新增 `qualityMenuExcludesFilterOnlyProfiles`。",
-        "**测试**：Go `go vet ./...` / `go test ./...` 全绿；Web ESLint 0 error（5 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 978 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` 全量 与 `:app:lintDebug` 全绿。",
-        "**审计发现（未在本次改动，列为后续）**：① Android 未接入 `/api/zip/list`（压缩包预览）与 `/api/organize/preview|run|undo|cancel|status`（自动整理执行/撤销，目前只能看规则与记录），如需手机端全功能对齐 Web 需排期；② Android 缺失 `/api/vault/dupes*`（保险箱去重）、`/api/space/downloads`、`/api/tools/*`（工具管理）、`/api/quality/profiles*`（档位管理端）等入口，部分可按「仅 Web 管理端」定位收敛；③ 11 个 `preset-*` 滤镜预设档位在分离后不再从清晰度菜单可达，而两端滤镜面板的 12 个预设是本地硬编码参数，服务端自定义滤镜预设目前不会出现在客户端——建议后续让滤镜预设由服务端下发或在管理端明确说明；④ 服务端日志中 `/api/overview` 轮询频率偏高，疑为多标签页并存，未发现 5xx/panic；⑤ Android 真机回归、Space/登录/搜索截图基线与 Baseline Profile 仍待真机/CI。"
-      ]
-    },
-    {
-      "version": "2.4.107",
-      "notes": [
-        "**服务端 2.0.19**：① **保险箱「文件不存在」根因修复**：`vaultRekeyTree` 单文件改名失败不再中断后续文件（先重试再记首错继续）；`vaultRenameFile` 改为先改磁盘名再改 header（失败回滚），杜绝「新显示名 + 旧 token 文件名」残档；`vaultLookup` 未命中时按容器头显示名在目录内兜底匹配并自动改回标准名（`vaultFindByDisplay` 自愈），已核对的 28 个残档文件加密内容完好、并非损坏；新增 `vault_stale_token_test.go` 两例；② 新增 `docs/VAULT_AND_QUALITY_UI_2026-12-21.md` 记录根因、修复与验证。",
-        "**Web 2.5.80**：① 保险箱视频接入清晰度/滤镜：记录保险箱原始直链，抽出 `exportVaultTempSource`、新增 `switchVaultQuality`，切非原画档位时导出临时源并追加 `profile/client/t`，选原画切回直链，直链失败兜底流带当前档位，切档失败退回原画；`QualityMenu`/`FilterPanel` 不再排除保险箱；② 清晰度与滤镜从「更多」菜单拆出，播放器底栏各设独立入口（激活态高亮）；`QualityMenu` 改为当前档位摘要 + 两列卡片网格，`FilterPanel` 改为标题 + 预览徽标 + 四列预设网格 + 未预览禁用；新样式全部收敛到 design token；护栏测试同步更新。",
-        "**Android 2.4.107（versionCode 318）**：① 保险箱视频接入清晰度/滤镜：`prepareMediaEx` 仅对非原画档位预导出带 `profile` 的转码流（原画仍直链秒开），`prepareVaultTranscode`/`reloadTranscode` 统一带档位，`loadQualityProfiles`/`pickQualityProfile`/`applyPlayerFilter` 放行保险箱视频，转码流失败自动降回原画直链；② 底栏拆成独立清晰度胶囊与滤镜胶囊（激活高亮），更多面板新增「画面」分组以带当前值的宽卡片展示两者，竖屏详情操作行新增独立滤镜入口，清晰度面板重做（当前档摘要 + 单选指示点 + 选中主色描边/底色）；新增中英文资源；新增 `VisualEntryLayoutGuardTest` 5 例。",
-        "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error、`vue-tsc` 通过、Vitest **127 文件 / 975 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest`（1171 例）与 `:app:lintDebug` 全绿。"
-      ]
-    },
-    {
-      "version": "2.4.106",
-      "notes": [
-        "**服务端 2.0.18**：① **转码缓存与并发调度**：`serveTranscodeCache` 缓存命中刷新 mtime（LRU 保护）并回 `X-Transcode-Cache: hit`；转码输出去掉“先开 `.part` 再抢单飞”，改为拿到执行权后 `O_CREATE|O_TRUNC` 截断复用并清掉崩溃残片；ffmpeg 加 `-force_key_frames 2s` 与 `-flush_packets 1`，起播/seek 更快；② **保险箱导出增强**：任务视图新增 `queuePosition / speedBps / etaSeconds`，待处理与运行任务排队位次、指数滑动平均速率与 ETA；新增 `GET /api/vault/temp/jobs` 查本人最近 50 条任务；`startVaultTempJob` 写 `vault.temp.export` 审计（reuse/job/rate-limited），`cancel` 写 `vault.temp.cancel` 审计；③ **安全收尾**：同一 owner 20 次/分钟导出限流（429 + `Retry-After` + 审计）；pending 10 分钟 / running 30 分钟超时自动标记失败并取消后台任务；`sweep()` 清理过期/0 字节/未登记孤儿残片；④ **与播放协调**：存在活跃播放转码流时保险箱导出每 512KiB 让出 25ms，避免抢占播放；新增 `vault_temp_safety_test.go` 5 例与转码单飞/参数/残片清理测试；新增真实并发压测 `stream_stress_test.go`（`LINNAS_STRESS=1`，结果见 `docs/PERF_STRESS_2026-12.md`）。",
-        "**Web 2.5.79**：① 保险箱转码导出进度 toast 新增「取消」按钮（60 秒有效），取消后通知服务端停止任务并提示「已取消导出」，不再误报加载失败；进度文案带排队位次 / 速率 / ETA，失败自动重试一次（仅服务端 failed，取消与网络异常不重试）；② 抽离 `vaultExportText.ts`（字节/速率/ETA 格式化）并补单测；③ `PlayerModal.vue` 内联样式整体外移到 `playerModal.css`（SFC 约 1222 行），`<video>` 设 `preload=\"auto\"`；相关转码与护栏测试更新。",
-        "**Android 2.4.106（versionCode 317）**：① 播放缓冲优化：LoadControl 起播 0.7s、重缓冲 1.5s、最多预读 60s；HTTP 客户端 `retryOnConnectionFailure(true)`；MediaSourceFactory 设置 `DefaultLoadErrorHandlingPolicy(5)` 减少局域网抖动直接失败；② 保险箱导出增强：`VaultTempJob` 解析队列位次 / 速率 / ETA，进度气泡显示「正在导出临时源 xx%（排队第 n 位 / 速率 / 剩余 xx，轻触取消）」，不足 2 次自动重试一次（仅 failed 或轮询连续超时）；③ 从 `PlayerProgressTranscode.kt` 拆出 `PlayerVaultExport.kt`（导出生命周期与纯函数），新增 `VaultExportNoteTest` 4 例并补齐中英文资源（I18nGuard / lint 通过）。",
-        "**测试**：Go `go vet ./...` / `go test ./...` 全绿（38.2s），真实并发压测 3 路转码 + 3 路导出 0 失败；Web `npm run lint` 0 error（5 既有 warning）、`vue-tsc` 通过、Vitest **127 文件 / 975 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1166 例**全绿、`:app:lintDebug` 通过。",
-        "**版本与发版**：服务端 **2.0.18**、Web **2.5.79**、Android **2.4.106（versionCode 317）**；产物 `release/linNasPro-server-2.0.18-windows-amd64.exe` 与 `release/linNasPro-2.4.106-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.18` 标签。",
-        "**待真机 / CI**：Android 真机回归（缓冲/起播/seek 手感、导出气泡与取消、弱网重试）；Space / 登录 / 搜索截图基线与 Baseline Profile 仍待 Linux CI / 真机。"
-      ]
-    },
-    {
-      "version": "2.4.105",
-      "notes": [
-        "**服务端 2.0.17**：① **保险箱视频导出异步化**：`POST /api/vault/temp?async=1` 立即返回任务快照（`id/state/percent/done/total`），后台解密落盘；新增 `GET /api/vault/temp/status?id=` 查询进度、`POST /api/vault/temp/cancel?id=` 取消（立刻停止拷贝并删除残片明文）；同一登录态同一文件重复请求复用进行中 / 已完成任务（已完成在异步请求中直接回 `done + url`）；后台导出经过 2 并发闸门（机械盘排队而非互相拖慢），终态任务保留 15 分钟清理；旧同步接口保持兼容；新增 `vault_temp_job.go` / `vault_temp_job_test.go`（完成与复用、去重、取消、越权隔离、进度百分比、6 任务并发压力峰值 ≤2、取消删残片）；② `purgeAll` 先取消所有后台任务，`writePlainFileCtx` 每块检查取消并清理半截文件。",
-        "**Web 2.5.78**：① `vaultTranscodeUrl` 改为异步任务 + 轮询进度 + `AbortSignal` 取消（取消时尽力通知服务端取消任务并删残片）；② `PlayerModal` 保险箱转码回退显示实时进度 `正在导出临时源 xx%…`（`stores/toast.ts` 新增 `update` 原地更新与定时器管理），切集 / 关窗 / 卸载时中止并通知服务端取消，完成后继续复用 `pendingQualitySeek` 保进度续播；③ 新增 `vault.transcode.test.ts` 5 例（进度轮询、复用直返、失败降级、取消通知、异常不抛出）。",
-        "**Android 2.4.105（versionCode 316）**：① **保险箱异步导出**：`ClientVault` 新增 `vaultTempStart / vaultTempStatus / vaultTempCancel` 与 `VaultTempJob` 解析；`startVaultTranscode` 轮询进度写入 `uiState.vaultExportPercent`，中央气泡实时显示 `正在导出临时源 xx%（轻触取消）`，切集 / 换片 / 退出 / 销毁与主动轻触均通知服务端取消并清理；② **局域网智能画质**：新增 `isLanServerUrl`（私有网段 / `localhost` / `.local` / IPv6 链路本地与 ULA），局域网默认原画，不再把记忆的转码档自动套到每个视频（记忆偏好保留给外网），首次提示可手动切换；手动选转码档时提示可能较慢可切回原画；③ **转码失败自动降档**：画质档位触发的转码流失败后自动切回原画重载并提示 `转码播放失败，已自动切回原画`（不改写已保存偏好）；④ 补齐中英文文案（原画标签、局域网提示、导出进度/取消、降档提示）与单测（`QualityMenuTest` 局域网识别与初始档位策略、`VaultTranscodeUrlParseTest` 异步快照解析、`VaultTranscodeFallbackTest` 源码护栏）。",
-        "**测试**：Go `go vet ./...` / `go test ./...` 全绿（34.9s）；Web `npm run lint` 0 error（5 warning）、Vitest **126 文件 / 970 例**全绿、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1162 例**全绿、`:app:lintDebug` 通过。",
-        "**版本与发版**：服务端 **2.0.17**、Web **2.5.78**、Android **2.4.105（versionCode 316）**；产物 `release/linNasPro-server-2.0.17-windows-amd64.exe` 与 `release/linNasPro-2.4.105-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.17` 标签。",
-        "**待真机 / CI**：真机回归（Android 2.4.105 + Web 视频播放、预测性返回与键盘阈值）；Space / 登录 / 搜索截图基线（需 Linux CI 录制）；Baseline Profile 与冷启动数据（需真机）。"
-      ]
-    },
-    {
-      "version": "2.4.104",
-      "notes": [
-        "**服务端 2.0.16**：① P2-6 空间批量接口（删除 / 转发 / 打包）循环内逐条 QueryRow 改为 `messagesMetaBySeqs` / `messageAttachmentsBySeqs` 一次 IN 查询，单次 seqs 上限 500 条（`space_batch_guard_test.go`）；② P2-7 `/api/backup/exists` 改走统一写路径守卫 `resolveWritable`，回收站 / 排除目录 / 保险箱路径不再被当作探针；③ **修复普通视频全部播放失败**：`/api/stream` 普通路径分支的 `:=` 遮蔽外层 `abs`，ffmpeg 收到空输入立即退出、HTTP 却回 200 空流（2.0.15 引入）；抽出 `streamSource` 并补 `stream_source_test.go` 回归；④ **修复硬件编码器探测**：探测源 128x72/1fps + rgb24 会被 AMD AMF 以 Init error 5 拒绝，导致恒失败回退 libx264 软件编码（局域网也慢/卡顿根因）；探测源改为 720p/25fps 并补 `-pix_fmt yuv420p`（本机实测选中 `h264_amf`，1080p→1440p 2K 增强约 75fps），补 `encoderProbeArgs` 单测；⑤ 保险箱导出/顺序读改 512KiB 缓冲 + 单块解密缓存，避免 32KiB 读把 64KiB 加密块解两遍。",
-        "**Android 2.4.104（versionCode 315）**：① P2-1 新增 `ErrorText.reason` 友好文案层并批量收口 40+ 个文件，用户可见处不再拼接原始异常 message，新增源码护栏 `ErrorTextGuardTest`；② P2-2「我的」页置灰入口收口：新设备提醒接入告警中心、帮助改为新增的静态帮助页 `HelpActivity`（含使用引导入口）、移除未实现的后台任务入口；③ P2-3 触控目标基线清零：MediaHeader / VaultPanels / VaultScreen 剩余 6 处可点尺寸提到 48dp；④ P2-4 登录页补 `imePadding` 与 `adjustResize`，新增 `P2FlowsTest` 7 例（登录输入、友好错误文案、HTTP 明文警示、帮助页、内部导航）；⑤ P2-8 新增 `InternalNav` 进程内通道，`open_vpath` 不再信任外部 Intent（仅 Android 14+ 且来源包名为本应用时兼容），并拒绝 `..`；设置页在非 TLS 连接时显示 HTTP 明文风险提示；⑥ 保险箱视频恢复直链优先（`/api/vault/raw` 按块解密 + Range 秒开），仅直链解码失败才导出临时源转码并 toast 提示等待；`/api/vault/temp` 改用 30 分钟读写超时的派生客户端，修复 5GB 级文件导出约 5 分钟被 60s 超时打断而报「播放失败」。",
-        "**Web 2.5.77**：① P3 补齐列表 / 卡片图片 `loading=\"lazy\"` 与 `decoding=\"async\"`；② `SpaceView.vue` 视图纯逻辑（avTone / platformKind / senderLabel / metaWho）抽到 `spaceModel.ts` 并补单测（1758→1737 行）；③ `lib/charts.ts` 对颜色与自定义标签做 XML 转义，补注入回归测试；④ 保险箱视频改为直链优先播放，`PlayerModal` 收到 video error 时才调用 `/api/vault/temp` 导出临时源转码并保持进度续播，不再为每个视频预等待整文件导出。",
-        "**测试**：Go `go vet ./...` / `go test ./...` 全绿（36.4s）；Web `npm run lint` 0 error（5 warning）、Vitest 125 文件 / 965 例全绿、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` 1155 例全绿、`:app:lintDebug` 通过。",
-        "**版本与发版**：服务端 **2.0.16**、Web **2.5.77**、Android **2.4.104（versionCode 315）**；产物 `release/linNasPro-server-2.0.16-windows-amd64.exe` 与 `release/linNasPro-2.4.104-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.16` 标签。",
-        "**待真机 / CI**：Space、登录、搜索三页截图基线（需 Linux CI 录制）；Baseline Profile 与冷启动数据（需真机）；预测性返回与键盘阈值手感。"
-      ]
-    },
-    {
-      "version": "2.4.103",
-      "notes": [
-        "**服务端 2.0.15**：① **P1 写路径回收站守卫**：新增 `resolveWritable`（Resolve → 越界 → excluded → inTrash 四道守卫），统一用于 mkdir / rename / move·copy 源与目标 / 空间附件保存 / 收件箱归档 / 保险箱导入导出，补 `writable_guard_test.go`（含源码护栏）；② **保险箱视频转码桥修复**：`/api/stream`、`/api/info` 识别 `/api/temp?sid=` 临时导出地址并强制走转码流水线（`info` 返回 mp4/video 与时长），同一文件重复导出复用 sid，同 owner 满额淘汰最旧临时件，补 `vault_temp_stream_test.go`；③ **归档合集服务端同步**：新增 `space_archives` 表与 `GET/POST /api/space/archives`、`POST /api/space/archives/delete`，按账号隔离、按 id 幂等 upsert，限制条目数与总量，补 `space_archives_test.go`。",
-        "**Web 2.5.76**：① 收藏面板接入关键词筛选（与归档共用侧栏搜索框，按正文 / 引用 / 附件名过滤，带「没有匹配的收藏」空态）；② 归档改服务端同步（localStorage 作为离线缓存：待删队列重放、本地独有条目补传、其他端归档回填）；③ 归档导出 JSON 带 `conv` 归属会话，新增「导入归档 JSON」（兼容 Android 导出格式，id 冲突自动换新）；新增 `useSpaceArchives.test.ts` 4 例。",
-        "**Android 2.4.103（versionCode 314）**：① 会话 Tab 新增筛选输入（标题 / 成员 / 最近消息，大小写不敏感）与「我的设备 / 单聊 / 群聊」分组（组内按最近更新倒序）；② 图片附件操作条三图标拆成真正的下载 / 保存到存储库 / 复制链接（复制带签名绝对地址），附件面板同步补「复制链接」；③ 合并记录 / 引用树 / 合并转发对齐 Web：新增「合并记录」查看器（线性记录 + 引用树两 Tab，点击定位原消息）、引用树改为完整引用森林并高亮当前消息及祖先链、合并转发真正转发到目标会话；④ 移除没有真实落地的「转入保险箱」占位按钮（旧实现清空草稿却未保存）；⑤ 归档服务端同步（本地缓存 + 离线待删队列 + 补传）与归档 Tab「导入」JSON（兼容 Web 导出）；⑥ 进入会话不再自动弹键盘；预测性返回覆盖首页 Tab（收藏 / 归档 → 会话 Tab 跟手预览）并给 Tab 切换加横滑转场；⑦ 保险箱视频播放改异步导出临时源并走转码会话（修复主线程网络异常吞掉转码桥导致 HEVC / MKV / AVI 等「播放失败请重试」），失败回退提示走字符串资源。",
-        "**测试**：Go `go vet ./...` / `go test ./...` 全绿；Web Vitest **125 文件 / 960 例**全绿、`npm run lint` 0 error、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1144 例**全绿、`:app:lintDebug` 0 error。",
-        "**版本与发版**：服务端 **2.0.15**、Web **2.5.76**、Android **2.4.103（versionCode 314）**；产物 `release/linNasPro-server-2.0.15-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.103-release.apk` 与 `.sha256`、`android-version.json`；改动已提交并推送，附 `v2.0.15` 标签（P1-2 可追溯）。"
-      ]
-    },
-    {
-      "version": "2.4.102",
-      "notes": [
-        "**Web 2.5.75**：① 右侧「空间与落盘信息 → 本会话近期文件」文件名超长被截断时，鼠标悬停可看到完整文件名（补 `title`），并修正图标 / 文件名 / 大小的弹性布局，长文件名不再挤压大小列；② 图片与附件消息的「保存到存储库」按钮从消息外部工具条移入附件操作行——图片位于「复制」右侧，其他附件位于「下载」右侧，与设计稿一致。",
-        "**Android 2.4.102（versionCode 313）**：① 会话首页去掉右上角样式（主题）切换按钮；② 聊天页右侧消息行改为整行占满，发出的消息头像贴屏幕右边缘，不再在右侧留空缺；③ 输入区移除与「上传」重叠的图片按钮，仅保留上传（系统文档选择器可选图片、文件等任意附件）；④ 返回手势逐层回退并接入预测性返回：聊天页先退多选 / 搜索 / 引用，再退回会话首页；收藏 / 归档 Tab 先回会话 Tab；仅首页会话 Tab 才交给系统退出。跟手位移、松手取消回弹，并增加首页 ↔ 聊天页横滑转场；⑤ 收藏 / 归档对齐 Web：收藏页不再跳过「我的设备」空会话 id，切到收藏 Tab 实时向服务端刷新，加载失败展示原因与重试入口；收藏与归档卡片补发言人 / 时间元信息；归档支持单条导出 Markdown、全部导出 JSON、删除后可撤销；⑥ 聊天「更多」新增「会话文件」入口（对齐 Web 顶栏文件），收藏归档入口统一跳转首页收藏 Tab；会话菜单补齐重命名 / 退出 / 删除；⑦ 修复聊天「更多」里「折叠系统消息」开关此前无效的问题。",
-        "**测试**：Web Vitest **124 文件 / 956 例**全绿、`npm run lint` 0 error、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` 全绿、`:app:lintDebug` 通过；Go `go test ./...` / `go vet ./...` 全绿。",
-        "**版本与发版**：服务端 **2.0.14**、Web **2.5.75**、Android **2.4.102（versionCode 313）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.14-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.102-release.apk` 与 `.sha256`、`android-version.json`。服务端行为无改动，仅版本号与内嵌 UI 更新。"
-      ]
-    }
-  ]
+    "versionName":  "2.4.114",
+    "versionCode":  325,
+    "file":  "linNasPro-2.4.114-release.apk",
+    "sha256":  "1243ca4fa8fa022305bc35628a8c7fd5ae9a6b4797381313037cfb207f7b173e",
+    "notes":  "**Android 对话空间收藏跳转修复**（`SpaceHomeScreen.kt` / `SpaceHomeFlows.kt` / `SpaceSelectSearch.kt` / `SpaceChatScreen.kt` / `SpaceActivity.kt` / `SpaceConversationFlows.kt`）：\n**Android 对话空间视频滤镜/清晰度修复**（服务端 `quality_profile_api.go` / `space_attachments.go`；Android `QualityFilters.kt` / `QualityMenu.kt` / `PlayerProgressTranscode.kt`）：\n**Android 多选栏主题化**（`SpaceChatScreen.kt`）：`SpaceMultiBar` 改用主题 token（`surface/surfaceHigh/outline/primary/danger`），浅色/深色主题一致；消息选中框由圆形统一为 4dp 圆角方形。\n**Web 全站「⋯」交互与展示**：\n**Web 顶部工具栏统一**（`BrowseView.vue` / `ViewSeg.vue` / `browseView.css`）：目录、全部存储库、收藏、合集、分享、回收站、按类型页全部统一为参考图两行——第一行面包屑/范围标题 + 右侧「最近 / 视图 / 全选 / 刷新」，第二行类型胶囊 + 搜索 + 排序 + 升降序；按类型页补齐页头图标映射；同步更新 E2E 几何断言。\n**测试**：Go 新增附件滤镜 URL 测试并通过；Web `vue-tsc -b`、ESLint 0 error（5 既有 warning）、Vitest 130 文件 / 995 例全绿、聚合/工具栏 Playwright 29 例通过；Android `:app:compileDebugKotlin` 与相关单测（QualityFilters / Space / 拆分守卫）通过。",
+    "history":  [
+                    {
+                        "version":  "2.4.114",
+                        "notes":  [
+                                      "**Android 对话空间收藏跳转修复**（`SpaceHomeScreen.kt` / `SpaceHomeFlows.kt` / `SpaceSelectSearch.kt` / `SpaceChatScreen.kt` / `SpaceActivity.kt` / `SpaceConversationFlows.kt`）：",
+                                      "**Android 对话空间视频滤镜/清晰度修复**（服务端 `quality_profile_api.go` / `space_attachments.go`；Android `QualityFilters.kt` / `QualityMenu.kt` / `PlayerProgressTranscode.kt`）：",
+                                      "**Android 多选栏主题化**（`SpaceChatScreen.kt`）：`SpaceMultiBar` 改用主题 token（`surface/surfaceHigh/outline/primary/danger`），浅色/深色主题一致；消息选中框由圆形统一为 4dp 圆角方形。",
+                                      "**Web 全站「⋯」交互与展示**：",
+                                      "**Web 顶部工具栏统一**（`BrowseView.vue` / `ViewSeg.vue` / `browseView.css`）：目录、全部存储库、收藏、合集、分享、回收站、按类型页全部统一为参考图两行——第一行面包屑/范围标题 + 右侧「最近 / 视图 / 全选 / 刷新」，第二行类型胶囊 + 搜索 + 排序 + 升降序；按类型页补齐页头图标映射；同步更新 E2E 几何断言。",
+                                      "**测试**：Go 新增附件滤镜 URL 测试并通过；Web `vue-tsc -b`、ESLint 0 error（5 既有 warning）、Vitest 130 文件 / 995 例全绿、聚合/工具栏 Playwright 29 例通过；Android `:app:compileDebugKotlin` 与相关单测（QualityFilters / Space / 拆分守卫）通过。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.113",
+                        "notes":  [
+                                      "**Web 聚合页与交互视觉统一（用户 6 条清单）**：",
+                                      "**顺手修复**：清理 `ShareCard.vue` / `TrashRow.vue` / `comboView.css` / `AppLayout.vue` / `settingsPanel.css` / `TasksView.vue` 共 6 处 `monospace);` 多余右括号导致的 CSS 规则失效；文件列表选中态名称样式钩子由不存在的 `.fe__nm` 修正为 `.fe__name`；同步更新 `browse.spec.ts` 的全选入口与排序文案断言。",
+                                      "**测试**：Web `vue-tsc -b` 通过、ESLint 0 error（5 既有 warning）、Vitest **130 文件 / 995 例**全绿；样式与拆分守卫全绿；相关 Playwright 用例（`browse-aggregate-consistency.spec.ts` 21 例、`browse.spec.ts` / `combo.spec.ts` / `combo-drill-rows.spec.ts` / `qa-independent-fixes.spec.ts` 受影响用例）通过；`BrowseView.vue` 2478 行、`ComboView.vue` 1001 行、`VaultView.vue` 2377 行。",
+                                      "**版本与发版**：服务端 **2.0.27**、Web **2.5.88**（Android 本轮无改动，沿用 2.4.113）；产物 `release/linNasPro-server-2.0.27-windows-amd64.exe`（带 `.sha256`）。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.112",
+                        "notes":  [
+                                      "**大文件拆分第三批（纯重构，无行为变更）**：",
+                                      "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 985 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。",
+                                      "**版本与发版**：服务端 **2.0.24**、Web **2.5.85**、Android **2.4.112（versionCode 323）**；产物 `release/linNasPro-server-2.0.24-windows-amd64.exe` 与 `release/linNasPro-2.4.112-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.24` 标签。",
+                                      "**剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`PlayerModal.vue` 1402、`SearchView.vue` 896、`SpaceConversations.vue` 882、`MusicView.vue` 773；Android `PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716、`ClientAdmin.kt` 713；服务端 Go 文件内聚度高，优先级最低。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.111",
+                        "notes":  [
+                                      "**大文件拆分第二批（纯重构，无行为变更）**：",
+                                      "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 984 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。",
+                                      "**版本与发版**：服务端 **2.0.23**、Web **2.5.84**、Android **2.4.111（versionCode 322）**；产物 `release/linNasPro-server-2.0.23-windows-amd64.exe` 与 `release/linNasPro-2.4.111-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.23` 标签。",
+                                      "**剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`SpaceConversations.vue` 882、`SearchView.vue` 896；Android `MainActivity.kt` 1114、`PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716；服务端 Go 文件内聚度高，优先级最低。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.110",
+                        "notes":  [
+                                      "**大文件拆分第一批（纯重构，无行为变更）**：",
+                                      "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 982 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1177 例**全绿、`:app:lintDebug` 通过。",
+                                      "**版本与发版**：服务端 **2.0.22**、Web **2.5.83**、Android **2.4.110（versionCode 321）**；产物 `release/linNasPro-server-2.0.22-windows-amd64.exe` 与 `release/linNasPro-2.4.110-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.22` 标签。",
+                                      "**剩余大文件（后续可继续）**：Web `MediaView.vue` 2376、`StorageOverviewTab.vue` 2090、`OverviewView.vue` 1848、`SettingsPanel.vue` 1709、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`ZipPreviewModal.vue` 797、`SpaceConversations.vue` 882；Android `PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/FileTabController.kt` 1054、`ui/tabs/TransferTabController.kt` 839、`ui/storage/StorageScreen.kt` 973、`ui/player/PlayerSheetsController.kt` 831；服务端 Go 文件（`space_store.go` 1273、`api.go` 1204 等）内聚度高，优先级最低。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.109",
+                        "notes":  [
+                                      "**滤镜预设改为服务端下发（闭环上一轮审计项）**：① **服务端 2.0.21**：`PublicProfile` 新增 `preset` 标记（`kind==\"filter\"` 且 `Origin!=\"user\"` 的内置/管理端滤镜档为 true，用户烧录的 `filter-*` 不带），`quality_profile_kind_test.go` 补齐断言；② **Web 2.5.82**：`lib/qualityFilters.ts` 新增 `presetsFromProfiles`（只取带 `preset` 标记、可用且有滤镜的纯滤镜档，内置预设去掉 `preset-` 前缀，参数经 `filtersToParams` 归一化），quality store 新增 `filterPresets` getter，`FilterPanel` 优先渲染服务端预设并始终保留首位「原图」，服务端未下发时回退本地 12 预设；新增 3 例单测；③ **Android 2.4.109（versionCode 320）**：`PublicProfile` 解析/透传 `preset`，`QualityFilters.kt` 新增 `presetsFromProfiles` / `filterPresetsFor`（内置预设复用本地多语言名、自定义预设用服务端 label），`FilterSections`、`applyFilterPreset`、`filterApplyLabel` 改用动态预设列表，服务端无预设时回退本地 12 预设；新增 3 例单测。",
+                                      "**Android 压缩包内容预览（对齐 Web）**：接入 `GET /api/zip/list`（`ClientFiles.archiveList` / `NasRepository.archiveList`），新增 `ArchivePreviewSheet`（只读列出当前目录，目录可进入 / 返回上一级，文件显示未压缩大小，标记不安全 / 加密 / 符号链接 / 不支持条目与截断提示）；文件动作单新增「查看压缩包内容」（只读角色可用，解压仍需写权限），原「解压到…」保留；新增中英字符串各 11 条与 `ArchiveListingTest` 2 例。",
+                                      "**审计澄清**：Android `StorageActivity` 明确只提供整理规则 / 作业查看，执行 / 撤销整理仍走 Web 管理端（原设计，非遗漏）；`/api/vault/dupes*`、`/api/tools/*` 等管理端能力同理。剩余待真机 / CI 项同上一轮。",
+                                      "**测试**：Go `go vet ./...` / `go test ./...` 全绿；Web ESLint 0 error（5 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 981 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1177 例**全绿、`:app:lintDebug` 通过。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.108",
+                        "notes":  [
+                                      "**清晰度与滤镜彻底分离**：界面样式拆开后，服务端 `/api/quality/available` 仍把 `preset-vivid/warm/film/...` 等纯滤镜预设和用户烧录滤镜生成的 `filter-xxxx` 档位混在清晰度档位里下发，导致底栏清晰度菜单仍出现滤镜名。① **服务端 2.0.20**：`PublicProfile` 新增 `kind`（`clarity` / `filter`，由 `profileKind` 按「转码 + 无分辨率上限 + 带滤镜」归类），`PublicFor` 下发 `kind`；若 `defaultProfile` 指向滤镜档则回退 `original`；`CreateWithOrigin` 在用户档位达 64 上限时淘汰最旧的用户滤镜档，修复连续调滤镜滑块后烧录失败；新增 `quality_profile_kind_test.go` 3 例。② **Web 2.5.81**：`quality` store 新增 `clarityProfiles` / `currentClarityProfileId`，`QualityMenu` 只列清晰度档；当前播放档为纯滤镜档时底栏清晰度名回退到原画档，且纯滤镜档不写入/不读取本地记忆（`load`、`setProfile`、`resetForNewVideo`、弱网建议均只认清晰度档）；`FilterPanel` 新增「恢复原画」按钮（无滤镜时禁用），当前档带滤镜时媒体库滤镜按钮高亮；新增 3 例单测。③ **Android 2.4.108（versionCode 319）**：`PublicProfile.kind` 解析透传，新增 `isFilterOnlyProfile` / `qualityMenuProfiles` 过滤纯滤镜档；清晰度记忆忽略滤镜档、底栏清晰度胶囊在滤镜档下不高亮且显示原画档 label；滤镜面板新增「恢复原画」（`clearPlayerFilters`，保留进度播放态），新增中英字符串 `player_filter_clear`；源码护栏新增 `qualityMenuExcludesFilterOnlyProfiles`。",
+                                      "**测试**：Go `go vet ./...` / `go test ./...` 全绿；Web ESLint 0 error（5 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 978 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` 全量 与 `:app:lintDebug` 全绿。",
+                                      "**审计发现（未在本次改动，列为后续）**：① Android 未接入 `/api/zip/list`（压缩包预览）与 `/api/organize/preview|run|undo|cancel|status`（自动整理执行/撤销，目前只能看规则与记录），如需手机端全功能对齐 Web 需排期；② Android 缺失 `/api/vault/dupes*`（保险箱去重）、`/api/space/downloads`、`/api/tools/*`（工具管理）、`/api/quality/profiles*`（档位管理端）等入口，部分可按「仅 Web 管理端」定位收敛；③ 11 个 `preset-*` 滤镜预设档位在分离后不再从清晰度菜单可达，而两端滤镜面板的 12 个预设是本地硬编码参数，服务端自定义滤镜预设目前不会出现在客户端——建议后续让滤镜预设由服务端下发或在管理端明确说明；④ 服务端日志中 `/api/overview` 轮询频率偏高，疑为多标签页并存，未发现 5xx/panic；⑤ Android 真机回归、Space/登录/搜索截图基线与 Baseline Profile 仍待真机/CI。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.107",
+                        "notes":  [
+                                      "**服务端 2.0.19**：① **保险箱「文件不存在」根因修复**：`vaultRekeyTree` 单文件改名失败不再中断后续文件（先重试再记首错继续）；`vaultRenameFile` 改为先改磁盘名再改 header（失败回滚），杜绝「新显示名 + 旧 token 文件名」残档；`vaultLookup` 未命中时按容器头显示名在目录内兜底匹配并自动改回标准名（`vaultFindByDisplay` 自愈），已核对的 28 个残档文件加密内容完好、并非损坏；新增 `vault_stale_token_test.go` 两例；② 新增 `docs/VAULT_AND_QUALITY_UI_2026-12-21.md` 记录根因、修复与验证。",
+                                      "**Web 2.5.80**：① 保险箱视频接入清晰度/滤镜：记录保险箱原始直链，抽出 `exportVaultTempSource`、新增 `switchVaultQuality`，切非原画档位时导出临时源并追加 `profile/client/t`，选原画切回直链，直链失败兜底流带当前档位，切档失败退回原画；`QualityMenu`/`FilterPanel` 不再排除保险箱；② 清晰度与滤镜从「更多」菜单拆出，播放器底栏各设独立入口（激活态高亮）；`QualityMenu` 改为当前档位摘要 + 两列卡片网格，`FilterPanel` 改为标题 + 预览徽标 + 四列预设网格 + 未预览禁用；新样式全部收敛到 design token；护栏测试同步更新。",
+                                      "**Android 2.4.107（versionCode 318）**：① 保险箱视频接入清晰度/滤镜：`prepareMediaEx` 仅对非原画档位预导出带 `profile` 的转码流（原画仍直链秒开），`prepareVaultTranscode`/`reloadTranscode` 统一带档位，`loadQualityProfiles`/`pickQualityProfile`/`applyPlayerFilter` 放行保险箱视频，转码流失败自动降回原画直链；② 底栏拆成独立清晰度胶囊与滤镜胶囊（激活高亮），更多面板新增「画面」分组以带当前值的宽卡片展示两者，竖屏详情操作行新增独立滤镜入口，清晰度面板重做（当前档摘要 + 单选指示点 + 选中主色描边/底色）；新增中英文资源；新增 `VisualEntryLayoutGuardTest` 5 例。",
+                                      "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error、`vue-tsc` 通过、Vitest **127 文件 / 975 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest`（1171 例）与 `:app:lintDebug` 全绿。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.106",
+                        "notes":  [
+                                      "**服务端 2.0.18**：① **转码缓存与并发调度**：`serveTranscodeCache` 缓存命中刷新 mtime（LRU 保护）并回 `X-Transcode-Cache: hit`；转码输出去掉“先开 `.part` 再抢单飞”，改为拿到执行权后 `O_CREATE|O_TRUNC` 截断复用并清掉崩溃残片；ffmpeg 加 `-force_key_frames 2s` 与 `-flush_packets 1`，起播/seek 更快；② **保险箱导出增强**：任务视图新增 `queuePosition / speedBps / etaSeconds`，待处理与运行任务排队位次、指数滑动平均速率与 ETA；新增 `GET /api/vault/temp/jobs` 查本人最近 50 条任务；`startVaultTempJob` 写 `vault.temp.export` 审计（reuse/job/rate-limited），`cancel` 写 `vault.temp.cancel` 审计；③ **安全收尾**：同一 owner 20 次/分钟导出限流（429 + `Retry-After` + 审计）；pending 10 分钟 / running 30 分钟超时自动标记失败并取消后台任务；`sweep()` 清理过期/0 字节/未登记孤儿残片；④ **与播放协调**：存在活跃播放转码流时保险箱导出每 512KiB 让出 25ms，避免抢占播放；新增 `vault_temp_safety_test.go` 5 例与转码单飞/参数/残片清理测试；新增真实并发压测 `stream_stress_test.go`（`LINNAS_STRESS=1`，结果见 `docs/PERF_STRESS_2026-12.md`）。",
+                                      "**Web 2.5.79**：① 保险箱转码导出进度 toast 新增「取消」按钮（60 秒有效），取消后通知服务端停止任务并提示「已取消导出」，不再误报加载失败；进度文案带排队位次 / 速率 / ETA，失败自动重试一次（仅服务端 failed，取消与网络异常不重试）；② 抽离 `vaultExportText.ts`（字节/速率/ETA 格式化）并补单测；③ `PlayerModal.vue` 内联样式整体外移到 `playerModal.css`（SFC 约 1222 行），`\u003cvideo\u003e` 设 `preload=\"auto\"`；相关转码与护栏测试更新。",
+                                      "**Android 2.4.106（versionCode 317）**：① 播放缓冲优化：LoadControl 起播 0.7s、重缓冲 1.5s、最多预读 60s；HTTP 客户端 `retryOnConnectionFailure(true)`；MediaSourceFactory 设置 `DefaultLoadErrorHandlingPolicy(5)` 减少局域网抖动直接失败；② 保险箱导出增强：`VaultTempJob` 解析队列位次 / 速率 / ETA，进度气泡显示「正在导出临时源 xx%（排队第 n 位 / 速率 / 剩余 xx，轻触取消）」，不足 2 次自动重试一次（仅 failed 或轮询连续超时）；③ 从 `PlayerProgressTranscode.kt` 拆出 `PlayerVaultExport.kt`（导出生命周期与纯函数），新增 `VaultExportNoteTest` 4 例并补齐中英文资源（I18nGuard / lint 通过）。",
+                                      "**测试**：Go `go vet ./...` / `go test ./...` 全绿（38.2s），真实并发压测 3 路转码 + 3 路导出 0 失败；Web `npm run lint` 0 error（5 既有 warning）、`vue-tsc` 通过、Vitest **127 文件 / 975 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1166 例**全绿、`:app:lintDebug` 通过。",
+                                      "**版本与发版**：服务端 **2.0.18**、Web **2.5.79**、Android **2.4.106（versionCode 317）**；产物 `release/linNasPro-server-2.0.18-windows-amd64.exe` 与 `release/linNasPro-2.4.106-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.18` 标签。",
+                                      "**待真机 / CI**：Android 真机回归（缓冲/起播/seek 手感、导出气泡与取消、弱网重试）；Space / 登录 / 搜索截图基线与 Baseline Profile 仍待 Linux CI / 真机。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.105",
+                        "notes":  [
+                                      "**服务端 2.0.17**：① **保险箱视频导出异步化**：`POST /api/vault/temp?async=1` 立即返回任务快照（`id/state/percent/done/total`），后台解密落盘；新增 `GET /api/vault/temp/status?id=` 查询进度、`POST /api/vault/temp/cancel?id=` 取消（立刻停止拷贝并删除残片明文）；同一登录态同一文件重复请求复用进行中 / 已完成任务（已完成在异步请求中直接回 `done + url`）；后台导出经过 2 并发闸门（机械盘排队而非互相拖慢），终态任务保留 15 分钟清理；旧同步接口保持兼容；新增 `vault_temp_job.go` / `vault_temp_job_test.go`（完成与复用、去重、取消、越权隔离、进度百分比、6 任务并发压力峰值 ≤2、取消删残片）；② `purgeAll` 先取消所有后台任务，`writePlainFileCtx` 每块检查取消并清理半截文件。",
+                                      "**Web 2.5.78**：① `vaultTranscodeUrl` 改为异步任务 + 轮询进度 + `AbortSignal` 取消（取消时尽力通知服务端取消任务并删残片）；② `PlayerModal` 保险箱转码回退显示实时进度 `正在导出临时源 xx%…`（`stores/toast.ts` 新增 `update` 原地更新与定时器管理），切集 / 关窗 / 卸载时中止并通知服务端取消，完成后继续复用 `pendingQualitySeek` 保进度续播；③ 新增 `vault.transcode.test.ts` 5 例（进度轮询、复用直返、失败降级、取消通知、异常不抛出）。",
+                                      "**Android 2.4.105（versionCode 316）**：① **保险箱异步导出**：`ClientVault` 新增 `vaultTempStart / vaultTempStatus / vaultTempCancel` 与 `VaultTempJob` 解析；`startVaultTranscode` 轮询进度写入 `uiState.vaultExportPercent`，中央气泡实时显示 `正在导出临时源 xx%（轻触取消）`，切集 / 换片 / 退出 / 销毁与主动轻触均通知服务端取消并清理；② **局域网智能画质**：新增 `isLanServerUrl`（私有网段 / `localhost` / `.local` / IPv6 链路本地与 ULA），局域网默认原画，不再把记忆的转码档自动套到每个视频（记忆偏好保留给外网），首次提示可手动切换；手动选转码档时提示可能较慢可切回原画；③ **转码失败自动降档**：画质档位触发的转码流失败后自动切回原画重载并提示 `转码播放失败，已自动切回原画`（不改写已保存偏好）；④ 补齐中英文文案（原画标签、局域网提示、导出进度/取消、降档提示）与单测（`QualityMenuTest` 局域网识别与初始档位策略、`VaultTranscodeUrlParseTest` 异步快照解析、`VaultTranscodeFallbackTest` 源码护栏）。",
+                                      "**测试**：Go `go vet ./...` / `go test ./...` 全绿（34.9s）；Web `npm run lint` 0 error（5 warning）、Vitest **126 文件 / 970 例**全绿、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1162 例**全绿、`:app:lintDebug` 通过。",
+                                      "**版本与发版**：服务端 **2.0.17**、Web **2.5.78**、Android **2.4.105（versionCode 316）**；产物 `release/linNasPro-server-2.0.17-windows-amd64.exe` 与 `release/linNasPro-2.4.105-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.17` 标签。",
+                                      "**待真机 / CI**：真机回归（Android 2.4.105 + Web 视频播放、预测性返回与键盘阈值）；Space / 登录 / 搜索截图基线（需 Linux CI 录制）；Baseline Profile 与冷启动数据（需真机）。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.104",
+                        "notes":  [
+                                      "**服务端 2.0.16**：① P2-6 空间批量接口（删除 / 转发 / 打包）循环内逐条 QueryRow 改为 `messagesMetaBySeqs` / `messageAttachmentsBySeqs` 一次 IN 查询，单次 seqs 上限 500 条（`space_batch_guard_test.go`）；② P2-7 `/api/backup/exists` 改走统一写路径守卫 `resolveWritable`，回收站 / 排除目录 / 保险箱路径不再被当作探针；③ **修复普通视频全部播放失败**：`/api/stream` 普通路径分支的 `:=` 遮蔽外层 `abs`，ffmpeg 收到空输入立即退出、HTTP 却回 200 空流（2.0.15 引入）；抽出 `streamSource` 并补 `stream_source_test.go` 回归；④ **修复硬件编码器探测**：探测源 128x72/1fps + rgb24 会被 AMD AMF 以 Init error 5 拒绝，导致恒失败回退 libx264 软件编码（局域网也慢/卡顿根因）；探测源改为 720p/25fps 并补 `-pix_fmt yuv420p`（本机实测选中 `h264_amf`，1080p→1440p 2K 增强约 75fps），补 `encoderProbeArgs` 单测；⑤ 保险箱导出/顺序读改 512KiB 缓冲 + 单块解密缓存，避免 32KiB 读把 64KiB 加密块解两遍。",
+                                      "**Android 2.4.104（versionCode 315）**：① P2-1 新增 `ErrorText.reason` 友好文案层并批量收口 40+ 个文件，用户可见处不再拼接原始异常 message，新增源码护栏 `ErrorTextGuardTest`；② P2-2「我的」页置灰入口收口：新设备提醒接入告警中心、帮助改为新增的静态帮助页 `HelpActivity`（含使用引导入口）、移除未实现的后台任务入口；③ P2-3 触控目标基线清零：MediaHeader / VaultPanels / VaultScreen 剩余 6 处可点尺寸提到 48dp；④ P2-4 登录页补 `imePadding` 与 `adjustResize`，新增 `P2FlowsTest` 7 例（登录输入、友好错误文案、HTTP 明文警示、帮助页、内部导航）；⑤ P2-8 新增 `InternalNav` 进程内通道，`open_vpath` 不再信任外部 Intent（仅 Android 14+ 且来源包名为本应用时兼容），并拒绝 `..`；设置页在非 TLS 连接时显示 HTTP 明文风险提示；⑥ 保险箱视频恢复直链优先（`/api/vault/raw` 按块解密 + Range 秒开），仅直链解码失败才导出临时源转码并 toast 提示等待；`/api/vault/temp` 改用 30 分钟读写超时的派生客户端，修复 5GB 级文件导出约 5 分钟被 60s 超时打断而报「播放失败」。",
+                                      "**Web 2.5.77**：① P3 补齐列表 / 卡片图片 `loading=\"lazy\"` 与 `decoding=\"async\"`；② `SpaceView.vue` 视图纯逻辑（avTone / platformKind / senderLabel / metaWho）抽到 `spaceModel.ts` 并补单测（1758→1737 行）；③ `lib/charts.ts` 对颜色与自定义标签做 XML 转义，补注入回归测试；④ 保险箱视频改为直链优先播放，`PlayerModal` 收到 video error 时才调用 `/api/vault/temp` 导出临时源转码并保持进度续播，不再为每个视频预等待整文件导出。",
+                                      "**测试**：Go `go vet ./...` / `go test ./...` 全绿（36.4s）；Web `npm run lint` 0 error（5 warning）、Vitest 125 文件 / 965 例全绿、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` 1155 例全绿、`:app:lintDebug` 通过。",
+                                      "**版本与发版**：服务端 **2.0.16**、Web **2.5.77**、Android **2.4.104（versionCode 315）**；产物 `release/linNasPro-server-2.0.16-windows-amd64.exe` 与 `release/linNasPro-2.4.104-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.16` 标签。",
+                                      "**待真机 / CI**：Space、登录、搜索三页截图基线（需 Linux CI 录制）；Baseline Profile 与冷启动数据（需真机）；预测性返回与键盘阈值手感。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.103",
+                        "notes":  [
+                                      "**服务端 2.0.15**：① **P1 写路径回收站守卫**：新增 `resolveWritable`（Resolve → 越界 → excluded → inTrash 四道守卫），统一用于 mkdir / rename / move·copy 源与目标 / 空间附件保存 / 收件箱归档 / 保险箱导入导出，补 `writable_guard_test.go`（含源码护栏）；② **保险箱视频转码桥修复**：`/api/stream`、`/api/info` 识别 `/api/temp?sid=` 临时导出地址并强制走转码流水线（`info` 返回 mp4/video 与时长），同一文件重复导出复用 sid，同 owner 满额淘汰最旧临时件，补 `vault_temp_stream_test.go`；③ **归档合集服务端同步**：新增 `space_archives` 表与 `GET/POST /api/space/archives`、`POST /api/space/archives/delete`，按账号隔离、按 id 幂等 upsert，限制条目数与总量，补 `space_archives_test.go`。",
+                                      "**Web 2.5.76**：① 收藏面板接入关键词筛选（与归档共用侧栏搜索框，按正文 / 引用 / 附件名过滤，带「没有匹配的收藏」空态）；② 归档改服务端同步（localStorage 作为离线缓存：待删队列重放、本地独有条目补传、其他端归档回填）；③ 归档导出 JSON 带 `conv` 归属会话，新增「导入归档 JSON」（兼容 Android 导出格式，id 冲突自动换新）；新增 `useSpaceArchives.test.ts` 4 例。",
+                                      "**Android 2.4.103（versionCode 314）**：① 会话 Tab 新增筛选输入（标题 / 成员 / 最近消息，大小写不敏感）与「我的设备 / 单聊 / 群聊」分组（组内按最近更新倒序）；② 图片附件操作条三图标拆成真正的下载 / 保存到存储库 / 复制链接（复制带签名绝对地址），附件面板同步补「复制链接」；③ 合并记录 / 引用树 / 合并转发对齐 Web：新增「合并记录」查看器（线性记录 + 引用树两 Tab，点击定位原消息）、引用树改为完整引用森林并高亮当前消息及祖先链、合并转发真正转发到目标会话；④ 移除没有真实落地的「转入保险箱」占位按钮（旧实现清空草稿却未保存）；⑤ 归档服务端同步（本地缓存 + 离线待删队列 + 补传）与归档 Tab「导入」JSON（兼容 Web 导出）；⑥ 进入会话不再自动弹键盘；预测性返回覆盖首页 Tab（收藏 / 归档 → 会话 Tab 跟手预览）并给 Tab 切换加横滑转场；⑦ 保险箱视频播放改异步导出临时源并走转码会话（修复主线程网络异常吞掉转码桥导致 HEVC / MKV / AVI 等「播放失败请重试」），失败回退提示走字符串资源。",
+                                      "**测试**：Go `go vet ./...` / `go test ./...` 全绿；Web Vitest **125 文件 / 960 例**全绿、`npm run lint` 0 error、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1144 例**全绿、`:app:lintDebug` 0 error。",
+                                      "**版本与发版**：服务端 **2.0.15**、Web **2.5.76**、Android **2.4.103（versionCode 314）**；产物 `release/linNasPro-server-2.0.15-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.103-release.apk` 与 `.sha256`、`android-version.json`；改动已提交并推送，附 `v2.0.15` 标签（P1-2 可追溯）。"
+                                  ]
+                    }
+                ]
 }

@@ -373,13 +373,12 @@ function allowDrop(e: DragEvent) {
 </style>
 
 <style scoped>
-/* 勾选框默认隐藏(悬停 / 选中 / 键盘聚焦时才显现)。
-   更多按钮常显:用户不必先悬停找入口,触屏与桌面行为一致。 */
+/* 勾选框与更多按钮默认隐藏(悬停 / 当前 / 键盘聚焦时才显现),触屏常显兜底可点。 */
 .feg__check, .fe__check { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
-.feg__more, .fe__more { opacity: 1; }
+.feg__more, .fe__more { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .feg:hover .feg__check, .feg--selected .feg__check, .feg__check:focus-visible,
 .fe:hover .fe__check, .fe--selected .fe__check, .fe__check:focus-visible { opacity: 1; }
-.feg:hover .feg__more, .feg--active .feg__more,
-.fe:hover .fe__more, .fe--active .fe__more { opacity: 1; }
-@media (hover: none) { .feg__check, .fe__check { opacity: 1; } }
+.feg:hover .feg__more, .feg--active .feg__more, .feg__more:focus-visible,
+.fe:hover .fe__more, .fe--active .fe__more, .fe__more:focus-visible { opacity: 1; }
+@media (hover: none) { .feg__check, .fe__check, .feg__more, .fe__more { opacity: 1; } }
 </style>
