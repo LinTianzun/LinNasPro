@@ -101,7 +101,8 @@ async function applyBurn() {
 <template>
   <div class="pl__menu pl__menu--filter fp" data-testid="filter-panel" @click.stop>
     <div class="fp__head">
-      <span>滤镜</span>
+      <span class="fp__title">画面滤镜</span>
+      <span v-if="quality.hasPreview" class="fp__badge">预览中</span>
       <div class="fp__head-actions">
         <LnBtn
           variant="ghost"
@@ -177,7 +178,7 @@ async function applyBurn() {
         class="fp__apply"
         data-testid="filter-apply"
         :loading="busy"
-        :disabled="busy || props.switching || !props.vpath"
+        :disabled="busy || props.switching || !props.vpath || !quality.hasPreview"
         @click="applyBurn"
       >
         应用到播放
@@ -188,27 +189,47 @@ async function applyBurn() {
 
 <style scoped>
 .fp {
-  min-width: 232px;
-  max-width: min(300px, 88vw);
-  max-height: min(62vh, 460px);
+  width: min(320px, 92vw);
+  min-width: 260px;
+  max-width: 92vw;
+  max-height: min(68vh, 520px);
   overflow-y: auto;
   padding: var(--sp-2);
   gap: 0;
+  background: linear-gradient(180deg, rgba(26, 31, 40, 0.98), rgba(15, 18, 24, 0.98));
+  border: 1px solid #2c3442;
+  box-shadow: var(--sh-3);
 }
 
 .fp__head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--sp-2);
+  padding: 2px 2px 8px;
+  border-bottom: 1px solid #262e3b;
   font-size: var(--fs-xs);
   color: #9aa4b2;
+}
+
+.fp__title {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: #f0f4fa;
+}
+
+.fp__badge {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(110, 168, 254, 0.18);
+  color: #9fc2fe;
+  font-size: var(--fs-xs);
 }
 
 .fp__head-actions {
   display: flex;
   align-items: center;
   gap: 2px;
+  margin-left: auto;
 }
 
 .fp .fp__reset.ln-btn,
@@ -238,17 +259,19 @@ async function applyBurn() {
 }
 
 .fp__presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 6px 0 4px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 0 6px;
 }
 
 .fp .fp__preset.ln-btn {
   min-height: var(--icon-hit-sm);
-  padding: 0 var(--sp-2);
-  border-color: transparent;
-  background: rgba(255, 255, 255, 0.05);
+  height: var(--icon-hit-sm);
+  padding: 0 4px;
+  border-color: #2b3340;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
   color: #cfd8e3;
   font-size: var(--fs-xs);
   transition: none;

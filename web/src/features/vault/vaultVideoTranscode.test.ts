@@ -129,7 +129,11 @@ describe('VaultView 保险箱视频:先直链播放,不阻塞等导出', () => {
     expect(src).toContain("label: '取消'")
     expect(src).toContain('exportProgressSuffix(info)')
     expect(src).toContain('vaultExportCancelled')
-    // 导出成功后换掉当前项的 src,由 loadedmetadata 恢复进度续播。
-    expect(src).toContain('player.list[idx] = { ...player.list[idx], src: next }')
+    // 导出成功后换掉当前项的 src(带入当前清晰度档位),由 loadedmetadata 恢复进度续播。
+    expect(src).toContain('player.list[idx] = { ...player.list[idx], src: withProfile }')
+    // 2.5.80:保险箱接入清晰度/滤镜,切档走临时源 + profile 参数,原画切回直链。
+    expect(src).toContain('async function switchVaultQuality')
+    expect(src).toContain('async function exportVaultTempSource')
+    expect(src).toContain('exportVaultTempSource(item, seq)')
   })
 })

@@ -171,6 +171,25 @@
 }
 .pl__vol { width: 84px; height: 4px; accent-color: #6ea8fe; cursor: pointer; flex: none; }
 .pl__rate-label { font-size: var(--fs-xs); font-weight: 700; }
+.pl__btn--text { width: auto; min-width: 0; padding: 0 var(--sp-2); }
+.pl__quality-label {
+  max-width: 76px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: #cfe0ff;
+}
+.pl__filter-btn {
+  width: auto;
+  min-width: 0;
+  gap: 4px;
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-xs);
+  color: #cfd8e3;
+}
+.pl__filter-btn--on { background: rgba(110, 168, 254, 0.2); color: #cfe0ff; }
 .pl__bar-sep { width: 1px; height: 20px; flex: none; margin: 0 var(--sp-1); background: #3a424e; }
 
 /* 选集抽屉 */
@@ -367,6 +386,9 @@
   .pl__top { padding: var(--sp-2); gap: 4px; }
   .pl__dir { max-width: 22vw; }
   .pl__btn { width: 32px; height: 32px; }
+  .pl__btn--text, .pl__filter-btn { width: auto; padding: 0 5px; }
+  .pl__filter-text { display: none; }
+  .pl__quality-label { max-width: 48px; }
   .pl__btn--close { margin-left: 0; }
   .pl__bar { gap: 5px; padding: var(--sp-1) var(--sp-2) var(--sp-2); }
   .pl__vol { display: none; }

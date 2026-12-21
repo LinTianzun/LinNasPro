@@ -191,6 +191,29 @@ let pendingQualitySeek: {
 } | null = null
 // 当前 <video> 实际在播的档位(与 store.currentProfileId 可能短暂不同:切档中/刷新列表回退时)。
 let playingProfileId = 'original'
+// 保险箱条目：原始直链只用作「原画」源；一旦切到非原画/滤镜档位，会复用同一条
+// 保险箱临时导出源拼 /api/stream?profile=...，此时但仍保留原始直链以便切回原画。
+const vaultRawByPath = new Map<string, string>()
+
+/** 该条目是否来自保险箱直链(或已切过保险箱临时流)。 */
+function isVaultPlaybackItem(item: { path: string; src?: string } | null | undefined): boolean {
+  if (!item) return false
+  return vaultRawByPath.has(item.path) || (!!item.src && item.src.includes('/api/vault/raw'))
+}
+
+/** 给 /api/stream 地址追加画质档位(original 保持无 profile,与普通视频一致)。 */
+function appendStreamProfile(url: string, profileId: string): string {
+  if (!url || !profileId || profileId === 'original') return url
+  if (/[?&]profile=/.test(url)) return url
+  return `${url}${url.includes('?') ? '&' : '?'}profile=${encodeURIComponent(profileId)}&client=pc`
+}
+
+/** 给流地址追加起播秒数 t(已有 t 时不动)。 */
+function appendStreamTime(url: string, time: number): string {
+  const t = Math.floor(Number(time) || 0)
+  if (!url || t <= 0 || /[?&]t=/.test(url)) return url
+  return `${url}${url.includes('?') ? '&' : '?'}t=${t}`
+}
 // 深链 ?profile=:每次打开弹窗只校验/应用一次;应用前阻止记忆档把实际流先切走。
 let deepLinkChecked = false
 let deepLinkTarget = ''
@@ -199,6 +222,15 @@ let deepLinkWaiting = false
 
 /** CSS 滤镜预览(§5.3):仅在浏览器本地叠在 <video> 上,不发出任何请求。 */
 const videoFilterStyle = computed(() => (quality.previewCss ? { filter: quality.previewCss } : undefined))
+
+/** 底栏清晰度入口文案(取自服务端 label,缺省回退「清晰度」)。 */
+const qualityBarLabel = computed(() => (quality.currentLabel || '').trim() || '清晰度')
+/** 底栏滤镜入口是否处于激活态(本地预览中,或当前烧录档位带滤镜)。 */
+const filterBarActive = computed(() => {
+  if (quality.hasPreview) return true
+  const filters = (quality.currentProfile as { filters?: unknown[] } | null)?.filters
+  return Array.isArray(filters) && filters.length > 0
+})
 
 const src = computed(() => {
   if (!cur.value) return ''
@@ -331,7 +363,10 @@ watch(
     pendingQualitySeek = null
     switchingQuality.value = false
     playingProfileId = 'original'
+    if (cur.value.src?.includes('/api/vault/raw')) vaultRawByPath.set(cur.value.path, cur.value.src)
     quality.resetForNewVideo()
+    // 保险箱直链默认就是原画:不要沿用普通视频记忆的转码档位,避免界面显示与实际流不一致。
+    if (isVaultPlaybackItem(cur.value)) quality.currentProfileId = 'original'
     playingProfileId = quality.currentProfileId
     clearSeekPreview()
     tracks.value = []
@@ -419,8 +454,35 @@ watch(
 /** 发起一次保进度的档位切换;切档中/直链/无视频元素时返回 false。 */
 function startQualitySwitch(targetId: string, src?: string): boolean {
   const el = videoEl.value
-  if (!el || !cur.value || cur.value.src || switchingQuality.value) return false
+  const item = cur.value
+  if (!el || !item || switchingQuality.value) return false
+  const vaultItem = isVaultPlaybackItem(item)
+  if (!vaultItem && item.src) return false
   const from = playingProfileId || quality.currentProfileId
+  const t = Math.floor(el.currentTime)
+  const raw = vaultRawByPath.get(item.path) || (item.src?.includes('/api/vault/raw') ? item.src : '')
+  // 保险箱条目单独走「导出临时源 → /api/stream?profile=」,不依赖普通文件的 streamOverride。
+  if (vaultItem) {
+    quality.resetPreviewFilters()
+    dismissMenu()
+    const idx = player.index
+    const listRef = player.list
+    const play = !el.paused
+    const rate = el.playbackRate
+    if (targetId === 'original') {
+      if (!raw) return false
+      quality.setProfile('original')
+      pendingQualitySeek = { time: t, play, rate, from, profileId: 'original' }
+      switchingQuality.value = true
+      player.list[idx] = { ...item, src: appendStreamTime(raw, Math.ceil(t)) }
+      return true
+    }
+    quality.setProfile(targetId)
+    pendingQualitySeek = { time: t, play, rate, from, profileId: targetId }
+    switchingQuality.value = true
+    void switchVaultQuality(idx, listRef, item, targetId, raw, t, play, rate)
+    return true
+  }
   // 先置 switchingQuality 再 setProfile:避免下面的 currentProfileId watcher 重入。
   pendingQualitySeek = {
     time: el.currentTime,
@@ -440,12 +502,43 @@ function startQualitySwitch(targetId: string, src?: string): boolean {
     return false
   }
   // 转码从当前进度附近起播(t 为整数秒,向下取整);服务端返回的 url 已带 profile。
-  let next = src || quality.streamSrc(cur.value.path, targetId)
-  const t = Math.floor(el.currentTime)
+  let next = src || quality.streamSrc(item.path, targetId)
   if (t > 0 && !/[?&]t=/.test(next)) next += `&t=${t}`
   streamOverride.value = next
   dismissMenu()
   return true
+}
+
+/** 保险箱切档/滤镜应用:复用异步导出临时源,再加上目标 profile 起播(保留进度/播放状态)。 */
+async function switchVaultQuality(
+  idx: number,
+  listRef: typeof player.list,
+  item: (typeof player.list)[number],
+  targetId: string,
+  raw: string,
+  time: number,
+  play: boolean,
+  rate: number,
+): Promise<void> {
+  const seq = ++vaultFallbackSeq
+  vaultFallbackBusy = true
+  const { url: base, cancelled } = await exportVaultTempSource(item, seq)
+  if (seq !== vaultFallbackSeq) return
+  vaultFallbackBusy = false
+  if (!player.open || player.index !== idx || player.list !== listRef || cur.value?.path !== item.path) return
+  if (cancelled || !base) {
+    switchingQuality.value = false
+    pendingQualitySeek = null
+    quality.setProfile(playingProfileId || 'original')
+    if (cancelled) toast('已取消导出', 'info')
+    else toast('视频源加载失败', 'err')
+    return
+  }
+  const next = appendStreamTime(appendStreamProfile(base, targetId), time)
+  if (raw) vaultRawByPath.set(item.path, raw)
+  player.list[idx] = { ...item, src: next }
+  if (rate > 0 && videoEl.value) videoEl.value.playbackRate = rate
+  if (play) void videoEl.value?.play().catch(() => {})
 }
 
 function onQualitySelect(payload: { profileId: string; src: string }): void {
@@ -530,23 +623,11 @@ function cancelVaultExport(userInitiated = false): void {
   }
 }
 
-async function tryVaultRawFallback(): Promise<void> {
-  const item = cur.value
-  if (!isVideo.value || !item?.src || !item.src.includes('/api/vault/raw') || !vault.vt) return
-  if (vaultFallbackTried.has(item.path)) {
-    toast('视频源加载失败', 'err')
-    return
-  }
-  if (vaultFallbackBusy) return
-  vaultFallbackTried.add(item.path)
-  const seq = ++vaultFallbackSeq
-  const idx = player.index
-  const listRef = player.list
-  const el = videoEl.value
-  const time = el?.currentTime ?? currentTime.value ?? 0
-  const play = el ? !el.paused && !el.ended : true
-  const rate = el?.playbackRate ?? 1
-  vaultFallbackBusy = true
+/** 导出保险箱临时源(异步任务 + 进度 toast + 可取消);返回临时流基址或标记取消。 */
+async function exportVaultTempSource(
+  item: { path: string },
+  seq: number,
+): Promise<{ url: string; cancelled: boolean }> {
   cancelVaultExport()
   vaultExportCancelled = false
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
@@ -574,7 +655,7 @@ async function tryVaultRawFallback(): Promise<void> {
   } catch {
     next = ''
   }
-  if (seq !== vaultFallbackSeq) return
+  if (seq !== vaultFallbackSeq) return { url: '', cancelled: false }
   const wasCancelled = vaultExportCancelled
   vaultExportCancelled = false
   if (vaultExportAbort === ctrl) vaultExportAbort = null
@@ -582,6 +663,29 @@ async function tryVaultRawFallback(): Promise<void> {
     toastStore.remove(exportToastId)
     vaultExportToastId = 0
   }
+  return { url: next, cancelled: wasCancelled }
+}
+
+async function tryVaultRawFallback(): Promise<void> {
+  const item = cur.value
+  if (!isVideo.value || !item?.src || !item.src.includes('/api/vault/raw') || !vault.vt) return
+  if (vaultFallbackTried.has(item.path)) {
+    toast('视频源加载失败', 'err')
+    return
+  }
+  if (vaultFallbackBusy) return
+  vaultFallbackTried.add(item.path)
+  const seq = ++vaultFallbackSeq
+  const idx = player.index
+  const listRef = player.list
+  const el = videoEl.value
+  const time = el?.currentTime ?? currentTime.value ?? 0
+  const play = el ? !el.paused && !el.ended : true
+  const rate = el?.playbackRate ?? 1
+  vaultFallbackBusy = true
+  vaultRawByPath.set(item.path, item.src)
+  const { url: next, cancelled: wasCancelled } = await exportVaultTempSource(item, seq)
+  if (seq !== vaultFallbackSeq) return
   vaultFallbackBusy = false
   if (!player.open || player.index !== idx || player.list !== listRef || cur.value?.path !== item.path) return
   if (wasCancelled) {
@@ -593,22 +697,43 @@ async function tryVaultRawFallback(): Promise<void> {
     return
   }
   // 复用切档的 pendingQualitySeek:新源 loadedmetadata 后 seek 回原位并按原状态续播。
+  const profileId = quality.currentProfileId || 'original'
   pendingQualitySeek = {
     time,
     play,
     rate,
     from: playingProfileId,
-    profileId: quality.currentProfileId,
+    profileId,
     fallback: true,
   }
   switchingQuality.value = true
-  player.list[idx] = { ...player.list[idx], src: next }
+  const withProfile = appendStreamTime(appendStreamProfile(next, profileId), time)
+  player.list[idx] = { ...player.list[idx], src: withProfile }
 }
 
 function onVideoError(): void {
   const p = pendingQualitySeek
+  const item = cur.value
   if (!switchingQuality.value || !p) {
     void tryVaultRawFallback()
+    return
+  }
+  // 保险箱切档/滤镜后的转码流失败:退回原始直链(原画)并恢复原档位状态。
+  if (isVaultPlaybackItem(item) && item) {
+    const raw = vaultRawByPath.get(item.path)
+    const back = p.from && p.from !== 'original' ? p.from : 'original'
+    if (raw) {
+      quality.setProfile(back)
+      pendingQualitySeek = { ...p, profileId: back, fallback: true }
+      switchingQuality.value = true
+      const idx = player.index
+      player.list[idx] = { ...player.list[idx], src: appendStreamTime(raw, p.time) }
+      toast('该清晰度流加载失败,已切回原画', 'err')
+      return
+    }
+    switchingQuality.value = false
+    pendingQualitySeek = null
+    toast('视频源加载失败', 'err')
     return
   }
   // 新档流加载失败:尽量回退到切档前档位,并保留待恢复位置等回退源的 metadata 再 seek。
@@ -1105,6 +1230,26 @@ onBeforeUnmount(() => {
 
           <!-- R18 主行只留播放/时间/进度/音量;Q5 约定倍速与字幕保留一级可达。 -->
           <template v-if="isVideo">
+            <button
+              class="pl__btn pl__btn--text pl__quality-btn"
+              type="button"
+              title="清晰度"
+              data-testid="pl-quality"
+              @click.stop="setMenu('quality')"
+            >
+              <span class="pl__quality-label">{{ qualityBarLabel }}</span>
+            </button>
+            <button
+              class="pl__btn pl__filter-btn"
+              :class="{ 'pl__filter-btn--on': filterBarActive }"
+              type="button"
+              title="画面滤镜"
+              data-testid="pl-filter"
+              @click.stop="setMenu('filter')"
+            >
+              <LnIcon name="film" :size="16" />
+              <span class="pl__filter-text">滤镜</span>
+            </button>
             <span class="pl__bar-sep" />
             <button class="pl__btn" type="button" title="字幕 (B / C)" data-testid="pl-sub" :disabled="!tracks.length" @click.stop="setMenu('sub')">
               <LnIcon name="cc" :size="17" />
@@ -1188,18 +1333,6 @@ onBeforeUnmount(() => {
             <LnIcon name="list" :size="15" /><span>选集</span>
           </button>
           <LnBtn
-            v-if="!cur?.src"
-            variant="ghost"
-            size="sm"
-            block
-            icon="video"
-            class="pl__menu-ln"
-            data-testid="pl-more-quality"
-            @click="setMenu('quality')"
-          >清晰度</LnBtn>
-          <!-- E04 外置工具:入口只对视频显示;能列出什么、为什么不适用全由 /api/tools/available 决定。
-               没在播时保持可见但置灰——藏起来用户会以为功能缺失,点了没反应也解释不清。 -->
-          <LnBtn
             v-if="isVideo"
             variant="ghost"
             size="sm"
@@ -1211,15 +1344,6 @@ onBeforeUnmount(() => {
             :title="extToolsHint"
             @click="setMenu('exttools')"
           >外置工具</LnBtn>
-          <LnBtn
-            variant="ghost"
-            size="sm"
-            block
-            icon="film"
-            class="pl__menu-ln"
-            data-testid="pl-more-filter"
-            @click="setMenu('filter')"
-          >画面滤镜</LnBtn>
           <button class="pl__menu-item" type="button" :disabled="!player.hasPrev" @click="onPrev(); dismissMenu()">
             <LnIcon name="prev" :size="15" /><span>上一个 (P)</span>
           </button>
@@ -1247,9 +1371,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <!-- T04 清晰度菜单:仅普通视频(直链/保险箱来源不走 /api/stream,不给切档入口) -->
+        <!-- T04 清晰度菜单:普通视频与保险箱视频共用(保险箱切档时按需导出临时源) -->
         <QualityMenu
-          v-if="menuOpen === 'quality' && isVideo && !cur?.src"
+          v-if="menuOpen === 'quality' && isVideo"
           :vpath="cur?.path ?? ''"
           :switching="switchingQuality"
           @select="onQualitySelect"
