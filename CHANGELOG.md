@@ -1,3 +1,13 @@
+## 服务端 2.0.22 / Web 2.5.83 / Android 2.4.110（2026-12-21）
+
+- **大文件拆分第一批（纯重构，无行为变更）**：
+  - **Web**：`SpaceView.vue` 1736→1536 行，输入区（发送文字 / 上传附件 / 失败重试 / 拖拽粘贴上传 / 引用回复）抽到 `useSpaceComposer.ts`，附件落盘目录选择器（浏览 / 新建子目录 / 保存）抽到 `useSpaceDropDir.ts`；`VaultView.vue` 3714→2584 行，1034 行 scoped 样式外移到 `vaultView.css`，存储库总览根列表 / 根卡键盘导航 / 容量文案抽到 `useVaultRoots.ts`；`BrowseView.vue` 3391→2537 行，三个 scoped 样式块合并为 754 行 `browseView.css`，聚合范围键盘导航与深链回填抽到 `useBrowseAggNav.ts`，Ctrl+L 路径跳转抽到 `useBrowseJump.ts`。
+  - **Android**：`SpaceChatScreen.kt` 1014→681 行，头像 / 附件 / 链接卡片 / 发送中与失败重试行 / 底部输入区抽到 `ui/space/SpaceChatComposer.kt`；`MainActivity.kt` 1208→1114 行，连接状态灯 / 状态机副作用 / 探活 / 登录后加载 / 首启向导抽到 `MainActivityConnection.kt` 扩展函数（宿主成员由 private 放宽为 internal），状态「未连接」文案改走 `R.string.main_status_disconnected`。
+  - **守卫同步**：SpaceView / VaultView / BrowseView 拆分守卫收紧行数上限并新增防回抄断言（Space≤1600、Vault≤2700、Browse≤2650）；`styleTokenGuard.test.ts` 命中区豁免改指向 `vaultView.css` / `browseView.css`；`PerfBudgetTest.coldStartFetchesDisksInParallelOnce` 合并读取 `MainActivity.kt` + `MainActivityConnection.kt`。
+- **测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 982 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1177 例**全绿、`:app:lintDebug` 通过。
+- **版本与发版**：服务端 **2.0.22**、Web **2.5.83**、Android **2.4.110（versionCode 321）**；产物 `release/linNasPro-server-2.0.22-windows-amd64.exe` 与 `release/linNasPro-2.4.110-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.22` 标签。
+- **剩余大文件（后续可继续）**：Web `MediaView.vue` 2376、`StorageOverviewTab.vue` 2090、`OverviewView.vue` 1848、`SettingsPanel.vue` 1709、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`ZipPreviewModal.vue` 797、`SpaceConversations.vue` 882；Android `PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/FileTabController.kt` 1054、`ui/tabs/TransferTabController.kt` 839、`ui/storage/StorageScreen.kt` 973、`ui/player/PlayerSheetsController.kt` 831；服务端 Go 文件（`space_store.go` 1273、`api.go` 1204 等）内聚度高，优先级最低。
+
 ## 服务端 2.0.21 / Web 2.5.82 / Android 2.4.109（2026-12-21）
 
 - **滤镜预设改为服务端下发（闭环上一轮审计项）**：① **服务端 2.0.21**：`PublicProfile` 新增 `preset` 标记（`kind=="filter"` 且 `Origin!="user"` 的内置/管理端滤镜档为 true，用户烧录的 `filter-*` 不带），`quality_profile_kind_test.go` 补齐断言；② **Web 2.5.82**：`lib/qualityFilters.ts` 新增 `presetsFromProfiles`（只取带 `preset` 标记、可用且有滤镜的纯滤镜档，内置预设去掉 `preset-` 前缀，参数经 `filtersToParams` 归一化），quality store 新增 `filterPresets` getter，`FilterPanel` 优先渲染服务端预设并始终保留首位「原图」，服务端未下发时回退本地 12 预设；新增 3 例单测；③ **Android 2.4.109（versionCode 320）**：`PublicProfile` 解析/透传 `preset`，`QualityFilters.kt` 新增 `presetsFromProfiles` / `filterPresetsFor`（内置预设复用本地多语言名、自定义预设用服务端 label），`FilterSections`、`applyFilterPreset`、`filterApplyLabel` 改用动态预设列表，服务端无预设时回退本地 12 预设；新增 3 例单测。
