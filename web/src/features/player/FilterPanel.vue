@@ -108,7 +108,23 @@ async function applyBurn() {
     // url 可能是相对路径,直接用;缺失时按契约本地拼一个兜底。
     const src = res.url || buildStreamSrc(vpathAtStart, res.profileId)
     quality.resetPreviewFilters()
-    await quality.load()
+    // 强制刷新:若此前已有在途的 load(),它返回的是「创建滤镜之前」的档位列表,不能复用。
+    await quality.load('pc', true)
+    if (!quality.profiles.some((p) => p.id === res.profileId)) {
+      // /available 刷新失败或尚未包含新档位:先用响应补一个最小档位信息,
+      // 否则 currentProfileId 会停在旧档位,导致随后切清晰度时高亮/切换错乱。
+      quality.upsertProfile({
+        id: res.profileId,
+        kind: 'filter',
+        label: res.label?.trim() || '自定义滤镜',
+        clarity: { mode: 'transcode', videoBps: 8_000_000, audioBps: 160_000, container: 'frag-mp4' },
+        filters: filters.map((f) => ({ kind: f.kind, value: f.value })),
+        superRes: { mode: 'off' },
+        burnEnabled: res.burnEnabled ?? true,
+        note: res.note ?? '',
+        available: true,
+      })
+    }
     emit('select', { profileId: res.profileId, src })
   } catch (e) {
     const code = e instanceof ApiError ? e.code : ''

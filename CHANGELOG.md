@@ -1,3 +1,12 @@
+## 服务端 2.0.30 / Web 2.5.91 / Android 2.4.117（2026-12-21）
+
+- **双端修复「开了滤镜再切换清晰度视频播放报错」**：
+  - **Android 根因**：`prepareMedia` 在 `prepareMediaEx()`（`setMediaItem` + `prepare`）之后又调用 `applyLiveVideoEffects(immediate = true)`，切换清晰度重建解码器时 `ExoPlayer.setVideoEffects` 通过 renderer message 重配 GPU 效果管线，与 MediaCodec / VideoSink 初始化竞争导致播放报错；且兜底重试 `tryPlaybackFallback` 不关闭滤镜，会反复失败循环。
+  - **Android 修复**（`player/LiveVideoFilters.kt`、`PlayerProgressTranscode.kt`、`PlayerMediaItem.kt`、`PlayerGestureAndError.kt`、`PlayerController.kt`）：新增 `syncLiveVideoEffectsBeforePrepare(force)`，在 `setMediaItem` **之前**同步效果（同一播放器同参数已生效时不重复 `setVideoEffects`，无滤镜且此前未启用效果时不进入效果管线），取消 prepare 后的二次重配；`prepareMediaEx` / `reloadTranscode` / `prepareVaultTranscode` / 字幕重建 / 失败重试统一改走该入口；出错重试阶段或解码/帧处理类错误（`isLikelyVideoPipelineError`）自动 `disableLocalFiltersForRecovery()` 复位滤镜并提示「滤镜已暂时关闭，正在恢复播放」（中/英），避免死循环。
+  - **Web 修复**（`stores/quality.ts`、`FilterPanel.vue`、`PlayerModal.vue`、`api/modules/quality.ts`）：`quality.load(client, force)` 支持强制刷新且旧在途请求作废（用 `loadSeq`），新增 `upsertProfile`；应用滤镜成功后强制刷新档位，若 `/available` 仍未包含新 `filter-*` 档位则用 `/filters/apply` 响应补齐（含 `label`），避免 `setProfile` 失败、当前档停在旧清晰度导致切换错乱；`onVideoError` 回退到切换前档位/原画时同步 `pendingQualitySeek.profileId`，`loadedmetadata` 不再把实际在播档位误记为失败的目标清晰度。
+  - **「更多」按钮/菜单点击仍无反应（Web）**：`LnMenu.vue` 锚点改在捕获阶段处理（`@click.capture`），避开插槽内按钮 `@click.stop` 吞掉点击导致菜单不弹的问题（已进入本次内嵌前端产物）。
+- **测试**：Web `vue-tsc -b`、ESLint 0 error、Vitest **130 文件 / 997 例**通过（新增 force load 防旧响应覆盖、upsertProfile 补齐滤镜档 2 例）；Android 全量单测通过（新增管线错误判定、切流前同步效果与兜底关滤镜护栏 2 例）。
+
 ## 服务端 2.0.29 / Web 2.5.90 / Android 2.4.116（2026-12-21）
 
 - **Android 滤镜改为本地实时 GPU 效果（不再黑屏/不再需要「应用」）**：

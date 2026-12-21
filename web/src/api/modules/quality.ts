@@ -103,6 +103,8 @@ export interface QualityFilterApplyResp {
   profileId: string
   /** 可直接播放的流地址(/api/stream?vpath=..&profile=..&client=pc)。 */
   url: string
+  /** 服务端保存的自定义档位展示名(可选)。 */
+  label?: string
   note?: string
   burnEnabled?: boolean
 }

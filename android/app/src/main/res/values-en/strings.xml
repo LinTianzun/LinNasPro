@@ -1208,6 +1208,7 @@
     <string name="ui_search_messages_or_attachment_names">Search messages or attachment names…</string>
     <string name="ui_play_all">Play all</string>
     <string name="ui_playback_error_retrying">Playback error, retrying…</string>
+    <string name="ui_playback_filter_disabled">Filters turned off to recover playback</string>
     <string name="ui_playback_failed">Playback failed</string>
     <string name="ui_favorites_and_recent">Favorites and recent…</string>
     <string name="ui_change_password">Change password</string>

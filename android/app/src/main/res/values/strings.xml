@@ -1208,6 +1208,7 @@
     <string name="ui_search_messages_or_attachment_names">搜索消息或附件名…</string>
     <string name="ui_play_all">播放全部</string>
     <string name="ui_playback_error_retrying">播放出错,正在重试…</string>
+    <string name="ui_playback_filter_disabled">滤镜已暂时关闭，正在恢复播放</string>
     <string name="ui_playback_failed">播放失败</string>
     <string name="ui_favorites_and_recent">收藏与最近…</string>
     <string name="ui_change_password">改密码</string>

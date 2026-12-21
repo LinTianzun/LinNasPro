@@ -44,6 +44,13 @@ function toggle(): void {
   if (next) void nextTick(place)
 }
 
+function onAnchorClick(e: MouseEvent): void {
+  const t = e.target as Node | null
+  if (!t || !anchor.value?.contains(t)) return
+  e.stopPropagation()
+  toggle()
+}
+
 function onDocClick(e: MouseEvent) {
   if (!props.open) return
   const t = e.target as Node
@@ -77,8 +84,9 @@ function pick(item: MenuItem) {
 </script>
 
 <template>
-  <div class="ln-menu">
-    <span ref="anchor" class="ln-menu__anchor" @click.stop="toggle"><slot /></span>
+  <!-- 用捕获阶段直接接管锚点点击:即使插槽里的按钮自己写了 @click.stop,也能稳定打开菜单。 -->
+  <div class="ln-menu" @click.capture="onAnchorClick">
+    <span ref="anchor" class="ln-menu__anchor"><slot /></span>
     <Teleport to="body">
       <Transition name="pop">
         <div v-if="open" ref="pop" class="ln-menu__pop ln-pop" :style="popStyle" role="menu">

@@ -136,9 +136,13 @@ export const useQualityStore = defineStore('quality', {
     },
   },
   actions: {
-    /** 拉取可用档位;并发调用共享同一个在途请求,失败不抛出(只记录 error)。 */
-    load(client: QualityClient = 'pc'): Promise<void> {
-      if (pendingLoad && pendingClient === client) return pendingLoad
+    /**
+     * 拉取可用档位;并发调用共享同一个在途请求,失败不抛出(只记录 error)。
+     * force = true 用于刚创建/删除档位后强制刷新:忽略在途旧请求的共享结果并让它作废,
+     * 避免服务端刚生成的滤镜档位(filter-*)因命中「滤镜创建前发出的旧请求」而不在列表里。
+     */
+    load(client: QualityClient = 'pc', force = false): Promise<void> {
+      if (!force && pendingLoad && pendingClient === client) return pendingLoad
       const seq = ++loadSeq
       pendingClient = client
       this.loading = true
@@ -188,6 +192,13 @@ export const useQualityStore = defineStore('quality', {
     async ensureLoaded(client: QualityClient = 'pc'): Promise<void> {
       if (this.loaded) return
       await this.load(client)
+    },
+
+    /** 把服务端刚创建的档位(如用户烧录滤镜的 filter-*)写入本地列表,保证当前档位状态与菜单高亮一致。 */
+    upsertProfile(profile: PublicQualityProfile): void {
+      const idx = this.profiles.findIndex((p) => p.id === profile.id)
+      if (idx >= 0) this.profiles.splice(idx, 1, profile)
+      else this.profiles.push(profile)
     },
 
     /** 切档:只允许切到服务端声明可用的档位;不存在/不可用返回 false 且不改状态。成功即持久化。 */

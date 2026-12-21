@@ -62,8 +62,11 @@ import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.player.BackgroundPlaybackControls
 import com.linnaspro.app.player.DetachedPlayer
 import com.linnaspro.app.player.PlaybackService
-import com.linnaspro.app.player.applyLiveVideoEffects
+import com.linnaspro.app.player.disableLocalFiltersForRecovery
+import com.linnaspro.app.player.hasActiveFilterParams
+import com.linnaspro.app.player.isLikelyVideoPipelineError
 import com.linnaspro.app.player.applyQualitySelection
+import com.linnaspro.app.player.syncLiveVideoEffectsBeforePrepare
 import com.linnaspro.app.player.isSpaceAttachmentUrl
 import com.linnaspro.app.player.qualityStreamProfileId
 import com.linnaspro.app.player.withDirectStreamProfile
@@ -169,8 +172,8 @@ internal fun PlayerController.prepareMedia(
         autoPlay: Boolean = true,
     ) {
         prepareMediaEx(vp, startMs, sub, ignoreLocal, force, autoPlay)
-        // 换流 / 重试兜底后本地滤镜仍然生效(不依赖服务端烧录)。
-        applyLiveVideoEffects(immediate = true)
+        // 本地滤镜已在 prepareMediaEx 的 setMediaItem 之前同步:换流时不在这里重复 setVideoEffects,
+        // 避免切清晰度重建解码器时重配 GPU 效果链导致播放报错。
     }
 
 /** prepareMediaEx 与 prepareMedia 相同,另给两个兜底专用参数:
@@ -268,6 +271,9 @@ internal fun PlayerController.prepareMediaEx(
             localSeek = startMs.coerceAtLeast(0L)
             loadMediaDuration(preserveKey.ifBlank { vp })
         }
+        // 换流前同步本地滤镜:同一播放器实例已生效时不重复设置(渲染器会保留 videoEffects),
+        // 只取消在途的滑杆防抖回调并更新暗角叠层,避免切清晰度瞬间重建 GPU 管线。
+        syncLiveVideoEffectsBeforePrepare()
         p.setMediaItem(buildMediaItem(currentMediaUrl, sub))
         p.prepare()
         if (localSeek > 0) p.seekTo(localSeek)
@@ -280,10 +286,19 @@ internal fun PlayerController.prepareMediaEx(
      * 保险箱走异步导出临时源后强制转码。
      * 返回 false 表示已无可用兜底,交给界面报错。
      */
-internal fun PlayerController.tryPlaybackFallback(): Boolean {
+internal fun PlayerController.tryPlaybackFallback(error: PlaybackException? = null): Boolean {
         val vp = playbackKey
         if (vp.isBlank()) return false
         val pos = logicalPosition()
+        // 开了本地滤镜后播放失败:首轮若疑似视频管线/解码错误、或已是第二次失败,
+        // 先关闭本地滤镜再重试,确保底噪问题不会把用户卡在「播放失败」。
+        if (hasActiveFilterParams(uiState.filterParams) &&
+            (playbackFallbacks >= 1 || error?.isLikelyVideoPipelineError() == true)
+        ) {
+            if (disableLocalFiltersForRecovery()) {
+                toast(host.context.getString(R.string.ui_playback_filter_disabled))
+            }
+        }
         when (playbackFallbacks) {
             0 -> {
                 playbackFallbacks = 1
@@ -405,6 +420,7 @@ internal fun PlayerController.reloadTranscode(targetMs: Long) {
         } else {
             client.streamUrl(srcVp, tSec, forceTranscode = forceTranscode || vaultSession, profileId = profile)
         }
+        syncLiveVideoEffectsBeforePrepare()
         p.setMediaItem(buildMediaItem(currentMediaUrl, currentSubtitleUrl))
         p.prepare()
         val local = targetMs - transcodeBaseMs
@@ -442,6 +458,7 @@ internal fun PlayerController.prepareVaultTranscode(
     // 保险箱转码会话同样带上当前清晰度/滤镜档位(原画时为 original,服务端忽略)。
     currentMediaUrl = client.streamUrl(temp, forceTranscode = true, profileId = qualityStreamProfileId())
     loadMediaDuration(vp)
+    syncLiveVideoEffectsBeforePrepare()
     p.setMediaItem(buildMediaItem(currentMediaUrl, sub))
     p.prepare()
     if (startMs > 0) p.seekTo(startMs)

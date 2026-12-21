@@ -8,6 +8,7 @@ package com.linnaspro.app
 import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import com.linnaspro.app.player.syncLiveVideoEffectsBeforePrepare
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -140,6 +141,8 @@ internal fun PlayerController.applySubtitle(sub: String?) {
     // 必须先记住播放意图,再重建 MediaItem。
     val wasPlaying = p.isPlaying
     suppressFirstFrameStart = true
+    // 同播放器换字幕会重建 MediaItem,但本地滤镜效果在渲染器上保持不变;这里只同步暗角/取消在途回调。
+    syncLiveVideoEffectsBeforePrepare()
     p.setMediaItem(buildMediaItem(currentMediaUrl, sub), pos)
     suppressFirstFrameStart = false
     p.prepare()

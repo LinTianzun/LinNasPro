@@ -174,6 +174,10 @@ class PlayerController(internal val host: PlayerHost) {
 
     internal var player: ExoPlayer? = null
 
+    /** 本地实时滤镜已经设置到哪个播放器实例 / 是否处于非空效果状态(换流时避免重复重建 GPU 效果链)。 */
+    internal var liveEffectsPlayer: ExoPlayer? = null
+    internal var liveEffectsApplied: Boolean = false
+
     /**
      * 播放器布局根视图(C1b 阶段0)。由宿主 inflate 后传入 [bind],
      * 控制器所有 findViewById 走这棵子树而非 Activity decorView,
@@ -315,7 +319,7 @@ class PlayerController(internal val host: PlayerHost) {
         }
 
         override fun onPlayerError(error: PlaybackException) {
-            if (!tryPlaybackFallback()) showPlaybackError(error)
+            if (!tryPlaybackFallback(error)) showPlaybackError(error)
         }
 
         override fun onTracksChanged(tracks: Tracks) {

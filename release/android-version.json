@@ -1,10 +1,17 @@
 {
-    "versionName":  "2.4.116",
-    "versionCode":  327,
-    "file":  "linNasPro-2.4.116-release.apk",
-    "sha256":  "840b1438665e3f947e2d8e85e664e51303dafebb6c96271e0860fe45e5e78b91",
-    "notes":  "**Android 滤镜改为本地实时 GPU 效果（不再黑屏/不再需要「应用」）**：\n**Android 文件页顶部工具栏按参考图两行重构**：第一行标题/面包屑 + 右侧视图切换/更多；第二行类型胶囊（全部/文件夹/视频/图片/音频/压缩包/其他，横向滚动）+ 搜索图标 + 排序；类型筛选直接从胶囊切换，不再只藏在筛选弹层里，`FileTabController` / `FileTabSortView` 同步 `headerState.typeFilter`。\n**全站「⋯」点击修复（Web）**：\n**Web 媒体库工具栏视觉对齐**：类型/视图 `.med__seg` 改为参考图同款无边框胶囊（选中浅主题底 + 主色文字）；媒体内联播放器控制条在 ≤1440 下收紧按钮/间距并隐藏音量百分比，修复新增画质/滤镜入口后控制条换行导致的几何失败（`qa-independent-fixes` 现已通过）。\n**测试**：Web `vue-tsc -b`、ESLint 0 error、Vitest 130 文件 / 995 例全绿；`qa-independent-fixes` + `aggregate` + `layout` + `media-order-fit` 41 例 E2E 全过；Android 全量单测通过（新增 `LiveVideoFiltersTest`）。",
+    "versionName":  "2.4.117",
+    "versionCode":  328,
+    "file":  "linNasPro-2.4.117-release.apk",
+    "sha256":  "6be0fa794082485c58f288c208dd8f49e26329a9c69f8a0a6e1bbb1e8506a43f",
+    "notes":  "**双端修复「开了滤镜再切换清晰度视频播放报错」**：\n**测试**：Web `vue-tsc -b`、ESLint 0 error、Vitest **130 文件 / 997 例**通过（新增 force load 防旧响应覆盖、upsertProfile 补齐滤镜档 2 例）；Android 全量单测通过（新增管线错误判定、切流前同步效果与兜底关滤镜护栏 2 例）。",
     "history":  [
+                    {
+                        "version":  "2.4.117",
+                        "notes":  [
+                                      "**双端修复「开了滤镜再切换清晰度视频播放报错」**：",
+                                      "**测试**：Web `vue-tsc -b`、ESLint 0 error、Vitest **130 文件 / 997 例**通过（新增 force load 防旧响应覆盖、upsertProfile 补齐滤镜档 2 例）；Android 全量单测通过（新增管线错误判定、切流前同步效果与兜底关滤镜护栏 2 例）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.116",
                         "notes":  [
@@ -108,17 +115,6 @@
                                       "**测试**：Go `go vet ./...` / `go test ./...` 全绿（34.9s）；Web `npm run lint` 0 error（5 warning）、Vitest **126 文件 / 970 例**全绿、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1162 例**全绿、`:app:lintDebug` 通过。",
                                       "**版本与发版**：服务端 **2.0.17**、Web **2.5.78**、Android **2.4.105（versionCode 316）**；产物 `release/linNasPro-server-2.0.17-windows-amd64.exe` 与 `release/linNasPro-2.4.105-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.17` 标签。",
                                       "**待真机 / CI**：真机回归（Android 2.4.105 + Web 视频播放、预测性返回与键盘阈值）；Space / 登录 / 搜索截图基线（需 Linux CI 录制）；Baseline Profile 与冷启动数据（需真机）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.104",
-                        "notes":  [
-                                      "**服务端 2.0.16**：① P2-6 空间批量接口（删除 / 转发 / 打包）循环内逐条 QueryRow 改为 `messagesMetaBySeqs` / `messageAttachmentsBySeqs` 一次 IN 查询，单次 seqs 上限 500 条（`space_batch_guard_test.go`）；② P2-7 `/api/backup/exists` 改走统一写路径守卫 `resolveWritable`，回收站 / 排除目录 / 保险箱路径不再被当作探针；③ **修复普通视频全部播放失败**：`/api/stream` 普通路径分支的 `:=` 遮蔽外层 `abs`，ffmpeg 收到空输入立即退出、HTTP 却回 200 空流（2.0.15 引入）；抽出 `streamSource` 并补 `stream_source_test.go` 回归；④ **修复硬件编码器探测**：探测源 128x72/1fps + rgb24 会被 AMD AMF 以 Init error 5 拒绝，导致恒失败回退 libx264 软件编码（局域网也慢/卡顿根因）；探测源改为 720p/25fps 并补 `-pix_fmt yuv420p`（本机实测选中 `h264_amf`，1080p→1440p 2K 增强约 75fps），补 `encoderProbeArgs` 单测；⑤ 保险箱导出/顺序读改 512KiB 缓冲 + 单块解密缓存，避免 32KiB 读把 64KiB 加密块解两遍。",
-                                      "**Android 2.4.104（versionCode 315）**：① P2-1 新增 `ErrorText.reason` 友好文案层并批量收口 40+ 个文件，用户可见处不再拼接原始异常 message，新增源码护栏 `ErrorTextGuardTest`；② P2-2「我的」页置灰入口收口：新设备提醒接入告警中心、帮助改为新增的静态帮助页 `HelpActivity`（含使用引导入口）、移除未实现的后台任务入口；③ P2-3 触控目标基线清零：MediaHeader / VaultPanels / VaultScreen 剩余 6 处可点尺寸提到 48dp；④ P2-4 登录页补 `imePadding` 与 `adjustResize`，新增 `P2FlowsTest` 7 例（登录输入、友好错误文案、HTTP 明文警示、帮助页、内部导航）；⑤ P2-8 新增 `InternalNav` 进程内通道，`open_vpath` 不再信任外部 Intent（仅 Android 14+ 且来源包名为本应用时兼容），并拒绝 `..`；设置页在非 TLS 连接时显示 HTTP 明文风险提示；⑥ 保险箱视频恢复直链优先（`/api/vault/raw` 按块解密 + Range 秒开），仅直链解码失败才导出临时源转码并 toast 提示等待；`/api/vault/temp` 改用 30 分钟读写超时的派生客户端，修复 5GB 级文件导出约 5 分钟被 60s 超时打断而报「播放失败」。",
-                                      "**Web 2.5.77**：① P3 补齐列表 / 卡片图片 `loading=\"lazy\"` 与 `decoding=\"async\"`；② `SpaceView.vue` 视图纯逻辑（avTone / platformKind / senderLabel / metaWho）抽到 `spaceModel.ts` 并补单测（1758→1737 行）；③ `lib/charts.ts` 对颜色与自定义标签做 XML 转义，补注入回归测试；④ 保险箱视频改为直链优先播放，`PlayerModal` 收到 video error 时才调用 `/api/vault/temp` 导出临时源转码并保持进度续播，不再为每个视频预等待整文件导出。",
-                                      "**测试**：Go `go vet ./...` / `go test ./...` 全绿（36.4s）；Web `npm run lint` 0 error（5 warning）、Vitest 125 文件 / 965 例全绿、`vue-tsc` 与 `npm run build:embed` 通过；Android `:app:testDebugUnitTest` 1155 例全绿、`:app:lintDebug` 通过。",
-                                      "**版本与发版**：服务端 **2.0.16**、Web **2.5.77**、Android **2.4.104（versionCode 315）**；产物 `release/linNasPro-server-2.0.16-windows-amd64.exe` 与 `release/linNasPro-2.4.104-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.16` 标签。",
-                                      "**待真机 / CI**：Space、登录、搜索三页截图基线（需 Linux CI 录制）；Baseline Profile 与冷启动数据（需真机）；预测性返回与键盘阈值手感。"
                                   ]
                     }
                 ]

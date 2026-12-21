@@ -439,6 +439,57 @@ describe('quality store 加载并发与失败', () => {
     expect(s.loading).toBe(false)
   })
 
+  it('force load 不重用滤镜创建前的在途请求,旧响应晚到也不覆盖新档位列表', async () => {
+    const stale = deferred<{ profiles: PublicQualityProfile[]; defaultProfile: string }>()
+    const fresh = deferred<{ profiles: PublicQualityProfile[]; defaultProfile: string }>()
+    mockAvailable.mockReturnValueOnce(stale.promise).mockReturnValueOnce(fresh.promise)
+    const s = useQualityStore()
+    const p1 = s.load('pc')
+    const p2 = s.load('pc', true)
+    expect(mockAvailable).toHaveBeenCalledTimes(2)
+    const filterProfile = profile('filter-abc123', {
+      label: '鲜艳',
+      kind: 'filter',
+      clarity: { mode: 'transcode', videoBps: 8_000_000, container: 'frag-mp4' },
+      filters: [{ kind: 'saturate', value: 1.3 }],
+    })
+    fresh.resolve({ profiles: [...defaultProfiles(), filterProfile], defaultProfile: ORIGINAL_PROFILE_ID })
+    await p2
+    expect(s.profiles.map((p) => p.id)).toContain('filter-abc123')
+    expect(s.loading).toBe(false)
+    // 旧请求（不含新滤镜档）晚到:按 loadSeq 丢弃
+    stale.resolve({ profiles: defaultProfiles(), defaultProfile: ORIGINAL_PROFILE_ID })
+    await p1
+    expect(s.profiles.map((p) => p.id)).toContain('filter-abc123')
+    expect(s.setProfile('filter-abc123')).toBe(true)
+    expect(s.currentProfileId).toBe('filter-abc123')
+    expect(s.currentClarityProfileId).toBe('original')
+  })
+
+  it('upsertProfile 在 /available 刷新失败时补齐新滤镜档,支持随后切回清晰度档', async () => {
+    await loadWith(defaultProfiles())
+    const s = useQualityStore()
+    s.upsertProfile(
+      profile('filter-new', {
+        label: '胶片',
+        kind: 'filter',
+        clarity: { mode: 'transcode', videoBps: 8_000_000, container: 'frag-mp4' },
+        filters: [{ kind: 'sepia', value: 0.25 }],
+      }),
+    )
+    expect(s.setProfile('filter-new')).toBe(true)
+    expect(s.currentProfileId).toBe('filter-new')
+    expect(s.clarityProfiles.some((p) => p.id === 'filter-new')).toBe(false)
+    // 随后切清晰度 480p,currentProfileId 正确更新
+    expect(s.setProfile('480p')).toBe(true)
+    expect(s.currentProfileId).toBe('480p')
+    expect(s.currentClarityProfileId).toBe('480p')
+    // 重复 upsert 同 id 是替换而不是新增
+    s.upsertProfile(profile('filter-new', { label: '胶片2', kind: 'filter' }))
+    expect(s.profiles.filter((p) => p.id === 'filter-new')).toHaveLength(1)
+    expect(s.profiles.find((p) => p.id === 'filter-new')?.label).toBe('胶片2')
+  })
+
   it('加载失败记录 error、不置 loaded,下次可重试', async () => {
     mockAvailable.mockRejectedValueOnce(new Error('boom'))
     const s = useQualityStore()

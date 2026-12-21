@@ -670,12 +670,16 @@ function onVideoError(): void {
   if (!p.fallback) {
     p.fallback = true
     if (p.from && p.from !== quality.currentProfileId && quality.setProfile(p.from)) {
+      // 回退源就是切换前正在播的档位(可能是滤镜档),同步 pending 的 profileId,
+      // 否则 loadedmetadata 会把「实际在播的档位」记成失败的目标清晰度。
+      pendingQualitySeek = { ...p, profileId: p.from, fallback: true }
       streamOverride.value = ''
-      toast('该清晰度流加载失败,已切回原清晰度', 'err')
+      toast('该清晰度流加载失败,已切回切换前的档位', 'err')
       return
     }
     // 切档前档位也已不可用(被管理员停用/删除):强制回原画并保持待恢复位置。
     quality.resetForNewVideo()
+    pendingQualitySeek = { ...p, profileId: quality.currentProfileId, fallback: true }
     streamOverride.value = ''
     toast('该清晰度流加载失败,已切回原画', 'err')
     return

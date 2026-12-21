@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.Effect
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.GaussianBlur
 import androidx.media3.effect.RgbMatrix
@@ -46,6 +47,17 @@ internal fun hasActiveFilterParams(params: Map<FilterKind, Double>?): Boolean {
         abs(v - kind.neutral) > 1e-6
     }
 }
+
+/** 该播放异常是否更像视频解码/帧处理管线错误(本地 GPU 滤镜可能参与其中)。 */
+internal fun PlaybackException.isLikelyVideoPipelineError(): Boolean =
+    isLikelyVideoPipelineErrorName(errorCodeName)
+
+/** 按错误码名判断是否属于解码 / 视频帧处理管线错误(纯函数,便于单测)。 */
+internal fun isLikelyVideoPipelineErrorName(name: String): Boolean =
+    name.contains("DECODER", ignoreCase = true) ||
+        name.contains("DECODING", ignoreCase = true) ||
+        name.contains("VIDEO_FRAME", ignoreCase = true) ||
+        name.contains("CODEC", ignoreCase = true)
 
 private fun identity4(): FloatArray = floatArrayOf(
     1f, 0f, 0f, 0f,
@@ -230,25 +242,70 @@ private val filterApplyHandler by lazy { Handler(Looper.getMainLooper()) }
 private val pendingFilterApply = HashMap<PlayerController, Runnable>()
 
 /**
+ * 把当前滤镜参数同步到播放器,不重新 prepare、不换流。
+ *
+ * - force = false(换流/换集/切清晰度前的同步):同一播放器实例上的 Media3 渲染器会保留
+ *   已设置的 videoEffects,若效果已生效则**不再重复调用 setVideoEffects**。切清晰度会重建解码器,
+ *   此时再发一条效果更新消息会在流切换瞬间重建 VideoSink/GPU 管线,部分机型直接抛
+ *   ExoPlaybackException(表现为开滤镜后切清晰度就播放报错)。
+ * - force = true(用户拖滑杆 / 点预设):参数确实变化,立即重建效果链。
+ */
+@OptIn(UnstableApi::class)
+internal fun PlayerController.syncLiveVideoEffectsBeforePrepare(force: Boolean = false) {
+    pendingFilterApply.remove(this)?.let { filterApplyHandler.removeCallbacks(it) }
+    val vig = (uiState.filterParams[FilterKind.VIGNETTE] ?: FilterKind.VIGNETTE.neutral)
+        .toFloat().coerceIn(0f, 1f)
+    val v = runCatching { view }.getOrNull()
+    if (v != null) {
+        val fg = v.foreground as? VignetteDrawable
+        fg?.setAmount(vig)
+    }
+    val p = player ?: return
+    val effects = liveVideoEffects(uiState.filterParams)
+    val samePlayer = liveEffectsPlayer === p
+    if (effects.isEmpty()) {
+        // 没有滤镜:只有此前确实挂过效果时才需要清空,避免无滤镜视频也走 VideoSink 管线。
+        if (!samePlayer || !liveEffectsApplied) return
+        runCatching { p.setVideoEffects(emptyList()) }
+            .onSuccess { liveEffectsApplied = false }
+            .onFailure { liveEffectsPlayer = null; liveEffectsApplied = false }
+        return
+    }
+    if (!force && samePlayer && liveEffectsApplied) return
+    runCatching { p.setVideoEffects(effects) }
+        .onSuccess {
+            liveEffectsPlayer = p
+            liveEffectsApplied = true
+        }
+        .onFailure {
+            liveEffectsPlayer = null
+            liveEffectsApplied = false
+        }
+}
+
+/**
+ * 播放器出错时关闭本地滤镜,便于兜底重试时走原生渲染管线恢复播放。
+ * 返回是否原本存在生效中的滤镜。
+ */
+internal fun PlayerController.disableLocalFiltersForRecovery(): Boolean {
+    if (!hasActiveFilterParams(uiState.filterParams)) return false
+    uiState.filterParams = defaultFilterParams()
+    uiState.filterError = ""
+    syncLiveVideoEffectsBeforePrepare(force = true)
+    return true
+}
+
+/**
  * 立即/合并刷新当前滤镜参数到播放器(不重新 prepare、不换流)。
  * 滑杆拖动会高频回调:这里按约 20fps 合并刷新,避免每条 valueChange 都重建 GPU 效果链;
  * 点预设 / 恢复原画传 immediate = true 立刻生效。
  * 在播放器未就绪时静默跳过,等下一次参数变化 / 起播后再应用。
  */
-@OptIn(UnstableApi::class)
 internal fun PlayerController.applyLiveVideoEffects(immediate: Boolean = false) {
     pendingFilterApply.remove(this)?.let { filterApplyHandler.removeCallbacks(it) }
     val run = Runnable {
         pendingFilterApply.remove(this)
-        val vig = (uiState.filterParams[FilterKind.VIGNETTE] ?: FilterKind.VIGNETTE.neutral)
-            .toFloat().coerceIn(0f, 1f)
-        val v = runCatching { view }.getOrNull()
-        if (v != null) {
-            val fg = v.foreground as? VignetteDrawable
-            fg?.setAmount(vig)
-        }
-        val p = player ?: return@Runnable
-        runCatching { p.setVideoEffects(liveVideoEffects(uiState.filterParams)) }
+        syncLiveVideoEffectsBeforePrepare(force = true)
     }
     if (immediate) {
         run.run()

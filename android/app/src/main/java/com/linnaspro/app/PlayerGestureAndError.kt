@@ -62,6 +62,7 @@ import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.player.BackgroundPlaybackControls
 import com.linnaspro.app.player.DetachedPlayer
 import com.linnaspro.app.player.PlaybackService
+import com.linnaspro.app.player.syncLiveVideoEffectsBeforePrepare
 import com.linnaspro.app.ui.player.EPISODE_ORDER_ASC
 import com.linnaspro.app.ui.player.GESTURE_SENS_FACTORS
 import com.linnaspro.app.ui.player.GESTURE_SENS_OPTIONS
@@ -246,6 +247,7 @@ import org.json.JSONObject
         val url = currentMediaUrl
         if (url.isBlank()) return
         val position = p.currentPosition.coerceAtLeast(0)
+        syncLiveVideoEffectsBeforePrepare()
         p.setMediaItem(buildMediaItem(url, currentSubtitleUrl), position)
         p.prepare()
         p.playWhenReady = true
