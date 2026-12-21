@@ -1,10 +1,19 @@
 {
-  "versionName": "2.4.110",
-  "versionCode": 321,
-  "file": "linNasPro-2.4.110-release.apk",
-  "sha256": "3e4e8c25e8dffbd5c979629a03ef8f1447452796553221f4349995232f524ea8",
-  "notes": "**大文件拆分第一批（纯重构，无行为变更）**：\n**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 982 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1177 例**全绿、`:app:lintDebug` 通过。\n**版本与发版**：服务端 **2.0.22**、Web **2.5.83**、Android **2.4.110（versionCode 321）**；产物 `release/linNasPro-server-2.0.22-windows-amd64.exe` 与 `release/linNasPro-2.4.110-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.22` 标签。\n**剩余大文件（后续可继续）**：Web `MediaView.vue` 2376、`StorageOverviewTab.vue` 2090、`OverviewView.vue` 1848、`SettingsPanel.vue` 1709、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`ZipPreviewModal.vue` 797、`SpaceConversations.vue` 882；Android `PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/FileTabController.kt` 1054、`ui/tabs/TransferTabController.kt` 839、`ui/storage/StorageScreen.kt` 973、`ui/player/PlayerSheetsController.kt` 831；服务端 Go 文件（`space_store.go` 1273、`api.go` 1204 等）内聚度高，优先级最低。",
+  "versionName": "2.4.111",
+  "versionCode": 322,
+  "file": "linNasPro-2.4.111-release.apk",
+  "sha256": "7e2b1cc1113dcbe573793292098e3af1a16009a8cca5e7ff5c7fbf4268c12138",
+  "notes": "**大文件拆分第二批（纯重构，无行为变更）**：\n**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 984 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。\n**版本与发版**：服务端 **2.0.23**、Web **2.5.84**、Android **2.4.111（versionCode 322）**；产物 `release/linNasPro-server-2.0.23-windows-amd64.exe` 与 `release/linNasPro-2.4.111-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.23` 标签。\n**剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`SpaceConversations.vue` 882、`SearchView.vue` 896；Android `MainActivity.kt` 1114、`PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716；服务端 Go 文件内聚度高，优先级最低。",
   "history": [
+    {
+      "version": "2.4.111",
+      "notes": [
+        "**大文件拆分第二批（纯重构，无行为变更）**：",
+        "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 984 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。",
+        "**版本与发版**：服务端 **2.0.23**、Web **2.5.84**、Android **2.4.111（versionCode 322）**；产物 `release/linNasPro-server-2.0.23-windows-amd64.exe` 与 `release/linNasPro-2.4.111-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.23` 标签。",
+        "**剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`SpaceConversations.vue` 882、`SearchView.vue` 896；Android `MainActivity.kt` 1114、`PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716；服务端 Go 文件内聚度高，优先级最低。"
+      ]
+    },
     {
       "version": "2.4.110",
       "notes": [
@@ -109,14 +118,6 @@
         "**Web 2.5.74**：① **真删除落盘文件**：图片卡片删除改调服务端精确映射接口，toast 撤销走 restore，不再只是本地隐藏；② **收藏全量范围**：新增 `useSpaceStarred.ts`，侧栏收藏面板与导出改走 `starred=1`，覆盖历史消息；③ **成员在线状态**：`SpaceMembersModal` 接收全部 peers 账号，按会话成员键解析真实在线设备（不再只识别本账号）；④ **@提及闭环**：新增 `useSpaceMentions.ts`（输入 `@` 联想会话成员/账号，↑↓/Enter/Tab 选择回填）与 `mentionsMe` 通知语义，消息行显示「提及了我」；⑤ **删除后侧栏即时刷新**：单条删除 / 撤回 / 批量删除后刷新会话预览、时间与计数；⑥ **系统监控缓存**：总览与存储概览共用 `systemMonitorCache.ts`，重新进入页面恢复历史曲线，不再从空数组重新采样，轮询 / 手动刷新才追加新点；⑦ **视觉细节**：侧栏选中行加主色细条、摘要行高优化，新增提及联想面板样式。主视图 `SpaceView.vue` 1766 行（≤1800 守卫），复制能力拆出 `useSpaceClipboard.ts`。",
         "**测试**：Web Vitest **124 文件 / 956 例**全绿、`vue-tsc` 与 `npm run build` 通过；对话空间 e2e **24 项**全绿（新增 @联想、提及通知、其他账号在线、删除后侧栏刷新、落盘文件删除接口）；`go test ./...` / `go vet ./...` 全绿。全量 e2e **294 项通过 / 2 项失败**，失败为并行会话的媒体控制条换行断言（`media-view-fixes`、`qa-independent-fixes`），非本次改动范围。",
         "**版本与发版**：服务端 **2.0.13**、Web **2.5.74**、Android **2.4.100（versionCode 311）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.13-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.100-release.apk` 与 `.sha256`、`android-version.json`。Android 本轮无代码改动，仅版本号随三端惯例递增。"
-      ]
-    },
-    {
-      "version": "2.4.99",
-      "notes": [
-        "**修复：保险箱视频在 Web / Android 上播放失败**。`/api/vault/raw` 只发解密后的原始字节，浏览器与 ExoPlayer 解不了的容器（HEVC、AVI、WMV、RMVB、盘点多帧 MKV）必然播不出；普通文件有 `/api/stream` 自动转码兜底，保险箱这条路却绕过了它。",
-        "**测试**：Go `go test ./...` 全绿（含新增 `vault_temp_test.go`）、`go vet` 干净；Web Vitest **122 文件 / 948 例**全绿、`npm run build` 通过；Android `:app:testDebugUnitTest` **1133 例**全绿（新增 `VaultTranscodeFallbackTest`、Robolectric 版 `VaultTranscodeUrlParseTest`）。",
-        "**版本与发版**：服务端 **2.0.12**、Web **2.5.73**、Android **2.4.99（versionCode 310）**；`npm run build:embed` → `release.ps1` 产出 `release/linNasPro-server-2.0.12-windows-amd64.exe`（PE GUI Subsystem=2）与 `.sha256`、`release/linNasPro-2.4.99-release.apk` 与 `android-version.json`。"
       ]
     }
   ]

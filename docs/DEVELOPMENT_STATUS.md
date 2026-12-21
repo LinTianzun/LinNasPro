@@ -1,6 +1,7 @@
 # 开发状态（DEVELOPMENT STATUS）
 
 > 快照时间：2026-12-20（Asia/Shanghai）。
+> 最新一轮（2026-12-21，服务端 2.0.23 / Web 2.5.84 / Android 2.4.111 vc322 发版）：大文件拆分第二批（纯重构，无行为变更）——Web `StorageOverviewTab.vue` 2090→1142 行、`MediaView.vue` 2376→1518 行、`OverviewView.vue` 1848→742 行、`SettingsPanel.vue` 1709→1344 行，四个视图的 scoped 样式分别外移到同目录 `storageOverviewTab.css`（947 行）/`mediaView.css`（857 行）/`overviewView.css`（1105 行）/`settingsPanel.css`（364 行），SFC 改为 `<style scoped src="...">`；MediaView / StorageOverviewTab 拆分守卫收紧上限（1525 / 1150）并新增样式外移防回抄断言。Android `StorageScreen.kt` 973→714 行（建议卡文字按钮与建议行抽到 `ui/storage/StorageSuggestComponents.kt`，概览/磁盘/大文件卡片与 CardHead 抽到 `ui/storage/StorageOverviewCards.kt`，均改为 internal 同包函数），`FileTabController.kt` 1054→900 行（收藏/最近/内容搜索/搜索历史四个方法搬到 `ui/tabs/FileTabFavorites.kt` 作为 `FileTabController` 扩展）；StorageScreen / FileTab 拆分守卫同步收紧与防回抄断言，`SheetDialogsTest` / `VisibilityTest` 的源码拼接列表补入 `FileTabFavorites.kt`。Go/Web/Android 全量测试与 lint、Web build:embed 通过。
 > 最新一轮（2026-12-21，服务端 2.0.22 / Web 2.5.83 / Android 2.4.110 vc321 发版）：大文件拆分第一批（纯重构，无行为变更）——Web `SpaceView.vue` 1736→1536 行（抽 `useSpaceComposer.ts` 输入区发送/上传/重试/拖拽粘贴/引用回复、`useSpaceDropDir.ts` 落盘目录选择器）；`VaultView.vue` 3714→2584 行（样式 1034 行外移 `vaultView.css`，根总览状态/根卡键盘/容量文案抽 `useVaultRoots.ts`）；`BrowseView.vue` 3391→2537 行（三个 scoped 样式块 754 行合并外移 `browseView.css`，聚合范围键盘导航与深链回填抽 `useBrowseAggNav.ts`、Ctrl+L 路径跳转抽 `useBrowseJump.ts`）；Android `SpaceChatScreen.kt` 1014→681 行（头像/附件/链接卡片/发送中与失败重试行/输入区抽到 `ui/space/SpaceChatComposer.kt`）；`MainActivity.kt` 1208→1114 行（连接状态灯/状态机副作用/探活/登录后加载/首启向导抽到 `MainActivityConnection.kt` 扩展函数，宿主成员放宽为 internal）。同步更新 Space/Vault/Browse 拆分守卫（行数上限收紧并新增防回抄断言）、样式守卫命中区豁免改指向外移 CSS、`PerfBudgetTest` 合并读取连接扩展文件；Go/Web/Android 全量测试与 lint、Web build:embed 通过。
 > 最新一轮（2026-12-21，服务端 2.0.21 / Web 2.5.82 / Android 2.4.109 vc320 发版）：滤镜预设改为服务端下发——服务端 `PublicProfile.preset` 标记内置/管理端滤镜预设（用户烧录的 `filter-*` 不带），Web `presetsFromProfiles` + `quality.filterPresets` + `FilterPanel` 动态预设，Android `presetsFromProfiles` / `filterPresetsFor` + `FilterSections` / `applyFilterPreset` / `filterApplyLabel` 动态预设，两端在服务端未下发预设时回退本地 12 预设；Android 接入 `GET /api/zip/list` 新增压缩包内容预览弹层（目录进入/上一级、文件大小、不安全/加密/符号链接/不支持标记、截断提示），文件动作单新增「查看压缩包内容」。Go/Web/Android 全量测试与 lint、Web build:embed 通过。
 > 最新一轮（2026-12-21，服务端 2.0.20 / Web 2.5.81 / Android 2.4.108 vc319 发版）：清晰度与滤镜彻底分离（服务端 `PublicProfile.kind` 区分 `clarity` / `filter`，默认档回退忽略滤镜档，用户滤镜档满 64 时淘汰最旧；Web/Android 清晰度菜单只列清晰度档、清晰度记忆与底栏 label 忽略滤镜档；两端滤镜面板新增「恢复原画」；Web 媒体库滤镜按钮在滤镜生效时高亮）；Go/Web/Android 全量测试与 lint、Web build:embed 通过。
@@ -45,9 +46,9 @@
 
 | 组件 | 版本 | 说明 |
 |---|---|---|
-| Windows 服务端 | 2.0.22 | `server/config.go` 的 `const Version` |
-| Android 客户端 | 2.4.110（versionCode 321，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.83（Vue 3 版，已切换） | `web/package.json` 的 `version` |
+| Windows 服务端 | 2.0.23 | `server/config.go` 的 `const Version` |
+| Android 客户端 | 2.4.111（versionCode 322，包名 com.linnaspro.app） | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.84（Vue 3 版，已切换） | `web/package.json` 的 `version` |
 
 ## 里程碑进度
 

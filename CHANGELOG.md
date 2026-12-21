@@ -1,3 +1,14 @@
+## 服务端 2.0.23 / Web 2.5.84 / Android 2.4.111（2026-12-21）
+
+- **大文件拆分第二批（纯重构，无行为变更）**：
+  - **Web**：`StorageOverviewTab.vue` 2090→1142 行，947 行 scoped 样式外移到 `storageOverviewTab.css`；`MediaView.vue` 2376→1518 行，857 行样式外移到 `mediaView.css`；`OverviewView.vue` 1848→742 行，1105 行样式外移到 `overviewView.css`；`SettingsPanel.vue` 1709→1344 行，364 行样式外移到 `settingsPanel.css`；四个 SFC 均改为 `<style scoped src="...">`。
+  - **Web 守卫**：`mediaViewSplitGuard.test.ts` 行数上限收紧到 1525、`storageOverviewTabSplitGuard.test.ts` 收紧到 1150，并各新增样式外移防回抄断言（SFC 不得再内联 `<style scoped>`、外移 CSS 必须存在）。
+  - **Android**：`StorageScreen.kt` 973→714 行，建议卡文字按钮 / 建议行抽到 `ui/storage/StorageSuggestComponents.kt`，`CardHead` / `OverviewCard` / `DisksCard` / `LargeCard` 抽到 `ui/storage/StorageOverviewCards.kt`（同包 internal）；`FileTabController.kt` 1054→900 行，收藏 / 最近 / 内容搜索 / 搜索历史四个方法搬到 `ui/tabs/FileTabFavorites.kt`（`FileTabController` 扩展函数）。
+  - **Android 守卫**：`StorageScreenSplitGuardTest` 新增行数上限 720 与两个新文件的防回抄断言；`FileTabSplitGuardTest` 非空行上限收紧到 820、新增 `FileTabFavorites.kt` 函数存在与防回抄断言；`SheetDialogsTest`、`VisibilityTest` 的 FileTab 源码拼接列表补入 `FileTabFavorites.kt`。
+- **测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 984 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。
+- **版本与发版**：服务端 **2.0.23**、Web **2.5.84**、Android **2.4.111（versionCode 322）**；产物 `release/linNasPro-server-2.0.23-windows-amd64.exe` 与 `release/linNasPro-2.4.111-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.23` 标签。
+- **剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`SpaceConversations.vue` 882、`SearchView.vue` 896；Android `MainActivity.kt` 1114、`PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716；服务端 Go 文件内聚度高，优先级最低。
+
 ## 服务端 2.0.22 / Web 2.5.83 / Android 2.4.110（2026-12-21）
 
 - **大文件拆分第一批（纯重构，无行为变更）**：
