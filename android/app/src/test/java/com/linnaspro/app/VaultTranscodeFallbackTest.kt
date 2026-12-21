@@ -75,8 +75,13 @@ class VaultTranscodeFallbackTest {
         assertTrue("找不到 prepareMediaEx / tryPlaybackFallback", start >= 0 && end > start)
         val body = src.substring(start, end)
         // 2.4.103 回归:prepareMediaEx 对保险箱视频一律 startVaultTranscode,大文件导出 5 分钟,
-        // 能直链播的也要等满且 60s 超时后失败。主路径必须不再直接导出。
-        assertFalse("prepareMediaEx 不应再对保险箱视频预先整文件导出", body.contains("startVaultTranscode("))
+        // 能直链播的也要等满且 60s 超时后失败。原画仍必须直链秒开;
+        // 2.4.107 起只有用户选了非原画档位/滤镜(qualityProfileTranscode)才预先导出带 profile 的转码流。
+        assertTrue(
+            "只有非原画档位才预先导出带 profile 的转码流",
+            body.contains("if (vp.startsWith(VAULT_PREFIX) && qualityProfileTranscode)"),
+        )
+        assertTrue("该分支仍走异步导出", body.contains("startVaultTranscode(vp, startMs, sub, autoPlay)"))
         assertTrue("prepareMediaEx 必须解析保险箱直链", body.contains("vaultUrlFor(vp)"))
         assertTrue(
             "兜底第二级必须调用 startVaultTranscode 导出临时源",

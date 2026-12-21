@@ -11,6 +11,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.PlayerController
 import com.linnaspro.app.R
+import com.linnaspro.app.isVaultAudioKey
+import com.linnaspro.app.isVaultVpath
 import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.ServerConfig
 import com.linnaspro.app.dismissPlayerSheets
@@ -43,6 +47,7 @@ import com.linnaspro.app.logicalDuration
 import com.linnaspro.app.logicalPosition
 import com.linnaspro.app.prepareMedia
 import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.player.OptionBorder
 import com.linnaspro.app.ui.player.OptionFill
 import com.linnaspro.app.ui.player.PlayerSheetCard
@@ -196,7 +201,9 @@ internal fun PlayerController.resetQualityForPlayback() {
 /** 播放页绑定后异步拉取档位列表;失败时保持旧播放行为,不阻塞起播。 */
 internal fun PlayerController.loadQualityProfiles() {
     val vp = playbackKey
-    if (!vp.startsWith("/")) {
+    // 保险箱视频(vault:键)同样接入清晰度/滤镜:切到非原画时由 prepareMediaEx 走临时源转码。
+    val vaultVideo = isVaultVpath(vp) && !isVaultAudioKey(vp)
+    if (!vp.startsWith("/") && !vaultVideo) {
         resetQualityForPlayback()
         return
     }
@@ -309,7 +316,9 @@ internal fun PlayerController.pickQualityProfile(profileId: String) {
     val profiles = uiState.qualityProfiles
     val profile = qualityMenuProfiles(profiles).firstOrNull { it.id == profileId } ?: return
     val vp = playbackKey
-    if (!vp.startsWith("/") || uiState.qualitySwitchingTo.isNotBlank() || uiState.filterApplying) return
+    // 保险箱视频同样允许手动切档(普通视频以 / 开头,保险箱用 vault: 前缀)。
+    val vaultVideo = isVaultVpath(vp) && !isVaultAudioKey(vp)
+    if ((!vp.startsWith("/") && !vaultVideo) || uiState.qualitySwitchingTo.isNotBlank() || uiState.filterApplying) return
     if (profileId == qualityProfileId) return
     val wasPlaying = player?.playWhenReady ?: true
     uiState.qualitySwitchingTo = profileId
@@ -407,6 +416,18 @@ internal fun ColumnScope.QualitySections(
                 .verticalScroll(rememberScrollState())
                 .padding(top = 4.dp, bottom = 8.dp),
         ) {
+            // 当前档位摘要:菜单顶部固定显示正在播放的档位,切档中也能看到目标。
+            val activeLabel = qualityMenuProfiles(entries)
+                .firstOrNull { it.id == ui.qualityProfileId }?.label
+                ?: ui.quality.ifBlank { stringResource(R.string.player_quality_original) }
+            Text(
+                text = stringResource(R.string.player_quality_current_summary, activeLabel),
+                color = TextDim,
+                fontSize = LinNasType.CAPTION.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
             entries.forEach { profile ->
                 QualityOptionRow(
                     profile = profile,
@@ -447,6 +468,7 @@ private fun QualityOptionRow(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val colors = LocalLinNasColors.current
     val shape = RoundedCornerShape(14.dp)
     val tags = buildList {
         if (profile.superRes.mode == "sharpen") add(stringResource(R.string.player_quality_tag_sharpen))
@@ -455,22 +477,40 @@ private fun QualityOptionRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(start = 12.dp, top = 4.dp, end = 12.dp)
+            .padding(start = 12.dp, top = 3.dp, end = 12.dp, bottom = 3.dp)
             .clip(shape)
-            .background(if (selected) OptionFill else androidx.compose.ui.graphics.Color.Transparent)
-            .then(if (selected) Modifier.border(1.dp, OptionBorder, shape) else Modifier)
+            .background(if (selected) colors.primary.copy(alpha = 0.14f) else OptionFill)
+            .then(if (selected) Modifier.border(1.dp, colors.primary.copy(alpha = 0.6f), shape) else Modifier.border(1.dp, OptionBorder, shape))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // 单选指示点:选中态主色实心 + 外圈,未选中空心描边。
+            Box(
+                Modifier
+                    .size(18.dp)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(if (selected) colors.primary else androidx.compose.ui.graphics.Color.Transparent)
+                    .then(if (selected) Modifier else Modifier.border(1.5.dp, TextDim, RoundedCornerShape(percent = 50))),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .clip(RoundedCornerShape(percent = 50))
+                            .background(colors.onPrimary),
+                    )
+                }
+            }
             Text(
                 text = profile.label,
-                color = TextStrong,
+                color = if (selected) colors.primary else TextStrong,
                 fontSize = LinNasType.BODY.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).padding(start = 10.dp),
             )
             if (switching) {
                 Spacer(Modifier.width(8.dp))
@@ -488,7 +528,7 @@ private fun QualityOptionRow(
                 color = TextDim,
                 fontSize = LinNasType.CAPTION.sp,
                 maxLines = 1,
-                modifier = Modifier.padding(top = 3.dp),
+                modifier = Modifier.padding(start = 28.dp, top = 3.dp),
             )
         }
         if (profile.note.isNotBlank()) {
@@ -498,7 +538,7 @@ private fun QualityOptionRow(
                 fontSize = LinNasType.CAPTION.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp),
+                modifier = Modifier.padding(start = 28.dp, top = 3.dp),
             )
         }
     }

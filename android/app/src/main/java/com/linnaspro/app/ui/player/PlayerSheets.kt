@@ -207,11 +207,38 @@ internal fun ColumnScope.PlayerMoreSections(
             .fillMaxWidth()
             .padding(start = 8.dp, end = 8.dp, top = 4.dp),
     ) {
+        // 清晰度与滤镜是「画面」类设置,单独成一组带当前值的卡片,不再和
+        // 倍速/字幕/画中画等工具一起挤在四列图标格里。
+        val filterActive = ui.qualityProfiles
+            .firstOrNull { it.id == ui.qualityProfileId }
+            ?.filters?.isNotEmpty() == true
+        SectionTitle(stringResource(R.string.player_visual_section))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MoreStateCard(
+                iconRes = R.drawable.ic_player_quality,
+                title = stringResource(R.string.player_quality_title),
+                value = ui.quality.ifBlank { stringResource(R.string.player_quality_original) },
+                active = ui.qualityProfileId.isNotBlank() && ui.qualityProfileId != "original",
+                onClick = { onAction(PlayerMoreAction.QUALITY) },
+            )
+            MoreStateCard(
+                iconRes = R.drawable.ic_player_filter,
+                title = stringResource(R.string.player_filter_title),
+                value = stringResource(
+                    if (filterActive) R.string.player_filter_status_on else R.string.player_filter_status_off,
+                ),
+                active = filterActive,
+                onClick = { onAction(PlayerMoreAction.FILTER) },
+            )
+        }
         val entries = listOf(
             Triple(R.drawable.ic_player_speed, stringResource(R.string.player_more_speed), PlayerMoreAction.SPEED),
             Triple(R.drawable.ic_player_subtitle, stringResource(R.string.player_subtitle), PlayerMoreAction.SUBTITLE),
-            Triple(R.drawable.ic_player_quality, stringResource(R.string.player_quality_title), PlayerMoreAction.QUALITY),
-            Triple(R.drawable.ic_player_filter, stringResource(R.string.player_filter_title), PlayerMoreAction.FILTER),
             Triple(R.drawable.ic_player_audio, stringResource(R.string.player_audio), PlayerMoreAction.AUDIO),
             Triple(R.drawable.ic_player_aspect, stringResource(R.string.player_aspect), PlayerMoreAction.ASPECT),
             Triple(R.drawable.ic_player_pip, stringResource(R.string.player_pip), PlayerMoreAction.PIP),

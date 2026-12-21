@@ -240,6 +240,55 @@ internal fun RowScope.MoreCell(iconRes: Int, label: String, onClick: () -> Unit)
     }
 }
 
+/** 宽卡片入口:图标 + 标题 + 当前值副文案,用于「画面」这类带状态的独立选项。 */
+@Composable
+internal fun RowScope.MoreStateCard(
+    iconRes: Int,
+    title: String,
+    value: String,
+    onClick: () -> Unit,
+    active: Boolean = false,
+) {
+    val colors = LocalLinNasColors.current
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .weight(1f)
+            .height(60.dp)
+            .clip(shape)
+            .background(if (active) colors.primary.copy(alpha = 0.14f) else OptionFill)
+            .border(1.dp, if (active) colors.primary.copy(alpha = 0.55f) else OptionBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = if (active) colors.primary else IconStrong,
+            modifier = Modifier.size(22.dp),
+        )
+        Column(Modifier.padding(start = 10.dp).weight(1f)) {
+            Text(
+                text = title,
+                color = TextStrong,
+                fontSize = LinNasType.BODY_SMALL.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                color = if (active) colors.primary else TextDim,
+                fontSize = LinNasType.CAPTION.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
 /** 分段标题:14sp、60% 白,左右 16dp、与上一段留 20dp。 */
 @Composable
 internal fun SectionTitle(text: String) {

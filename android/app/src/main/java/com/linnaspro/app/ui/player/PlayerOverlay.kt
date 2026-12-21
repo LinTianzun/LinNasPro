@@ -1,5 +1,6 @@
 package com.linnaspro.app.ui.player
 import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.player.FilterKind
 import com.linnaspro.app.player.PublicProfile
 import com.linnaspro.app.player.defaultFilterParams
@@ -350,6 +351,7 @@ fun PlayerBottomBar(
     onSeekStart: () -> Unit,
     onSeekCommit: (Float) -> Unit,
     onQuality: () -> Unit = {},
+    onFilter: () -> Unit = {},
     onAspect: () -> Unit,
     onSubtitle: () -> Unit,
     onSpeed: () -> Unit,
@@ -358,6 +360,10 @@ fun PlayerBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val navPad = with(LocalDensity.current) { ui.bottomInsetPx.toDp() }
+    // 当前档位是否带滤镜:底栏滤镜胶囊高亮,让用户一眼看出画面已烧录滤镜。
+    val filterActive = ui.qualityProfiles
+        .firstOrNull { it.id == ui.qualityProfileId }
+        ?.filters?.isNotEmpty() == true
     // 拖动中的预览进度(0..1);null = 跟随播放进度
     var scrub by remember { mutableStateOf<Float?>(null) }
     val duration = ui.durationMs
@@ -413,15 +419,18 @@ fun PlayerBottomBar(
                 .height(40.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
+            PlayerChip(
                 text = ui.quality,
-                color = Color(0x99FFFFFF),
-                fontSize = LinNasType.CAPTION.sp,
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onQuality)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                onClick = onQuality,
+                active = ui.qualityProfileId.isNotBlank() && ui.qualityProfileId != "original",
+            )
+            Spacer(Modifier.width(4.dp))
+            PlayerChip(
+                text = stringResource(
+                    if (filterActive) R.string.player_filter_chip_on else R.string.player_filter_title,
+                ),
+                onClick = onFilter,
+                active = filterActive,
             )
             Spacer(Modifier.weight(1f))
             PlayerChip(text = ui.aspect, onClick = onAspect)
@@ -532,18 +541,26 @@ internal fun PlayerChip(
     modifier: Modifier = Modifier,
     /** 常态底色:底栏/顶栏透明,竖屏压画面上时给一层半透明黑保证可读。 */
     fill: Color = Color.Transparent,
+    /** 激活态(非原画清晰度 / 已应用滤镜):主色淡底 + 高亮文字。 */
+    active: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val colors = LocalLinNasColors.current
+    val bg = when {
+        pressed -> Color(0x66FFFFFF)
+        active -> colors.primary.copy(alpha = 0.22f)
+        else -> fill
+    }
     Text(
         text = text,
-        color = Color(0xE6FFFFFF),
+        color = if (active) colors.primary else Color(0xE6FFFFFF),
         fontSize = LinNasType.CAPTION.sp,
         maxLines = 1,
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (pressed) Color(0x66FFFFFF) else fill)
+            .background(bg)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }

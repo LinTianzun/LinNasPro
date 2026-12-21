@@ -72,6 +72,7 @@
     <string name="player_quality_title">Quality</string>
     <string name="player_quality_auto">Auto</string>
     <string name="player_quality_original">Original</string>
+    <string name="player_quality_current_summary">Current: %s</string>
     <string name="ui_quality_lan_original_hint">On LAN, playing Original quality by default. Pick “%1$s” in the quality menu if needed</string>
     <string name="ui_quality_lan_transcode_hint">Transcoding over LAN may be slower. Switch back to Original if it stutters</string>
     <string name="ui_playback_downgraded_original">Transcoded stream failed; switched back to Original</string>
@@ -89,6 +90,10 @@
     <string name="player_quality_error_superres">Super-resolution is currently unavailable</string>
     <string name="player_quality_error_generic">Could not switch quality. Try again later.</string>
     <string name="player_filter_title">Filters</string>
+    <string name="player_visual_section">Picture</string>
+    <string name="player_filter_chip_on">Filters · On</string>
+    <string name="player_filter_status_on">Applied</string>
+    <string name="player_filter_status_off">Off</string>
     <string name="player_filter_apply">Apply</string>
     <string name="player_filter_applying">Applying…</string>
     <string name="player_filter_reset">Reset</string>

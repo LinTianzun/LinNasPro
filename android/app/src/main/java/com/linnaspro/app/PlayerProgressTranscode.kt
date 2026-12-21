@@ -200,6 +200,13 @@ internal fun PlayerController.prepareMediaEx(
         val qProfile = qualityStreamProfileId()
         val wantTranscode = force || forceTranscode || qualityProfileTranscode
 
+        // 保险箱非原画/滤镜档位:必须走服务端转码流(直链 raw 不带 profile)。
+        // 先异步导出临时源,再由 prepareVaultTranscode 带 profile 装载;原画仍走直链秒开。
+        if (vp.startsWith(VAULT_PREFIX) && qualityProfileTranscode) {
+            startVaultTranscode(vp, startMs, sub, autoPlay)
+            return
+        }
+
         // 保险箱视频:先走 /api/vault/raw 直链(按块解密 + Range,不落明文,秒开)。
         // 2.4.103 曾对所有保险箱视频一律先整文件解密导出临时源再转码:一个 5GB 的文件
         // 光导出就要 5 分钟,期间界面空白/超时,可直链播放的 H.264/MP4 也白白等满。
@@ -280,6 +287,15 @@ internal fun PlayerController.tryPlaybackFallback(): Boolean {
             1 -> {
                 playbackFallbacks = 2
                 if (isVaultVpath(vp) && !isVaultAudioKey(vp)) {
+                    // 清楚度/滤镜转码流失败:先退回保险箱原画直链,避免卡在同一失败档位上。
+                    if (qualityProfileTranscode && qualityProfileId != "original") {
+                        playbackFallbacks = 2
+                        val wasPlaying = player?.playWhenReady ?: true
+                        applyQualitySelection("original", uiState.qualityProfiles)
+                        toast(host.context.getString(R.string.ui_playback_downgraded_original))
+                        prepareMedia(vp, pos, currentSubtitleUrl, ignoreLocal = true, autoPlay = wasPlaying)
+                        return true
+                    }
                     // 保险箱:后台导出临时源后走 /api/stream?force=1 转码;已有临时源则直接重来。
                     if (vaultTempVPath.isNotBlank()) {
                         prepareVaultTranscode(vp, vaultTempVPath, pos, currentSubtitleUrl)
@@ -359,7 +375,7 @@ internal fun PlayerController.reloadTranscode(targetMs: Long) {
         // 保险箱转码会话的源是临时地址(/api/temp?sid=...),不能拿 vault: 键去拼 /api/stream
         // (服务端 Resolve 会 400 存储库不存在,此前拖进度条/重试就会报播放失败)。
         val srcVp = if (vaultSession && vaultTempVPath.isNotBlank()) vaultTempVPath else vp
-        val profile = if (vaultSession) "" else qualityStreamProfileId()
+        val profile = qualityStreamProfileId()
         currentMediaUrl = client.streamUrl(srcVp, tSec, forceTranscode = forceTranscode || vaultSession, profileId = profile)
         p.setMediaItem(buildMediaItem(currentMediaUrl, currentSubtitleUrl))
         p.prepare()
@@ -395,7 +411,8 @@ internal fun PlayerController.prepareVaultTranscode(
     transcodeMode = true
     transcodeBaseMs = 0L
     mediaDurationMs = 0L
-    currentMediaUrl = client.streamUrl(temp, forceTranscode = true)
+    // 保险箱转码会话同样带上当前清晰度/滤镜档位(原画时为 original,服务端忽略)。
+    currentMediaUrl = client.streamUrl(temp, forceTranscode = true, profileId = qualityStreamProfileId())
     loadMediaDuration(vp)
     p.setMediaItem(buildMediaItem(currentMediaUrl, sub))
     p.prepare()

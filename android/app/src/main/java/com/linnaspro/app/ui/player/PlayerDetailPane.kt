@@ -107,6 +107,7 @@ fun PlayerContentPane(
     onSpeed: () -> Unit,
     onSubtitle: () -> Unit,
     onQuality: () -> Unit = {},
+    onFilter: () -> Unit = {},
     onPip: () -> Unit,
     onMore: () -> Unit,
     onPrev: () -> Unit,
@@ -141,7 +142,7 @@ fun PlayerContentPane(
                     .verticalScroll(scroll)
                     .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 24.dp),
             ) {
-                DetailItems(detail, onToggleExpanded, onSeekStart, onSeekCommit, onSpeed, onSubtitle, onQuality, onPip, onMore)
+                DetailItems(detail, onToggleExpanded, onSeekStart, onSeekCommit, onSpeed, onSubtitle, onQuality, onFilter, onPip, onMore)
             }
             if (hasEpisodes) {
                 Column(
@@ -184,6 +185,7 @@ private fun DetailItems(
     onSpeed: () -> Unit,
     onSubtitle: () -> Unit,
     onQuality: () -> Unit,
+    onFilter: () -> Unit,
     onPip: () -> Unit,
     onMore: () -> Unit,
 ) {
@@ -294,6 +296,7 @@ private fun DetailItems(
     ) {
         ActionCell(R.drawable.ic_player_speed, stringResource(R.string.player_speed), Modifier.weight(1f), onSpeed)
         ActionCell(R.drawable.ic_player_quality, stringResource(R.string.player_quality_title), Modifier.weight(1f).padding(start = 8.dp), onQuality)
+        ActionCell(R.drawable.ic_player_filter, stringResource(R.string.player_filter_title), Modifier.weight(1f).padding(start = 8.dp), onFilter)
         ActionCell(R.drawable.ic_player_subtitle, stringResource(R.string.player_subtitle), Modifier.weight(1f).padding(start = 8.dp), onSubtitle)
         if (detail.showPip) {
             ActionCell(

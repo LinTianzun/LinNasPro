@@ -14,6 +14,8 @@ import androidx.annotation.StringRes
 import com.linnaspro.app.LinNasProClient
 import com.linnaspro.app.PlayerController
 import com.linnaspro.app.R
+import com.linnaspro.app.isVaultAudioKey
+import com.linnaspro.app.isVaultVpath
 import com.linnaspro.app.dismissPlayerSheets
 import com.linnaspro.app.logicalDuration
 import com.linnaspro.app.logicalPosition
@@ -524,7 +526,8 @@ internal fun syntheticFilterProfile(
  */
 internal fun PlayerController.applyPlayerFilter() {
     val vp = playbackKey
-    if (!vp.startsWith("/") || uiState.filterApplying || uiState.qualitySwitchingTo.isNotBlank()) return
+    val vaultVideo = isVaultVpath(vp) && !isVaultAudioKey(vp)
+    if ((!vp.startsWith("/") && !vaultVideo) || uiState.filterApplying || uiState.qualitySwitchingTo.isNotBlank()) return
     val specs = paramsToFilterSpecs(uiState.filterParams)
     if (specs.isEmpty()) {
         uiState.filterError = context.getString(R.string.player_filter_empty)
