@@ -17,6 +17,7 @@ import { useMusicStore } from '@/stores/music'
 import { useQualityStore } from '@/stores/quality'
 import { useVaultStore } from '@/stores/vault'
 import { vaultTranscodeUrl } from '@/api/modules/vault'
+import { exportProgressSuffix } from './vaultExportText'
 import * as engine from '@/lib/audioEngine'
 import QualityMenu from './QualityMenu.vue'
 import FilterPanel from './FilterPanel.vue'
@@ -513,9 +514,12 @@ const vaultFallbackTried = new Set<string>()
 // 在途导出任务(切集 / 关窗 / 组件卸载时中止并通知服务端取消)与进度提示。
 let vaultExportAbort: AbortController | null = null
 let vaultExportToastId = 0
+// 用户主动点 toast 上的「取消」:中止后不要误报「视频源加载失败」。
+let vaultExportCancelled = false
 
 /** 取消在途的保险箱导出任务并收掉进度提示;没有任务时是空操作。 */
-function cancelVaultExport(): void {
+function cancelVaultExport(userInitiated = false): void {
+  if (userInitiated) vaultExportCancelled = true
   if (vaultExportAbort) {
     vaultExportAbort.abort()
     vaultExportAbort = null
@@ -544,26 +548,35 @@ async function tryVaultRawFallback(): Promise<void> {
   const rate = el?.playbackRate ?? 1
   vaultFallbackBusy = true
   cancelVaultExport()
+  vaultExportCancelled = false
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
   vaultExportAbort = ctrl
-  const exportToastId = toastStore.push('该视频需要转码，正在导出临时源…', 'info', 60_000)
+  const exportToastId = toastStore.push(
+    '该视频需要转码，正在导出临时源…',
+    'info',
+    60_000,
+    { label: '取消', run: () => cancelVaultExport(true) },
+  )
   vaultExportToastId = exportToastId
   let lastPercent = -1
   let next = ''
   try {
     next = await vaultTranscodeUrl(vault.vt, item.path, {
       signal: ctrl?.signal,
-      onProgress: (p) => {
+      onProgress: (p, info) => {
         // 已切集 / 关窗或下一次兜底开始后,旧任务的进度不再更新提示。
         if (seq !== vaultFallbackSeq || p === lastPercent) return
         lastPercent = p
-        toastStore.update(exportToastId, `该视频需要转码，正在导出临时源 ${p}%…`, 60_000)
+        const base = `该视频需要转码，正在导出临时源 ${p}%`
+        toastStore.update(exportToastId, `${base}${exportProgressSuffix(info)}…`, 60_000)
       },
     })
   } catch {
     next = ''
   }
   if (seq !== vaultFallbackSeq) return
+  const wasCancelled = vaultExportCancelled
+  vaultExportCancelled = false
   if (vaultExportAbort === ctrl) vaultExportAbort = null
   if (vaultExportToastId === exportToastId) {
     toastStore.remove(exportToastId)
@@ -571,6 +584,10 @@ async function tryVaultRawFallback(): Promise<void> {
   }
   vaultFallbackBusy = false
   if (!player.open || player.index !== idx || player.list !== listRef || cur.value?.path !== item.path) return
+  if (wasCancelled) {
+    toast('已取消导出', 'info')
+    return
+  }
   if (!next) {
     toast('视频源加载失败', 'err')
     return
@@ -1014,6 +1031,7 @@ onBeforeUnmount(() => {
             :src="src"
             :style="videoFilterStyle"
             autoplay
+            preload="auto"
             playsinline
             @loadedmetadata="onVideoLoadedMetadata"
             @error="onVideoError"
@@ -1257,385 +1275,4 @@ onBeforeUnmount(() => {
   </Teleport>
 </template>
 
-<style scoped>
-.pl__wrap {
-  position: fixed;
-  inset: 0;
-  z-index: 1300;
-  display: flex;
-  flex-direction: column;
-  background: #000;
-  color: #eee;
-}
-.pl__top {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4);
-  background: linear-gradient(rgba(0, 0, 0, 0.7), transparent);
-}
-.pl__title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-md);
-}
-.pl__count { margin-left: var(--sp-2); font-size: var(--fs-xs); color: #aaa; }
-.pl__dir {
-  margin-left: var(--sp-2);
-  max-width: 28vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-xs);
-  color: #9aa4b2;
-}
-.pl__btn {
-  width: 36px;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  color: #ddd;
-}
-.pl__btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
-.pl__btn:disabled { opacity: 0.35; }
-.pl__btn--close { margin-left: var(--sp-2); }
-
-.pl__stage {
-  position: relative;
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 0;
-}
-.pl__vignette {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.9) 100%);
-}
-.pl__netbanner {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 5;
-  width: min(560px, calc(100% - 24px));
-}
-.pl__video {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  outline: none;
-}
-.pl__stage--audio { background: radial-gradient(ellipse at center, #14181f 0%, #000 75%); }
-.pl__audio {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-4);
-}
-.pl__disc {
-  width: 160px;
-  height: 160px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #1c222c, #0b0d11);
-  border: 3px solid #2a323e;
-  color: #6ea8fe;
-}
-.pl__disc--spin { animation: pl-spin 8s linear infinite; }
-@keyframes pl-spin {
-  to { transform: rotate(360deg); }
-}
-.pl__audio-name {
-  font-size: var(--fs-lg);
-  max-width: 70vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pl__bar {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4) var(--sp-3);
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
-}
-.pl__time {
-  font-size: var(--fs-xs);
-  color: #bbb;
-  flex: none;
-  min-width: 44px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.pl__seek-wrap {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-}
-.pl__seek {
-  width: 100%;
-  min-width: 0;
-  height: 4px;
-  margin: 0;
-  accent-color: #6ea8fe;
-  cursor: pointer;
-}
-/* R20 悬停预览:扁平无阴影,靠 border 区分浮层;失败时只剩时间文字。 */
-.pl__preview {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  z-index: 14;
-  width: 140px;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  overflow: hidden;
-  border: 1px solid #2a323e;
-  border-radius: var(--radius-md);
-  background: rgba(20, 24, 31, 0.96);
-  pointer-events: none;
-}
-.pl__preview-img { width: 100%; height: 79px; object-fit: cover; display: block; }
-.pl__preview-time {
-  width: 100%;
-  padding: 2px 0;
-  font-size: var(--fs-xs);
-  color: #eee;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.pl__vol { width: 84px; height: 4px; accent-color: #6ea8fe; cursor: pointer; flex: none; }
-.pl__rate-label { font-size: var(--fs-xs); font-weight: 700; }
-.pl__bar-sep { width: 1px; height: 20px; flex: none; margin: 0 var(--sp-1); background: #3a424e; }
-
-/* 选集抽屉 */
-.pl__ep {
-  position: absolute;
-  top: 58px;
-  right: var(--sp-4);
-  bottom: 64px;
-  z-index: 20;
-  width: min(360px, 88vw);
-  display: flex;
-  flex-direction: column;
-  background: rgba(14, 17, 22, 0.97);
-  border: 1px solid #2a323e;
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  /* R07:扁平无阴影,靠 border 区分浮层边界(六主题 token 一致)。 */
-}
-.pl__ep-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: 1px solid #2a323e;
-  font-size: var(--fs-md);
-  font-weight: 600;
-}
-.pl__ep-count { margin-left: auto; font-size: var(--fs-xs); color: #9aa4b2; }
-.pl__ep-list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-1); }
-.pl__ep-item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  padding: var(--sp-1);
-  border-radius: var(--radius-md);
-  color: #d8dde6;
-  text-align: left;
-}
-.pl__ep-item:hover { background: rgba(255, 255, 255, 0.08); }
-.pl__ep-item--on { background: rgba(110, 168, 254, 0.16); color: #fff; }
-.pl__ep-thumb {
-  position: relative;
-  width: 68px;
-  height: 40px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm);
-  background: #1c222c;
-  overflow: hidden;
-  color: #8b95a5;
-}
-.pl__ep-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.pl__ep-playing {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-}
-.pl__ep-name {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* R18/R22:所有弹出菜单共用一套浮层样式(扁平无阴影,靠 border 区分层级)。
-   同一时刻只显示一个:显隐由 menuOpen 状态机控制。 */
-.pl__menu {
-  position: absolute;
-  right: var(--sp-4);
-  bottom: 56px;
-  z-index: 12;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: min(62vh, 460px);
-  overflow-y: auto;
-  padding: var(--sp-1);
-  background: rgba(20, 24, 31, 0.96);
-  border: 1px solid #2a323e;
-  border-radius: var(--radius-md);
-}
-/* E04 外置工具子页:与其它浮层同一个锚点(右下、进度条上方),不自带定位 */
-.pl__exttools {
-  position: absolute;
-  right: var(--sp-4);
-  bottom: 56px;
-  z-index: 12;
-}
-.pl__menu--sub { min-width: 168px; }
-.pl__menu--more { min-width: 176px; }
-.pl__menu--help { min-width: min(320px, 86vw); }
-.pl__menu-head { padding: 6px var(--sp-2); font-size: var(--fs-xs); color: #9aa4b2; }
-.pl__menu-item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  width: 100%;
-  min-width: 84px;
-  min-height: var(--icon-hit-sm);
-  padding: 0 var(--sp-3);
-  border-radius: var(--radius-sm);
-  color: #ddd;
-  font-size: var(--fs-sm);
-  text-align: left;
-  white-space: nowrap;
-}
-.pl__menu-item:hover { background: rgba(255, 255, 255, 0.12); }
-.pl__menu-item:disabled { opacity: 0.35; }
-.pl__menu-item--on { color: #6ea8fe; }
-/* LnBtn 版菜单项:外形与 .pl__menu-item 对齐,深色浮层内覆盖 ghost 的悬停/扫光 */
-.pl__menu .pl__menu-ln {
-  justify-content: flex-start;
-  width: 100%;
-  min-height: var(--icon-hit-sm);
-  padding: 0 var(--sp-3);
-  border-radius: var(--radius-sm);
-  color: #ddd;
-  font-size: var(--fs-sm);
-  font-weight: 400;
-}
-.pl__menu .pl__menu-ln:not(:disabled):hover {
-  background: rgba(255, 255, 255, 0.12);
-  filter: none;
-  transform: none;
-  box-shadow: none;
-}
-.pl__menu .pl__menu-ln::after { display: none; }
-.pl__help-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-3);
-  padding: 4px var(--sp-2);
-  font-size: var(--fs-xs);
-  color: #c7ced9;
-}
-.pl__help-row kbd {
-  flex: none;
-  min-width: 74px;
-  padding: 2px 5px;
-  border: 1px solid #2a323e;
-  border-radius: var(--radius-xs);
-  font-family: ui-monospace, monospace;
-  color: #9ecbff;
-  text-align: center;
-}
-
-/* 浮窗模式:可拖动 / 缩放的小窗 */
-.pl__wrap--float {
-  /* 不能用 inset:auto !important:会连内联的 left/top 一起覆盖,
-     窗口退回文档流静态位置(常在可视区之外),表现为「浮窗看不见」。 */
-  inset: auto;
-  right: auto;
-  bottom: auto;
-  border-radius: var(--radius-lg);
-  /* 原 box-shadow 兼具 1px 边框作用:改用 outline 保留边界,零阴影。 */
-  outline: 1px solid var(--l-outline);
-  outline-offset: -1px;
-  overflow: hidden;
-}
-.pl__wrap--float .pl__top {
-  position: static;
-  background: rgba(0, 0, 0, 0.65);
-  padding: var(--sp-2) var(--sp-3);
-}
-.pl__top--drag { cursor: move; }
-.pl__wrap--float .pl__bar {
-  position: static;
-  background: rgba(0, 0, 0, 0.65);
-  padding: var(--sp-2);
-}
-.pl__wrap--float .pl__stage { background: #000; }
-.pl__resize {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 18px;
-  height: 18px;
-  z-index: 15;
-  cursor: nwse-resize;
-  background: linear-gradient(135deg, transparent 50%, rgba(255, 255, 255, 0.45) 50%);
-}
-
-/* R22 窄屏:隐藏音量滑杆与次要文字,按钮压缩,控制栏不溢出。 */
-@media (max-width: 720px) {
-  .pl__top { padding: var(--sp-2); gap: 4px; }
-  .pl__dir { max-width: 22vw; }
-  .pl__btn { width: 32px; height: 32px; }
-  .pl__btn--close { margin-left: 0; }
-  .pl__bar { gap: 5px; padding: var(--sp-1) var(--sp-2) var(--sp-2); }
-  .pl__vol { display: none; }
-  .pl__time { min-width: 38px; font-size: var(--fs-xs); }
-  .pl__bar-sep { margin: 0 2px; }
-  .pl__menu { right: var(--sp-2); bottom: 48px; }
-  .pl__exttools { right: var(--sp-2); bottom: 48px; }
-}
-
-.pl-enter-active, .pl-leave-active { transition: opacity var(--dur) var(--ease); }
-.pl-enter-from, .pl-leave-to { opacity: 0; }
-</style>
+<style scoped src="./playerModal.css"></style>

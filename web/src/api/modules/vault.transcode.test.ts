@@ -66,11 +66,50 @@ describe('vaultTranscodeUrl 异步导出', () => {
     expect(progress).toEqual([100])
   })
 
-  it('任务失败返回空串', async () => {
+  it('任务失败返回空串(失败后自动重试一次,仍失败则放弃)', async () => {
     m.api
       .mockResolvedValueOnce({ id: 'job2', state: 'running', percent: 10 })
       .mockResolvedValueOnce({ id: 'job2', state: 'failed', error: '导出临时文件失败' })
+      .mockResolvedValueOnce({ id: 'job2b', state: 'failed', error: '导出临时文件失败' })
     await expect(vaultTranscodeUrl('vt', 'a.mkv', { pollMs: 100 })).resolves.toBe('')
+    expect(m.api).toHaveBeenCalledTimes(3)
+    expect(m.api.mock.calls[2][0] as string).toContain('/api/vault/temp?async=1')
+  })
+
+  it('任务失败后自动重试一次并拿到结果', async () => {
+    m.api
+      .mockResolvedValueOnce({ id: 'job-f1', state: 'pending', percent: 0 })
+      .mockResolvedValueOnce({ id: 'job-f1', state: 'failed', error: '导出临时文件失败' })
+      .mockResolvedValueOnce({
+        state: 'done',
+        percent: 100,
+        url: '/api/temp?sid=retry-ok',
+        bytes: 99,
+      })
+    const out = await vaultTranscodeUrl('vt', 'a.mkv', { pollMs: 100 })
+    expect(out).toBe(`/api/stream?vpath=${encodeURIComponent('/api/temp?sid=retry-ok')}&force=1`)
+    expect(m.api).toHaveBeenCalledTimes(3)
+  })
+
+  it('进度回调携带排队位次 / 速率 / ETA', async () => {
+    m.api
+      .mockResolvedValueOnce({ id: 'job-i', state: 'pending', percent: 0, queuePosition: 2 })
+      .mockResolvedValueOnce({
+        id: 'job-i',
+        state: 'running',
+        percent: 30,
+        speedBps: 5242880,
+        etaSeconds: 12,
+      })
+      .mockResolvedValueOnce({ id: 'job-i', state: 'done', percent: 100, url: '/api/temp?sid=i' })
+    const infos: Array<Record<string, unknown> | undefined> = []
+    const out = await vaultTranscodeUrl('vt', 'a.mkv', {
+      pollMs: 100,
+      onProgress: (_p, info) => infos.push(info as Record<string, unknown> | undefined),
+    })
+    expect(out).toContain('/api/stream')
+    expect(infos[0]).toMatchObject({ percent: 0, state: 'pending', queuePosition: 2 })
+    expect(infos[1]).toMatchObject({ percent: 30, state: 'running', speedBps: 5242880, etaSeconds: 12 })
   })
 
   it('signal 取消后停止轮询并通知服务端取消任务', async () => {

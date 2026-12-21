@@ -354,13 +354,32 @@ export interface VaultTempJob {
   url?: string
   bytes?: number
   error?: string
+  /** 排队中任务的位次(1 = 下一个拿到并发槽) */
+  queuePosition?: number
+  /** 运行中导出速率(字节/秒,服务端滑动平均) */
+  speedBps?: number
+  /** 预计剩余秒数(未知时为 0/缺省) */
+  etaSeconds?: number
+}
+
+/** 当前登录态的导出任务列表(运行中 / 排队中带位次 / 最近结束)。 */
+export function vaultTempJobs(vt: string): Promise<{ jobs: VaultTempJob[] }> {
+  return api('/api/vault/temp/jobs', vtOpts(vt))
+}
+
+export interface VaultTempProgress {
+  percent: number
+  state: string
+  queuePosition?: number
+  speedBps?: number
+  etaSeconds?: number
 }
 
 export interface VaultTranscodeOptions {
   /** 取消信号:中止轮询并尽力通知服务端取消后台导出任务。 */
   signal?: AbortSignal
-  /** 导出进度回调(0-100),同一百分比不重复回调。 */
-  onProgress?: (percent: number) => void
+  /** 导出进度回调(0-100),同一百分比不重复回调;第二个参数带排队位次/速率/ETA。 */
+  onProgress?: (percent: number, info?: VaultTempProgress) => void
   /** 轮询间隔(ms),默认 700。 */
   pollMs?: number
 }
@@ -400,12 +419,19 @@ export async function vaultTranscodeUrl(
   const aborted = () => signal?.aborted === true
   let jobId = ''
   let lastPercent = -1
-  const report = (p: unknown) => {
-    const pct = vaultTempPercent(p)
+  const report = (st: VaultTempJob | undefined) => {
+    const pct = vaultTempPercent(st?.percent)
     if (pct === lastPercent) return
     lastPercent = pct
+    const info: VaultTempProgress = {
+      percent: pct,
+      state: st?.state ?? '',
+      queuePosition: st?.queuePosition,
+      speedBps: st?.speedBps,
+      etaSeconds: st?.etaSeconds,
+    }
     try {
-      onProgress?.(pct)
+      onProgress?.(pct, info)
     } catch {
       /* 进度回调异常不影响导出 */
     }
@@ -419,30 +445,39 @@ export async function vaultTranscodeUrl(
       vtOpts(vt, { method: 'POST', timeoutMs: 8000 }),
     ).catch(() => {})
   }
-  try {
+  const streamOf = (temp: string): string => (temp.trim() ? vaultTempStreamUrl(temp.trim()) : '')
+  // 单次尝试:返回 { url } 成功;{ retryable: true } 表示任务失败可再试一次;{} 表示放弃。
+  const attemptOnce = async (): Promise<{ url?: string; retryable?: boolean }> => {
     const first = await api<VaultTempJob>(
       `/api/vault/temp?async=1&path=${encodeURIComponent(path)}`,
       vtOpts(vt, { method: 'POST', body: { path }, signal }),
     )
+    if (aborted()) {
+      cancelJob()
+      return {}
+    }
     // 服务端已有同一文件的导出结果时直接 done,不必轮询。
     if (first?.state === 'done') {
-      const temp = (first.url ?? '').trim()
-      if (!temp) return ''
-      report(100)
-      return vaultTempStreamUrl(temp)
+      const url = streamOf(first.url ?? '')
+      if (!url) return {}
+      report({ percent: 100, state: 'done' })
+      return { url }
+    }
+    if (first?.state === 'failed' || first?.state === 'cancelled') {
+      return first?.state === 'failed' ? { retryable: true } : {}
     }
     jobId = (first?.id ?? '').trim()
-    if (!jobId) return ''
-    report(first?.percent)
+    if (!jobId) return {}
+    report(first)
     for (;;) {
       if (aborted()) {
         cancelJob()
-        return ''
+        return {}
       }
       await waitMs(pollMs)
       if (aborted()) {
         cancelJob()
-        return ''
+        return {}
       }
       const st = await api<VaultTempJob>(
         `/api/vault/temp/status?id=${encodeURIComponent(jobId)}`,
@@ -450,22 +485,34 @@ export async function vaultTranscodeUrl(
       )
       if (aborted()) {
         cancelJob()
-        return ''
+        return {}
       }
       const state = st?.state ?? ''
       if (state === 'done') {
         jobId = ''
-        const temp = (st?.url ?? '').trim()
-        if (!temp) return ''
-        report(100)
-        return vaultTempStreamUrl(temp)
+        const url = streamOf(st?.url ?? '')
+        if (!url) return {}
+        report({ percent: 100, state: 'done' })
+        return { url }
       }
-      if (state === 'cancelled' || state === 'failed') {
+      if (state === 'failed') {
         jobId = ''
-        return ''
+        return { retryable: true }
       }
-      report(st?.percent)
+      if (state === 'cancelled') {
+        jobId = ''
+        return {}
+      }
+      report(st)
     }
+  }
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await attemptOnce()
+      if (res.url) return res.url
+      if (!res.retryable || aborted()) return ''
+    }
+    return ''
   } catch {
     // 取消 / 网络错误:若服务端任务仍在跑,尽力通知取消,避免空耗磁盘。
     cancelJob()

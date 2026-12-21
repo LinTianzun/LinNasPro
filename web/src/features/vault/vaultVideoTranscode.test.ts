@@ -125,6 +125,10 @@ describe('VaultView 保险箱视频:先直链播放,不阻塞等导出', () => {
     expect(src).toContain('signal: ctrl?.signal')
     expect(src).toContain('正在导出临时源 ${p}%')
     expect(src).toContain('function cancelVaultExport')
+    // 2.5.79:进度提示带「取消」动作(中止轮询 + 通知服务端取消),并展示排队位次/速率/ETA。
+    expect(src).toContain("label: '取消'")
+    expect(src).toContain('exportProgressSuffix(info)')
+    expect(src).toContain('vaultExportCancelled')
     // 导出成功后换掉当前项的 src,由 loadedmetadata 恢复进度续播。
     expect(src).toContain('player.list[idx] = { ...player.list[idx], src: next }')
   })
