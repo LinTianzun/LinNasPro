@@ -97,6 +97,8 @@ const renameOpen = ref(false)
 const renameValue = ref('')
 const renameBusy = ref(false)
 const addOpen = ref(false)
+/** 合集根视图「合集内所有文件」展平区折叠态:大合集默认铺开会拉出很长滚动,可一键收起。 */
+const flatCollapsed = ref(false)
 
 /** embedded 下的页内目录栈:只换本组件列表,绝不 push 路由,全程保住 scope 深链与双高亮。 */
 interface DirEntry {
@@ -931,10 +933,13 @@ async function deleteCombo() {
         />
         <div v-else-if="shownFlat.length" class="combo__flat" data-testid="combo-flat-files">
           <div class="combo__flat-head">
-            <span class="combo__flat-title">合集内所有文件 <small>{{ shownFlat.length }} 项</small></span>
-            <span class="combo__flat-hint">双击直接播放 / 查看</span>
+            <button class="combo__flat-toggle" type="button" :aria-expanded="!flatCollapsed" data-testid="combo-flat-toggle" @click="flatCollapsed = !flatCollapsed">
+              <LnIcon :name="flatCollapsed ? 'chevron-right' : 'chevron-down'" :size="14" />
+              <span class="combo__flat-title">合集内所有文件 <small>{{ shownFlat.length }} 项</small></span>
+            </button>
+            <span class="combo__flat-hint">{{ flatCollapsed ? '已收起' : '双击直接播放 / 查看' }}</span>
           </div>
-          <div class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-flat-body">
+          <div v-if="!flatCollapsed" class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-flat-body">
             <div
               v-for="f in shownFlat"
               :key="f.vpath"

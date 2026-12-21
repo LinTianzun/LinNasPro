@@ -13,7 +13,7 @@ import { collectionsListPage } from '@/api/modules/collection'
 import { sharesListPage } from '@/api/modules/shares'
 import { trashListPage } from '@/api/modules/trash'
 import { fmtTime } from '@/lib/format'
-import { filterAggRows, sortAggRows, type AggFilterKind } from './aggRows'
+import { filterAggRows, filterCollectionRows, sortAggRows, type AggFilterKind } from './aggRows'
 import { OfflineCache } from '@/lib/offlineCache'
 import { shouldUseCache } from '@/lib/offlineState'
 import { markCacheServed } from '@/api/offline'
@@ -24,6 +24,16 @@ import type { OverviewResp } from '@/api/modules/storage'
 // 聚合范围的行缓存(key = scope|筛选快照:同一范围换筛选不能复用另一组结果)。
 // 写操作后由 BrowseView 按范围前缀清空,避免删掉的条目从缓存里被画回来。
 export const aggCache = new Map<string, { rows: AggRow[]; total: number; at: number }>()
+
+/** 合集条目归一:字符串路径兜底成 {vpath,name,isDir,missing}(真实接口已是对象)。 */
+function normCollEntries(list: unknown[]): { vpath: string; name: string; isDir: boolean; missing: boolean }[] {
+  return list.map((raw) => {
+    if (typeof raw === 'string') return { vpath: raw, name: raw.split('/').pop() || raw, isDir: false, missing: false }
+    const o = (raw || {}) as { vpath?: string; name?: string; isDir?: boolean; missing?: boolean }
+    const vpath = o.vpath || ''
+    return { vpath, name: o.name || vpath.split('/').pop() || '', isDir: !!o.isDir, missing: !!o.missing }
+  })
+}
 
 /** 聚合范围的离线兜底缓存:key 与 aggCache 相同(scope+筛选快照),落 localStorage。 */
 const aggOfflineCache = new OfflineCache({ keyPrefix: 'lnp:offline:agg' })
@@ -130,7 +140,11 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
     // 筛选请求失败时保留上一次的结果,并跳过这轮没生效的筛选条件:
     // 否则「关键词没匹配上」的空态会盖住本来还在手上的列表,错误也就无从重试。
     if (aggError.value && aggBaseRows.value.length) return aggBaseRows.value
-    const rows = filterAggRows(aggBaseRows.value, aggKind.value, aggKeyword.value)
+    // 合集按「内含条目类型」筛选(类型键语义见 filterCollectionRows),其余范围按条目自身类型。
+    const rows =
+      scope.value === 'collections'
+        ? filterCollectionRows(aggBaseRows.value, aggKind.value, aggKeyword.value)
+        : filterAggRows(aggBaseRows.value, aggKind.value, aggKeyword.value)
     return scope.value === 'trash'
       ? filterTrashRowsSince(rows, trashLib.value, trashSince.value)
       : rows
@@ -238,7 +252,8 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
     } else if (sc === 'collections') {
       const p = await collectionsListPage(page)
       rows = (p.items || []).map((c) => {
-        const entries = c.entries || []
+        // 兼容旧数据 / 测试替身:条目可能直接是路径字符串,统一成对象再映射封面与统计。
+        const entries = normCollEntries((c.entries || []) as unknown[])
         // Q3:列表接口已给每个条目补 missing/size;合集行不整卡灰阶,只显示失效计数。
         const missingCount = entries.filter((en) => !!en.missing).length
         return {
@@ -246,11 +261,13 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
           name: c.name,
           cover: c.cover,
           isDir: true,
+          collection: true,
+          count: entries.length,
           time: toSec(c.updatedAt),
           sub: `${entries.length} 项内容${missingCount ? ` · ${missingCount} 项失效` : ''}`,
           missingCount,
           lines: entries.map((en) => en.vpath),
-          collEntries: entries.map((en) => ({ vpath: en.vpath, isDir: !!en.isDir })),
+          collEntries: entries.map((en) => ({ vpath: en.vpath, isDir: !!en.isDir, name: en.name, missing: !!en.missing })),
           stats: [
             { label: '条目数', value: `${entries.length} 项` },
             { label: '创建时间', value: fmtTime(toSec(c.createdAt) ?? 0) },

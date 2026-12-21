@@ -208,6 +208,8 @@ function isSelected(row: AggRow): boolean {
   min-width: 0;
 }
 .agscope__grid--shares { --agg-col: 260px; }
+/* 合集卡片与收藏夹卡片同宽同间距(212px):拼贴封面 + 名称 + 项数/更新时间一行放得下。 */
+.agscope__grid--collections { --agg-col: 212px; gap: var(--sp-4); }
 .agscope__cell { min-width: 0; }
 /* 长列表渲染兜底:只用在网格卡片上。
    列表行是 44px 的密集交互行(勾选 / 恢复 / 永久删除都在行尾),content-visibility
@@ -257,6 +259,7 @@ function isSelected(row: AggRow): boolean {
 }
 @media (max-width: 720px) {
   .agscope__grid { --agg-col: 132px; }
+  .agscope__grid--collections { --agg-col: 150px; gap: var(--sp-3); }
   .agscope__grid--shares {
     --agg-col: 220px;
     grid-template-columns: repeat(auto-fill, minmax(min(var(--agg-col), 100%), 1fr));

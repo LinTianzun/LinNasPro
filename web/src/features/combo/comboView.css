@@ -264,9 +264,17 @@
 .combo__loading { margin: var(--sp-6) auto; }
 .combo__error { color: var(--l-danger); font-size: var(--fs-sm); padding: var(--sp-3); }
 /* 合集根视图展平区:紧跟在文件夹列表下方,标题与小提示都用静态 token 回退。 */
-.combo__flat { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-2); }
+.combo__flat { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: var(--stroke) solid var(--l-outline); }
 .combo__flat-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-width: 0; }
-.combo__flat-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--l-text); }
+.combo__flat-toggle {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 10px 4px 6px; margin-left: -6px;
+  border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--l-text); font: inherit; cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.combo__flat-toggle:hover { background: var(--l-surface-high); }
+.combo__flat-toggle:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 1px; }
+.combo__flat-toggle > .ln-ic { flex: none; color: var(--l-text-dim); }
+.combo__flat-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--l-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .combo__flat-title small { font-size: var(--fs-caption); font-weight: 400; color: var(--l-text-dim); }
 .combo__flat-hint { font-size: var(--fs-caption); color: var(--l-text-dim); white-space: nowrap; }
 .combo__flat-loading { display: flex; justify-content: center; padding: var(--sp-3); }
@@ -346,13 +354,17 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--sp-2);
-  min-height: 112px;
-  padding: var(--sp-3);
+  min-height: 0;
+  padding: var(--sp-2) var(--sp-2) var(--sp-3);
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-lg);
   min-width: 0;
+  overflow: hidden;
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
+.combo__body--grid .crow > .crow__main { padding: 0 2px; }
+.combo__body--grid .crow__nm { width: 100%; }
+.combo__body--grid .crow__meta { width: 100%; }
 .combo__body--grid .crow:not(.crow--sel):not(.crow--current):hover {
   border-color: var(--l-primary);
   border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
@@ -371,14 +383,23 @@
 }
 .combo__body--grid .crow--sel .crow__nm { color: var(--l-primary); font-weight: var(--fw-semibold); }
 .combo__body--grid .crow__ic { width: 36px; height: 36px; }
-.combo__body--grid .crow__main { width: 100%; flex: 1 1 auto; }
+.combo__body--grid .crow__main { width: 100%; flex: 0 0 auto; }
+/* 网格卡:封面区铺满卡片宽度(16/10 比例),名称/元信息落在下方,与「我的合集」拼贴卡片同一视觉节奏。
+   图标模式(文件夹/无缩略图)用同比例的浅主色底 + 放大一档的图标,不再缩成左上角小方块。 */
+.combo__body--grid .crow__ic { width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: var(--radius-md); }
+.combo__body--grid .crow__ic .ln-ic { transform: scale(1.35); }
+.combo__body--grid .crow__ic .crow__thumb { opacity: 1; }
 /* 勾选框:默认隐藏(visibility + opacity 双保险,不占焦点),仅在行 hover / 键盘聚焦 /
    已选中时显示;网格模式同样规则。回收站/分享的勾选各自在 TrashRow / ShareCard 内,同样默认隐藏。 */
-.combo__body--grid .crow__check { position: absolute; top: 8px; right: 8px; }
+.combo__body--grid .crow__check { position: absolute; top: 10px; right: 10px; z-index: 2; }
 .combo__body--grid .crow:hover .crow__check,
 .combo__body--grid .crow:focus-within .crow__check,
 .combo__body--grid .crow--sel .crow__check { opacity: 1; visibility: visible; }
-.combo__body--grid .crow__rm { position: absolute; right: 8px; bottom: 8px; }
+.combo__body--grid .crow__rm {
+  position: absolute; top: 10px; left: 10px; right: auto; bottom: auto; z-index: 2; height: 26px; padding: 0 10px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
+  background: var(--l-surface); font-size: var(--fs-xs);
+}
 .crow__check {
   display: inline-flex;
   flex: none;

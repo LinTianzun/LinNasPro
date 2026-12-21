@@ -47,6 +47,29 @@ export function filterAggRows<T extends AggRowLike>(rows: readonly T[], kind: Ag
   })
 }
 
+/** 合集范围的内容筛选:合集是容器,类型键按「合集里含有该类条目」解释
+ * (文件夹 → 含文件夹;视频 → 含视频……),失效条目不计入命中。
+ * 关键词仍匹配合集名与条目路径,空态交给上层统一文案。 */
+export function filterCollectionRows<
+  T extends AggRowLike & { collEntries?: { vpath: string; isDir: boolean; name?: string; missing?: boolean }[] },
+>(rows: readonly T[], kind: AggFilterKind, keyword: string): T[] {
+  const kw = keyword.trim().toLowerCase()
+  return rows.filter((r) => {
+    if (kind !== 'all') {
+      const hit = (r.collEntries ?? []).some((en) => {
+        if (en.missing) return false
+        if (kind === 'folder') return en.isDir
+        if (en.isDir) return false
+        const k = fileKind(en.name || en.vpath)
+        return (FILTER_KINDS.includes(k as AggFilterKind) ? k : 'other') === kind
+      })
+      if (!hit) return false
+    }
+    if (!kw) return true
+    return r.name.toLowerCase().includes(kw) || (r.lines ?? []).some((p) => p.toLowerCase().includes(kw))
+  })
+}
+
 /** 把失效条目从主列表折叠出来(批 2「批量移除失效项」的数据源),不改入参。 */
 export function collapseMissing<T extends AggRowLike>(rows: readonly T[]): { shown: T[]; missing: T[] } {
   const shown: T[] = []

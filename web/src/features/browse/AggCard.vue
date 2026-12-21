@@ -1,15 +1,18 @@
 <script setup lang="ts">
 // 聚合卡片:封面 + 失效角标 + 更多菜单,收编 BrowseView 里 aggcard / favDrill / collDrill
 // 三处重复卡片模板。共用外壳在 AggScopeView,每张卡的语义由 scope 专属 slot 决定。
+// 合集(scope='collections')走「封面拼贴 + N 项角标 + 悬停『打开 ›』」一档,
+// 与我的收藏的收藏夹卡片同一套视觉语言(1/2/3/4 张自适应拼贴)。
 import { computed, ref } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnCheck from '@/components/ui/LnCheck.vue'
 import LnMenu from '@/components/ui/LnMenu.vue'
 import type { MenuItem } from '@/components/ui/LnMenu.vue'
-import { fileIcon, fmtSize } from '@/lib/format'
+import { fileIcon, fmtSize, fmtTime } from '@/lib/format'
 import type { AggRow, AggScope } from './agg'
 import AggStatusTag from './AggStatusTag.vue'
 import { useCover } from './useCover'
+import { collectionCoverUrls } from './collectionCover'
 
 const props = withDefaults(
   defineProps<{
@@ -47,8 +50,22 @@ const emit = defineEmits<{
   (e: 'toggle-select', row: AggRow): void
 }>()
 
-// 封面策略分流(方案 §12.4):只有收藏允许拼贴;合集列表(以及分享/回收站)只用图标 +
-// 状态色,不发缩略图请求——合集封面只在进入合集后的条目里出现。
+/** 合集卡片:封面来自合集内图片/视频条目拼贴(或显式封面),并带「打开 ›」主动作。 */
+const isColl = computed(() => props.scope === 'collections' || !!props.row.collection)
+const collCovers = computed(() => {
+  if (!isColl.value) return []
+  if (props.coverUrl) return [props.coverUrl]
+  return collectionCoverUrls(props.row, 4)
+})
+const collThumbClass = computed(() => {
+  const n = Math.min(4, collCovers.value.length)
+  return n ? `aggcard__thumb--collage aggcard__thumb--n${n}` : ''
+})
+const collCount = computed(() => props.row.count ?? props.row.collEntries?.length ?? 0)
+const collTime = computed(() => (props.row.time ? fmtTime(props.row.time) : ''))
+
+// 封面策略分流(方案 §12.4):只有收藏允许拼贴;分享/回收站只用图标 + 状态色,
+// 不发缩略图请求。合集单独走 collCovers(只取保证可缩略的图片/视频条目)。
 const coverAllowed = computed(() => props.scope === 'favorites')
 const hasMenu = computed(() => props.moreActions.length > 0)
 const cover = useCover({
@@ -60,9 +77,9 @@ const cover = useCover({
   enabled: () => coverAllowed.value && !props.row.missing,
 })
 const { root, visible, url, collage, isCollage, onError } = cover
-const shownCover = computed(() => props.coverUrl || (visible.value ? url.value : ''))
+const shownCover = computed(() => (isColl.value ? '' : props.coverUrl || (visible.value ? url.value : '')))
 /** 2×2 拼贴候选:外部 coverUrl 优先单图;未进视口时为空,从源头避免并发请求。 */
-const shownCollage = computed(() => (props.coverUrl || !visible.value ? [] : collage.value))
+const shownCollage = computed(() => (isColl.value || props.coverUrl || !visible.value ? [] : collage.value))
 const icon = computed(() => (props.row.isDir ? 'folder' : fileIcon(props.row.name, false)))
 const menuOpen = ref(false)
 
@@ -84,6 +101,11 @@ function onDrag(event: DragEvent): void {
 function onImgError(url: string): void {
   onError(url)
 }
+/** 合集封面单张失败只隐藏该图,其余拼贴与图标兜底不受影响。 */
+function hideBrokenImage(e: Event): void {
+  const el = e.target as HTMLImageElement | null
+  if (el) el.style.display = 'none'
+}
 /** 函数式 ref:把 thumb 容器交给 useCover 的 IntersectionObserver 观察。 */
 function setRoot(el: unknown): void {
   root.value = (el as HTMLElement | null) ?? null
@@ -100,12 +122,16 @@ function setRoot(el: unknown): void {
       'aggcard--drag': props.draggable,
       'aggcard--list': props.mode === 'list',
       'aggcard--menu-open': menuOpen,
+      'aggcard--coll': isColl,
     }"
     :data-scope="props.scope"
     :draggable="props.draggable"
     :title="props.row.path || props.row.name"
+    :tabindex="props.showFilters ? 0 : undefined"
     @click="emit('select', props.row)"
     @dblclick="emit('open', props.row)"
+    @keydown.enter.self.prevent="emit('open', props.row)"
+    @keydown.space.self.prevent="emit('select', props.row)"
     @contextmenu="onContext"
     @dragstart="onDrag"
   >
@@ -117,16 +143,29 @@ function setRoot(el: unknown): void {
       @click.stop
       @change="emit('toggle-select', props.row)"
     />
-    <button class="aggcard__main" type="button">
+    <div class="aggcard__main">
       <span
         :ref="setRoot"
         class="aggcard__thumb"
         data-testid="agg-cover"
-        :class="{ 'aggcard__thumb--collage': shownCollage.length > 0 }"
+        :class="isColl ? collThumbClass : { 'aggcard__thumb--collage': shownCollage.length > 0 }"
         :data-kind="props.row.isDir ? 'dir' : 'file'"
-        :data-collage="isCollage ? '1' : '0'"
+        :data-collage="(isColl ? collCovers.length > 0 : isCollage) ? '1' : '0'"
       >
-        <template v-if="shownCollage.length">
+        <template v-if="isColl">
+          <img
+            v-for="(u, i) in collCovers"
+            :key="`c-${u}-${i}`"
+            class="aggcard__img aggcard__img--tile"
+            :src="u"
+            :alt="`${props.row.name} 封面 ${i + 1}`"
+            loading="lazy"
+            decoding="async"
+            @error="hideBrokenImage"
+          >
+          <LnIcon v-if="!collCovers.length" name="film" :size="30" />
+        </template>
+        <template v-else-if="shownCollage.length">
           <img
             v-for="(u, i) in shownCollage"
             :key="`${u}-${i}`"
@@ -146,17 +185,44 @@ function setRoot(el: unknown): void {
           @error="onImgError(shownCover)" decoding="async"
         >
         <LnIcon v-else :name="icon" :size="26" />
+        <span v-if="isColl && collCovers.length" class="aggcard__veil" aria-hidden="true" />
+        <span v-if="isColl && !badgeText" class="aggcard__badge aggcard__badge--count">
+          <LnIcon name="film" :size="12" />{{ collCount }} 项
+        </span>
         <span v-if="badgeText" class="aggcard__badge" data-testid="agg-missing-badge">
           <AggStatusTag :label="badgeText" tone="urgent" icon="alert" />
         </span>
+        <button
+          v-if="isColl"
+          class="aggcard__open"
+          type="button"
+          title="打开合集"
+          data-testid="collection-open"
+          @click.stop="emit('open', props.row)"
+          @dblclick.stop.prevent="emit('open', props.row)"
+        >
+          <span>打开</span><LnIcon name="chevron-right" :size="13" />
+        </button>
       </span>
-      <span class="aggcard__name">{{ props.row.name }}</span>
-      <span v-if="badgeText" class="aggcard__tag" data-testid="agg-missing-tag">
-        <AggStatusTag :label="badgeText" tone="urgent" icon="alert" />
-      </span>
-      <span class="aggcard__meta">{{ meta }}</span>
-      <span v-if="!props.row.isDir && !!props.row.size" class="aggcard__size">{{ fmtSize(props.row.size) }}</span>
-    </button>
+      <div v-if="isColl" class="aggcard__body">
+        <span class="aggcard__name" :title="props.row.name">{{ props.row.name }}</span>
+        <span v-if="badgeText" class="aggcard__tag" data-testid="agg-missing-tag">
+          <AggStatusTag :label="badgeText" tone="urgent" icon="alert" />
+        </span>
+        <span class="aggcard__metaline">
+          <span class="aggcard__meta">{{ collCount }} 项内容</span>
+          <span v-if="collTime" class="aggcard__time">{{ collTime }} 更新</span>
+        </span>
+      </div>
+      <template v-else>
+        <span class="aggcard__name">{{ props.row.name }}</span>
+        <span v-if="badgeText" class="aggcard__tag" data-testid="agg-missing-tag">
+          <AggStatusTag :label="badgeText" tone="urgent" icon="alert" />
+        </span>
+        <span class="aggcard__meta">{{ meta }}</span>
+        <span v-if="!props.row.isDir && !!props.row.size" class="aggcard__size">{{ fmtSize(props.row.size) }}</span>
+      </template>
+    </div>
     <LnMenu
       v-if="hasMenu"
       class="aggcard__menu"
@@ -223,18 +289,19 @@ function setRoot(el: unknown): void {
   background: var(--l-surface);
   background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
 }
+.aggcard:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
 /* R02 失效降级:整卡降透明度 + 封面灰阶,颜色只走主题 token,不硬编码灰。 */
 .aggcard--missing { opacity: 0.82; }
 .aggcard--missing .aggcard__name { color: var(--l-text-dim); text-decoration: line-through; }
 .aggcard--missing .aggcard__img { filter: grayscale(1); opacity: 0.6; }
 .aggcard--missing .aggcard__meta,
-.aggcard--missing .aggcard__size { color: var(--l-text-dim); }
+.aggcard--missing .aggcard__size,
+.aggcard--missing .aggcard__time { color: var(--l-text-dim); }
 .aggcard__main {
   display: flex;
   flex-direction: column;
   min-width: 0;
   padding: 0;
-  border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -362,4 +429,94 @@ function setRoot(el: unknown): void {
   background: var(--l-surface-high);
   background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
 }
+
+/* ========== 合集卡片:与收藏夹卡片同款拼贴封面 + 角标 + 「打开 ›」 ========== */
+.aggcard--coll { padding: 0; }
+.aggcard--coll:not(.aggcard--sel):not(.aggcard--cur):not(.aggcard--list):hover { transform: translateY(-2px); }
+.aggcard--coll:not(.aggcard--list):active { transform: translateY(0) scale(0.99); }
+.aggcard--coll .aggcard__thumb--collage { gap: 1px; place-items: stretch; }
+.aggcard--coll .aggcard__thumb--n1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.aggcard--coll .aggcard__thumb--n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr; }
+.aggcard--coll .aggcard__thumb--n3 { grid-template-columns: 1.3fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.aggcard--coll .aggcard__thumb--n3 .aggcard__img--tile:first-child { grid-row: span 2; }
+.aggcard--coll .aggcard__thumb--n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.aggcard--coll.aggcard--list .aggcard__thumb--collage { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.aggcard__veil {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 48%, rgba(0, 0, 0, 0.42) 100%);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 48%, color-mix(in srgb, #000 42%, transparent) 100%);
+}
+.aggcard--coll .aggcard__badge { left: 8px; bottom: 8px; z-index: 2; }
+.aggcard__badge--count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.46);
+  background: color-mix(in srgb, #000 46%, transparent);
+  color: #fff;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.aggcard__open {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 26px;
+  padding: 0 7px 0 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-surface) 94%, transparent);
+  color: var(--l-primary);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--sh-ink-tight);
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.aggcard:hover .aggcard__open,
+.aggcard:focus-within .aggcard__open,
+.aggcard--cur .aggcard__open,
+.aggcard__open:focus-visible { opacity: 1; transform: translateY(0); }
+@media (hover: none) { .aggcard__open { opacity: 1; transform: none; } }
+.aggcard__open:hover { background: var(--l-primary); color: var(--l-on-primary); }
+.aggcard__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+}
+.aggcard--coll .aggcard__name { margin: 0; font-weight: 600; }
+.aggcard--coll .aggcard__tag { display: inline-flex; align-self: flex-start; margin: 1px 0 0; }
+.aggcard__metaline { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.aggcard__metaline .aggcard__meta { margin: 0; flex: 0 1 auto; min-width: 0; }
+.aggcard__time { flex: none; color: var(--l-text-dim); font-size: var(--fs-xs); line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 合集·列表模式:压成与其它聚合行一致的 44px 行。 */
+.aggcard--coll.aggcard--list .aggcard__body { flex: 1 1 auto; flex-direction: row; align-items: center; gap: 8px; padding: 0; min-width: 0; }
+.aggcard--coll.aggcard--list .aggcard__name { flex: 0 1 auto; }
+.aggcard--coll.aggcard--list .aggcard__metaline {
+  margin-left: auto;
+  padding-left: var(--sp-3);
+  flex: 0 0 auto;
+  max-width: none;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.aggcard--coll.aggcard--list .aggcard__metaline .aggcard__meta { margin: 0; padding-left: 0; max-width: none; flex: none; }
+.aggcard--coll.aggcard--list .aggcard__time { display: none; }
+.aggcard--coll.aggcard--list .aggcard__open { display: none; }
 </style>

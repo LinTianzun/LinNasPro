@@ -43,8 +43,10 @@ const props = withDefaults(
     aggActions?: AggAction[]
     /** 聚合行主按钮文案;为空表示该范围没有「打开」语义(如回收站) */
     aggOpenLabel?: string
+    /** 合集详情的封面拼贴(显式封面或合集内图片/视频条目,最多 4 张) */
+    aggCovers?: string[]
   }>(),
-  { idleHint: '双击可打开', showIdleActions: false, hidden: false, dirCount: null },
+  { idleHint: '双击可打开', showIdleActions: false, hidden: false, dirCount: null, aggCovers: () => [] },
 )
 
 const emit = defineEmits<{
@@ -79,6 +81,17 @@ const entryPreviewable = computed(() => {
   if (!props.entry || props.entry.isDir) return false
   return ['video', 'image', 'audio'].includes(fileKind(props.entry.name))
 })
+
+/** 合集详情预览:有媒体封面就拼贴展示,与列表卡片保持同一画面。 */
+const aggCoversShown = computed(() => {
+  if (!props.aggRow?.collection) return []
+  return (props.aggCovers ?? []).filter(Boolean).slice(0, 4)
+})
+/** 单张封面失败只隐藏该图,其余拼贴与图标兜底不受影响。 */
+function hideBrokenImage(e: Event): void {
+  const el = e.target as HTMLImageElement | null
+  if (el) el.style.display = 'none'
+}
 </script>
 
 <template>
@@ -176,19 +189,44 @@ const entryPreviewable = computed(() => {
     <!-- 二级聚合范围(收藏 / 合集 / 分享 / 回收站)的一行 -->
     <template v-else-if="tag === 'agg' && aggRow">
       <div class="dpanel__prevwrap">
-        <div class="dpanel__prev" :class="{ 'dpanel__prev--dir': aggRow.isDir }">
-          <span v-if="aggRow.isDir" class="dpanel__foldertile"><LnIcon name="folder" :size="40" /></span>
+        <div
+          class="dpanel__prev"
+          :class="[
+            aggCoversShown.length
+              ? `dpanel__prev--collage dpanel__prev--n${aggCoversShown.length}`
+              : { 'dpanel__prev--dir': aggRow.isDir },
+          ]"
+        >
+          <template v-if="aggCoversShown.length">
+            <img
+              v-for="(u, i) in aggCoversShown"
+              :key="`${u}-${i}`"
+              class="dpanel__prev-img dpanel__prev-tile"
+              :src="u"
+              :alt="`${aggRow.name} 封面 ${i + 1}`"
+              loading="lazy"
+              decoding="async"
+              @error="hideBrokenImage"
+            >
+          </template>
+          <span v-else-if="aggRow.isDir" class="dpanel__foldertile">
+            <LnIcon :name="aggRow.collection ? 'film' : 'folder'" :size="40" />
+          </span>
           <LnIcon v-else :name="fileIcon(aggRow.name, false)" :size="40" />
         </div>
       </div>
       <div class="dpanel__name2" :title="aggRow.name">{{ aggRow.name }}</div>
       <dl class="dpanel__card">
-        <div><dt>类型</dt><dd>{{ aggRow.favFolder ? '收藏夹' : aggRow.isDir ? '文件夹' : fileTypeLabel(aggRow.name) }}</dd></div>
-        <div v-if="aggRow.favFolder"><dt>包含</dt><dd>{{ fmtInt(aggRow.count ?? 0) }} 项内容</dd></div>
-        <div v-else-if="aggRow.size"><dt>大小</dt><dd>{{ fmtSize(aggRow.size) }}</dd></div>
+        <div>
+          <dt>类型</dt>
+          <dd>{{ aggRow.favFolder ? '收藏夹' : aggRow.collection ? '合集' : aggRow.isDir ? '文件夹' : fileTypeLabel(aggRow.name) }}</dd>
+        </div>
+        <div v-if="aggRow.favFolder || aggRow.collection"><dt>包含</dt><dd>{{ fmtInt(aggRow.count ?? 0) }} 项内容</dd></div>
+        <div v-if="aggRow.collection && aggRow.missingCount"><dt>失效</dt><dd>{{ fmtInt(aggRow.missingCount) }} 项</dd></div>
+        <div v-if="!aggRow.favFolder && !aggRow.collection && aggRow.size"><dt>大小</dt><dd>{{ fmtSize(aggRow.size) }}</dd></div>
         <div v-if="aggRow.libName"><dt>存储库</dt><dd>{{ aggRow.libName }}</dd></div>
         <div v-if="aggRow.path"><dt>路径</dt><dd class="dpanel__path" :title="aggRow.path">{{ aggRow.path }}</dd></div>
-        <div v-if="aggRow.time"><dt>{{ aggRow.favFolder ? '更新' : '时间' }}</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
+        <div v-if="aggRow.time"><dt>{{ aggRow.favFolder || aggRow.collection ? '更新' : '时间' }}</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
       </dl>
       <div class="dpanel__grid">
         <LnBtn
@@ -304,6 +342,13 @@ const entryPreviewable = computed(() => {
 .dpanel__prev--btn:hover { border-color: var(--l-outline); border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline)); }
 .dpanel__prev--video { background: var(--l-surface-high); background: color-mix(in srgb, #000 14%, var(--l-surface-high)); }
 .dpanel__prev-img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: cover; }
+/* 合集详情封面:1 张铺满 / 2 张并排 / 3 张首图占左列两行 / 4 张 2×2,与列表卡片一致。 */
+.dpanel__prev--collage { gap: 1px; place-items: stretch; }
+.dpanel__prev--n1 { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.dpanel__prev--n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr; }
+.dpanel__prev--n3 { grid-template-columns: 1.3fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.dpanel__prev--n3 .dpanel__prev-tile:first-child { grid-row: span 2; }
+.dpanel__prev--n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
 .dpanel__prev--dir,
 .dpanel__prev--lib {
   background: var(--l-surface-high);

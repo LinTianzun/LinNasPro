@@ -5,6 +5,7 @@ import {
   aggRowKind,
   collapseMissing,
   filterAggRows,
+  filterCollectionRows,
   sortAggRows,
   type AggRowLike,
 } from './aggRows'
@@ -99,5 +100,38 @@ describe('aggEmptyCopy', () => {
   it('scope 为空或未知时给兜底文案', () => {
     expect(aggEmptyCopy(null).title).toBe('这个范围还没有内容')
     expect(aggEmptyCopy('nope').hint).toContain('换个范围')
+  })
+})
+
+describe('filterCollectionRows(合集按内含条目类型筛选)', () => {
+  const coll = (id: string, entries: { vpath: string; isDir: boolean; name?: string; missing?: boolean }[]) => ({
+    key: id,
+    name: id,
+    isDir: true,
+    lines: entries.map((e) => e.vpath),
+    collEntries: entries,
+  })
+  const rows = [
+    coll('空合集', []),
+    coll('旅行照片', [{ vpath: '/lib1/a.mp4', isDir: false, name: 'a.mp4' }]),
+    coll('周末片单', [
+      { vpath: '/lib1/b.gif', isDir: false, name: 'b.gif' },
+      { vpath: '/lib1/anime', isDir: true, name: 'anime' },
+      { vpath: '/lib1/gone.mp4', isDir: false, name: 'gone.mp4', missing: true },
+    ]),
+  ]
+
+  it('类型键按「合集里含有该类条目」解释:文件夹→含文件夹,视频→含视频,图片→含图片', () => {
+    expect(filterCollectionRows(rows, 'video', '').map((r) => r.key)).toEqual(['旅行照片'])
+    expect(filterCollectionRows(rows, 'image', '').map((r) => r.key)).toEqual(['周末片单'])
+    expect(filterCollectionRows(rows, 'folder', '').map((r) => r.key)).toEqual(['周末片单'])
+    expect(filterCollectionRows(rows, 'audio', '').map((r) => r.key)).toEqual([])
+  })
+
+  it('失效条目不参与类型命中,关键词仍可命合集名与条目路径', () => {
+    // 失效 mp4 不应让「周末片单」出现在视频筛选里;但关键词 /lib1/gone 能搜到它。
+    expect(filterCollectionRows(rows, 'video', '').map((r) => r.key)).not.toContain('周末片单')
+    expect(filterCollectionRows(rows, 'all', 'gone').map((r) => r.key)).toEqual(['周末片单'])
+    expect(filterCollectionRows(rows, 'all', '旅行').map((r) => r.key)).toEqual(['旅行照片'])
   })
 })

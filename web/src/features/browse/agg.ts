@@ -34,12 +34,14 @@ export interface AggRow {
   stats?: { label: string; value: string }[]
   /** 「复制清单」的内容行(合集范围:条目虚拟路径) */
   lines?: string[]
-  /** 合集条目(含目录标记;目录条目在弹窗里页内展开,不跳「我的文件」) */
-  collEntries?: { vpath: string; isDir: boolean }[]
-  /** 条目数(收藏夹卡片等聚合行用) */
+  /** 合集条目(含目录标记名/失效位;卡片封面拼贴与详情预览用) */
+  collEntries?: { vpath: string; isDir: boolean; name?: string; missing?: boolean }[]
+  /** 条目数(收藏夹 / 合集卡片等聚合行用) */
   count?: number
   /** 收藏夹行标记(key 为 `favfolder:<id>`):详情面板按「收藏夹」展示,不套用收藏条目的动作。 */
   favFolder?: boolean
+  /** 合集行标记:详情面板按「合集」展示(类型 / 包含项数 / 更新时间与预览拼贴)。 */
+  collection?: boolean
   /** 卡片右上角的小徽标(分享:公开 / 口令 / 一次性 / 已失效) */
   chips?: string[]
   /** 卡片内联的键值行(分享:链接 / 有效期 / 下载 / 访问) */
@@ -53,6 +55,8 @@ export interface AggAction {
   icon?: string
   /** 破坏性操作(红色) */
   danger?: boolean
+  /** 菜单分组标题(「操作」/「危险」);详情面板不展示分组。 */
+  group?: string
 }
 
 /** 取父目录;根目录仍返回 "/"。 */
@@ -96,10 +100,15 @@ export function aggActionList(scope: AggScope, row: AggRow): AggAction[] {
         { key: 'purge', label: '彻底删除', icon: 'trash', danger: true },
       ]
     case 'collections':
+      // 合集补齐全套闭环:打开 / 合集管理 / 重命名 与 统计·复制·撤销 同源,
+      // 不再出现「改个名字还得绕去详情弹窗」的断点。
       return [
-        { key: 'stats', label: '统计', icon: 'chart' },
-        { key: 'copy', label: '复制清单', icon: 'copy' },
-        { key: 'revoke', label: '撤销合集', icon: 'trash', danger: true },
+        { key: 'open', label: '打开合集', icon: 'folder', group: '操作' },
+        { key: 'manage', label: '合集管理', icon: 'settings', group: '操作' },
+        { key: 'rename', label: '重命名', icon: 'edit', group: '操作' },
+        { key: 'stats', label: '统计', icon: 'chart', group: '操作' },
+        { key: 'copy', label: '复制清单', icon: 'copy', group: '操作' },
+        { key: 'revoke', label: '撤销合集', icon: 'trash', danger: true, group: '危险' },
       ]
     case 'shares':
       return [

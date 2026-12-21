@@ -22,6 +22,7 @@ import {
 } from '@/api/modules/collection'
 import { moveItem } from './comboOrder'
 import { uploadCoverImage } from './coverUpload'
+import { fileIcon, fileKind } from '@/lib/format'
 import LibraryPickModal from '@/features/browse/LibraryPickModal.vue'
 import ComboAddModal from './ComboAddModal.vue'
 import { useAppStore } from '@/stores/app'
@@ -89,6 +90,17 @@ const dirty = computed(
     cover.value !== origCover.value ||
     entries.value.map((e) => e.vpath).join('\n') !== origOrder.value.join('\n'),
 )
+/** 管理列表里的图片/视频给真实缩略图;目录 / 其它类型回退图标,失效项不发必然 404 的请求。 */
+const dirCount = computed(() => entries.value.filter((e) => e.isDir).length)
+function thumbOf(e: CollectionEntry): string {
+  if (e.isDir || e.missing) return ''
+  const k = fileKind(e.name)
+  return k === 'image' || k === 'video' ? thumbUrl(e.vpath, 96) : ''
+}
+function hideBroken(e: Event): void {
+  const el = e.target as HTMLImageElement | null
+  if (el) el.style.display = 'none'
+}
 
 /** 拖拽:拖动中就让其它条目实时让位(手机桌面式),松手只负责收尾。 */
 const dragFrom = ref(-1)
@@ -241,7 +253,10 @@ async function save() {
 
       <div class="cm__section">
         <div class="cm__section-head">
-          <span class="cm__section-title">合集内容 · {{ entries.length }} 项</span>
+          <span class="cm__section-title">
+            合集内容 · {{ entries.length }} 项
+            <small v-if="entries.length">{{ dirCount }} 个文件夹 · {{ entries.length - dirCount }} 个文件</small>
+          </span>
           <LnBtn size="sm" variant="ghost" :disabled="busy" data-testid="combo-manage-add" @click="addOpen = true">
             <LnIcon name="plus" :size="14" /> 添加内容
           </LnBtn>
@@ -261,9 +276,16 @@ async function save() {
             @drop.prevent="onDragEnd"
           >
             <LnIcon name="move" :size="14" class="cm__grip" />
-            <LnIcon :name="e.isDir ? 'folder' : 'file'" :size="15" class="cm__type" />
-            <span class="cm__name" :title="e.vpath">{{ e.name }}</span>
+            <span class="cm__thumb" :class="{ 'cm__thumb--dir': e.isDir }">
+              <img v-if="thumbOf(e)" :src="thumbOf(e)" alt="" loading="lazy" decoding="async" @error="hideBroken">
+              <LnIcon v-else :name="e.isDir ? 'folder' : fileIcon(e.name, false)" :size="16" />
+            </span>
+            <span class="cm__txt">
+              <span class="cm__name" :title="e.vpath">{{ e.name }}</span>
+              <span class="cm__sub" :title="e.vpath">{{ e.vpath }}</span>
+            </span>
             <span v-if="e.isDir" class="cm__tag">文件夹</span>
+            <span v-else-if="e.missing" class="cm__tag cm__tag--warn">已失效</span>
             <LnBtn
               class="cm__del"
               variant="ghost"
@@ -380,10 +402,14 @@ async function save() {
   justify-content: space-between;
 }
 .cm__section-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--l-text-dim);
 }
+.cm__section-title small { font-size: var(--fs-xs); font-weight: 400; color: var(--l-text-dim); }
 .cm__list {
   list-style: none;
   margin: 0;
@@ -417,14 +443,35 @@ async function save() {
 }
 .cm__row { transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
 .cm__grip { color: var(--l-text-dim); }
-.cm__type { color: var(--l-text-dim); }
+.cm__thumb {
+  flex: none;
+  width: 48px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  color: var(--l-primary);
+}
+.cm__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cm__thumb--dir { color: var(--l-primary); }
+.cm__txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .cm__name {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-sm);
+  line-height: 1.35;
+}
+.cm__sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-caption);
+  line-height: 1.3;
+  color: var(--l-text-dim);
 }
 .cm__tag {
   flex: none;
@@ -434,6 +481,7 @@ async function save() {
   border-radius: var(--radius-pill);
   padding: 0 6px;
 }
+.cm__tag--warn { color: var(--l-danger); border-color: var(--l-danger); }
 .cm__del { flex: none; color: var(--l-text-dim); }
 .cm__del:hover { color: var(--l-danger); }
 </style>

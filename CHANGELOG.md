@@ -1,3 +1,17 @@
+## 服务端 2.0.33 / Web 2.5.94 / Android 2.4.118 vc329（2026-12-21）
+
+- **Web「我的合集」界面优化（与收藏夹卡片统一视觉语言）**：
+  - 列表卡：`AggScopeView` 合集网格加宽到 `minmax(212px, 1fr)`；`AggCard` 新增合集变体——封面优先显式封面图，否则取合集内前 4 张图片/视频条目做 1/2/3/4 张自适应拼贴（目录、失效、非媒体条目跳过），底部渐变 + 左下「N 项」角标，右下悬停「打开 ›」胶囊按钮（点击直接下钻，不误触选中），正文显示名称 + 「N 项内容」+ 更新时间；悬停浮起、按压回弹、键盘 Enter/Space 可达；列表模式显示首张封面并把操作收成整行。
+  - 详情面板：合集选中时展示拼贴预览与「类型 合集 / 包含 N 项内容 / 失效 N 项 / 更新」，主按钮改为「打开合集」（不再让用户绕道管理弹窗才能看内容）；卡片悬停/选中态与收藏夹一致（2px 主色内描边）。
+  - 卡片 ⋯ 菜单补齐全套闭环：打开合集 / 合集管理 / 重命名 / 统计 / 复制清单｜危险：撤销合集（分组标题 + 分隔线）；新增轻量 `CollectionRenameModal.vue`，改名后同步刷新列表与详情（与合集管理弹窗同一接口 `collectionRename`）。
+  - 修复合集范围类型胶囊筛选恒为空：合集是容器，现按「内含条目类型」筛选（`filterCollectionRows`：文件夹→含文件夹、视频→含视频、图片→含图片…；失效条目不计数），关键词仍匹配合集名与条目路径。
+  - 修复合集条目为字符串路径（旧数据 / 测试替身）时封面计算崩溃的问题：`useAggScope` 统一归一为 `{vpath,name,isDir,missing}`。
+- **合集下钻页（ComboView）打磨**：
+  - 网格卡封面区铺满卡片宽度（16/10 比例）+ 图标模式同步放大，「移除」按钮移到左上角胶囊，不再压住底部元信息；卡片圆角/溢出裁切统一。
+  - 「合集内所有文件」展平区改为可折叠小节（标题即按钮，带 chevron 与 `aria-expanded`），大合集可一键收起；与文件夹区之间加分隔线。
+- **合集管理弹窗（CollectionManageDialog）**：条目列表加 48×34 缩略图（图片/视频真实缩略图，失败隐藏）、路径副标题、失效标记，标题补「N 个文件夹 · M 个文件」计数。
+- 测试：Web `vue-tsc -b`、ESLint 0 error、Vitest 130 文件 / 1001 例通过（新增合集类型筛选 2 例、合集菜单键更新）、Playwright 合集/聚合/浏览/QA 回归 111 例通过。
+
 ## 服务端 2.0.32 / Web 2.5.93 / Android 2.4.118 vc329（2026-12-21）
 
 - **修复 Android 滤镜切换又失效（根因：首次未建立 VideoSink 效果管线）**：反编译 Media3 1.4.1 `MediaCodecVideoRenderer.onEnabled` 确认——渲染器只在播放器实例第一次 `onEnabled` 时根据 `videoEffects != null` 决定是否创建 `VideoSink`（GPU 效果管线），随后把 `hasSetVideoSink` 永久置 true 不再创建；2.4.117 为避开切清晰度报错，在无滤镜时跳过首次 `setVideoEffects(emptyList())`，导致 `videoEffects` 保持 null、走直通输出，之后点击预设的 `setVideoEffects(非空)` 只改字段（`videoSink == null`）画面毫无变化。修复（`player/LiveVideoFilters.kt` `syncLiveVideoEffectsBeforePrepare`）：每个新播放器实例首次 prepare 前**必须无条件下发一次** `setVideoEffects(effects)`（哪怕是空列表）先建立效果管线；同一播放器实例后续 `force=false` 且效果状态一致时仍不重复下发（保留「开滤镜切清晰度不报错」修复），`force=true`（点预设/拖滑杆/恢复原画/出错恢复）立即生效。新增单测 `firstSyncOnNewPlayerAlwaysSendsEffectsEvenWhenEmpty` 守护。

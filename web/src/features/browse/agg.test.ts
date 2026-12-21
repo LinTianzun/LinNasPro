@@ -50,8 +50,11 @@ describe('aggActionList', () => {
     expect(acts.map((a) => a.key)).toEqual(['restore', 'locate', 'purge'])
     expect(acts.find((a) => a.key === 'purge')?.danger).toBe(true)
   })
-  it('合集:统计 / 复制清单 / 撤销', () => {
-    expect(aggActionList('collections', row()).map((a) => a.key)).toEqual(['stats', 'copy', 'revoke'])
+  it('合集:打开 / 管理 / 重命名 齐全,撤销标红并归入危险分组', () => {
+    const acts = aggActionList('collections', row())
+    expect(acts.map((a) => a.key)).toEqual(['open', 'manage', 'rename', 'stats', 'copy', 'revoke'])
+    expect(acts.find((a) => a.key === 'revoke')?.danger).toBe(true)
+    expect(acts.find((a) => a.key === 'revoke')?.group).toBe('危险')
   })
   it('分享:有 url 时复制链接,否则复制名称', () => {
     expect(aggActionList('shares', row({ url: '/s/abc' }))[0].label).toBe('复制链接')

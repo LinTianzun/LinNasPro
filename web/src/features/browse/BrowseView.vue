@@ -82,6 +82,8 @@ import ShareCard from './ShareCard.vue'
 import TrashRow from './TrashRow.vue'
 import ComboView from '@/features/combo/ComboView.vue'
 import CollectionManageDialog from '@/features/combo/CollectionManageDialog.vue'
+import CollectionRenameModal from '@/features/combo/CollectionRenameModal.vue'
+import { collectionCoverUrls } from './collectionCover'
 import type { ComboMediaPayload } from '@/features/combo/ComboView.vue'
 import * as filesApi from '@/api/modules/files'
 import { askConfirm } from '@/lib/confirm'
@@ -605,8 +607,15 @@ async function submitCollectionCreate() {
 // ---------- 聚合行动作:收藏定位 / 回收站恢复与彻底删除 / 合集与分享的复制·统计·撤销 ----------
 
 /** 详情面板里当前聚合行可执行的动作(与行菜单共用同一份描述)。 */
-const aggRowActions = computed<AggAction[]>(() =>
-  aggScope.value && aggRow.value ? aggActionList(aggScope.value, aggRow.value) : [],
+const aggRowActions = computed<AggAction[]>(() => {
+  if (!aggScope.value || !aggRow.value) return []
+  const list = aggActionList(aggScope.value, aggRow.value)
+  // 合集详情的主按钮已是「打开合集」,动作网格里不再重复放一个同名按钮。
+  return aggScope.value === 'collections' ? list.filter((a) => a.key !== 'open') : list
+})
+/** 合集详情的预览拼贴:显式封面或合集内前 4 张图片/视频条目(与列表卡片同一份候选)。 */
+const aggPreview = computed(() =>
+  aggRow.value && aggScope.value === 'collections' ? collectionCoverUrls(aggRow.value, 4) : [],
 )
 /** 聚合行主按钮文案;回收站没有「打开」语义,直接为空。 */
 const manageOpen = ref(false)
@@ -620,7 +629,7 @@ function onCollManaged(c: { id: string; name?: string }) {
 const aggOpenLabel = computed(() => {
   switch (aggScope.value) {
     case 'favorites': return aggRow.value?.favFolder ? '打开收藏夹' : '打开'
-    case 'collections': return '合集管理'
+    case 'collections': return '打开合集'
     case 'shares': return '分享管理'
     default: return ''
   }
@@ -628,7 +637,7 @@ const aggOpenLabel = computed(() => {
 
 function aggMenuItems(r: AggRow): MenuItem[] {
   if (!aggScope.value) return []
-  return aggActionList(aggScope.value, r).map((a) => ({ key: a.key, label: a.label, icon: a.icon, danger: a.danger }))
+  return aggActionList(aggScope.value, r).map((a) => ({ key: a.key, label: a.label, icon: a.icon, danger: a.danger, group: a.group }))
 }
 
 
@@ -1236,10 +1245,13 @@ const {
   shareCodeOpen, shareCodeValue, shareCodeBusy, shareUrlPrefix,
   shareQrOpen, shareQrTarget, shareQrSrc, submitShareCode,
   runAggAction, runAggRowAction, emptyTrash,
+  collRenameOpen, collRenameId, collRenameName, onCollRenamed,
 } = useBrowseAggOps({
   aggScope, aggRow, aggRows, railLibs, pendingReveal, store,
   ensureRendered, cursor, anchor, detailEntry, setDirQuery,
   loadAgg, scheduleCounts, loadRailLibs, aggSel, pickMode, favSet, aggStats,
+  onEnterCollection: (r) => enterComboDrill('collection', r.key),
+  onManageCollection: (r) => { manageCollId.value = r.key; manageOpen.value = true },
 })
 
 // 行内/聚合行浮动菜单:必须在 shareOpen/zipOpen/collectOpen 等弹窗 ref 声明之后再调用
@@ -1398,12 +1410,7 @@ function detailRevealType() {
 function detailOpenAgg() {
   const r = aggRow.value
   if (!r) return
-  // 合集:「合集管理」开管理弹窗(改名 / 封面 / 增删 / 排序),浏览内容用双击行进入。
-  if (aggScope.value === 'collections') {
-    manageCollId.value = r.key
-    manageOpen.value = true
-    return
-  }
+  // 合集主按钮是「打开合集」(下钻);改名 / 封面 / 增删 / 排序走旁边的「合集管理」动作。
   openAggRow(r)
 }
 function detailEnterLib() {
@@ -1964,6 +1971,7 @@ const showLoadMore = computed(
           @retry="loadAgg({ force: true })"
           :mode="store.mode"
           :selected="trashSel"
+          grid-class="agscope__grid--collections"
           :empty-title="aggEmptyTitle"
           :empty-hint="aggEmptyHint"
           @select="onAggCardClick"
@@ -1977,7 +1985,6 @@ const showLoadMore = computed(
             <AggCard
               :row="row"
               scope="collections"
-              :cover-url="row.cover ? filesApi.thumbUrl(row.cover, 480) : ''"
               :mode="store.mode"
               :selected="aggSel.isSelected(row.key)"
               :current="aggRow?.key === row.key"
@@ -2159,6 +2166,7 @@ const showLoadMore = computed(
         :show-idle-actions="!!store.libId && !store.readonly && !typeKind && !aggScope"
         :agg-actions="aggRowActions"
         :agg-open-label="aggOpenLabel"
+        :agg-covers="aggPreview"
         @close="clearDetail(); syncAggDetailQuery(''); sheetOpen = false"
         @action="runDetailAction"
         @open="detailOpen"
@@ -2238,6 +2246,13 @@ const showLoadMore = computed(
       :collection-id="manageCollId"
       @saved="onCollManaged"
       @changed="onCollManaged"
+    />
+    <!-- 合集快速重命名(卡片 ⋯ 菜单 / 详情「重命名」) -->
+    <CollectionRenameModal
+      v-model="collRenameOpen"
+      :collection-id="collRenameId"
+      :name="collRenameName"
+      @saved="onCollRenamed"
     />
 
     <!-- 新建收藏夹 -->

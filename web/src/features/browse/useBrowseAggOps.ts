@@ -37,6 +37,9 @@ export function useBrowseAggOps(deps: {
   pickMode: Ref<string | null>
   favSet: Ref<Set<string>>
   aggStats: Ref<{ title: string; rows: { label: string; value: string }[] } | null>
+  /** 合集动作:打开合集下钻 / 打开合集管理弹窗(弹窗状态仍归 BrowseView)。 */
+  onEnterCollection?: (r: AggRow) => void
+  onManageCollection?: (r: AggRow) => void
 }) {
   const {
     aggScope, aggRow, aggRows, railLibs, pendingReveal, store,
@@ -206,9 +209,27 @@ export function useBrowseAggOps(deps: {
     }
   }
 
+  /** 合集的改名闭环:卡片 ⋯ / 详情里点「重命名」→ 小弹窗调 collectionRename → 刷新列表与详情。 */
+  const collRenameOpen = ref(false)
+  const collRenameId = ref('')
+  const collRenameName = ref('')
+  function openCollectionRename(r: AggRow): void {
+    collRenameId.value = r.key
+    collRenameName.value = r.name
+    collRenameOpen.value = true
+  }
+  async function onCollRenamed(c: { id: string; name: string }): Promise<void> {
+    if (aggRow.value?.key === c.id) aggRow.value = { ...aggRow.value, name: c.name }
+    await loadAgg({ force: true })
+    scheduleCounts()
+  }
+
   async function runAggAction(r: AggRow, key: string) {
     switch (key) {
       case 'locate': await locateAggRow(r); break
+      case 'open': if (aggScope.value === 'collections') deps.onEnterCollection?.(r); break
+      case 'manage': if (aggScope.value === 'collections') deps.onManageCollection?.(r); break
+      case 'rename': if (aggScope.value === 'collections') openCollectionRename(r); break
       case 'unfav': await unfavoriteAggRow(r); break
       case 'restore': await restoreAggRow(r); break
       case 'copy': await copyAggText(r); break
@@ -273,5 +294,6 @@ export function useBrowseAggOps(deps: {
     shareCodeOpen, shareCodeId, shareCodeValue, shareCodeBusy, shareUrlPrefix, openShareCodeEditor,
     shareQrOpen, shareQrTarget, shareQrSrc, submitShareCode,
     runAggAction, runAggRowAction, emptyTrash,
+    collRenameOpen, collRenameId, collRenameName, openCollectionRename, onCollRenamed,
   }
 }
