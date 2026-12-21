@@ -137,21 +137,26 @@ func (s *Server) vaultRenameFile(mk []byte, abs, display string, encrypted bool)
 		}
 		return dst, os.Rename(abs, dst)
 	}
-	inPlace, err := rewriteVaultNameInPlace(mk, abs, display)
-	if err != nil {
-		return "", err
-	}
-	if !inPlace {
-		return s.rewriteVaultFileAs(mk, abs, parent, display)
-	}
 	dst := s.vaultFilePath(mk, parent, display)
-	if filepath.Clean(dst) == filepath.Clean(abs) {
-		return abs, nil
+	if filepath.Clean(dst) != filepath.Clean(abs) {
+		// 先改磁盘名再改容器头里的显示名:改磁盘名可能因文件被占用失败,
+		// 反过来先改 header 会留下「新显示名 + 旧 token 磁盘名」的不可达文件。
+		if err := renameVaultDirWithRetry(abs, dst, 4, 120*time.Millisecond); err != nil {
+			return "", err
+		}
+		if ok, rerr := rewriteVaultNameInPlace(mk, dst, display); rerr != nil || !ok {
+			_ = renameVaultDirWithRetry(dst, abs, 3, 80*time.Millisecond)
+			if rerr != nil {
+				return "", rerr
+			}
+			return "", os.ErrInvalid
+		}
+		return dst, nil
 	}
-	if err := os.Rename(abs, dst); err != nil {
+	if _, err := rewriteVaultNameInPlace(mk, abs, display); err != nil {
 		return "", err
 	}
-	return dst, nil
+	return abs, nil
 }
 
 // vaultRekeyTree 在目录被改名/移动后,按新路径重算其中每个容器的磁盘名。
@@ -160,7 +165,8 @@ func (s *Server) vaultRekeyTree(mk []byte, rootAbs string) error {
 	if _, err := os.Stat(rootAbs); err != nil {
 		return nil
 	}
-	return filepath.WalkDir(rootAbs, func(p string, d fs.DirEntry, err error) error {
+	var firstErr error
+	_ = filepath.WalkDir(rootAbs, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
 		}
@@ -174,7 +180,14 @@ func (s *Server) vaultRekeyTree(mk []byte, rootAbs string) error {
 		if h.Name == "" || h.NameNonce == "" {
 			// 旧 v1 容器:先把显示名加密写进 header,否则改名后会显示成 token。
 			if ok, rerr := rewriteVaultNameInPlace(mk, p, disp); rerr != nil || !ok {
-				return rerr
+				if firstErr == nil {
+					if rerr != nil {
+						firstErr = rerr
+					} else {
+						firstErr = os.ErrInvalid
+					}
+				}
+				return nil // 单文件失败不中断整棵树,其余文件继续重算
 			}
 		}
 		dir := filepath.Dir(p)
@@ -185,8 +198,15 @@ func (s *Server) vaultRekeyTree(mk []byte, rootAbs string) error {
 		if _, serr := os.Lstat(target); serr == nil {
 			return nil // 存在冲突时保留原名,避免覆盖
 		}
-		return os.Rename(p, target)
+		if rerr := renameVaultDirWithRetry(p, target, 4, 120*time.Millisecond); rerr != nil {
+			if firstErr == nil {
+				firstErr = rerr
+			}
+			log.Printf("保险箱重算文件名失败(将按显示名兜底查找): %s: %v", filepath.Base(p), rerr)
+		}
+		return nil
 	})
+	return firstErr
 }
 
 // copyVaultFileAs 把一个保险箱文件复制到 destDir(必要时改用新显示名)。

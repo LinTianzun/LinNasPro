@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // ============================================================
@@ -200,7 +201,52 @@ func (s *Server) vaultLookup(rel string, mk []byte) (abs string, encrypted bool,
 			return abs + vaultExt, isEncryptedContainer(abs + vaultExt), disp, nil
 		}
 	}
+	// 4) 兜底:磁盘名 token 与当前目录路径不一致(目录被改名/移动时重算 token
+	// 中途失败,或旧版本留下的残档)。文件内容完好,只是磁盘名沿用了旧路径的 token;
+	// 这里按容器头里的加密显示名在目录内匹配,并尽力改回标准 token 名自愈。
+	if cand, ok := s.vaultFindByDisplay(dirAbs, mk, disp); ok {
+		return cand, true, disp, nil
+	}
 	return "", false, "", os.ErrNotExist
+}
+
+// vaultFindByDisplay 在 dirAbs 内按容器头解密出的显示名查找文件(仅在 token 路径未命中时调用)。
+// 命中且标准 token 名未被占用时顺手把文件改回标准名,下次查找即可走快速路径。
+func (s *Server) vaultFindByDisplay(dirAbs string, mk []byte, display string) (string, bool) {
+	if len(mk) != 32 || display == "" || dirAbs == "" {
+		return "", false
+	}
+	ents, err := os.ReadDir(dirAbs)
+	if err != nil {
+		return "", false
+	}
+	canonical := s.vaultFilePath(mk, dirAbs, display)
+	for _, e := range ents {
+		if e.IsDir() {
+			continue
+		}
+		full := filepath.Join(dirAbs, e.Name())
+		if !isEncryptedContainer(full) {
+			continue
+		}
+		info, ierr := e.Info()
+		if ierr != nil {
+			continue
+		}
+		dec, _, encrypted := vaultEntryInfo(mk, full, e.Name(), info)
+		if !encrypted || !strings.EqualFold(dec, display) {
+			continue
+		}
+		if canonical != "" && !strings.EqualFold(filepath.Clean(canonical), filepath.Clean(full)) {
+			if _, serr := os.Lstat(canonical); serr != nil {
+				if rerr := renameVaultDirWithRetry(full, canonical, 3, 80*time.Millisecond); rerr == nil {
+					return canonical, true
+				}
+			}
+		}
+		return full, true
+	}
+	return "", false
 }
 
 // vaultEntry 描述目录里一个文件/文件夹的显示信息(列表与迁移共用)。
