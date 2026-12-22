@@ -63,7 +63,7 @@ import com.linnaspro.app.spaceAttachmentUrl
 import com.linnaspro.app.toggleBurnMode
 
 @Composable
-internal fun SpaceAvatar(name: String, mine: Boolean) {
+internal fun SpaceAvatar(name: String, mine: Boolean, avatarUrl: String = "") {
     val lin = LocalLinNasColors.current
     Box(
         Modifier
@@ -79,10 +79,27 @@ internal fun SpaceAvatar(name: String, mine: Boolean) {
             .border(1.dp, if (mine) lin.primary else lin.outline, RoundedCornerShape(50)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            name.take(1).ifBlank { "·" },
-            style = LinNasType.overline.copy(color = if (mine) lin.onPrimary else lin.primary),
-        )
+        if (avatarUrl.isNotBlank()) {
+            AndroidView(
+                modifier = Modifier.fillMaxWidth().height(28.dp),
+                factory = { ctx ->
+                    android.widget.ImageView(ctx).apply {
+                        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                    }
+                },
+                update = { iv ->
+                    if (iv.tag != avatarUrl) {
+                        iv.tag = avatarUrl
+                        iv.load(avatarUrl)
+                    }
+                },
+            )
+        } else {
+            Text(
+                name.take(1).ifBlank { "·" },
+                style = LinNasType.overline.copy(color = if (mine) lin.onPrimary else lin.primary),
+            )
+        }
     }
 }
 

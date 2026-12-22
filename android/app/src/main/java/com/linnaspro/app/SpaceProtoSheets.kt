@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +45,7 @@ import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
 import com.linnaspro.app.ui.space.SpaceArchive
+import com.linnaspro.app.ui.space.SpaceAvatar
 import com.linnaspro.app.ui.space.SpaceBottomSheet
 import com.linnaspro.app.ui.space.SpaceHomeTab
 import com.linnaspro.app.ui.space.SpaceConversation
@@ -449,52 +453,137 @@ internal fun showProtoStorageSheet(a: SpaceActivity) {
     }
 }
 
-/** 成员与在线设备:真实 peers + 会话成员快照。 */
+/** 成员与在线设备:真实 peers + 会话成员快照(头像、平台图标与 Web 对齐)。 */
 internal fun showProtoMembersSheet(a: SpaceActivity) {
     a.sheets.show {
         SpaceBottomSheet(a.getString(R.string.space_members_title), a.convTitleText, { a.sheets.dismiss() }) {
             val conv = a.conversations.firstOrNull { it.id == a.activeConv }
-            val rows = buildMemberRows(a, conv)
-            if (rows.isEmpty()) {
-                Text(a.getString(R.string.space_members_empty), style = LinNasType.overline.copy(color = LocalLinNasColors.current.textDim))
-            } else {
-                rows.forEach { (name, sub, status) ->
-                    SpaceSheetSection(name) {
-                        Text(sub, style = LinNasType.overline.copy(color = LocalLinNasColors.current.textDim))
-                        Text(status, style = LinNasType.overline.copy(color = if (status == a.getString(R.string.space_members_online)) LocalLinNasColors.current.success else LocalLinNasColors.current.textDim))
-                    }
+            val members = buildMemberRows(a, conv)
+            val devices = buildDeviceRows(a)
+            val lin = LocalLinNasColors.current
+            if (members.isEmpty() && devices.isEmpty()) {
+                Text(a.getString(R.string.space_members_empty), style = LinNasType.overline.copy(color = lin.textDim))
+            }
+            if (members.isNotEmpty()) {
+                SpaceSheetSection(a.getString(R.string.space_members_section)) {
+                    members.forEach { r -> MemberSheetRowView(a, r, isDevice = false) }
+                }
+            }
+            if (devices.isNotEmpty()) {
+                SpaceSheetSection(a.getString(R.string.space_devices_section)) {
+                    devices.forEach { r -> MemberSheetRowView(a, r, isDevice = true) }
                 }
             }
         }
     }
 }
 
-private fun buildMemberRows(a: SpaceActivity, conv: SpaceConversation?): List<Triple<String, String, String>> {
+private data class MemberSheetRow(
+    val name: String,
+    val sub: String,
+    val status: String,
+    val online: Boolean,
+    val avatarUrl: String,
+    val platform: String = "",
+)
+
+@Composable
+private fun MemberSheetRowView(a: SpaceActivity, r: MemberSheetRow, isDevice: Boolean) {
+    val lin = LocalLinNasColors.current
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (isDevice) {
+            val phone = spaceDeviceIsPhone(r.platform, r.name)
+            Box(
+                Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(lin.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(if (phone) R.drawable.ic_device_phone else R.drawable.ic_device_desktop),
+                    contentDescription = null,
+                    tint = lin.primary,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        } else {
+            SpaceAvatar(r.name, mine = false, avatarUrl = r.avatarUrl)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(r.name, style = LinNasType.bodySmall.copy(color = lin.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (r.sub.isNotBlank()) {
+                Text(r.sub, style = LinNasType.overline.copy(color = lin.textDim), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Text(
+            r.status,
+            style = LinNasType.overline.copy(color = if (r.online) lin.success else lin.textDim),
+            maxLines = 1,
+        )
+    }
+}
+
+private fun spaceDeviceIsPhone(platform: String, name: String): Boolean {
+    val p = platform.lowercase()
+    val n = name.lowercase()
+    return p.contains("android") || p.contains("ios") || p.contains("iphone") || p.contains("ipad") ||
+        n.contains("android") || n.contains("iphone") || n.contains("ipad")
+}
+
+private fun buildMemberRows(a: SpaceActivity, conv: SpaceConversation?): List<MemberSheetRow> {
     if (conv == null) return emptyList()
     val online = a.getString(R.string.space_members_online)
     val offline = a.getString(R.string.space_members_offline)
-    if (conv.isSelf) {
-        return a.peers.filter { it.self }.flatMap { peer ->
-            peer.devices.map { d ->
-                Triple(
-                    d.name.ifBlank { d.id },
-                    d.platform.ifBlank { d.id },
-                    if (d.online) online else offline,
-                )
+    return conv.members.map { member ->
+        val parsed = parseDeviceMember(member.key)
+        val peer = a.peers.firstOrNull { it.key == member.key || it.key == parsed?.first || it.name == member.name }
+        val device = peer?.devices?.firstOrNull { it.id == parsed?.second }
+        val isOnline = when {
+            peer == null -> false
+            parsed != null -> device?.online == true
+            else -> peer.devices.any { it.online }
+        }
+        MemberSheetRow(
+            name = member.name.ifBlank { member.key },
+            sub = peer?.name.orEmpty(),
+            status = if (isOnline) online else offline,
+            online = isOnline,
+            avatarUrl = peer?.avatarUrl.orEmpty(),
+        )
+    }
+}
+
+/** 在线互通设备:同一台物理设备可能登记在多个账号下(同名同平台),按名称 + 平台合并展示。 */
+private fun buildDeviceRows(a: SpaceActivity): List<MemberSheetRow> {
+    val online = a.getString(R.string.space_members_online)
+    val offline = a.getString(R.string.space_members_offline)
+    val byKey = LinkedHashMap<String, MemberSheetRow>()
+    val owners = HashMap<String, LinkedHashSet<String>>()
+    a.peers.forEach { peer ->
+        peer.devices.forEach { d ->
+            val name = d.name.ifBlank { d.id }
+            val phone = spaceDeviceIsPhone(d.platform, name)
+            val key = name.lowercase() + "|" + (if (phone) "phone" else "pc")
+            val prev = byKey[key]
+            val mergedOnline = (prev?.online ?: false) || d.online
+            byKey[key] = MemberSheetRow(
+                name = name,
+                sub = prev?.sub ?: d.platform.ifBlank { d.id },
+                status = if (mergedOnline) online else offline,
+                online = mergedOnline,
+                avatarUrl = "",
+                platform = prev?.platform ?: d.platform,
+            )
+            if (peer.name.isNotBlank()) {
+                owners.getOrPut(key) { LinkedHashSet() }.add(peer.name)
             }
         }
     }
-    return conv.members.map { member ->
-        val parsed = parseDeviceMember(member.key)
-        val peer = a.peers.firstOrNull { it.key == member.key || it.key == parsed?.first }
-        val device = peer?.devices?.firstOrNull { it.id == parsed?.second }
-        val status = when {
-            peer == null -> offline
-            parsed != null && device != null && device.online -> online
-            peer.devices.any { it.online } -> online
-            else -> offline
-        }
-        Triple(member.name.ifBlank { member.key }, peer?.name.orEmpty(), status)
+    return byKey.map { (key, row) ->
+        val own = owners[key].orEmpty().joinToString(" · ")
+        row.copy(sub = listOf(row.platform, own).filter { it.isNotBlank() }.joinToString(" · "))
     }
 }
 

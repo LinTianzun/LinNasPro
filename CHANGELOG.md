@@ -1,3 +1,13 @@
+## 服务端 2.0.37 / Web 2.5.98 / Android 2.4.121 vc332（2026-12-22）
+- **我的收藏列表缩略图修复**：`FavFolderShelf` 列表模式封面缩到 34px 时未重置合集拼贴网格（n2/n3/n4 仍多列），只显示首图被压成细条；`AggCard` 合集 n3 首图 `grid-row: span 2` 也在列表下覆盖；现列表下统一 `1fr` 单格并重置首图跨度。
+- **对话空间设备去重**：
+  - 服务端 `/api/space/peers`：设备管理登记 ID（sha256 派生 12 位）与消息里的原始设备 ID 经 `canonicalID` 归一（`did:` 去前缀、`ip:` 回退 UA 派生），当前设备优先代表 ID；同一平台已登记时过滤未登记的旧消息设备；跨账号同物理设备也按 canonical 去重。新增 `spaceDeviceAllowed` 让仅登记未发消息的设备可创建/更新设备会话。
+  - Web/Android 成员弹窗：同一物理设备跨账号（同名同平台）合并为一行，在线态取或，副标题展示归属账号；成员行展示真实账号头像，设备行按 Android/iOS/PC 显示手机/显示器图标。
+- **视频分享封面首帧**：未自定义封面时，单文件视频分享回退到自身；目录分享无图片时回退首段视频；`/api/share/{id}/cover` 对视频走缩略图抽帧（960px），公开页自动展示。修复 `filepath.Ext` 带点传给 `isVideoExt` 导致回退恒失败（实测 `/api/share/{id}` 回传 `cover` 且端点返回 200 image/jpeg）。
+- **合集根视图统一卡片**：根视图把顶层条目与展平文件包进单张 `.combo__sections--unified` 卡片，新增「合集条目」分组头，保留 `combo-entry-*` / `combo-flat-*` e2e 契约与上下顺序。
+- **消息行头像与平台图标**：Web `SpaceMessageRow` 头像按账号头像显示，无头像按发送平台（Android/iOS/PC）选手机/显示器图标；Android `SpaceChatScreen` 与成员弹窗接入 `SpacePeer.avatarUrl`（带令牌直链，Coil 加载）、平台图标与分组（会话成员 / 在线互通设备）。
+- 测试：`go test ./...` 全绿（新增 `TestSpacePeersDedupeAndRegistryDevices`）；Web Vitest 130 文件 / 1003 例通过（ComboView 行数守卫 1005≤1010）；Android `testDebugUnitTest` 全量通过（含 I18nGuard/TypographyGuard 等护栏）。
+
 ## 服务端 2.0.36 / Web 2.5.97 / Android 2.4.120 vc331（2026-12-22）
 - **合集下钻详情跟随选中条目**：`ComboView` 下钻目录、单击文件时把条目元信息推给右侧详情；`BrowseView.onComboPreview` 保留真实 `isDir`（此前硬编码为 `false`，导致下钻后详情停留在合集本身）。
 - **合集封面快捷入口**：合集卡片 ⋯ 菜单新增「更换封面」，独立 `CollectionCoverPicker.vue` 图片选择器（仅图片、单选），选中即 `collectionUpdate` 写回合集并刷新列表与选中行，不必再进合集管理弹窗。

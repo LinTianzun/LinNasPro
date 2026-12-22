@@ -478,13 +478,14 @@ internal fun JSONObject.toSpacePeerDevice(): SpacePeerDevice = SpacePeerDevice(
     online = optBoolean("online"),
 )
 
-internal fun JSONObject.toSpacePeer(): SpacePeer {
+internal fun JSONObject.toSpacePeer(client: LinNasProClient): SpacePeer {
     val arr = optJSONArray("devices") ?: JSONArray()
     return SpacePeer(
         key = optString("key"),
         name = optString("name"),
         self = optBoolean("self"),
         devices = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.toSpacePeerDevice() },
+        avatarUrl = client.urlOfAvatar(optString("avatarUrl")),
     )
 }
 
@@ -589,7 +590,7 @@ internal fun LinNasProClient.mkdirSpaceDropDir(dir: String): String {
 internal fun LinNasProClient.spacePeers(): List<SpacePeer> {
     val o = JSONObject(get("/api/space/peers"))
     val arr = o.optJSONArray("accounts") ?: o.optJSONArray("items") ?: JSONArray()
-    return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.toSpacePeer() }
+    return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.toSpacePeer(this) }
 }
 
 /** POST /api/space/conversations:新建单聊(kind=direct,1 个成员)或群聊(kind=group,>=2 个成员)。 */

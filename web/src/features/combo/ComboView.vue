@@ -866,7 +866,12 @@ async function deleteCombo() {
         :title="filter ? '没有匹配的条目' : kindFilter !== 'all' ? '这个分类下没有内容' : `${kindLabel}还是空的`"
         :hint="filter ? '换个关键词试试' : '在文件浏览里勾选文件或文件夹,加入这个' + kindLabel"
       />
-      <div v-else class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-entry-body">
+      <div v-else class="combo__sections" :class="{ 'combo__sections--unified': showFlat && kindFilter !== 'dir' && flatFilesView.length > 0 }">
+      <div v-if="showFlat && kindFilter !== 'dir' && flatFilesView.length > 0" class="combo__group-head" data-testid="combo-entry-group">
+        <span class="combo__group-title">合集条目 <small>{{ shown.length }} 项</small></span>
+        <span class="combo__group-hint">文件夹可继续下钻</span>
+      </div>
+      <div class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-entry-body">
         <div
           v-for="(e, ei) in shown"
           :key="e.vpath"
@@ -894,15 +899,7 @@ async function deleteCombo() {
           <LnCheck class="crow__check" :checked="selected.has(e.vpath)" :title="selected.has(e.vpath) ? '取消选择' : '选择'" @click.stop @change="toggleSelect(e.vpath)" />
           <span class="crow__ic" :data-kind="e.isDir ? 'dir' : fileKind(e.name)">
             <LnIcon v-if="!isGrid || !thumbOf(e.vpath, e.name)" :name="e.isDir ? 'folder' : fileIcon(e.name, false)" :size="17" />
-            <img
-              v-if="isGrid && thumbOf(e.vpath, e.name)"
-              class="crow__thumb"
-              :src="thumbOf(e.vpath, e.name)"
-              alt=""
-              loading="lazy"
-              decoding="async"
-              @error="hideThumb"
-            >
+            <img v-if="isGrid && thumbOf(e.vpath, e.name)" class="crow__thumb" :src="thumbOf(e.vpath, e.name)" alt="" loading="lazy" decoding="async" @error="hideThumb">
           </span>
           <button class="crow__main" type="button" :title="e.vpath" @click.stop="armOpen(e.vpath, () => open(e))" @dblclick.stop.prevent="commitOpen(e.vpath, () => open(e))">
             <span class="crow__nm">{{ e.name }}</span>
@@ -961,15 +958,7 @@ async function deleteCombo() {
               <LnCheck class="crow__check" :checked="selected.has(f.vpath)" :title="selected.has(f.vpath) ? '取消选择' : '选择'" @click.stop @change="toggleSelect(f.vpath)" />
               <span class="crow__ic" :data-kind="f.kind">
                 <LnIcon v-if="!isGrid || !thumbOf(f.vpath, f.name)" :name="fileIcon(f.name, false)" :size="17" />
-                <img
-                  v-if="isGrid && thumbOf(f.vpath, f.name)"
-                  class="crow__thumb"
-                  :src="thumbOf(f.vpath, f.name)"
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  @error="hideThumb"
-                >
+                <img v-if="isGrid && thumbOf(f.vpath, f.name)" class="crow__thumb" :src="thumbOf(f.vpath, f.name)" alt="" loading="lazy" decoding="async" @error="hideThumb">
               </span>
               <button
                 class="crow__main"
@@ -985,6 +974,7 @@ async function deleteCombo() {
           </div>
         </div>
       </template>
+      </div>
       </template>
     </template>
 

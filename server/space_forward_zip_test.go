@@ -212,6 +212,65 @@ func TestSpacePeersDeviceOnline(t *testing.T) {
 	}
 }
 
+// 2e) /api/space/peers 按设备管理归一化去重:同一台设备的历史消息 ID 与登记记录只出现一次;
+// 仅登记过、从未发过消息的设备也能出现在自己的设备列表里并用于创建设备会话。
+func TestSpacePeersDedupeAndRegistryDevices(t *testing.T) {
+	s := newConvTestServer(t)
+	alice := convSession(t, s, "alice")
+	akey := convKey(t, s, "alice")
+	convSend(t, s, alice, "", "seed-a", "dev-a")
+	convSend(t, s, alice, "", "seed-b", "dev-b")
+
+	// dev-b 在设备管理里登记过;dev-new 只在设备管理里登记、从未发过消息。
+	s.devices.record("192.168.1.10", "LinNasPro-Android/2.4.96 (RMX5010)", "RMX5010", "dev-b")
+	s.devices.record("192.168.1.20", "LinNasPro-Android/2.4.96 (23046RP50C)", "23046RP50C", "dev-new")
+
+	rec := convDo(t, alice, http.MethodGet, "/api/space/peers", nil, "dev-a", s.handleSpacePeers)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("拉取 peers 失败: %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Accounts []struct {
+			Self    bool `json:"self"`
+			Devices []struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"devices"`
+		} `json:"accounts"`
+	}
+	decodeJSON(t, rec, &out)
+	var self []string
+	for _, acc := range out.Accounts {
+		if !acc.Self {
+			continue
+		}
+		for _, d := range acc.Devices {
+			self = append(self, d.ID)
+		}
+	}
+	count := map[string]int{}
+	for _, id := range self {
+		count[id]++
+	}
+	if count["dev-b"] != 1 {
+		t.Fatalf("dev-b 应合并为一条(原始 ID 与登记 ID 不重复), got %v", self)
+	}
+	if count[deviceRegistryID("dev-b")] != 0 {
+		t.Fatalf("登记展示 ID 不应与已有消息设备重复出现, got %v", self)
+	}
+	if count["dev-new"] != 1 {
+		t.Fatalf("只登记未发消息的设备也应出现在我的设备里, got %v", self)
+	}
+
+	// 选择仅登记过的设备创建设备会话应成功,而不是报「设备尚未在使用对话空间」。
+	crec := convDo(t, alice, http.MethodPost, "/api/space/conversations",
+		map[string]any{"kind": "device", "members": []string{spaceDeviceMemberKey(akey, "dev-new")}, "title": "设备"},
+		"dev-a", s.handleSpaceCreateConversation)
+	if crec.Code != http.StatusOK {
+		t.Fatalf("用设备管理登记的设备创建设备会话失败: %d %s", crec.Code, crec.Body.String())
+	}
+}
+
 // attachToMessage 为某条消息造一条真实文件附件。
 func attachToMessage(t *testing.T, s *Server, owner string, seq int64, id, name, content string) {
 	t.Helper()
@@ -226,8 +285,8 @@ func attachToMessage(t *testing.T, s *Server, owner string, seq int64, id, name,
 	}
 }
 
-// 3) 转发:同 self 会话内转发,body 原样、reply_* 置空、附件字节复制到新路径、计入配额;
-//    非本人消息转发 403。
+//  3. 转发:同 self 会话内转发,body 原样、reply_* 置空、附件字节复制到新路径、计入配额;
+//     非本人消息转发 403。
 func TestSpaceForwardMessages(t *testing.T) {
 	s := newConvTestServer(t)
 	alice := convSession(t, s, "alice")

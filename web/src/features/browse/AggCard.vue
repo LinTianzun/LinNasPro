@@ -440,7 +440,8 @@ function setRoot(el: unknown): void {
 .aggcard--coll .aggcard__thumb--n3 { grid-template-columns: 1.3fr 1fr; grid-template-rows: repeat(2, minmax(0, 1fr)); }
 .aggcard--coll .aggcard__thumb--n3 .aggcard__img--tile:first-child { grid-row: span 2; }
 .aggcard--coll .aggcard__thumb--n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
-.aggcard--coll.aggcard--list .aggcard__thumb--collage { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+.aggcard--coll.aggcard--list .aggcard__thumb--collage { grid-template-columns: 1fr; grid-template-rows: 1fr; gap: 0; }
+.aggcard--coll.aggcard--list .aggcard__img--tile:first-child { grid-row: auto; grid-column: auto; }
 .aggcard__veil {
   position: absolute;
   inset: 0;

@@ -41,22 +41,50 @@ function accountKeyOf(memberKey: string): string {
 }
 const accountMap = computed(() => new Map(props.accounts.map((a) => [a.key, a])))
 
-/** 所有已知设备（peers 优先，旧服务端回落到抽屉传入的本账号设备）。 */
-const allDevices = computed<SpacePeerDevice[]>(() => {
-  const out: SpacePeerDevice[] = []
-  const seen = new Set<string>()
-  for (const a of props.accounts) {
-    for (const d of a.devices ?? []) {
-      const id = d.id || d.name
-      if (!id || seen.has(id)) continue
-      seen.add(id)
-      out.push(d)
+interface DevRow extends SpacePeerDevice {
+  /** 同名的多账号设备合并后展示归属账号,避免一行重复项堆叠。 */
+  owners: string
+}
+
+/** 所有已知设备（peers 优先，旧服务端回落到抽屉传入的本账号设备）。
+ *  同一台物理设备可能同时登记在多个账号下（同名同平台），弹窗按名称 + 平台合并展示。 */
+const allDevices = computed<DevRow[]>(() => {
+  const out: DevRow[] = []
+  const seenId = new Set<string>()
+  const pos = new Map<string, number>()
+  const ownersOf = new Map<string, Set<string>>()
+  const currentId = props.devices.find((d) => d.current)?.id || ''
+  const add = (d: SpacePeerDevice, owner: string) => {
+    const id = (d.id || d.name || '').trim()
+    if (!id || seenId.has(id)) return
+    seenId.add(id)
+    const name = (d.name || d.id || '').trim()
+    const key = `${name.toLowerCase()}|${platformOf(d)}`
+    if (!ownersOf.has(key)) ownersOf.set(key, new Set())
+    if (owner) ownersOf.get(key)!.add(owner)
+    const at = pos.get(key)
+    if (at !== undefined) {
+      const prev = out[at]
+      prev.online = prev.online || !!d.online || id === currentId
+      prev.lastSeen = Math.max(prev.lastSeen || 0, d.lastSeen || 0)
+      prev.owners = [...ownersOf.get(key)!].join('、')
+      return
     }
+    pos.set(key, out.length)
+    out.push({
+      id,
+      name,
+      platform: d.platform,
+      lastSeen: d.lastSeen || 0,
+      online: !!d.online || id === currentId,
+      owners: [...ownersOf.get(key)!].join('、'),
+    })
+  }
+  for (const a of props.accounts) {
+    for (const d of a.devices ?? []) add(d, a.name || '')
   }
   for (const d of props.devices) {
-    if (!d.id || seen.has(d.id)) continue
-    seen.add(d.id)
-    out.push({ id: d.id, name: d.name, platform: d.platform, lastSeen: 0, online: d.online })
+    add({ id: d.id || '', name: d.name || '', platform: d.platform || '', lastSeen: 0, online: d.online }, '')
   }
   return out
 })
@@ -115,7 +143,7 @@ function platformOf(d: { platform?: string }): 'android' | 'ios' | 'pc' {
           </span>
           <span class="mem__main">
             <b>{{ d.name }}</b>
-            <small>{{ platformOf(d) === 'android' ? 'Android 手机' : (platformOf(d) === 'ios' ? 'iOS 设备' : 'PC / Web') }}{{ d.id === currentDeviceId ? ' · 当前设备' : '' }}</small>
+            <small>{{ platformOf(d) === 'android' ? 'Android 手机' : (platformOf(d) === 'ios' ? 'iOS 设备' : 'PC / Web') }}{{ d.owners ? ` · ${d.owners}` : '' }}{{ d.id === currentDeviceId ? ' · 当前设备' : '' }}</small>
           </span>
           <span class="mem__state" :class="{ on: d.online }"><i></i>{{ d.online ? '在线' : '离线' }}</span>
         </div>

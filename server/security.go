@@ -648,7 +648,9 @@ func (s *Server) fallbackShareCover(sh *Share) (string, error) {
 		return "", err
 	}
 	if !fi.IsDir() {
-		if ShareCoverExts[strings.ToLower(filepath.Ext(full))] {
+		ext := strings.ToLower(filepath.Ext(full))
+		// 单文件分享是图片直接用自己;是视频则交给 handleShareCover 抽首帧当封面。
+		if ShareCoverExts[ext] || isVideoExt(strings.TrimPrefix(ext, ".")) {
 			return full, nil
 		}
 		return "", fmt.Errorf("单文件非图片")
@@ -662,7 +664,7 @@ func (s *Server) fallbackShareCover(sh *Share) (string, error) {
 		return "", err
 	}
 	type cand struct{ name, abs string }
-	var cands []cand
+	var images, videos []cand
 	for _, de := range des {
 		if strings.HasPrefix(de.Name(), ".") {
 			continue
@@ -671,15 +673,24 @@ func (s *Server) fallbackShareCover(sh *Share) (string, error) {
 		if s.excluded(lib, child) || s.inTrash(child) || de.IsDir() {
 			continue
 		}
-		if ShareCoverExts[strings.ToLower(filepath.Ext(de.Name()))] {
-			cands = append(cands, cand{de.Name(), child})
+		ext := strings.ToLower(filepath.Ext(de.Name()))
+		switch {
+		case ShareCoverExts[ext]:
+			images = append(images, cand{de.Name(), child})
+		case isVideoExt(strings.TrimPrefix(ext, ".")):
+			videos = append(videos, cand{de.Name(), child})
 		}
 	}
-	sort.Slice(cands, func(i, j int) bool { return strings.ToLower(cands[i].name) < strings.ToLower(cands[j].name) })
-	if len(cands) == 0 {
-		return "", fmt.Errorf("目录内无图片")
+	sort.Slice(images, func(i, j int) bool { return strings.ToLower(images[i].name) < strings.ToLower(images[j].name) })
+	if len(images) > 0 {
+		return images[0].abs, nil
 	}
-	return cands[0].abs, nil
+	// 没有图片时退回第一段视频,由 handleShareCover 用 ffmpeg 抽首帧展示。
+	sort.Slice(videos, func(i, j int) bool { return strings.ToLower(videos[i].name) < strings.ToLower(videos[j].name) })
+	if len(videos) > 0 {
+		return videos[0].abs, nil
+	}
+	return "", fmt.Errorf("目录内无图片或视频")
 }
 
 // handleShareCover GET /api/share/{id}/cover?pw= — 公开分享页的封面图。
@@ -710,6 +721,11 @@ func (s *Server) handleShareCover(w http.ResponseWriter, r *http.Request) {
 	abs, err := s.resolveShareCover(sh)
 	if err != nil {
 		writeErr(w, 404, "封面不存在")
+		return
+	}
+	// 视频分享 / 只有视频的目录:复用缩略图缓存管线抽一帧作封面(公开页无需登录)。
+	if isVideoExt(strings.TrimPrefix(strings.ToLower(filepath.Ext(abs)), ".")) {
+		s.serveThumbAbs(w, r, abs, 960)
 		return
 	}
 	f, err := os.Open(abs)
@@ -1040,4 +1056,3 @@ func (s *Server) handleSharePage(w http.ResponseWriter, r *http.Request) {
 	page = strings.ReplaceAll(page, "__NONCE__", nonce)
 	_, _ = w.Write([]byte(page))
 }
-

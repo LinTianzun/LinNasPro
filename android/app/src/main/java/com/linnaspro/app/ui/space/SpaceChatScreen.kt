@@ -558,6 +558,21 @@ private fun aDayLabel(sec: Long): String {
     }
 }
 
+private fun SpaceActivity.senderAvatarUrl(m: SpaceMessage): String {
+    val who = senderName(m).trim()
+    if (isMine(m)) return peers.firstOrNull { it.self }?.avatarUrl.orEmpty()
+    return peers.firstOrNull { it.name == who }?.avatarUrl
+        ?: peers.firstOrNull { it.key == who }?.avatarUrl
+        ?: ""
+}
+
+private fun spaceMessageIsPhone(m: SpaceMessage): Boolean {
+    val p = m.platform.lowercase()
+    val n = m.deviceName.lowercase()
+    return p.contains("android") || p.contains("ios") || p.contains("iphone") || p.contains("ipad") ||
+        n.contains("android") || n.contains("iphone") || n.contains("ipad")
+}
+
 @Composable
 private fun SpaceProtoMessageRow(a: SpaceActivity, m: SpaceMessage, searching: Boolean) {
     val lin = LocalLinNasColors.current
@@ -597,7 +612,7 @@ private fun SpaceProtoMessageRow(a: SpaceActivity, m: SpaceMessage, searching: B
             Spacer(Modifier.width(4.dp))
         }
         if (!mine) {
-            SpaceAvatar(a.senderName(m), mine = false)
+            SpaceAvatar(a.senderName(m), mine = false, avatarUrl = a.senderAvatarUrl(m))
             Spacer(Modifier.width(6.dp))
         }
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
@@ -682,6 +697,13 @@ private fun SpaceProtoMessageRow(a: SpaceActivity, m: SpaceMessage, searching: B
                 Text(a.senderName(m), style = LinNasType.overline.copy(color = lin.textDim), maxLines = 1)
                 if (m.deviceName.isNotBlank()) {
                     Spacer(Modifier.width(4.dp))
+                    Icon(
+                        painterResource(if (spaceMessageIsPhone(m)) R.drawable.ic_device_phone else R.drawable.ic_device_desktop),
+                        contentDescription = null,
+                        tint = if (mine) lin.primary else lin.success,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Spacer(Modifier.width(2.dp))
                     Text(
                         m.platform.ifBlank { m.deviceName },
                         style = LinNasType.overline.copy(color = if (mine) lin.primary else lin.success),
@@ -709,7 +731,7 @@ private fun SpaceProtoMessageRow(a: SpaceActivity, m: SpaceMessage, searching: B
         }
         if (mine) {
             Spacer(Modifier.width(6.dp))
-            SpaceAvatar(a.senderName(m), mine = true)
+            SpaceAvatar(a.senderName(m), mine = true, avatarUrl = a.senderAvatarUrl(m))
         }
     }
 }

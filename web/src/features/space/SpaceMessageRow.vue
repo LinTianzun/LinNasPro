@@ -16,6 +16,8 @@ const props = withDefaults(defineProps<{
   msg: SpaceMessage
   mine: boolean
   who: string
+  /** 发送者账号头像(来自账号资料);为空时回落到按发送平台渲染的图标。 */
+  senderAvatar?: string
   flash?: boolean
   selected?: boolean
   selectMode?: boolean
@@ -51,6 +53,7 @@ const props = withDefaults(defineProps<{
   mentionedMe: false,
   deliveryStatus: '',
   hiddenIds: () => new Set<string>(),
+  senderAvatar: '',
 })
 
 const emit = defineEmits<{
@@ -97,15 +100,22 @@ const quoteParts = computed(() => richTextParts(props.msg.replyText || '', props
 /** 已从落盘列表移除的附件不再渲染（记录按会话持久化，可撤销）。 */
 const visibleAtts = computed(() => (props.msg.attachments ?? []).filter((a) => !props.hiddenIds.has(a.id)))
 
-function deviceKind(): 'android' | 'pc' | '' {
+function deviceKind(): 'android' | 'ios' | 'pc' | '' {
   const p = (props.msg.platform || '').toLowerCase()
   if (p.includes('android')) return 'android'
+  if (p.includes('ios') || p.includes('iphone') || p.includes('ipad')) return 'ios'
   if (p.includes('web') || p.includes('pc') || p.includes('desktop') || p.includes('windows')) return 'pc'
   const n = (props.msg.deviceName || '').toLowerCase()
   if (n.includes('android') || n.includes('真我') || n.includes('手机')) return 'android'
+  if (n.includes('iphone') || n.includes('ipad') || n.includes('ios')) return 'ios'
   if (n.includes('chrome') || n.includes('web') || n.includes('pc')) return 'pc'
   return ''
 }
+/** 头像/平台图标按消息实际发送平台显示:同一账号从手机发显示手机,从电脑发显示电脑。 */
+const deviceIsMobile = computed(() => {
+  const k = deviceKind()
+  return k === 'android' || k === 'ios'
+})
 </script>
 
 <template>
@@ -125,7 +135,8 @@ function deviceKind(): 'android' | 'pc' | '' {
     </div>
 
     <div class="mrow__avatar" :title="`${who} · ${msg.deviceName || '设备'}`">
-      <LnIcon :name="mine ? 'monitor' : 'smartphone'" :size="15" />
+      <img v-if="senderAvatar" class="mrow__avatar-img" :src="senderAvatar" :alt="who" loading="lazy" decoding="async" />
+      <LnIcon v-else :name="deviceIsMobile ? 'smartphone' : 'monitor'" :size="15" />
     </div>
 
     <div class="mrow__body">
@@ -220,9 +231,9 @@ function deviceKind(): 'android' | 'pc' | '' {
 
       <div class="mrow__meta">
         <span>{{ who }}</span>
-        <span v-if="deviceKind()" class="mrow__device" :class="`mrow__device--${deviceKind()}`">
-          <LnIcon :name="deviceKind() === 'android' ? 'smartphone' : 'monitor'" :size="11" />
-          {{ msg.deviceName || (deviceKind() === 'android' ? 'Android' : 'PC') }}
+        <span v-if="deviceKind()" class="mrow__device" :class="`mrow__device--${deviceKind() === 'pc' ? 'pc' : 'android'}`">
+          <LnIcon :name="deviceIsMobile ? 'smartphone' : 'monitor'" :size="11" />
+          {{ msg.deviceName || (deviceIsMobile ? 'Android' : 'PC') }}
         </span>
         <span v-if="mentionedMe" class="mrow__mention-me">提及了我</span>
         <span>{{ fmtTime(msg.created) }}</span>
@@ -252,7 +263,8 @@ function deviceKind(): 'android' | 'pc' | '' {
 .mrow--select .mrow__check { opacity: 1; pointer-events: auto; }
 .mrow:hover .mrow__check { border-color: var(--l-primary); }
 .mrow--selected .mrow__check { background: var(--l-primary); border-color: var(--l-primary); color: var(--l-on-primary); }
-.mrow__avatar { width: 34px; height: 34px; border-radius: var(--radius-pill); display: flex; align-items: center; justify-content: center; flex: none; margin-top: 2px; border: 1px solid var(--l-outline); background: var(--l-surface-high); color: var(--l-primary); }
+.mrow__avatar { width: 34px; height: 34px; border-radius: var(--radius-pill); display: flex; align-items: center; justify-content: center; flex: none; margin-top: 2px; border: 1px solid var(--l-outline); background: var(--l-surface-high); color: var(--l-primary); overflow: hidden; }
+.mrow__avatar-img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .mrow--mine .mrow__avatar { background: var(--l-primary); color: var(--l-on-primary); border-color: transparent; }
 .mrow__body { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; position: relative; }
 .mrow--mine .mrow__body { align-items: flex-end; }

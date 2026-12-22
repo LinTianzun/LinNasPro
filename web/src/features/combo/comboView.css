@@ -278,6 +278,38 @@
 .combo__flat-title small { font-size: var(--fs-caption); font-weight: 400; color: var(--l-text-dim); }
 .combo__flat-hint { font-size: var(--fs-caption); color: var(--l-text-dim); white-space: nowrap; }
 .combo__flat-loading { display: flex; justify-content: center; padding: var(--sp-3); }
+/* 合集根视图:文件夹条目与展平文件合成一张列表卡,保留各自的分组头,避免两块卡片视觉重复。 */
+.combo__sections { display: flex; flex-direction: column; min-width: 0; }
+.combo__sections--unified {
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  overflow: hidden;
+}
+.combo__group-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
+  padding: 6px var(--sp-3);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
+  border-bottom: var(--stroke) solid var(--l-outline);
+}
+.combo__group-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--l-text); white-space: nowrap; }
+.combo__group-title small { font-size: var(--fs-caption); font-weight: 400; color: var(--l-text-dim); }
+.combo__group-hint { font-size: var(--fs-caption); color: var(--l-text-dim); white-space: nowrap; }
+.combo__sections--unified > .combo__body { border: 0; border-radius: 0; background: transparent; }
+.combo__sections--unified > .combo__flat {
+  margin: 0; padding: 0; gap: 0;
+  border-top: var(--stroke) solid var(--l-outline);
+}
+.combo__sections--unified > .combo__flat > .combo__flat-head {
+  padding: 6px var(--sp-3);
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
+  border-bottom: var(--stroke) solid var(--l-outline);
+}
+.combo__sections--unified > .combo__flat > .combo__body { border: 0; border-radius: 0; background: transparent; }
+.combo__sections--unified > .combo__body--grid,
+.combo__sections--unified > .combo__flat > .combo__body--grid { padding: var(--sp-3); background: transparent; }
 .combo__body {
   display: flex;
   flex-direction: column;

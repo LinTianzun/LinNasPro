@@ -244,6 +244,9 @@ function hideBrokenImage(e: Event): void {
 .favmain__grid.agg__grid--list .favfoldercard__thumb { aspect-ratio: auto; width: 34px; height: 34px; flex: none; border-radius: var(--radius-sm); }
 /* 列表模式只留首张封面(按 hero 类排除,不再用 nth-child——图标 svg 占第 1 个子元素会误伤首图)。 */
 .favmain__grid.agg__grid--list .favfoldercard__tile:not(.favfoldercard__tile--hero) { display: none; }
+/* 缩到 34px 后必须把封面拼贴退回成一格,否则 n2/n3/n4 仍保留多列网格,首图会被压成细条。 */
+.favmain__grid.agg__grid--list .favfoldercard__thumb--collage { grid-template-columns: 1fr; grid-template-rows: 1fr; gap: 0; }
+.favmain__grid.agg__grid--list .favfoldercard__tile--hero { grid-row: auto; grid-column: auto; }
 .favmain__grid.agg__grid--list .favfoldercard__veil,
 .favmain__grid.agg__grid--list .favfoldercard__badge { display: none; }
 .favmain__grid.agg__grid--list .favfoldercard__body { flex: 1; flex-direction: row; align-items: center; gap: 8px; padding: 0; }

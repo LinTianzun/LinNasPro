@@ -49,6 +49,7 @@ import {
 import { localDeviceId, localDeviceName } from '@/lib/device'
 import { toast, toastAction } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
 import {
   attachmentUrl,
   avTone,
@@ -88,6 +89,7 @@ const POLL_MS = 10000
 const SSE_RETRY_MS = 5000
 
 const app = useAppStore()
+const auth = useAuthStore()
 // 复制能力无外部依赖，提前初始化供批量动作与输入区共用。
 const { copyImageSupported, copyText, copyImage, copyMessage } = useSpaceClipboard()
 /** 本机浏览器设备 ID / 名称:用于把「自己发的」放右侧,对端发的放左侧。 */
@@ -164,6 +166,25 @@ function senderLabel(m: SpaceMessage): string {
 /** 消息落款：群聊/单聊显示「发送者名 · 设备名」，我的设备保持设备维度（纯逻辑在 spaceModel.ts）。 */
 function metaWho(m: SpaceMessage): string {
   return metaWhoFor(activeConv.value, m)
+}
+
+/** 消息头像跟随发送账号的资料头像;自己的消息优先用当前登录态(已带版本号破缓存)。 */
+function senderAvatar(m: SpaceMessage): string {
+  const who = (m.sender || '').trim()
+  if (!who) return ''
+  if (who === auth.username || (auth.displayName && who === auth.displayName)) {
+    return auth.avatarUrl || ''
+  }
+  const self = peerAccounts.value.find((a) => a.self)
+  if (self && who === self.name && self.avatarUrl) return self.avatarUrl
+  const direct = peerAccounts.value.find((a) => a.name === who || a.key === who)
+  if (direct?.avatarUrl) return direct.avatarUrl
+  const mem = activeConv.value?.members.find((x) => x.name === who || x.key === who)
+  if (mem) {
+    const acc = peerAccounts.value.find((a) => a.key === mem.key)
+    if (acc?.avatarUrl) return acc.avatarUrl
+  }
+  return ''
 }
 
 /** 成员 / 设备弹窗:会话成员 + 在线设备,落盘目录同屏展示。 */
@@ -1169,6 +1190,7 @@ onBeforeUnmount(() => {
                 :mine="isMine(m, myDeviceId, myDeviceName)"
                 :mentioned-me="mentionedMe(m)"
                 :who="metaWho(m)"
+                :sender-avatar="senderAvatar(m)"
                 :flash="flashSeq === m.seq"
                 :selected="selectedSeqs.includes(m.seq)"
                 :select-mode="selectMode"

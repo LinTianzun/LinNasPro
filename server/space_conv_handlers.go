@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-
 func (s *Server) accountName(key string) string {
 	key = strings.TrimSpace(key)
 	switch {
@@ -138,7 +137,7 @@ func (s *Server) handleSpaceCreateConversation(w http.ResponseWriter, r *http.Re
 				writeErr(w, http.StatusBadRequest, "设备会话成员必须是同一账号下的设备 (dev:<account>:<deviceID>)")
 				return
 			}
-			if !sp.accountDeviceExists(owner, did) {
+			if !s.spaceDeviceAllowed(r, owner, did) {
 				writeErr(w, http.StatusBadRequest, "该设备尚未在使用对话空间")
 				return
 			}
@@ -210,7 +209,7 @@ func (s *Server) handleSpaceUpdateConversation(w http.ResponseWriter, r *http.Re
 		}
 		if spaceMemIsDevice(m) {
 			acct, did, _ := spaceParseMember(m)
-			if acct != owner || !sp.accountDeviceExists(owner, did) {
+			if acct != owner || !s.spaceDeviceAllowed(r, owner, did) {
 				writeErr(w, http.StatusBadRequest, "该设备尚未在使用对话空间")
 				return
 			}
@@ -368,6 +367,25 @@ func (st *spaceStore) peerDevices() (map[string][]spacePeerDevice, error) {
 	return out, rows.Err()
 }
 
+// spaceDeviceAllowed 校验某个设备 ID 能否作为本账号的设备会话成员:
+// 当前请求设备、对话空间历史消息来源、设备管理里登记过的设备都算有效
+// (设备管理让「从未发过消息的设备」也能在新建会话里被选中)。
+func (s *Server) spaceDeviceAllowed(r *http.Request, owner, did string) bool {
+	if strings.TrimSpace(did) == "" {
+		return false
+	}
+	if cur := spaceDeviceOf(r); cur.ID == did {
+		return true
+	}
+	if s.devices != nil && s.devices.knownSpaceDevice(did) {
+		return true
+	}
+	if sp := s.spaceStore(); sp != nil && sp.accountDeviceExists(owner, did) {
+		return true
+	}
+	return false
+}
+
 // handleSpacePeers GET /api/space/peers — 可发起会话的账号与设备候选。
 func (s *Server) handleSpacePeers(w http.ResponseWriter, r *http.Request) {
 	sp := s.spaceStore()
@@ -408,9 +426,111 @@ func (s *Server) handleSpacePeers(w http.ResponseWriter, r *http.Request) {
 	if !seen[owner] {
 		out = append(out, spacePeerAccount{Key: owner, Name: s.accountName(owner), Self: true, Devices: devs[owner]})
 	}
-	// 确保当前设备出现在自己的设备列表里(即使它还没发过消息),带 deviceID/名称/平台,
-	// 供前端发起「同账号设备↔设备」会话时选择。
-	if cur := spaceDeviceOf(r); cur.ID != "" {
+	// 同一台物理设备在历史消息里可能留下不同的 ID(raw X-Device-Id / 设备管理展示 ID),
+	// 先按设备管理记录归一去重,避免「我的设备」与成员弹窗出现重复项。
+	cur := spaceDeviceOf(r)
+	if s.devices != nil {
+		regDevs := s.devices.peersDevices()
+		for i := range out {
+			ds := out[i].Devices
+			if !out[i].Self && len(ds) == 0 {
+				continue
+			}
+			type devEntry struct {
+				dev    spacePeerDevice
+				mapped bool
+			}
+			entries := make([]devEntry, 0, len(ds)+len(regDevs)+1)
+			pos := map[string]int{}
+			add := func(d spacePeerDevice, fromRegistry bool) {
+				if strings.TrimSpace(d.ID) == "" {
+					return
+				}
+				canon, ok := s.devices.canonicalID(d.ID)
+				key := canon
+				if !ok {
+					key = "raw:" + d.ID
+				}
+				if at, has := pos[key]; has {
+					e := &entries[at]
+					if e.dev.LastSeen < d.LastSeen {
+						e.dev.LastSeen = d.LastSeen
+					}
+					if d.Online {
+						e.dev.Online = true
+					}
+					if fromRegistry {
+						if d.Name != "" {
+							e.dev.Name = d.Name
+						}
+						if d.Platform != "" {
+							e.dev.Platform = d.Platform
+						}
+					}
+					e.mapped = e.mapped || ok
+					return
+				}
+				pos[key] = len(entries)
+				entries = append(entries, devEntry{dev: d, mapped: ok})
+			}
+			for _, d := range ds {
+				add(d, false)
+			}
+			if out[i].Self {
+				for _, rd := range regDevs {
+					add(rd, true)
+				}
+				// 确保当前设备出现在自己的设备列表里(即使它还没发过消息),
+				// 并优先用当前请求的原始 ID 作为代表,后续消息才能归到同一台设备。
+				if cur.ID != "" {
+					canon, ok := s.devices.canonicalID(cur.ID)
+					key := canon
+					if !ok {
+						key = "raw:" + cur.ID
+					}
+					name := cur.Name
+					if nm := s.devices.displayNameFor(cur.ID); nm != "" {
+						name = nm
+					}
+					nowDev := spacePeerDevice{ID: cur.ID, Name: name, Platform: cur.Platform, LastSeen: time.Now().Unix(), Online: true}
+					if at, has := pos[key]; has {
+						entries[at].dev = nowDev
+						entries[at].mapped = entries[at].mapped || ok
+					} else {
+						pos[key] = len(entries)
+						entries = append(entries, devEntry{dev: nowDev, mapped: ok})
+					}
+				}
+				// 设备管理已登记的平台上,未登记的旧消息设备视为历史遗留 ID(浏览器清过本地设备 ID 等),
+				// 不再单独列为一个「设备」;没有登记记录时保留消息设备作为回退来源。
+				regPlatforms := map[string]bool{}
+				for _, e := range entries {
+					if e.mapped && e.dev.Platform != "" {
+						regPlatforms[e.dev.Platform] = true
+					}
+				}
+				if len(regPlatforms) > 0 {
+					kept := entries[:0]
+					for _, e := range entries {
+						if !e.mapped && regPlatforms[e.dev.Platform] {
+							continue
+						}
+						kept = append(kept, e)
+					}
+					entries = kept
+				}
+			}
+			merged := make([]spacePeerDevice, 0, len(entries))
+			for _, e := range entries {
+				merged = append(merged, e.dev)
+			}
+			if merged == nil {
+				merged = []spacePeerDevice{}
+			}
+			out[i].Devices = merged
+		}
+	} else if cur.ID != "" {
+		// 没有设备管理(旧测试 / 精简启动)时只做当前设备补全与 ID 去重。
 		for i := range out {
 			if !out[i].Self {
 				continue
@@ -423,14 +543,8 @@ func (s *Server) handleSpacePeers(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if !found {
-				name := cur.Name
-				if s.devices != nil {
-					if nm := s.devices.displayNameFor(cur.ID); nm != "" {
-						name = nm
-					}
-				}
 				out[i].Devices = append([]spacePeerDevice{{
-					ID: cur.ID, Name: name, Platform: cur.Platform, LastSeen: time.Now().Unix(), Online: true,
+					ID: cur.ID, Name: cur.Name, Platform: cur.Platform, LastSeen: time.Now().Unix(), Online: true,
 				}}, out[i].Devices...)
 			}
 		}
@@ -438,25 +552,6 @@ func (s *Server) handleSpacePeers(w http.ResponseWriter, r *http.Request) {
 	for i := range out {
 		if out[i].Devices == nil {
 			out[i].Devices = []spacePeerDevice{}
-		}
-	}
-	// 设备管理里登记过、但还没在对话里发过消息的设备,也补进「我的设备」候选;
-	// 按设备 ID 去重,平台 / 在线状态以设备管理记录为准。
-	if s.devices != nil {
-		for i := range out {
-			if !out[i].Self {
-				continue
-			}
-			have := map[string]bool{}
-			for _, d := range out[i].Devices {
-				have[d.ID] = true
-			}
-			for _, rd := range s.devices.peersDevices() {
-				if !have[rd.ID] {
-					out[i].Devices = append(out[i].Devices, rd)
-					have[rd.ID] = true
-				}
-			}
 		}
 	}
 	// 设备管理里改过名(别名)后,「新建会话」里列出的设备也要显示别名 ——

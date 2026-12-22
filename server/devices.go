@@ -345,8 +345,56 @@ func (d *deviceRegistry) list() []map[string]any {
 	return out
 }
 
+// spaceIDFromUA 与 spaceDeviceOf 的兜底规则一致:没有 X-Device-Id 的客户端按规范化 UA 派生设备 ID。
+func spaceIDFromUA(ua string) string {
+	sum := sha256.Sum256([]byte("ua:" + canonicalUA(ua)))
+	return hex.EncodeToString(sum[:6])
+}
+
+// canonicalID 把对话空间里的设备 ID 归一为设备管理记录 ID。
+// 原始 X-Device-Id(dids 映射 / did: 归并键)、记录展示 ID 以及无上报 ID 的 UA 派生值
+// 都视为同一台物理设备,用于把历史消息里的旧 ID 与设备管理记录合并、避免重复。
+func (d *deviceRegistry) canonicalID(did string) (string, bool) {
+	did = strings.TrimSpace(did)
+	if did == "" {
+		return "", false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if key, ok := d.dids[did]; ok {
+		if rec, has := d.m[key]; has {
+			return rec.ID, true
+		}
+	}
+	if rec, ok := d.m["did:"+did]; ok {
+		return rec.ID, true
+	}
+	for _, rec := range d.m {
+		if rec.ID == did {
+			return rec.ID, true
+		}
+		if strings.HasPrefix(rec.Key, "ip:") && spaceIDFromUA(rec.UA) == did {
+			return rec.ID, true
+		}
+	}
+	if _, ok := d.meta[did]; ok {
+		return did, true
+	}
+	if _, ok := d.meta[deviceRegistryID(did)]; ok {
+		return deviceRegistryID(did), true
+	}
+	return "", false
+}
+
+// knownSpaceDevice 报告对话空间的某个设备 ID 是否已在设备管理里登记过。
+func (d *deviceRegistry) knownSpaceDevice(did string) bool {
+	_, ok := d.canonicalID(did)
+	return ok
+}
+
 // peersDevices 返回设备管理里登记过的设备(供对话空间新建会话补全候选),
-// 平台按 UA 推断;已被禁止的设备不列出,避免把封禁设备再推进会话选择。
+// 设备 ID 用对话空间可识别的原始 X-Device-Id(没有上报时回退 UA 派生 ID),
+// 以便与历史消息里的 device_id、会话成员键保持一致;已被禁止的设备不列出。
 func (d *deviceRegistry) peersDevices() []spacePeerDevice {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -354,19 +402,26 @@ func (d *deviceRegistry) peersDevices() []spacePeerDevice {
 	out := make([]spacePeerDevice, 0, len(d.m))
 	seen := map[string]bool{}
 	for _, v := range d.m {
-		if v.ID == "" || seen[v.ID] {
+		if v.ID == "" {
 			continue
 		}
 		if m, ok := d.meta[v.ID]; ok && m.Blocked {
 			continue
 		}
-		seen[v.ID] = true
+		sid := strings.TrimPrefix(v.Key, "did:")
+		if sid == "" || sid == v.Key {
+			sid = spaceIDFromUA(v.UA)
+		}
+		if seen[sid] {
+			continue
+		}
+		seen[sid] = true
 		name := v.Name
 		if m, ok := d.meta[v.ID]; ok && m.Alias != "" {
 			name = m.Alias
 		}
 		out = append(out, spacePeerDevice{
-			ID:       v.ID,
+			ID:       sid,
 			Name:     name,
 			Platform: spacePlatform(v.UA),
 			LastSeen: v.Last,

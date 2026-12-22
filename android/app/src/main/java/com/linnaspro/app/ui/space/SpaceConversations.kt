@@ -23,6 +23,8 @@ data class SpacePeer(
     val name: String,
     val self: Boolean,
     val devices: List<SpacePeerDevice> = emptyList(),
+    /** 账号头像直链(带令牌的绝对地址);未设置头像为空串。 */
+    val avatarUrl: String = "",
 )
 
 /** 会话成员快照;isMe 标记「就是当前登录账号」。 */

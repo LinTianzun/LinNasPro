@@ -426,7 +426,7 @@ internal fun LinNasProClient.login(username: String, password: String): LoginRes
 /** GET /api/auth/me → MeResp(未登录时 username 为空)。 */
 /** GET /api/auth/me → MeResp(未登录时 username 为空)。 */
 /** 把服务端返回的头像相对路径转成带令牌的绝对直链。 */
-private fun LinNasProClient.urlOfAvatar(raw: String): String {
+internal fun LinNasProClient.urlOfAvatar(raw: String): String {
     if (raw.isBlank()) return ""
     val q = raw.substringAfter('?', "")
     val params = q.split('&').mapNotNull { part ->

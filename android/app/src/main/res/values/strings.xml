@@ -2398,6 +2398,8 @@
     <string name="space_members_offline">离线</string>
     <string name="space_members_current">当前设备</string>
     <string name="space_members_empty">暂无成员信息</string>
+    <string name="space_members_section">会话成员</string>
+    <string name="space_devices_section">在线互通设备</string>
     <string name="space_storage_title">落盘信息</string>
     <string name="space_storage_dir">附件自动落盘目录</string>
     <string name="space_storage_recent">近期文件 (%1$d)</string>

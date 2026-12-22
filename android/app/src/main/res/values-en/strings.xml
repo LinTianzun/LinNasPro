@@ -2398,6 +2398,8 @@
     <string name="space_members_offline">Offline</string>
     <string name="space_members_current">This device</string>
     <string name="space_members_empty">No member information</string>
+    <string name="space_members_section">Conversation members</string>
+    <string name="space_devices_section">Online devices</string>
     <string name="space_storage_title">Drop info</string>
     <string name="space_storage_dir">Attachment drop directory</string>
     <string name="space_storage_recent">Recent files (%1$d)</string>
