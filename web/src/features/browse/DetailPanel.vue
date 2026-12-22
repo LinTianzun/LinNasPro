@@ -10,6 +10,7 @@ import type { OverviewResp } from '@/api/modules/storage'
 import { fileIcon, fileKind, fileTypeLabel, fmtInt, fmtSize, fmtTime } from '@/lib/format'
 import type { DetailTag } from './useDetailPanel'
 import type { AggAction, AggRow } from './agg'
+import AggStatusTag from './AggStatusTag.vue'
 
 type LibInfo = OverviewResp['libs'][number]
 
@@ -92,6 +93,29 @@ function hideBrokenImage(e: Event): void {
   const el = e.target as HTMLImageElement | null
   if (el) el.style.display = 'none'
 }
+
+/** 分享专属视图:链接 / 状态标 / 访问下载统计 / 有效期。 */
+type ShareTone = 'neutral' | 'ok' | 'warn' | 'urgent' | 'info'
+const shareMeta = computed(() => props.aggRow?.share || null)
+const shareFullUrl = computed(() => {
+  const u = props.aggRow?.url || ''
+  if (!u) return ''
+  return typeof location === 'undefined' ? u : `${location.origin}${u}`
+})
+function shareToneOf(c: string): ShareTone {
+  if (c === '已失效' || c === '已停用') return 'urgent'
+  if (c === '禁下载') return 'warn'
+  if (c === '口令' || c === '一次性') return 'info'
+  return 'ok'
+}
+function shareIconOf(tone: ShareTone): string {
+  return tone === 'ok' ? 'check' : tone === 'info' ? 'key' : tone === 'urgent' ? 'alert' : 'info'
+}
+const shareRemaining = computed(() => {
+  const s = shareMeta.value
+  if (!s) return '—'
+  return s.remaining < 0 ? '不限' : `${s.remaining} 次`
+})
 </script>
 
 <template>
@@ -192,12 +216,30 @@ function hideBrokenImage(e: Event): void {
         <div
           class="dpanel__prev"
           :class="[
-            aggCoversShown.length
-              ? `dpanel__prev--collage dpanel__prev--n${aggCoversShown.length}`
-              : { 'dpanel__prev--dir': aggRow.isDir },
+            shareMeta
+              ? 'dpanel__prev--share'
+              : aggCoversShown.length
+                ? `dpanel__prev--collage dpanel__prev--n${aggCoversShown.length}`
+                : { 'dpanel__prev--dir': aggRow.isDir },
           ]"
         >
-          <template v-if="aggCoversShown.length">
+          <!-- 分享详情预览:渐变底色 + 链接瓦片 + 左上状态标,不加载任意缩略图 -->
+          <template v-if="shareMeta">
+            <span class="dpanel__foldertile dpanel__foldertile--share">
+              <LnIcon :name="aggRow.isDir ? 'folder' : 'link'" :size="34" />
+            </span>
+            <span class="dpanel__sharetags">
+              <AggStatusTag
+                v-for="c in (aggRow.chips || []).slice(0, 2)"
+                :key="c"
+                :label="c"
+                :tone="shareToneOf(c)"
+                :icon="shareIconOf(shareToneOf(c))"
+              />
+            </span>
+            <span class="dpanel__shareurl" :title="aggRow.url">{{ aggRow.url || '/s/' }}</span>
+          </template>
+          <template v-else-if="aggCoversShown.length">
             <img
               v-for="(u, i) in aggCoversShown"
               :key="`${u}-${i}`"
@@ -216,23 +258,71 @@ function hideBrokenImage(e: Event): void {
         </div>
       </div>
       <div class="dpanel__name2" :title="aggRow.name">{{ aggRow.name }}</div>
-      <dl class="dpanel__card">
-        <div>
-          <dt>类型</dt>
-          <dd>{{ aggRow.favFolder ? '收藏夹' : aggRow.collection ? '合集' : aggRow.isDir ? '文件夹' : fileTypeLabel(aggRow.name) }}</dd>
+
+      <!-- 分享专属:分享链接 + 状态 chips + 三格统计 -->
+      <template v-if="shareMeta">
+        <div v-if="shareFullUrl" class="dpanel__sharelink">
+          <span class="dpanel__sharelink-t" :title="shareFullUrl">{{ shareFullUrl }}</span>
+          <button class="dpanel__sharelink-btn" type="button" title="复制链接" aria-label="复制链接" data-testid="detail-share-copy" @click="emit('aggAction', 'copy')">
+            <LnIcon name="copy" :size="14" />
+          </button>
         </div>
-        <div v-if="aggRow.favFolder || aggRow.collection"><dt>包含</dt><dd>{{ fmtInt(aggRow.count ?? 0) }} 项内容</dd></div>
-        <div v-if="aggRow.collection && aggRow.missingCount"><dt>失效</dt><dd>{{ fmtInt(aggRow.missingCount) }} 项</dd></div>
-        <div v-if="!aggRow.favFolder && !aggRow.collection && aggRow.size"><dt>大小</dt><dd>{{ fmtSize(aggRow.size) }}</dd></div>
-        <div v-if="aggRow.libName"><dt>存储库</dt><dd>{{ aggRow.libName }}</dd></div>
-        <div v-if="aggRow.path"><dt>路径</dt><dd class="dpanel__path" :title="aggRow.path">{{ aggRow.path }}</dd></div>
-        <div v-if="aggRow.time"><dt>{{ aggRow.favFolder || aggRow.collection ? '更新' : '时间' }}</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
+        <div class="dpanel__sharechips">
+          <AggStatusTag
+            v-for="c in aggRow.chips || []"
+            :key="c"
+            :label="c"
+            :tone="shareToneOf(c)"
+            :icon="shareIconOf(shareToneOf(c))"
+          />
+        </div>
+        <div class="dpanel__sharestats" data-testid="detail-share-stats">
+          <div class="dpanel__sharestat">
+            <b>{{ shareMeta.visits }}</b>
+            <span>访问</span>
+          </div>
+          <div class="dpanel__sharestat">
+            <b>{{ shareMeta.downloads }}</b>
+            <span>下载</span>
+          </div>
+          <div class="dpanel__sharestat">
+            <b>{{ shareRemaining }}</b>
+            <span>剩余下载</span>
+          </div>
+        </div>
+      </template>
+
+      <dl class="dpanel__card">
+        <template v-if="shareMeta">
+          <div><dt>类型</dt><dd>{{ shareMeta.isDir ? '文件夹分享' : `文件分享 · ${fileTypeLabel(aggRow.name)}` }}</dd></div>
+          <div><dt>有效期</dt><dd>{{ shareMeta.expiresAt ? fmtTime(shareMeta.expiresAt) : '长期有效' }}</dd></div>
+          <div v-if="shareMeta.allowDownload && shareMeta.maxDownloads > 0">
+            <dt>下载上限</dt><dd>{{ shareMeta.maxDownloads }} 次</dd>
+          </div>
+          <div v-if="shareMeta.oneTime"><dt>单次链接</dt><dd>下载 1 次后失效</dd></div>
+          <div v-if="shareMeta.vpath"><dt>来源路径</dt><dd class="dpanel__path" :title="shareMeta.vpath">{{ shareMeta.vpath }}</dd></div>
+          <div v-if="aggRow.libName"><dt>存储库</dt><dd>{{ aggRow.libName }}</dd></div>
+          <div v-if="aggRow.time"><dt>创建于</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
+        </template>
+        <template v-else>
+          <div>
+            <dt>类型</dt>
+            <dd>{{ aggRow.favFolder ? '收藏夹' : aggRow.collection ? '合集' : aggRow.isDir ? '文件夹' : fileTypeLabel(aggRow.name) }}</dd>
+          </div>
+          <div v-if="aggRow.favFolder || aggRow.collection"><dt>包含</dt><dd>{{ fmtInt(aggRow.count ?? 0) }} 项内容</dd></div>
+          <div v-if="aggRow.collection && aggRow.missingCount"><dt>失效</dt><dd>{{ fmtInt(aggRow.missingCount) }} 项</dd></div>
+          <div v-if="!aggRow.favFolder && !aggRow.collection && aggRow.size"><dt>大小</dt><dd>{{ fmtSize(aggRow.size) }}</dd></div>
+          <div v-if="aggRow.libName"><dt>存储库</dt><dd>{{ aggRow.libName }}</dd></div>
+          <div v-if="aggRow.path"><dt>路径</dt><dd class="dpanel__path" :title="aggRow.path">{{ aggRow.path }}</dd></div>
+          <div v-if="aggRow.time"><dt>{{ aggRow.favFolder || aggRow.collection ? '更新' : '时间' }}</dt><dd>{{ fmtTime(aggRow.time) }}</dd></div>
+        </template>
       </dl>
       <div class="dpanel__grid">
         <LnBtn
           v-if="aggOpenLabel"
           variant="primary"
           size="sm"
+          :icon="shareMeta ? 'globe' : undefined"
           :block="!(aggActions || []).length"
           @click="emit('openAgg')"
         >{{ aggOpenLabel }}</LnBtn>
@@ -367,6 +457,62 @@ function hideBrokenImage(e: Event): void {
   color: var(--l-on-primary);
   box-shadow: var(--sh-2);
 }
+/* 分享详情:渐变预览 + 链接瓦片 + 状态标 + 链接框 + 三格统计 */
+.dpanel__prev--share {
+  background: var(--l-surface-high);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 18%, var(--l-surface)), var(--l-surface-high));
+  border-color: var(--l-outline);
+  border-color: color-mix(in srgb, var(--l-primary) 24%, var(--l-outline));
+}
+.dpanel__foldertile--share {
+  background: var(--l-primary);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 78%, #fff), var(--l-primary));
+}
+.dpanel__sharetags {
+  position: absolute; top: 8px; left: 8px; z-index: 1;
+  display: flex; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 16px);
+}
+.dpanel__shareurl {
+  position: absolute; left: 10px; right: 10px; bottom: 8px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
+  color: var(--l-text-dim); font-size: var(--fs-caption);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.dpanel__sharelink {
+  display: flex; align-items: center; gap: 6px; min-width: 0;
+  margin: 0 var(--sp-4) var(--sp-3); padding: 4px 6px 4px 10px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface-high));
+}
+.dpanel__sharelink-t {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--l-primary); font-size: var(--fs-caption); font-weight: 500;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.dpanel__sharelink-btn {
+  display: grid; place-items: center; flex: none; width: var(--icon-hit-sm); height: var(--icon-hit-sm);
+  padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent;
+  color: var(--l-text-dim); cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.dpanel__sharelink-btn:hover { color: var(--l-primary); background: var(--l-surface); }
+.dpanel__sharechips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 var(--sp-4) var(--sp-3); }
+.dpanel__sharestats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2);
+  margin: 0 var(--sp-4) var(--sp-3);
+}
+.dpanel__sharestat {
+  display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  padding: 8px 10px; border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md); background: var(--l-surface);
+}
+.dpanel__sharestat b {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--l-text); font-size: var(--fs-lg); font-weight: 700; line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.dpanel__sharestat span { color: var(--l-text-dim); font-size: var(--fs-xs); }
 .dpanel__play {
   position: absolute;
   display: grid;

@@ -90,6 +90,8 @@ import { askConfirm } from '@/lib/confirm'
 const CollectionPickModal = defineAsyncComponent(() => import('@/features/collection/CollectionPickModal.vue'))
 const FavFolderPickModal = defineAsyncComponent(() => import('@/features/favorites/FavFolderPickModal.vue'))
 const ShareCreateModal = defineAsyncComponent(() => import('@/features/shares/ShareCreateModal.vue'))
+const ShareCodeModal = defineAsyncComponent(() => import('@/features/shares/ShareCodeModal.vue'))
+const ShareQrModal = defineAsyncComponent(() => import('@/features/shares/ShareQrModal.vue'))
 const ZipPreviewModal = defineAsyncComponent(() => import('./ZipPreviewModal.vue'))
 import type { KindHit, LsEntry } from '@/api/modules/files'
 import { fileKind, fmtDateTime, fmtSize } from '@/lib/format'
@@ -578,6 +580,8 @@ function openAggRow(r: AggRow) {
     enterComboDrill('collection', r.key)
     return
   }
+  // 分享行:双击 / 主按钮 = 新窗口打开分享落地页(访问统计仍走「访问统计」动作)。
+  if (aggScope.value === 'shares') { openShareLanding(r); return }
   openAggStats(r)
 }
 
@@ -610,8 +614,8 @@ async function submitCollectionCreate() {
 const aggRowActions = computed<AggAction[]>(() => {
   if (!aggScope.value || !aggRow.value) return []
   const list = aggActionList(aggScope.value, aggRow.value)
-  // 合集详情的主按钮已是「打开合集」,动作网格里不再重复放一个同名按钮。
-  return aggScope.value === 'collections' ? list.filter((a) => a.key !== 'open') : list
+  // 合集 / 分享详情的主按钮已是「打开合集 / 打开分享页」,动作网格里不再重复放一个「打开」。
+  return aggScope.value === 'collections' || aggScope.value === 'shares' ? list.filter((a) => a.key !== 'open') : list
 })
 /** 合集详情的预览拼贴:显式封面或合集内前 4 张图片/视频条目(与列表卡片同一份候选)。 */
 const aggPreview = computed(() =>
@@ -630,7 +634,7 @@ const aggOpenLabel = computed(() => {
   switch (aggScope.value) {
     case 'favorites': return aggRow.value?.favFolder ? '打开收藏夹' : '打开'
     case 'collections': return '打开合集'
-    case 'shares': return '分享管理'
+    case 'shares': return aggRow.value?.url ? '打开分享页' : ''
     default: return ''
   }
 })
@@ -1243,7 +1247,7 @@ const {
   restoreOpen, restoreRows, openRestorePicker, restoreOriginal, restoreToChosen, doRestoreTrash,
   restoreAggRow, openAggStats,
   shareCodeOpen, shareCodeValue, shareCodeBusy, shareUrlPrefix,
-  shareQrOpen, shareQrTarget, shareQrSrc, submitShareCode,
+  shareQrOpen, shareQrTarget, shareQrSrc, submitShareCode, onShareCreated, openShareLanding,
   runAggAction, runAggRowAction, emptyTrash,
   collRenameOpen, collRenameId, collRenameName, onCollRenamed,
 } = useBrowseAggOps({
@@ -2422,35 +2426,13 @@ const showLoadMore = computed(
     <FavFolderPickModal v-if="lazySeen.has('favPick')" v-model:open="favPickOpen" :vpaths="favPickVPaths" />
 
     <!-- 改分享码(分享链接 /s/<code> 可自定义) -->
-    <LnModal v-if="lazySeen.has('shareCode')" v-model="shareCodeOpen" title="修改分享链接" width="440px">
-      <div class="sharecode">
-        <p class="sharecode__hint">
-          分享链接由自己定,便于记忆与分发。只能用 4~32 位字母、数字、<code>-</code> 或 <code>_</code>;留空恢复为系统生成的分享码。
-        </p>
-        <label class="sharecode__row">
-          <span class="sharecode__pre">{{ shareUrlPrefix }}</span>
-          <input v-model="shareCodeValue" class="sharecode__in" data-testid="share-code-input" spellcheck="false" maxlength="32" placeholder="例如 spring-2024">
-        </label>
-      </div>
-      <template #footer>
-        <LnBtn variant="ghost" @click="shareCodeOpen = false">取消</LnBtn>
-        <LnBtn variant="primary" :loading="shareCodeBusy" data-testid="share-code-ok" @click="submitShareCode">保存</LnBtn>
-      </template>
-    </LnModal>
+    <ShareCodeModal v-if="lazySeen.has('shareCode')" v-model:open="shareCodeOpen" v-model:value="shareCodeValue" :prefix="shareUrlPrefix" :busy="shareCodeBusy" @submit="submitShareCode" />
 
     <!-- 分享二维码:服务端按 id 出图,URL 不含分享码 -->
-    <LnModal v-if="lazySeen.has('shareQr')" v-model="shareQrOpen" title="分享二维码" width="360px">
-      <div class="shareqr">
-        <img v-if="shareQrSrc" class="shareqr__img" data-testid="share-qr-img" :src="shareQrSrc" alt="分享二维码" loading="lazy" decoding="async">
-        <p class="shareqr__hint">扫码直接打开分享链接 · {{ shareQrTarget?.name || '' }}</p>
-      </div>
-      <template #footer>
-        <LnBtn variant="ghost" @click="shareQrOpen = false">关闭</LnBtn>
-      </template>
-    </LnModal>
+    <ShareQrModal v-if="lazySeen.has('shareQr')" v-model:open="shareQrOpen" :src="shareQrSrc" :name="shareQrTarget?.name || ''" :url="shareQrTarget?.url || ''" />
 
     <!-- 分享当前条目 -->
-    <ShareCreateModal v-model:open="shareOpen" :vpath="shareTarget.vpath" :name="shareTarget.name" />
+    <ShareCreateModal v-model:open="shareOpen" :vpath="shareTarget.vpath" :name="shareTarget.name" @created="onShareCreated" />
 
     <!-- 归档预览 / 安全解压 -->
     <ZipPreviewModal v-if="lazySeen.has('zip')" v-model:open="zipOpen" :vpath="zipTarget.vpath" :name="zipTarget.name" @done="store.refresh()" />

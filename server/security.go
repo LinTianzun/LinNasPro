@@ -634,9 +634,15 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"needPassword": true, "name": sh.Name, "isDir": sh.IsDir})
 		return
 	}
-	// 访问统计:密码校验通过后记一次(含 IP 与截断 UA,供分享详情判断设备)。
-	s.shares.RecordVisitUA(sh.ID, clientIP(r), r.UserAgent())
-	s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionVisit, shareResultOK)
+	// ?p= 子路径:目录分享可逐级浏览子目录。
+	rel := r.URL.Query().Get("p")
+	// 访问统计只在打开分享根页面(?p 为空)时记录一次:目录内逐级下钻只是浏览行为,
+	// 不应把「访问次数」和最近访问明细刷成 N 次(此前每切一层子目录都会 +1)。
+	// 密码错误 / 已过期 / 已停用等异常访问仍按次记录,便于安全审计。
+	if rel == "" {
+		s.shares.RecordVisitUA(sh.ID, clientIP(r), r.UserAgent())
+		s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionVisit, shareResultOK)
+	}
 	resp := map[string]any{
 		"name": sh.Name, "isDir": sh.IsDir, "allowDownload": sh.AllowDownload,
 		"expiresAt": sh.ExpiresAt, "password": sh.PasswordHash != "",
@@ -649,11 +655,26 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 	if sh.OneTime {
 		resp["oneTime"] = true
 	}
+	if !sh.IsDir {
+		// 单文件分享:先确认目标文件仍存在,并回传大小 / 修改时间给落地页展示。
+		// 以前目标被删后仍返回 200,落地页会渲染一个永远 404 的死播放器。
+		full, err := s.shareAbs(sh, "")
+		if err != nil {
+			writeErr(w, 404, "分享的文件已不存在")
+			return
+		}
+		info, err := os.Stat(full)
+		if err != nil || info.IsDir() {
+			writeErr(w, 404, "分享的文件已不存在")
+			return
+		}
+		resp["size"] = info.Size()
+		resp["modTime"] = info.ModTime().Unix()
+	}
 	if sh.IsDir {
-		// ?p= 子路径:目录分享可逐级浏览子目录。必须走 shareAbs 的同一套
+		// 目录分享的 ?p= 子路径必须走 shareAbs 的同一套
 		// 校验(词法 Clean + withinRoot + realPathInRoot + Exclude/回收站/保险箱),
 		// 否则「完全隐藏」的子目录可借目录分享被读出。
-		rel := r.URL.Query().Get("p")
 		full, err := s.shareAbs(sh, rel)
 		if err != nil {
 			writeErr(w, 400, err.Error())
@@ -666,6 +687,10 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 		}
 		des, err := os.ReadDir(full)
 		if err != nil {
+			if os.IsNotExist(err) {
+				writeErr(w, 404, "分享的目录已不存在")
+				return
+			}
 			writeErr(w, 500, "读取目录失败")
 			return
 		}
@@ -771,6 +796,9 @@ func sharePageCSP(nonce string) string {
 func (s *Server) handleSharePage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	nonce := randHex(16)
 	w.Header().Set("Content-Security-Policy", sharePageCSP(nonce))
 	// 页面本身只作为静态壳,数据由同源 /api/share/{id} 拉取(便于密码/目录处理)。
@@ -779,195 +807,3 @@ func (s *Server) handleSharePage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(page))
 }
 
-const sharePageHTML = `<!doctype html><html lang="zh"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LinNasPro 分享</title>
-<style>
-/* 分享落地页：采用 LinNasPro 新 UI 设计语言（卡片式）。
-   色板按 data-theme 与 web/ 端 tokens.css 同源（10 套主题 + 跟随系统兜底），
-   圆角 / 间距 / 字体系统与 web/ 端 DESIGN.md 1.2-1.6 一致。 */
-:root{
-  color-scheme:light;
-  --ink:#F4F6FA; --surface:#FFFFFF; --surface-high:#ECEFF5; --outline:#DCE1EA;
-  --text:#12161C; --text-dim:#5A6472; --primary:#285BC8; --on-primary:#FFFFFF;
-  --radius-sm:8px; --radius-md:12px; --radius-lg:16px; --radius-pill:999px;
-  --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px;
-  --fs-sm:13px; --fs-md:15px; --fs-lg:17px;
-  --card-shadow:0 1px 3px rgba(0,0,0,.05);
-}
-/* ---- 主题 1:墨蓝(默认深色,跟随系统深色兜底) ---- */
-:root[data-theme='blue']{
-  color-scheme:dark;
-  --ink:#0B0D11; --surface:#14181F; --surface-high:#1C222C; --outline:#2A323E;
-  --text:#E9EDF5; --text-dim:#98A2B3; --primary:#6EA8FE; --on-primary:#071021;
-  --card-shadow:none;
-}
-/* ---- 主题 2:墨绿(深色) ---- */
-:root[data-theme='green']{
-  color-scheme:dark;
-  --ink:#06100C; --surface:#0E1A15; --surface-high:#15241D; --outline:#23352B;
-  --text:#E6F2EB; --text-dim:#8FA79A; --primary:#59D3A6; --on-primary:#04140D;
-  --card-shadow:none;
-}
-/* ---- 主题 3:琥珀(深色) ---- */
-:root[data-theme='amber']{
-  color-scheme:dark;
-  --ink:#100D08; --surface:#1A150E; --surface-high:#241D13; --outline:#3A2F22;
-  --text:#F4EDE1; --text-dim:#B3A491; --primary:#E7B368; --on-primary:#1A1206;
-  --card-shadow:none;
-}
-/* ---- 主题 4:青瓷(浅色) ---- */
-:root[data-theme='celadon']{
-  color-scheme:light;
-  --ink:#E8F1ED; --surface:#FFFFFF; --surface-high:#D9E8E1; --outline:#C6D9D1;
-  --text:#0E1A16; --text-dim:#4C615A; --primary:#2E7D6B; --on-primary:#FFFFFF;
-  --card-shadow:0 1px 3px rgba(0,0,0,.06);
-}
-/* ---- 主题 5:云白(浅色,默认) ---- */
-:root[data-theme='cloud']{
-  color-scheme:light;
-  --ink:#F4F6FA; --surface:#FFFFFF; --surface-high:#ECEFF5; --outline:#DCE1EA;
-  --text:#12161C; --text-dim:#5A6472; --primary:#285BC8; --on-primary:#FFFFFF;
-  --card-shadow:0 1px 3px rgba(0,0,0,.05);
-}
-/* ---- 主题 6:暖沙(浅色) ---- */
-:root[data-theme='sand']{
-  color-scheme:light;
-  --ink:#FAF6F1; --surface:#FFFFFF; --surface-high:#F1EADF; --outline:#E3D8C8;
-  --text:#1B1712; --text-dim:#6B6157; --primary:#A0521B; --on-primary:#FFFFFF;
-  --card-shadow:0 1px 3px rgba(0,0,0,.06);
-}
-/* ---- 主题 7:玫紫(深色) ---- */
-:root[data-theme='rose']{
-  color-scheme:dark;
-  --ink:#120B14; --surface:#1B1220; --surface-high:#251A2E; --outline:#38283F;
-  --text:#F1E8F5; --text-dim:#A791B0; --primary:#C08BD9; --on-primary:#160A1E;
-  --card-shadow:none;
-}
-/* ---- 主题 8:深湖(深色) ---- */
-:root[data-theme='teal']{
-  color-scheme:dark;
-  --ink:#07131A; --surface:#0E1D24; --surface-high:#152831; --outline:#24404C;
-  --text:#E3F2F5; --text-dim:#8AA9B2; --primary:#4FB8C9; --on-primary:#051219;
-  --card-shadow:none;
-}
-/* ---- 主题 9:丁香(浅色) ---- */
-:root[data-theme='lilac']{
-  color-scheme:light;
-  --ink:#F5F4FA; --surface:#FFFFFF; --surface-high:#ECEAF6; --outline:#D8D5EC;
-  --text:#1A1626; --text-dim:#605C74; --primary:#6C5CE7; --on-primary:#FFFFFF;
-  --card-shadow:0 1px 3px rgba(0,0,0,.05);
-}
-/* ---- 主题 10:桃粉(浅色) ---- */
-:root[data-theme='blush']{
-  color-scheme:light;
-  --ink:#FAF1F3; --surface:#FFFFFF; --surface-high:#F5E2E7; --outline:#E4C6CD;
-  --text:#241519; --text-dim:#6E5A5F; --primary:#C25E75; --on-primary:#FFFFFF;
-  --card-shadow:0 1px 3px rgba(0,0,0,.05);
-}
-*{box-sizing:border-box}
-body{margin:0;font-family:system-ui,"Segoe UI",Roboto,sans-serif;background:var(--ink);color:var(--text);min-height:100vh;-webkit-font-smoothing:antialiased}
-a{color:var(--primary)}
-.wrap{max-width:920px;margin:0 auto;padding:var(--sp-6) var(--sp-4) 60px}
-.head{display:flex;align-items:center;gap:12px;margin-bottom:var(--sp-6)}
-.logo{width:34px;height:34px;border-radius:var(--radius-sm);background:var(--primary);color:var(--on-primary);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px}
-.title{font-weight:700;font-size:var(--fs-lg);letter-spacing:.2px}
-.subtitle{color:var(--text-dim);font-size:var(--fs-sm);margin-top:2px}
-.card{background:var(--surface);border:1px solid var(--outline);border-radius:var(--radius-lg);padding:var(--sp-6);box-shadow:var(--card-shadow)}
-.name{font-size:var(--fs-lg);font-weight:600;word-break:break-all;margin-bottom:var(--sp-2)}
-.muted{color:var(--text-dim);font-size:var(--fs-sm);line-height:1.5}
-video,img{max-width:100%;border-radius:var(--radius-md);background:#000;display:block;margin-top:var(--sp-4)}
-audio{width:100%;margin-top:var(--sp-4)}
-.btn{display:inline-flex;align-items:center;gap:6px;background:var(--primary);color:var(--on-primary);border:0;border-radius:var(--radius-md);padding:10px 16px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;transition:filter .15s ease}
-.btn:hover{filter:brightness(.96)}
-.btn.ghost{background:var(--surface-high);color:var(--text);border:1px solid var(--outline)}
-.btn.ghost:hover{background:var(--outline)}
-input{background:var(--surface);border:1px solid var(--outline);color:var(--text);border-radius:var(--radius-md);padding:11px 14px;font:inherit;width:100%}
-input:focus{outline:2px solid var(--primary);outline-offset:-1px}
-.list{display:flex;flex-direction:column;gap:var(--sp-2);margin-top:var(--sp-4)}
-.item{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:var(--radius-md);background:var(--surface);border:1px solid var(--outline);text-decoration:none;color:inherit;transition:background .15s ease}
-.item:hover{background:var(--surface-high)}
-.ic{width:22px;text-align:center;opacity:.85;flex:none}
-.grow{flex:1;min-width:0;word-break:break-all}
-.sz{color:var(--text-dim);font-size:12px;white-space:nowrap}
-.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:var(--sp-4)}
-.crumb{color:var(--text-dim);font-size:var(--fs-sm);margin-bottom:var(--sp-3);word-break:break-all}
-.meta{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:var(--sp-3)}
-.chip{display:inline-flex;align-items:center;gap:4px;background:var(--surface-high);border:1px solid var(--outline);border-radius:var(--radius-pill);padding:4px 10px;font-size:12px;color:var(--text-dim)}
-.spin{display:inline-block;width:20px;height:20px;border:2px solid var(--outline);border-top-color:var(--primary);border-radius:50%;animation:sp 1s linear infinite;vertical-align:middle;margin-right:8px}
-@keyframes sp{to{transform:rotate(360deg)}}
-</style></head><body><div class="wrap">
-<div class="head"><div class="logo">L</div><div><div class="title">LinNasPro 分享</div><div class="subtitle">本地云盘 · 安全下载</div></div></div>
-<div id="app" class="card"><div class="muted"><span class="spin"></span>加载中…</div></div>
-</div>
-<script nonce="__NONCE__">
-const ID="__ID__";
-const app=document.getElementById("app");
-let pw=new URLSearchParams(location.search).get("pw")||"";
-function fmt(n){if(n==null)return"";const u=["B","KB","MB","GB","TB"];let i=0;while(n>=1024&&i<u.length-1){n/=1024;i++}return (n>=100||i===0?Math.round(n):n.toFixed(1))+" "+u[i]}
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function ext(n){const i=n.lastIndexOf(".");return i<0?"":n.slice(i+1).toLowerCase()}
-const VIDEO=["mp4","webm","mkv","mov","m4v","avi","flv","wmv","ts"];
-const AUDIO=["mp3","aac","m4a","flac","wav","ogg","opus"];
-const IMAGE=["jpg","jpeg","png","gif","webp","bmp","avif"];
-async function load(p){
-  const u="/api/share/"+ID+"?pw="+encodeURIComponent(pw)+(p?("&p="+encodeURIComponent(p)):"");
-  const r=await fetch(u); const d=await r.json();
-  if(d.needPassword){ askPw(); return; }
-  if(d.error){ app.innerHTML='<div class="muted">'+esc(d.error)+'</div>'; return; }
-  if(d.isDir){ renderDir(d,p||""); } else { renderFile(d,p||""); }
-}
-function askPw(){ app.innerHTML='<div class="name">需要密码</div><input id="pw" type="password" placeholder="请输入分享密码" autofocus><div class="row"><button class="btn" id="go">进入</button></div>'; document.getElementById("go").onclick=()=>{pw=document.getElementById("pw").value;load("");}; document.getElementById("pw").addEventListener("keydown",e=>{if(e.key==="Enter"){pw=e.target.value;load("")}}); }
-function q(pw0){return "pw="+encodeURIComponent(pw)+(pw0?"&p="+encodeURIComponent(pw0):"")}
-async function dl(p){
-  try{
-    const r=await fetch("/api/share/"+ID+"/ticket?"+q(p));
-    const d=await r.json();
-    if(d.error){alert(d.error);return;}
-    location.href=d.url;
-  }catch(e){alert("网络错误，请重试");}
-}
-function renderFile(d,p){
-  const e=ext(d.name); let media="";
-  const src="/api/share/"+ID+"/raw?"+q(p);
-  if(VIDEO.includes(e)) media='<video controls autoplay src="'+src+'"></video>';
-  else if(AUDIO.includes(e)) media='<audio controls src="'+src+'"></audio>';
-  else if(IMAGE.includes(e)) media='<img src="'+src+'">';
-  const isMedia=(VIDEO.includes(e)||AUDIO.includes(e)||IMAGE.includes(e));
-  let dl = d.allowDownload ? '<button class="btn" id="dlbtn">下载</button>' : '';
-  let open = isMedia ? '<a class="btn ghost" href="'+src+'" target="_blank">直接打开</a>' : '';
-  let limit='';
-  if(d.oneTime) limit='<span class="chip">单次链接：下载 1 次后失效</span>';
-  else if(d.maxDownloads>0) limit='<span class="chip">下载剩余 '+Math.max(0,d.remaining)+' / '+d.maxDownloads+' 次</span>';
-  let expire = d.expiresAt? '<span class="chip">有效期至 '+new Date(d.expiresAt*1000).toLocaleString()+'</span>' : '<span class="chip">长期有效</span>';
-  app.innerHTML='<div class="name">'+esc(d.name)+'</div>'+media+'<div class="row">'+open+dl+'</div><div class="meta">'+limit+expire+'</div>';
-  const b=document.getElementById("dlbtn"); if(b) b.onclick=()=>dl(p);
-}
-function renderDir(d,p){
-  let h='<div class="name">'+esc(d.name||"分享目录")+'</div>';
-  if(p){ h+='<div class="crumb">'+esc(p)+'</div>'; }
-  h+='<div class="muted">'+ (d.entries?d.entries.length:0)+' 项</div><div class="list">';
-  if(p){ const up=p.split("/").slice(0,-1).join("/"); h+='<a class="item" href="#" data-open="'+esc(up)+'"><span class="ic">↩</span><span class="grow">上一级</span></a>'; }
-  for(const it of (d.entries||[])){
-    const np=p?p+"/"+it.name:it.name;
-    if(it.isDir){ h+='<a class="item" href="#" data-open="'+esc(np)+'"><span class="ic">📁</span><span class="grow">'+esc(it.name)+'</span></a>'; }
-    else { h+='<a class="item" href="#" data-p="'+esc(np)+'"><span class="ic">📄</span><span class="grow">'+esc(it.name)+'</span><span class="sz">'+fmt(it.size)+'</span></a>'; }
-  }
-  h+='</div>'; app.innerHTML=h;
-  app.querySelectorAll("[data-open]").forEach(a=>{a.onclick=(ev)=>{ev.preventDefault();load(a.getAttribute("data-open")||"");};});
-  app.querySelectorAll("[data-p]").forEach(a=>{a.onclick=(ev)=>{ev.preventDefault();dl(a.getAttribute("data-p"));};});
-}
-/* 首帧主题预置(N-W-3 同源):读 localStorage 的 linnas_theme,与 web/ 端 tokens.css
-   的 10 套主题 + 跟随系统兜底保持一致;JS 前先设 data-theme,避免「先默认后主题」闪烁。
-   主题不在白名单则按系统深浅选 blue/cloud。 */
-(function(){
-  var t=null;
-  try{ t=localStorage.getItem('linnas_theme'); }catch(e){}
-  var dark=['blue','green','amber','rose','teal'];
-  var id;
-  if(t && t!=='system'){ id=t; }
-  else { id=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'blue':'cloud'; }
-  document.documentElement.dataset.theme=id;
-})();
-load("");
-</script></body></html>`

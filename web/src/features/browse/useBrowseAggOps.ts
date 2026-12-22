@@ -6,7 +6,7 @@ import { invalidateAggOffline } from './useAggScope'
 import { shareAccessSection } from '@/lib/shareAccess'
 import { trashDelete, trashEmpty, trashRestore } from '@/api/modules/trash'
 import { favoritesRemove } from '@/api/modules/favorites'
-import { sharesDelete, sharesUpdate, shareQrUrl, shareAccessLog } from '@/api/modules/shares'
+import { sharesDelete, sharesUpdate, shareQrUrl, shareAccessLog, type ShareCreateResult } from '@/api/modules/shares'
 import { collectionDelete } from '@/api/modules/collection'
 import type { LsEntry } from '@/api/modules/files'
 
@@ -201,11 +201,47 @@ export function useBrowseAggOps(deps: {
       const r = await sharesUpdate(shareCodeId.value, shareCodeValue.value.trim())
       shareCodeOpen.value = false
       toast(r.code ? `分享码已改为 ${r.code}` : '已恢复为默认分享码', 'ok')
+      // 先就地回写当前选中行(链接 / 字段),避免刷新未落定时详情面板与复制按钮仍是旧链接。
+      const nextUrl = r.url || aggRow.value?.url || ''
+      if (aggRow.value?.key === shareCodeId.value) {
+        aggRow.value = {
+          ...aggRow.value,
+          url: nextUrl,
+          share: aggRow.value.share ? { ...aggRow.value.share, url: nextUrl } : aggRow.value.share,
+          fields: (aggRow.value.fields || []).map((f) => (f.label === '链接' ? { ...f, value: nextUrl } : f)),
+        }
+      }
       await loadAgg({ force: true })
+      // 列表刷新后用新数据替换选中行,保证详情面板/后续操作与列表一致。
+      const fresh = aggRows.value.find((x) => x.key === shareCodeId.value)
+      if (fresh && aggRow.value?.key === shareCodeId.value) aggRow.value = fresh
     } catch (e) {
       toast(e instanceof Error ? e.message : '改分享码失败', 'err')
     } finally {
       shareCodeBusy.value = false
+    }
+  }
+
+  /** 打开分享落地页(新窗口):卡片「打开」/ 双击 / 详情主按钮共用。 */
+  function openShareLanding(r: AggRow): void {
+    if (!r.url) {
+      toast('该分享暂无可用链接', 'err')
+      return
+    }
+    window.open(`${location.origin}${r.url}`, '_blank', 'noopener')
+  }
+
+  /** 新建分享成功后:刷新分享列表、更新计数,并把新分享设为当前选中行(此前列表不会刷新)。 */
+  async function onShareCreated(r: ShareCreateResult): Promise<void> {
+    try {
+      invalidateAggOffline('shares')
+      await loadAgg({ force: true })
+      scheduleCounts()
+      const hit = aggRows.value.find((x) => x.key === r.id)
+      if (hit) aggRow.value = hit
+      toast(`分享链接已创建:${r.name}`, 'ok')
+    } catch {
+      /* 列表刷新失败不打断「创建成功」弹窗里的复制/二维码 */
     }
   }
 
@@ -227,7 +263,10 @@ export function useBrowseAggOps(deps: {
   async function runAggAction(r: AggRow, key: string) {
     switch (key) {
       case 'locate': await locateAggRow(r); break
-      case 'open': if (aggScope.value === 'collections') deps.onEnterCollection?.(r); break
+      case 'open':
+        if (aggScope.value === 'collections') deps.onEnterCollection?.(r)
+        else if (aggScope.value === 'shares') openShareLanding(r)
+        break
       case 'manage': if (aggScope.value === 'collections') deps.onManageCollection?.(r); break
       case 'rename': if (aggScope.value === 'collections') openCollectionRename(r); break
       case 'unfav': await unfavoriteAggRow(r); break
@@ -293,6 +332,7 @@ export function useBrowseAggOps(deps: {
     restoreAggRow, unfavoriteAggRow, copyAggText, openAggStats,
     shareCodeOpen, shareCodeId, shareCodeValue, shareCodeBusy, shareUrlPrefix, openShareCodeEditor,
     shareQrOpen, shareQrTarget, shareQrSrc, submitShareCode,
+    openShareLanding, onShareCreated,
     runAggAction, runAggRowAction, emptyTrash,
     collRenameOpen, collRenameId, collRenameName, openCollectionRename, onCollRenamed,
   }

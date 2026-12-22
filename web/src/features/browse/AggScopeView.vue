@@ -207,7 +207,8 @@ function isSelected(row: AggRow): boolean {
   gap: var(--sp-3);
   min-width: 0;
 }
-.agscope__grid--shares { --agg-col: 260px; }
+/* 分享卡片改版后与合集同档:封面区 + 名称 + 元信息 + 操作行,230px 起步可铺 3~4 列。 */
+.agscope__grid--shares { --agg-col: 230px; }
 /* 合集卡片与收藏夹卡片同宽同间距(212px):拼贴封面 + 名称 + 项数/更新时间一行放得下。 */
 .agscope__grid--collections { --agg-col: 212px; gap: var(--sp-4); }
 .agscope__cell { min-width: 0; }
@@ -254,9 +255,6 @@ function isSelected(row: AggRow): boolean {
   box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 75%, transparent);
 }
 .agscope__grid--list :deep(.aggcard--sel .aggcard__name) { color: var(--l-primary); font-weight: 600; }
-@media (max-width: 1200px) {
-  .agscope__grid--shares { grid-template-columns: 1fr; }
-}
 @media (max-width: 720px) {
   .agscope__grid { --agg-col: 132px; }
   .agscope__grid--collections { --agg-col: 150px; gap: var(--sp-3); }

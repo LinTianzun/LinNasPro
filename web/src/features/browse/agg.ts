@@ -46,6 +46,30 @@ export interface AggRow {
   chips?: string[]
   /** 卡片内联的键值行(分享:链接 / 有效期 / 下载 / 访问) */
   fields?: { label: string; value: string }[]
+  /** 分享专属元信息(仅 shares 范围):详情面板按分享专属版式展示链接/统计/有效期。 */
+  share?: AggShareMeta
+}
+
+/** 分享链接的专属元信息(由 shares 列表行折算而来,供详情面板与卡片使用)。 */
+export interface AggShareMeta {
+  id: string
+  url: string
+  isDir: boolean
+  vpath: string
+  hasPassword: boolean
+  allowDownload: boolean
+  oneTime: boolean
+  maxDownloads: number
+  downloads: number
+  /** -1 = 不限次数 */
+  remaining: number
+  /** 0 = 永久有效(Unix 秒) */
+  expiresAt: number
+  expired: boolean
+  disabled: boolean
+  visits: number
+  lastVisitAt: number
+  createdAt: number
 }
 
 /** 聚合行可执行的动作。视图层只负责渲染与转发,执行逻辑留在视图。 */
@@ -111,12 +135,15 @@ export function aggActionList(scope: AggScope, row: AggRow): AggAction[] {
         { key: 'revoke', label: '撤销合集', icon: 'trash', danger: true, group: '危险' },
       ]
     case 'shares':
+      // 分享闭环:打开分享页 / 复制链接 / 二维码 / 改分享码 / 访问统计 / 撤销分享。
+      // 链接是最常用的复制对象,没有 url 时(后端未返回)退化为复制名称。
       return [
-        // 链接是最常用的复制对象,没有 url 时(后端未返回)退化为复制名称。
-        { key: 'copy', label: row.url ? '复制链接' : '复制名称', icon: 'copy' },
-        { key: 'editlink', label: '改分享码', icon: 'edit' },
-        { key: 'stats', label: '访问统计', icon: 'chart' },
-        { key: 'revoke', label: '撤销分享', icon: 'x', danger: true },
+        ...(row.url ? [{ key: 'open', label: '打开分享页', icon: 'globe', group: '操作' }] : []),
+        { key: 'copy', label: row.url ? '复制链接' : '复制名称', icon: 'copy', group: '操作' },
+        { key: 'qr', label: '二维码', icon: 'grid', group: '操作' },
+        { key: 'editlink', label: '改分享码', icon: 'edit', group: '操作' },
+        { key: 'stats', label: '访问统计', icon: 'chart', group: '操作' },
+        { key: 'revoke', label: '撤销分享', icon: 'x', danger: true, group: '危险' },
       ]
   }
 }

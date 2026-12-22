@@ -240,10 +240,10 @@ test.describe('聚合范围一致性', () => {
     await expect(rows.filter({ hasText: '最近访问明细' }).first()).toContainText('最多 50 条')
     await page.keyboard.press('Escape')
 
-    // 详情面板:主操作(打开/分享管理)排在第一个
+    // 详情面板:主操作(打开分享页)排在第一个
     await page.locator('.sharecard__name').first().click()
     const firstAction = page.locator('.dpanel__grid .ln-btn').first()
-    await expect(firstAction).toContainText('分享管理')
+    await expect(firstAction).toContainText('打开分享页')
   })
 
   test('分享卡用统一卡片语法:图标区/状态标/一行元信息', async ({ page }) => {
