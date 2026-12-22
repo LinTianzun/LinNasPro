@@ -379,13 +379,20 @@ export function useBrowseAggOps(deps: {
     if (aggRow.value) void runAggAction(aggRow.value, key)
   }
 
-  /** 清空回收站(全部存储库),走统一确认框。 */
-  async function emptyTrash() {
-    const total = aggRows.value.length
-    if (!(await askConfirm({ title: '清空回收站', text: `将永久删除回收站里的 ${total} 项,无法恢复。`, confirmText: '清空' }))) return
+  /** 清空回收站:带 lib 时只清该库;确认文案用真实总数而不是当前页已加载条数。 */
+  async function emptyTrash(lib = '', total = 0) {
+    const n = total || aggRows.value.length
+    const libName = lib ? (railLibs.value.find((l) => l.id === lib)?.name || lib) : ''
+    const scopeText = lib ? `「${libName}」回收站里的 ${n} 项` : `回收站里的 ${n} 项`
+    const ok = await askConfirm({
+      title: lib ? `清空「${libName}」回收站` : '清空回收站',
+      text: `将永久删除${scopeText},无法恢复。`,
+      confirmText: lib ? '清空该库' : '清空',
+    })
+    if (!ok) return
     try {
-      const res = await trashEmpty('')
-      toast(`已清空回收站(${res?.count ?? total} 项)`, 'ok')
+      const res = await trashEmpty(lib)
+      toast(lib ? `已清空「${libName}」回收站(${res?.count ?? n} 项)` : `已清空回收站(${res?.count ?? n} 项)`, 'ok')
       await refreshAggAfterChange()
     } catch (e) {
       toast(e instanceof Error ? e.message : '清空回收站失败', 'err')

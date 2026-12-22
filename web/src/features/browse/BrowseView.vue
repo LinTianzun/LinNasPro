@@ -5,7 +5,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { useRoute, useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnCheck from '@/components/ui/LnCheck.vue'
-import LnSelect from '@/components/ui/LnSelect.vue'
 import BrowseRowMenu from './BrowseRowMenu.vue'
 import LnField from '@/components/ui/LnField.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -50,11 +49,9 @@ import { useVaultStore } from '@/stores/vault'
 import { useAppStore } from '@/stores/app'
 import { toast } from '@/stores/toast'
 import { formatAgo } from '@/lib/recentDirs'
-import { aggEmptyCopy } from './aggRows'
+import { aggEmptyCopy, type AggSortDir, type AggSortKey } from './aggRows'
 import { coverUrlOf, resetCollageBudget } from './useCover'
-import { TRASH_TIME_OPTIONS } from './trashFilter'
 import { selectedVPaths, summarizeBatchResult } from './aggBatch'
-import { remainHeader, remainText as trashRemain, remainTier, trashPolicyText as trashPolicy } from './trashPolicy'
 import type { SelBarAction } from './selBar'
 import { dirQueryOf, normalizeDirPath, sameQuery } from './browseRoute'
 import { useRecentDirs } from './useRecentDirs'
@@ -79,7 +76,7 @@ import AggScopeView from './AggScopeView.vue'
 import FavFolderShelf from './FavFolderShelf.vue'
 import AggCard from './AggCard.vue'
 import ShareCard from './ShareCard.vue'
-import TrashRow from './TrashRow.vue'
+import TrashScopeView from './TrashScopeView.vue'
 import ComboView from '@/features/combo/ComboView.vue'
 import CollectionManageDialog from '@/features/combo/CollectionManageDialog.vue'
 import CollectionRenameModal from '@/features/combo/CollectionRenameModal.vue'
@@ -878,13 +875,18 @@ function onAggCardMore(payload: { row: AggRow; event: MouseEvent }): void {
  */
 const trashRetentionDays = ref(0)
 
-function remainText(ts?: number): string {
-  return trashRemain(ts, trashRetentionDays.value)
-}
-/** 回收站策略说明文案:0 时说明不会自动清理,否则给出天数并指到设置页。 */
-const trashPolicyText = computed(() => trashPolicy(trashRetentionDays.value))
 function toggleTrashSel(key: string): void {
   aggSel.toggle(key)
+}
+/** 回收站「清除筛选」:库/时间/类型/关键词一并复位,与筛选条清除按钮同一口径。 */
+function clearTrashFilters(): void {
+  trashLib.value = ''
+  trashTime.value = 'all'
+  aggKind.value = 'all'
+  aggKeyword.value = ''
+}
+function onTrashSort(v: { key: AggSortKey; dir: AggSortDir }): void {
+  store.setPrefs({ sortKey: v.key, sortDir: v.dir })
 }
 async function restoreSelectedTrash() {
   openRestorePicker(aggViewRows.value.filter((r) => trashSel.value.has(r.key)))
@@ -1549,9 +1551,9 @@ const showLoadMore = computed(
           size="sm"
           icon="trash"
           data-testid="trash-empty"
-          @click="emptyTrash"
+          @click="emptyTrash(trashLib, aggTotal || aggRows.length)"
         >
-          清空回收站
+          {{ trashLib ? '清空该库回收站' : '清空回收站' }}
         </LnBtn>
       </div>
       <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
@@ -1852,92 +1854,39 @@ const showLoadMore = computed(
             </LnEmptyState>
           </template>
         </AggScopeView>
-        <!-- 回收站:共用外壳 + 专属 #before 表头 / #card 行槽。批量恢复沿用页头既有按钮,
-             不重复造 AggFilterBar 的 select-all;行勾选仍走同一个 aggSel。 -->
-        <div v-if="aggScope === 'trash'" class="trash" data-testid="trash-table">
-          <!-- 保留策略必须可见:倒计时按设置里的天数算,不写死;管理员可点进设置改。 -->
-          <p class="trash__policy" data-testid="trash-policy">
-            <LnIcon name="info" :size="13" />
-            <span>{{ trashPolicyText }}</span>
-            <RouterLink v-if="auth.isAdmin" class="trash__policy-link" :to="{ path: '/settings', query: { section: 'trash' } }">去设置修改</RouterLink>
-          </p>
-          <AggScopeView
-            scope="trash"
-            :rows="aggViewRows"
-            :loading="aggLoading"
-            :error="aggError"
-            @retry="loadAgg({ force: true })"
-            :mode="store.mode"
-            :selected="trashSel"
-            grid-class="agscope__grid--trash"
-            :empty-title="aggEmptyTitle"
-            :empty-hint="aggEmptyHint"
-            @select="onAggCardClick"
-            @filter="onAggFilter"
-            @kind="onAggKind"
-          >
-            <template #before>
-              <!-- 回收站专属筛选:库 + 删除时间。用原生 select,与 AggFilterBar 的排序 select 同一套视觉。 -->
-              <div class="trash__filters" data-testid="trash-filters">
-                <label class="trash__filter">
-                  <span>存储库</span>
-                  <LnSelect
-                    v-model="trashLib"
-                    data-testid="trash-lib-filter"
-                    title="按存储库筛选"
-                    :options="[{ value: '', label: '全部库' }, ...trashLibOptions.map((l) => ({ value: l.id, label: l.name }))]"
-                  />
-                </label>
-                <label class="trash__filter">
-                  <span>删除时间</span>
-                  <LnSelect
-                    v-model="trashTime"
-                    data-testid="trash-time-filter"
-                    title="按删除时间筛选"
-                    :options="TRASH_TIME_OPTIONS.map((o) => ({ value: o.key, label: o.label }))"
-                  />
-                </label>
-                <LnBtn
-                  v-if="hasTrashFilter"
-                  size="sm"
-                  variant="ghost"
-                  data-testid="trash-filter-reset"
-                  @click="trashLib = ''; trashTime = 'all'"
-                >清除筛选</LnBtn>
-                <span class="trash__filter-count">{{ aggViewRows.length }} 项</span>
-              </div>
-              <!-- 表头只放列名,且只在列表模式出现;网格模式是卡片,没有表头。 -->
-              <div v-if="store.mode === 'list'" class="trash__head">
-                <span />
-                <span>名称</span>
-                <span>大小</span>
-                <span>原位置</span>
-                <span>删除时间</span>
-                <span>{{ remainHeader(trashRetentionDays) }}</span>
-                <span />
-              </div>
-            </template>
-            <template #card="{ row }">
-              <TrashRow
-                :row="row"
-                :mode="store.mode"
-                :selected="trashSel.has(row.key)"
-                :current="aggRow?.key === row.key"
-                :remain="remainText(row.time)"
-                :tier="remainTier(row.time, trashRetentionDays)"
-                @toggle="toggleTrashSel"
-                @select="onAggCardClick"
-                @restore="restoreAggRow"
-                @purge="runAggAction($event, 'purge')"
-              />
-            </template>
-            <template #empty>
-              <LnEmptyState compact :icon="aggInfo.ic" :title="aggEmptyTitle" :hint="aggEmptyHint" class="agg__empty" data-testid="agg-empty">
-                <LnBtn v-if="aggEmptyCta" size="sm" variant="tonal" data-testid="agg-empty-cta" @click="runAggEmptyCta">{{ aggEmptyCta.label }}</LnBtn>
-              </LnEmptyState>
-            </template>
-          </AggScopeView>
-        </div>
+        <!-- 回收站:模板/样式/概览与表头都在 TrashScopeView,这里只做状态与事件转发。 -->
+        <TrashScopeView
+          v-if="aggScope === 'trash'"
+          :rows="aggViewRows"
+          :loading="aggLoading"
+          :error="aggError"
+          :mode="store.mode"
+          :selected="trashSel"
+          :current-key="aggRow?.key || ''"
+          :retention-days="trashRetentionDays"
+          :total="aggTotal"
+          :empty-title="aggEmptyTitle"
+          :empty-hint="aggEmptyHint"
+          :empty-cta="aggEmptyCta"
+          :trash-lib="trashLib"
+          :trash-time="trashTime"
+          :lib-options="trashLibOptions"
+          :filter-active="hasTrashFilter || aggKind !== 'all' || !!aggKeyword.trim()"
+          :sort-key="store.sortKey"
+          :sort-dir="store.sortDir"
+          :is-admin="auth.isAdmin"
+          @retry="loadAgg({ force: true })"
+          @select="onAggCardClick"
+          @toggle="toggleTrashSel"
+          @restore="restoreAggRow"
+          @purge="runAggAction($event, 'purge')"
+          @empty-cta="runAggEmptyCta"
+          @clear-filters="clearTrashFilters"
+          @reset-filters="clearTrashFilters"
+          @update:trash-lib="trashLib = $event"
+          @update:trash-time="trashTime = $event"
+          @sort="onTrashSort"
+        />
         <!-- 分享:共用外壳 + ShareCard 专属槽。封面策略=禁用(vpath 可能失效,零缩略图请求);
              复制链接 / 改分享码 / 访问统计 / 撤销与双击语义逐条保留。 -->
         <AggScopeView

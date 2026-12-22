@@ -1,10 +1,16 @@
 {
-  "versionName": "2.4.122",
-  "versionCode": 333,
-  "file": "linNasPro-2.4.122-release.apk",
-  "sha256": "e962966bfd6f35721888e74ead1df23ea2490ccc5dc9c46be16024d07cfdfe90",
-  "notes": "**修复 Android 手机 App 无法连接服务器（DHCP 换址后连接页成功、登录页却报「无法连接」）**：`LoginActivity.applySavedSession` 恢复加密会话时无条件把会话元数据里的旧 `baseUrl` 写回 `ServerConfig`，覆盖用户刚在连接页连上的新服务器地址；随后 `/api/auth/me` 仍请求旧 IP（如 PC 从 `192.168.10.2` 变成 `192.168.18.114`），服务端日志里只有新地址的健康检查、没有后续接口请求。现按服务器地址绑定会话：地址不一致时不复用旧会话、不覆盖当前地址，改由账号密码 / 指纹凭据重新登录并把新地址写回会话；`SessionRestore` 复用同一 `sessionBaseMatches` 判定。新增 `SessionBaseMatchTest`。",
+  "versionName": "2.4.123",
+  "versionCode": 334,
+  "file": "linNasPro-2.4.123-release.apk",
+  "sha256": "f1e6788a1d48120f61f9b4dcd38d83145d351fc26a4701a34ca21da7769627d3",
+  "notes": "**回收站全面优化（Web + Android 对齐）**：",
   "history": [
+    {
+      "version": "2.4.123",
+      "notes": [
+        "**回收站全面优化（Web + Android 对齐）**："
+      ]
+    },
     {
       "version": "2.4.122",
       "notes": [
@@ -106,15 +112,6 @@
         "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 984 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。",
         "**版本与发版**：服务端 **2.0.23**、Web **2.5.84**、Android **2.4.111（versionCode 322）**；产物 `release/linNasPro-server-2.0.23-windows-amd64.exe` 与 `release/linNasPro-2.4.111-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.23` 标签。",
         "**剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`SpaceConversations.vue` 882、`SearchView.vue` 896；Android `MainActivity.kt` 1114、`PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716；服务端 Go 文件内聚度高，优先级最低。"
-      ]
-    },
-    {
-      "version": "2.4.110",
-      "notes": [
-        "**大文件拆分第一批（纯重构，无行为变更）**：",
-        "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 982 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1177 例**全绿、`:app:lintDebug` 通过。",
-        "**版本与发版**：服务端 **2.0.22**、Web **2.5.83**、Android **2.4.110（versionCode 321）**；产物 `release/linNasPro-server-2.0.22-windows-amd64.exe` 与 `release/linNasPro-2.4.110-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.22` 标签。",
-        "**剩余大文件（后续可继续）**：Web `MediaView.vue` 2376、`StorageOverviewTab.vue` 2090、`OverviewView.vue` 1848、`SettingsPanel.vue` 1709、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`ZipPreviewModal.vue` 797、`SpaceConversations.vue` 882；Android `PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/FileTabController.kt` 1054、`ui/tabs/TransferTabController.kt` 839、`ui/storage/StorageScreen.kt` 973、`ui/player/PlayerSheetsController.kt` 831；服务端 Go 文件（`space_store.go` 1273、`api.go` 1204 等）内聚度高，优先级最低。"
       ]
     }
   ]

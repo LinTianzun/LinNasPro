@@ -582,63 +582,7 @@
 /* 分享栅格列宽已收进 AggScopeView:信息型卡用 260px,窄屏降到 220px,
    与收藏/合集的 180→132px 同一套密度规则。 */
 
-/* 回收站外壳:表头与 TrashRow 行槽共用 --trash-cols,避免两处列宽漂移。 */
-.trash {
-  --trash-cols: 34px minmax(0, 1.6fr) 86px minmax(0, 1.1fr) 132px 96px 168px;
-  background: var(--l-surface);
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-.trash :deep(.agscope__bar) { padding: var(--sp-2) var(--sp-3); }
-/* 保留策略提示条:回收站顶部一行,说明实际保留天数(来自设置),管理员可直接跳过去改。 */
-.trash__policy {
-  display: flex; align-items: center; gap: var(--sp-2);
-  margin: 0; padding: var(--sp-2) var(--sp-3);
-  font-size: var(--fs-xs); color: var(--l-text-dim);
-  border-bottom: var(--stroke) solid var(--l-outline);
-}
-.trash__policy-link { margin-left: auto; flex: none; color: var(--l-primary); text-decoration: none; }
-.trash__policy-link:hover { text-decoration: underline; }
-.trash__filters {
-  display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap;
-  padding: var(--sp-2) var(--sp-3); border-bottom: var(--stroke) solid var(--l-outline);
-}
-.trash__filter { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); color: var(--l-text-dim); }
-.trash__filter select { min-height: var(--icon-hit-sm); padding: 0 var(--sp-2); border-radius: var(--radius-md);
-  border: var(--stroke) solid var(--l-outline); background: var(--l-surface); color: var(--l-text); }
-.trash__filter :deep(.ln-select) { min-width: 108px; }
-.trash__filter-count { margin-left: auto; font-size: var(--fs-xs); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
-.trash :deep(.agscope__grid),
-.trash :deep(.agscope__grid--list) {
-  display: flex; flex-direction: column; gap: 0; padding: 0;
-  border: 0; border-radius: 0; background: transparent;
-}
-/* 网格模式:真·紧凑卡片栅格(列表模式仍走上面的表格行)。 */
-.trash :deep(.agscope__grid:not(.agscope__grid--list)) {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: var(--sp-3);
-  padding: var(--sp-3);
-}
-.trash :deep(.agscope__cell) { min-width: 0; }
-.trash__head {
-  display: grid; grid-template-columns: var(--trash-cols);
-  align-items: center; gap: var(--sp-2);
-  height: 38px; padding: 0 var(--sp-3);
-  border-bottom: var(--stroke) solid var(--l-outline);
-  background: var(--l-surface-high); font-size: var(--fs-xs); color: var(--l-text-dim);
-}
-.trash__check { display: inline-flex; align-items: center; justify-content: center; }
-.trash__check input { width: 15px; height: 15px; accent-color: var(--l-primary); cursor: pointer; }
-@media (max-width: 1200px) {
-  .trash { --trash-cols: 30px minmax(0, 1.6fr) 74px 120px 86px 150px; }
-  .trash__head > span:nth-child(4) { display: none; }
-}
-@media (max-width: 720px) {
-  .trash { --trash-cols: 28px minmax(0, 1fr) 84px 140px; }
-  .trash__head > span:nth-child(3), .trash__head > span:nth-child(4), .trash__head > span:nth-child(5) { display: none; }
-}
+/* 回收站外壳/策略卡/筛选条/表头/卡片样式已随 TrashScopeView.vue 迁出,这里不再保留。 */
 
 /* 合集内容弹窗 */
 .collview {

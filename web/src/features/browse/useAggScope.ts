@@ -13,11 +13,11 @@ import { collectionsListPage } from '@/api/modules/collection'
 import { sharesListPage } from '@/api/modules/shares'
 import { trashListPage } from '@/api/modules/trash'
 import { fmtTime } from '@/lib/format'
-import { filterAggRows, filterCollectionRows, sortAggRows, type AggFilterKind } from './aggRows'
+import { filterAggRows, filterCollectionRows, sortAggRows, sortTrashRows, type AggFilterKind } from './aggRows'
 import { OfflineCache } from '@/lib/offlineCache'
 import { shouldUseCache } from '@/lib/offlineState'
 import { markCacheServed } from '@/api/offline'
-import { filterTrashRowsSince, trashLibs, trashTimeSince, type TrashTimeRange } from './trashFilter'
+import { filterTrashRowsSince, trashTimeSince, type TrashTimeRange } from './trashFilter'
 import type { AggRow, AggScope } from './agg'
 import type { OverviewResp } from '@/api/modules/storage'
 
@@ -107,8 +107,11 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
   /** 收藏夹小节折叠态(仅视图状态,不持久化——刷新后默认展开,避免用户以为收藏夹丢了)。 */
   const favFoldersCollapsed = ref(false)
 
-  /** 聚合行也吃同一套排序偏好(规则见 aggRows.sortAggRows)。 */
-  const aggBaseRows = computed(() => sortAggRows(aggRows.value, store.sortKey, store.sortDir))
+  const aggBaseRows = computed(() =>
+    scope.value === 'trash'
+      ? sortTrashRows(aggRows.value, store.sortKey, store.sortDir)
+      : sortAggRows(aggRows.value, store.sortKey, store.sortDir),
+  )
   /** R03/R04:类型 + 关键词过滤状态。筛选条只改这两个 ref,不改动后端数据。 */
   const aggKind = ref<AggFilterKind>('all')
   const aggKeyword = ref('')
@@ -160,8 +163,22 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
       ? filterTrashRowsSince(rows, trashLib.value, trashSince.value)
       : rows
   })
-  /** 下拉只列实际有回收站内容的库,避免空选项。 */
-  const trashLibOptions = computed(() => trashLibs(aggRows.value).map((id) => ({ id, name: libNameOf(id) })))
+  /**
+   * 下拉只列实际有回收站内容的库:跨筛选累计见过的库,避免选了 lib1 后
+   * 服务端只回 lib1 的行、下拉跟着塌成只剩 lib1 而无法直接切到别的库。
+   */
+  const trashKnownLibs = ref<string[]>([])
+  function rememberTrashLibs(rows: AggRow[]): void {
+    if (!rows.some((r) => r.lib && !trashKnownLibs.value.includes(r.lib))) return
+    const seen = new Set(trashKnownLibs.value)
+    for (const r of rows) if (r.lib) seen.add(r.lib)
+    trashKnownLibs.value = Array.from(seen).sort()
+  }
+  const trashLibOptions = computed(() => {
+    const seen = new Set(trashKnownLibs.value)
+    if (trashLib.value) seen.add(trashLib.value)
+    return Array.from(seen).sort().map((id) => ({ id, name: libNameOf(id) }))
+  })
   function onAggKind(k: AggFilterKind): void {
     aggKind.value = k
   }
@@ -264,6 +281,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
         vpath: t.origPath,
       }))
       total = p.total ?? rows.length
+      rememberTrashLibs(rows)
     } else if (sc === 'collections') {
       const p = await collectionsListPage(page)
       rows = (p.items || []).map((c) => {

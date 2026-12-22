@@ -7,6 +7,7 @@ import {
   filterAggRows,
   filterCollectionRows,
   sortAggRows,
+  sortTrashRows,
   type AggRowLike,
 } from './aggRows'
 
@@ -42,6 +43,24 @@ describe('sortAggRows', () => {
   it('不改动入参数组', () => {
     const input = rows.slice()
     sortAggRows(input, 'size', 'desc')
+    expect(input.map((r) => r.name)).toEqual(rows.map((r) => r.name))
+  })
+})
+
+describe('sortTrashRows', () => {
+  const rows = [row('b.txt', false, 20, 200), row('目录', true), row('a.txt', false, 10, 100)]
+
+  it('按删除时间/大小/名称排序时不强制文件夹置顶', () => {
+    expect(sortTrashRows(rows, 'time', 'desc').map((r) => r.name)).toEqual(['b.txt', 'a.txt', '目录'])
+    expect(sortTrashRows(rows, 'size', 'desc').map((r) => r.name)).toEqual(['b.txt', 'a.txt', '目录'])
+    const byName = sortTrashRows(rows, 'name', 'asc').map((r) => r.name)
+    expect(byName.indexOf('a.txt')).toBeLessThan(byName.indexOf('b.txt'))
+    expect(sortTrashRows(rows, 'name', 'desc').map((r) => r.name)).toEqual(byName.slice().reverse())
+  })
+
+  it('不改动入参数组', () => {
+    const input = rows.slice()
+    sortTrashRows(input, 'time', 'asc')
     expect(input.map((r) => r.name)).toEqual(rows.map((r) => r.name))
   })
 })

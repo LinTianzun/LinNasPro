@@ -9,8 +9,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -88,12 +91,51 @@ internal fun trashSorted(items: List<TrashItem>, sort: TrashSort): List<TrashIte
 class TrashUiState {
     /** 当前排序方式(A-07);切换后由宿主重排 [rows]。 */
     var sort by mutableStateOf(TrashSort.TIME)
-    /** 服务端回收站保留天数(GET /api/settings 的 trashRetentionDays,缺省 30)。 */
+    /** 服务端回收站保留天数(GET /api/settings 的 trashRetentionDays,缺省 30;0 = 不自动清理)。 */
     var retentionDays by mutableStateOf(30)
-    var rows by mutableStateOf<List<TrashRow>>(emptyList())
+    /** 当前筛选:库 id(空串 = 全部库)与删除时间窗。 */
+    var libFilter by mutableStateOf("")
+    var timeFilter by mutableStateOf(TrashTimeRange.ALL)
+    /** 只列出回收站里实际有内容的库(避免选了某库后下拉塌成只剩一项)。 */
+    var libOptions by mutableStateOf<List<TrashLibOption>>(emptyList())
+    /** 筛选前总条目数,用于「已删除 · 可见 / 总数」。 */
+    var totalCount by mutableStateOf(0)
+    /** 原始回收站为空(未筛选时没有任何条目)。 */
     var empty by mutableStateOf(false)
+    /** 原始有内容但被筛选条件排除干净。 */
+    var noMatch by mutableStateOf(false)
+    /** 当前可见行的概览统计(项数 / 占用 / 紧迫度分布)。 */
+    var buckets by mutableStateOf(TrashBuckets())
+    var rows by mutableStateOf<List<TrashRow>>(emptyList())
     /** viewer 账号:不显示行内「恢复」胶囊(服务端同样会拒绝写操作)。 */
     var readOnly by mutableStateOf(false)
+}
+
+/** 回收站库筛选项(只含当前有回收站内容的库)。 */
+data class TrashLibOption(val id: String, val name: String)
+
+/** 删除时间筛选(与 Web 端 TRASH_TIME_OPTIONS 对齐:全部 / 今天 / 近 7 天 / 近 30 天)。 */
+enum class TrashTimeRange(val labelRes: Int) {
+    ALL(R.string.trash_time_all),
+    TODAY(R.string.trash_time_today),
+    DAYS7(R.string.trash_time_7d),
+    DAYS30(R.string.trash_time_30d),
+}
+
+/** 单条内容的剩余紧迫度(与 Web remainTier 同口径)。 */
+enum class TrashTier { CALM, SOON, URGENT, EXPIRED }
+
+/** 回收站顶部概览:项数、占用与紧迫度分布。 */
+data class TrashBuckets(
+    val count: Int = 0,
+    val sizeBytes: Long = 0,
+    val calm: Int = 0,
+    val soon: Int = 0,
+    val urgent: Int = 0,
+    val expired: Int = 0,
+) {
+    /** 已到期 + 1 天内 + 3 天内。 */
+    val expiring: Int get() = expired + urgent + soon
 }
 
 // ---------- 纯函数:行内文案(i18n-3 起全部走 strings.xml) ----------
@@ -119,10 +161,104 @@ internal fun trashDateText(trashedAt: Long): String =
 /**
  * 副标题:原位置 · 删除于 月-日 · 剩 N 天。
  * [origin] 由 [trashOriginLabel] 生成(库名/相对目录),不参与资源拼接以免重复翻译。
+ * [keepForever] 为 true(保留期 0 = 不自动清理)时显示「长期保留」而不是倒计时;
+ * 剩余天数归零时显示「即将清理」。
  */
-internal fun trashMetaLabel(res: Resources, origin: String, trashedAt: Long, remainingDays: Int): String {
+internal fun trashMetaLabel(
+    res: Resources,
+    origin: String,
+    trashedAt: Long,
+    remainingDays: Int,
+    keepForever: Boolean = false,
+): String {
     val date = trashDateText(trashedAt).ifBlank { res.getString(R.string.trash_unknown_date) }
+    if (keepForever) return res.getString(R.string.trash_row_meta_forever, origin, date)
+    if (remainingDays <= 0) return res.getString(R.string.trash_row_meta_expired, origin, date)
     return res.getString(R.string.trash_row_meta, origin, date, remainingDays)
+}
+
+/** 紧迫度分档(毫秒时间戳,与 Web remainTier 同口径):保留期 0 或删除时间未知一律 calm。 */
+internal fun trashTier(
+    trashedAt: Long,
+    retentionDays: Int,
+    now: Long = System.currentTimeMillis(),
+): TrashTier {
+    if (retentionDays <= 0 || trashedAt <= 0L) return TrashTier.CALM
+    val daysLeft = retentionDays - (now - trashedAt) / 86_400_000.0
+    return when {
+        daysLeft <= 0.0 -> TrashTier.EXPIRED
+        daysLeft <= 1.0 -> TrashTier.URGENT
+        daysLeft <= 3.0 -> TrashTier.SOON
+        else -> TrashTier.CALM
+    }
+}
+
+/** 时间窗起点(毫秒);today 按本地零点算,不是滚动 24 小时。 */
+internal fun trashTimeSince(range: TrashTimeRange, now: Long = System.currentTimeMillis()): Long {
+    if (range == TrashTimeRange.TODAY) {
+        val cal = java.util.Calendar.getInstance()
+        cal.timeInMillis = now
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0)
+        cal.set(java.util.Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+    if (range == TrashTimeRange.DAYS7) return now - 7L * 86_400_000L
+    if (range == TrashTimeRange.DAYS30) return now - 30L * 86_400_000L
+    return 0L
+}
+
+/** 本地按库 + 删除时间筛选(不改入参)。lib 为空串 / ALL 都表示不过滤。 */
+internal fun trashFiltered(
+    items: List<TrashItem>,
+    libFilter: String,
+    range: TrashTimeRange,
+    now: Long = System.currentTimeMillis(),
+): List<TrashItem> {
+    val since = trashTimeSince(range, now)
+    return items.filter { item ->
+        if (libFilter.isNotEmpty() && item.libId != libFilter) return@filter false
+        if (since > 0L && (item.trashedAt <= 0L || item.trashedAt < since)) return@filter false
+        true
+    }
+}
+
+/** 从回收站条目里收集实际出现的库,名称取库列表,拿不到时退回库 id。 */
+internal fun trashLibOptions(items: List<TrashItem>, libs: List<Library>): List<TrashLibOption> =
+    items.map { it.libId }.filter { it.isNotBlank() }.distinct().map { id ->
+        val name = libs.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } ?: id
+        TrashLibOption(id, name)
+    }
+
+/** 概览统计:项数、占用字节与紧迫度分桶。 */
+internal fun trashBuckets(
+    items: List<TrashItem>,
+    retentionDays: Int,
+    now: Long = System.currentTimeMillis(),
+): TrashBuckets {
+    var calm = 0
+    var soon = 0
+    var urgent = 0
+    var expired = 0
+    var size = 0L
+    for (item in items) {
+        size += item.size.coerceAtLeast(0L)
+        when (trashTier(item.trashedAt, retentionDays, now)) {
+            TrashTier.CALM -> calm++
+            TrashTier.SOON -> soon++
+            TrashTier.URGENT -> urgent++
+            TrashTier.EXPIRED -> expired++
+        }
+    }
+    return TrashBuckets(
+        count = items.size,
+        sizeBytes = size,
+        calm = calm,
+        soon = soon,
+        urgent = urgent,
+        expired = expired,
+    )
 }
 
 /** 原位置:所属库名 + 相对目录(拿不到库时退回物理路径的父目录名)。 */
@@ -152,9 +288,13 @@ fun TrashScreen(
     onRestore: (TrashItem) -> Unit = {},
     onRestoreAll: () -> Unit = {},
     onSort: (TrashSort) -> Unit = {},
+    onSelectLib: (String) -> Unit = {},
+    onSelectTime: (TrashTimeRange) -> Unit = {},
+    onClearFilters: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
+    val filterActive = state.libFilter.isNotEmpty() || state.timeFilter != TrashTimeRange.ALL
     Column(modifier = modifier.fillMaxSize().background(colors.ink)) {
         TopBar(onBack = onBack)
         LazyColumn(
@@ -162,11 +302,23 @@ fun TrashScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 28.dp),
         ) {
             item(key = "hint") {
-                RetentionHintCard(days = state.retentionDays)
+                RetentionHintCard(days = state.retentionDays, buckets = state.buckets)
+            }
+            if (!state.empty) {
+                item(key = "filters") {
+                    TrashFilterBar(
+                        libs = state.libOptions,
+                        libFilter = state.libFilter,
+                        timeFilter = state.timeFilter,
+                        onSelectLib = onSelectLib,
+                        onSelectTime = onSelectTime,
+                    )
+                }
             }
             item(key = "section") {
                 SectionHeader(
                     count = state.rows.size,
+                    total = if (filterActive) state.totalCount else 0,
                     labelRes = state.sort.labelRes,
                     onClick = { onSort(state.sort.next()) },
                 )
@@ -174,6 +326,17 @@ fun TrashScreen(
             if (state.empty) {
                 item(key = "empty") {
                     EmptyState()
+                }
+            } else if (state.noMatch) {
+                item(key = "no-match") {
+                    EmptyStateView(
+                        kind = EmptyKind.Trash,
+                        title = stringResource(R.string.trash_filter_empty_title),
+                        hint = stringResource(R.string.trash_filter_empty_hint),
+                        actionLabel = stringResource(R.string.trash_filter_clear),
+                        onAction = onClearFilters,
+                        verticalPadding = 32.dp,
+                    )
                 }
             } else {
                 itemsIndexed(state.rows, key = { _, row -> row.item.id }) { index, row ->
@@ -188,7 +351,8 @@ fun TrashScreen(
                     )
                 }
             }
-            if (!state.readOnly && !state.empty) {
+            // 筛选生效时隐藏「全部恢复 / 清空回收站」,避免在只看到部分条目时误以为会对全部内容生效。
+            if (!state.readOnly && !state.empty && !state.noMatch && !filterActive) {
                 item(key = "actions") {
                     FooterActions(
                         enabled = true,
@@ -245,50 +409,235 @@ private fun TopBar(onBack: () -> Unit) {
     }
 }
 
-/** 顶部提示条:浅 warn 底圆角卡 + 图标 + 标题/副标题。 */
+/**
+ * 顶部策略概览卡:图标 + 保留期文案 + 统计胶囊(共 N 项 / 占用 / 即将到期) + 紧迫度分段条。
+ * 保留期 0 = 不自动清理,此时不显示倒计时与分段条,只显示长期保留文案与统计。
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RetentionHintCard(days: Int) {
+private fun RetentionHintCard(days: Int, buckets: TrashBuckets) {
     val colors = LocalLinNasColors.current
     val warn = LocalWarn
+    val shape = RoundedCornerShape(18.dp)
+    val keepForever = days <= 0
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 14.dp)
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, colors.outline.copy(alpha = 0.6f), shape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.primary.copy(alpha = if (colors.isDark) 0.18f else 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_info),
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(
+                    text = if (keepForever) {
+                        stringResource(R.string.trash_hint_title_forever)
+                    } else {
+                        stringResource(R.string.trash_hint_title, days)
+                    },
+                    color = colors.text,
+                    fontSize = LinNasType.BODY_SMALL.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 19.sp,
+                )
+                Text(
+                    text = if (keepForever) {
+                        stringResource(R.string.trash_hint_subtitle_forever)
+                    } else {
+                        stringResource(R.string.trash_hint_subtitle)
+                    },
+                    color = colors.textDim,
+                    fontSize = LinNasType.CAPTION.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+        }
+        if (buckets.count > 0) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TrashStatChip(stringResource(R.string.trash_summary_count, buckets.count))
+                TrashStatChip(
+                    stringResource(
+                        R.string.trash_summary_size,
+                        com.linnaspro.app.share.ShareIntake.humanSize(buckets.sizeBytes),
+                    ),
+                )
+                if (buckets.expiring > 0) {
+                    TrashStatChip(
+                        text = stringResource(R.string.trash_summary_expiring, buckets.expiring),
+                        tint = warn,
+                    )
+                }
+            }
+            if (!keepForever) {
+                TrashMeter(buckets = buckets)
+            }
+        }
+    }
+}
+
+/** 概览统计小胶囊:默认中性描边底;传入 [tint] 时用语义色浅底强调。 */
+@Composable
+private fun TrashStatChip(text: String, tint: Color? = null) {
+    val colors = LocalLinNasColors.current
+    val shape = RoundedCornerShape(999.dp)
+    val fg = tint ?: colors.textDim
+    val bg = if (tint != null) {
+        tint.copy(alpha = if (colors.isDark) 0.14f else 0.12f)
+    } else {
+        colors.ink.copy(alpha = if (colors.isDark) 0.5f else 0.7f)
+    }
+    Text(
+        text = text,
+        color = fg,
+        fontSize = LinNasType.OVERLINE.sp,
+        fontWeight = if (tint != null) FontWeight.SemiBold else FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(shape)
+            .background(bg)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+    )
+}
+
+/** 紧迫度分段条:calm(主题色) / soon(琥珀) / urgent(warn) / expired(危险色)。 */
+@Composable
+private fun TrashMeter(buckets: TrashBuckets) {
+    val colors = LocalLinNasColors.current
+    val total = buckets.calm + buckets.soon + buckets.urgent + buckets.expired
+    if (total <= 0) return
+    val shape = RoundedCornerShape(999.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp, bottom = 18.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(warn.copy(alpha = if (colors.isDark) 0.10f else 0.12f))
-            .border(1.dp, warn.copy(alpha = if (colors.isDark) 0.22f else 0.28f), RoundedCornerShape(18.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.Top,
+            .padding(top = 10.dp)
+            .height(6.dp)
+            .clip(shape)
+            .background(colors.outline.copy(alpha = if (colors.isDark) 0.28f else 0.35f)),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_info),
-            contentDescription = null,
-            tint = warn,
-            modifier = Modifier.size(18.dp).padding(top = 1.dp),
-        )
-        Column(modifier = Modifier.padding(start = 10.dp)) {
-            Text(
-                text = stringResource(R.string.trash_hint_title, days),
-                color = colors.text,
-                fontSize = LinNasType.BODY_SMALL.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 19.sp,
+        if (buckets.calm > 0) {
+            Box(
+                Modifier.weight(buckets.calm.toFloat()).fillMaxHeight()
+                    .background(colors.primary.copy(alpha = 0.72f)),
             )
-            Text(
-                text = stringResource(R.string.trash_hint_subtitle),
-                color = colors.textDim,
-                fontSize = LinNasType.CAPTION.sp,
-                lineHeight = 16.sp,
-                modifier = Modifier.padding(top = 3.dp),
+        }
+        if (buckets.soon > 0) {
+            Box(
+                Modifier.weight(buckets.soon.toFloat()).fillMaxHeight()
+                    .background(LinNasAccents.amber),
+            )
+        }
+        if (buckets.urgent > 0) {
+            Box(
+                Modifier.weight(buckets.urgent.toFloat()).fillMaxHeight()
+                    .background(LocalWarn),
+            )
+        }
+        if (buckets.expired > 0) {
+            Box(
+                Modifier.weight(buckets.expired.toFloat()).fillMaxHeight()
+                    .background(colors.danger),
             )
         }
     }
 }
 
-/** 分节标题行:「已删除 · N」+ 右侧「按… ›」(A-07:整行可点,点了循环切换排序)。 */
+/** 筛选条:第一行按库(多于 1 个库时才出现),第二行按删除时间;胶囊放不下时自动换行。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SectionHeader(count: Int, labelRes: Int, onClick: () -> Unit) {
+private fun TrashFilterBar(
+    libs: List<TrashLibOption>,
+    libFilter: String,
+    timeFilter: TrashTimeRange,
+    onSelectLib: (String) -> Unit,
+    onSelectTime: (TrashTimeRange) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        if (libs.size > 1) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TrashFilterChip(
+                    label = stringResource(R.string.trash_lib_all),
+                    selected = libFilter.isEmpty(),
+                    onClick = { onSelectLib("") },
+                )
+                libs.forEach { lib ->
+                    TrashFilterChip(
+                        label = lib.name,
+                        selected = libFilter == lib.id,
+                        onClick = { onSelectLib(lib.id) },
+                    )
+                }
+            }
+        }
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = if (libs.size > 1) 6.dp else 0.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            TrashTimeRange.values().forEach { range ->
+                TrashFilterChip(
+                    label = stringResource(range.labelRes),
+                    selected = timeFilter == range,
+                    onClick = { onSelectTime(range) },
+                )
+            }
+        }
+    }
+}
+
+/** 筛选胶囊:与文件页类型筛选同一套语言(无边框,选中浅主题底 + 主题色加粗)。 */
+@Composable
+private fun TrashFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = LocalLinNasColors.current
+    Text(
+        text = label,
+        color = if (selected) colors.primary else colors.textDim,
+        fontSize = LinNasType.CAPTION.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (selected) colors.primary.copy(alpha = 0.12f) else Color.Transparent)
+            .clickable { onClick() }
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+    )
+}
+
+/**
+ * 分节标题行:「已删除 · N」(筛选时附带总数) + 右侧排序胶囊(图标 + 文案 + chevron)。
+ * A-07:整行可点,点了循环切换排序。
+ */
+@Composable
+private fun SectionHeader(count: Int, total: Int, labelRes: Int, onClick: () -> Unit) {
+    val colors = LocalLinNasColors.current
+    val pillShape = RoundedCornerShape(999.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -298,23 +647,46 @@ private fun SectionHeader(count: Int, labelRes: Int, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.trash_section_deleted, count),
+            text = if (total > count) {
+                stringResource(R.string.trash_section_deleted_filtered, count, total)
+            } else {
+                stringResource(R.string.trash_section_deleted, count)
+            },
             color = colors.text,
             fontSize = LinNasType.BODY_SMALL.sp,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = stringResource(labelRes),
-            color = colors.textDim,
-            fontSize = LinNasType.CAPTION.sp,
-        )
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron),
-            contentDescription = null,
-            tint = colors.textDim.copy(alpha = 0.8f),
-            modifier = Modifier.size(14.dp),
-        )
+        Row(
+            modifier = Modifier
+                .clip(pillShape)
+                .background(colors.surface)
+                .border(1.dp, colors.outline.copy(alpha = 0.55f), pillShape)
+                .padding(start = 9.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_sort),
+                contentDescription = null,
+                tint = colors.textDim,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = stringResource(labelRes),
+                color = colors.text.copy(alpha = 0.82f),
+                fontSize = LinNasType.CAPTION.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 5.dp),
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron),
+                contentDescription = null,
+                tint = colors.textDim.copy(alpha = 0.8f),
+                modifier = Modifier.size(14.dp),
+            )
+        }
     }
 }
 
@@ -363,11 +735,13 @@ private fun TrashRowItem(
                 .padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val iconShape = RoundedCornerShape(10.dp)
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(kind.tint.copy(alpha = if (colors.isDark) 0.16f else 0.12f)),
+                    .clip(iconShape)
+                    .background(kind.tint.copy(alpha = if (colors.isDark) 0.16f else 0.12f))
+                    .border(1.dp, kind.tint.copy(alpha = if (colors.isDark) 0.24f else 0.18f), iconShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -449,6 +823,7 @@ private fun RestorePill(onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .clip(shape)
+            .background(colors.primary.copy(alpha = if (colors.isDark) 0.16f else 0.10f))
             .border(1.dp, colors.primary.copy(alpha = 0.55f), shape)
             .clickable(onClick = onClick)
             // 触控命中区 ≥48dp(视觉胶囊高度不变,靠上下 padding 撑大)

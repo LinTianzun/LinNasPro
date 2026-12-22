@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.linnaspro.app.Library
@@ -62,6 +63,117 @@ class TrashScreenTest {
         val meta = trashMetaLabel(resources, origin = "影音库", trashedAt = 0L, remainingDays = 30)
         assertTrue(meta.contains("未知"))
         assertTrue(meta.contains("剩 30 天"))
+    }
+
+    @Test
+    fun metaShowsKeepForeverAndDueCleanupInsteadOfCountdown() {
+        val forever = trashMetaLabel(
+            resources,
+            origin = "影音库",
+            trashedAt = 1_700_000_000_000L,
+            remainingDays = 0,
+            keepForever = true,
+        )
+        assertTrue(forever.contains("长期保留"))
+        assertFalse(forever.contains("剩"))
+        val expired = trashMetaLabel(resources, origin = "影音库", trashedAt = 1_700_000_000_000L, remainingDays = 0)
+        assertTrue(expired.contains("即将清理"))
+        assertFalse(expired.contains("剩 0 天"))
+    }
+
+    @Test
+    fun tierFollowsRetentionWindowsAndZeroMeansCalm() {
+        val now = 1_700_000_000_000L
+        assertEquals(TrashTier.CALM, trashTier(now - 2 * 86_400_000L, 30, now))
+        assertEquals(TrashTier.SOON, trashTier(now - 28 * 86_400_000L, 30, now))
+        assertEquals(TrashTier.URGENT, trashTier(now - 29 * 86_400_000L - 12 * 3_600_000L, 30, now))
+        assertEquals(TrashTier.EXPIRED, trashTier(now - 31 * 86_400_000L, 30, now))
+        // 保留期 0 = 不自动清理,不应制造紧迫感
+        assertEquals(TrashTier.CALM, trashTier(now - 400 * 86_400_000L, 0, now))
+        assertEquals(TrashTier.CALM, trashTier(0L, 30, now))
+    }
+
+    @Test
+    fun filterByLibraryAndTimeRange() {
+        val now = 1_700_000_000_000L
+        val old = item().copy(id = "old", trashedAt = now - 10 * 86_400_000L)
+        val recent = item().copy(id = "recent", libId = "lib2", trashedAt = now - 2 * 86_400_000L)
+        val fresh = item().copy(id = "fresh", trashedAt = now - 2 * 86_400_000L)
+        val all = listOf(old, recent, fresh)
+
+        assertEquals(listOf("old", "recent", "fresh"), trashFiltered(all, "", TrashTimeRange.ALL, now).map { it.id })
+        assertEquals(listOf("recent", "fresh"), trashFiltered(all, "", TrashTimeRange.DAYS7, now).map { it.id })
+        assertEquals(listOf("recent"), trashFiltered(all, "lib2", TrashTimeRange.DAYS7, now).map { it.id })
+        assertEquals(listOf("fresh"), trashFiltered(all, "lib1", TrashTimeRange.DAYS7, now).map { it.id })
+        // 删除时间未知的条目只在「全部时间」下可见
+        val unknown = item().copy(id = "unknown", trashedAt = 0L)
+        assertTrue(trashFiltered(listOf(unknown), "", TrashTimeRange.DAYS7, now).isEmpty())
+        assertEquals(1, trashFiltered(listOf(unknown), "", TrashTimeRange.ALL, now).size)
+    }
+
+    @Test
+    fun bucketsSummarizeCountSizeAndTiers() {
+        val now = 1_700_000_000_000L
+        val rows = listOf(
+            item().copy(id = "calm", size = 100, trashedAt = now - 2 * 86_400_000L),
+            item().copy(id = "soon", size = 200, trashedAt = now - 28 * 86_400_000L),
+            item().copy(id = "expired", size = 300, trashedAt = now - 40 * 86_400_000L),
+        )
+        val buckets = trashBuckets(rows, 30, now)
+        assertEquals(3, buckets.count)
+        assertEquals(600L, buckets.sizeBytes)
+        assertEquals(1, buckets.calm)
+        assertEquals(1, buckets.soon)
+        assertEquals(0, buckets.urgent)
+        assertEquals(1, buckets.expired)
+        assertEquals(2, buckets.expiring)
+        // 不自动清理:全部归 calm,不出现「即将到期」
+        val forever = trashBuckets(rows, 0, now)
+        assertEquals(3, forever.calm)
+        assertEquals(0, forever.expiring)
+    }
+
+    @Test
+    fun libOptionsOnlyListsLibrariesWithTrash() {
+        val libs = listOf(Library(id = "lib1", name = "影音库", path = "/a"), Library(id = "lib2", name = "备份库", path = "/b"))
+        val rows = listOf(item(), item().copy(id = "t2", libId = "lib2"))
+        val opts = trashLibOptions(rows, libs)
+        assertEquals(listOf(TrashLibOption("lib1", "影音库"), TrashLibOption("lib2", "备份库")), opts)
+        assertEquals(listOf(TrashLibOption("lib9", "lib9")), trashLibOptions(listOf(item().copy(libId = "lib9")), libs))
+    }
+
+    @Test
+    fun filterEmptyStateShowsClearAction() {
+        val state = TrashUiState().apply {
+            totalCount = 3
+            noMatch = true
+            libFilter = "lib1"
+            timeFilter = TrashTimeRange.DAYS7
+        }
+        var cleared = false
+        compose.setContentThemed {
+            TrashScreen(
+                state = state,
+                onBack = {},
+                onEmpty = {},
+                onRowMore = {},
+                onClearFilters = { cleared = true },
+            )
+        }
+        val clear = resources.getString(R.string.trash_filter_clear)
+        scrollTo(hasText(clear))
+        compose.onNodeWithText(clear).performClick()
+        assertTrue(cleared)
+    }
+
+    @Test
+    fun overviewCardShowsSummaryCountAndStats() {
+        val state = TrashUiState().apply {
+            buckets = TrashBuckets(count = 2, sizeBytes = 2048, calm = 1, soon = 1)
+        }
+        renderTrash(state)
+        compose.onNodeWithText(resources.getString(R.string.trash_summary_count, 2)).assertIsDisplayed()
+        compose.onNodeWithText(resources.getString(R.string.trash_summary_expiring, 1)).assertIsDisplayed()
     }
 
     @Test

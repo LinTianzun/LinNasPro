@@ -48,3 +48,32 @@ export function trashPolicyText(retentionDays: number): string {
 export function remainHeader(retentionDays: number): string {
   return retentionDays ? '剩余' : '保留'
 }
+
+/** 回收站概览:项数、占用与紧迫度分布,用于顶部策略卡的统计条与分段条。 */
+export interface TrashSummary {
+  count: number
+  size: number
+  expired: number
+  urgent: number
+  soon: number
+  calm: number
+  /** 已到期 + 1 天内 + 3 天内,用于「即将到期」提醒。 */
+  expiring: number
+}
+
+export function trashSummary(
+  rows: readonly { size?: number; time?: number }[],
+  retentionDays = DEFAULT_TRASH_RETENTION_DAYS,
+  now = Date.now(),
+): TrashSummary {
+  const out: TrashSummary = { count: 0, size: 0, expired: 0, urgent: 0, soon: 0, calm: 0, expiring: 0 }
+  for (const r of rows) {
+    out.count++
+    out.size += r.size ?? 0
+    if (!retentionDays) { out.calm++; continue }
+    const tier = remainTier(r.time, retentionDays, now)
+    out[tier]++
+  }
+  out.expiring = out.expired + out.urgent + out.soon
+  return out
+}

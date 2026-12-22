@@ -15,11 +15,17 @@ import com.linnaspro.app.ui.sheet.ConfirmSheetState
 import com.linnaspro.app.ui.sheet.SheetHost
 import com.linnaspro.app.ui.trash.TrashRow
 import com.linnaspro.app.ui.trash.TrashScreen
+import com.linnaspro.app.ui.trash.TrashTier
+import com.linnaspro.app.ui.trash.TrashTimeRange
 import com.linnaspro.app.ui.trash.TrashUiState
+import com.linnaspro.app.ui.trash.trashBuckets
+import com.linnaspro.app.ui.trash.trashFiltered
+import com.linnaspro.app.ui.trash.trashLibOptions
 import com.linnaspro.app.ui.trash.trashSorted
 import com.linnaspro.app.ui.trash.trashMetaLabel
 import com.linnaspro.app.ui.trash.trashOriginLabel
 import com.linnaspro.app.ui.trash.trashRemainingDays
+import com.linnaspro.app.ui.trash.trashTier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,6 +61,13 @@ class TrashActivity : AppCompatActivity() {
                     onRestore = { item -> restoreEntry(item) },
                     onRestoreAll = { restoreAll() },
                     onSort = { sort -> ui.sort = sort; rebuildRows() },
+                    onSelectLib = { lib -> ui.libFilter = lib; rebuildRows() },
+                    onSelectTime = { range -> ui.timeFilter = range; rebuildRows() },
+                    onClearFilters = {
+                        ui.libFilter = ""
+                        ui.timeFilter = TrashTimeRange.ALL
+                        rebuildRows()
+                    },
                 )
             }
         }
@@ -67,12 +80,13 @@ class TrashActivity : AppCompatActivity() {
             if (libs.isEmpty()) {
                 libs = try { withContext(Dispatchers.IO) { client.libs() } } catch (_: Exception) { emptyList() }
             }
-            // 保留天数来自服务端设置(缺省 30);只读用户也能读 /api/settings,读失败时退回默认值。
-            val days = try {
+            // 保留天数来自服务端设置(缺省 30);0 = 不自动清理,必须保留为 0 而不是回退成 30。
+            val parsed = try {
                 withContext(Dispatchers.IO) { client.settingsInfo() }.optInt("trashRetentionDays", 30)
             } catch (_: Exception) {
                 30
-            }.takeIf { it > 0 } ?: 30
+            }
+            val days = parsed.takeIf { it >= 0 } ?: 30
             ui.retentionDays = days
             val items = try {
                 withContext(Dispatchers.IO) { client.trash("") }
@@ -86,12 +100,22 @@ class TrashActivity : AppCompatActivity() {
         }
     }
 
-    /** 按当前排序重建行(A-07);不重新请求服务端,切换排序只重排内存里的条目。 */
+    /** 按当前排序 + 库/时间筛选重建行(A-07);不重新请求服务端,切换只重排/过滤内存里的条目。 */
     private fun rebuildRows() {
         val now = System.currentTimeMillis()
         val unknownOrigin = getString(R.string.trash_unknown_origin)
-        val sorted = trashSorted(rawItems, ui.sort)
-        ui.empty = sorted.isEmpty()
+        val keepForever = retentionDays <= 0
+        ui.libOptions = trashLibOptions(rawItems, libs)
+        // 选中的库已经没有任何回收站内容时(例如刚全部恢复),清掉失效筛选,避免空列表困住。
+        if (ui.libFilter.isNotEmpty() && ui.libOptions.none { it.id == ui.libFilter }) {
+            ui.libFilter = ""
+        }
+        ui.totalCount = rawItems.size
+        val filtered = trashFiltered(rawItems, ui.libFilter, ui.timeFilter, now)
+        val sorted = trashSorted(filtered, ui.sort)
+        ui.empty = rawItems.isEmpty()
+        ui.noMatch = rawItems.isNotEmpty() && sorted.isEmpty()
+        ui.buckets = trashBuckets(sorted, retentionDays, now)
         ui.rows = sorted.map { item ->
             val lib = libs.firstOrNull { l -> l.id == item.libId }
             val remaining = trashRemainingDays(item.trashedAt, retentionDays, now)
@@ -102,8 +126,9 @@ class TrashActivity : AppCompatActivity() {
                     trashOriginLabel(item, lib, unknownOrigin),
                     item.trashedAt,
                     remaining,
+                    keepForever = keepForever,
                 ),
-                expiring = item.trashedAt > 0L && remaining <= 3,
+                expiring = trashTier(item.trashedAt, retentionDays, now) != TrashTier.CALM,
             )
         }
     }

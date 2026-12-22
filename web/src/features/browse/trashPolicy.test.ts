@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_TRASH_RETENTION_DAYS, remainHeader, remainText, remainTier, trashPolicyText } from './trashPolicy'
+import { DEFAULT_TRASH_RETENTION_DAYS, remainHeader, remainText, remainTier, trashPolicyText, trashSummary } from './trashPolicy'
 
 const DAY = 86400
 const NOW = 1_800_000_000_000 // 固定毫秒时间,避免用例随真实时间漂移
@@ -62,5 +62,38 @@ describe('回收站策略文案', () => {
   it('列表头随策略切换', () => {
     expect(remainHeader(30)).toBe('剩余')
     expect(remainHeader(0)).toBe('保留')
+  })
+})
+
+describe('回收站概览 trashSummary', () => {
+  const rows = [
+    { size: 1024, time: nowSec - 1 * DAY },
+    { size: 2048, time: nowSec - 5 * DAY },
+    { size: 4096, time: nowSec - 28 * DAY },
+    { size: 0, time: nowSec - 29 * DAY },
+    { size: 8192, time: nowSec - 31 * DAY },
+  ]
+
+  it('统计项数、占用与紧迫度分布', () => {
+    const s = trashSummary(rows, 30, NOW)
+    expect(s.count).toBe(5)
+    expect(s.size).toBe(15360)
+    expect(s.calm).toBe(2)
+    expect(s.soon).toBe(1)
+    expect(s.urgent).toBe(1)
+    expect(s.expired).toBe(1)
+    expect(s.expiring).toBe(3)
+  })
+
+  it('保留期关闭(0)时全部算 calm,不制造到期提醒', () => {
+    const s = trashSummary(rows, 0, NOW)
+    expect(s.calm).toBe(5)
+    expect(s.expiring).toBe(0)
+    expect(s.expired).toBe(0)
+    expect(s.size).toBe(15360)
+  })
+
+  it('空列表全为 0', () => {
+    expect(trashSummary([], 30, NOW)).toEqual({ count: 0, size: 0, expired: 0, urgent: 0, soon: 0, calm: 0, expiring: 0 })
   })
 })

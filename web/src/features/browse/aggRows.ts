@@ -99,6 +99,22 @@ export function sortAggRows<T extends AggRowLike>(
   return out
 }
 
+/** 回收站排序:按删除时间/大小/名称纯粹排序,不再强制「文件夹在前」。 */
+export function sortTrashRows<T extends AggRowLike>(
+  rows: readonly T[],
+  key: AggSortKey,
+  dir: AggSortDir,
+): T[] {
+  const sign = dir === 'desc' ? -1 : 1
+  const out = rows.slice()
+  out.sort((a, b) => {
+    if (key === 'size') return ((a.size ?? 0) - (b.size ?? 0)) * sign
+    if (key === 'time') return ((a.time ?? 0) - (b.time ?? 0)) * sign
+    return a.name.toLowerCase().localeCompare(b.name.toLowerCase(), 'zh-Hans-CN') * sign
+  })
+  return out
+}
+
 /** 聚合范围(与路由 ?scope= 同值)。 */
 export type AggScope = 'favorites' | 'collections' | 'shares' | 'trash'
 
