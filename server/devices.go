@@ -345,6 +345,37 @@ func (d *deviceRegistry) list() []map[string]any {
 	return out
 }
 
+// peersDevices 返回设备管理里登记过的设备(供对话空间新建会话补全候选),
+// 平台按 UA 推断;已被禁止的设备不列出,避免把封禁设备再推进会话选择。
+func (d *deviceRegistry) peersDevices() []spacePeerDevice {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	now := time.Now().Unix()
+	out := make([]spacePeerDevice, 0, len(d.m))
+	seen := map[string]bool{}
+	for _, v := range d.m {
+		if v.ID == "" || seen[v.ID] {
+			continue
+		}
+		if m, ok := d.meta[v.ID]; ok && m.Blocked {
+			continue
+		}
+		seen[v.ID] = true
+		name := v.Name
+		if m, ok := d.meta[v.ID]; ok && m.Alias != "" {
+			name = m.Alias
+		}
+		out = append(out, spacePeerDevice{
+			ID:       v.ID,
+			Name:     name,
+			Platform: spacePlatform(v.UA),
+			LastSeen: v.Last,
+			Online:   now-v.Last <= int64(deviceOnlineWindow/time.Second),
+		})
+	}
+	return out
+}
+
 // displayNameFor 返回某台设备当前应显示的来源名称:别名 > 客户端上报名称 > 空。
 // 供对话空间等场景把历史消息里的旧名称替换成设备管理中的最新命名。
 func (d *deviceRegistry) displayNameFor(did string) string {

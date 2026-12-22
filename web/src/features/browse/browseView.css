@@ -276,6 +276,7 @@
   align-items: center;
   gap: var(--sp-3);
   width: 100%;
+  min-width: 0;
 }
 .browse__delhead-icon {
   display: inline-flex;
@@ -292,9 +293,24 @@
   border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 32%, transparent);
 }
 .browse__delhead-title {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--l-danger);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 统计弹窗复用这套头部:名称走常规文本色,不再染成危险红。 */
+.browse__delhead-title--neutral { color: var(--l-text); }
+.browse__delhead--neutral .browse__delhead-icon {
+  color: var(--l-primary);
+  border: var(--stroke) solid var(--l-outline); /* fallback: color-mix 不支持时 */
+  border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
+  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
+  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  border-color: color-mix(in srgb, var(--l-primary) 32%, transparent);
 }
 /* 聚合行统计弹窗 */
 .browse__statrows { margin: 0; padding: 0 2px; }

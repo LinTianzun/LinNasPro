@@ -52,7 +52,7 @@ describe('aggActionList', () => {
   })
   it('合集:打开 / 管理 / 重命名 齐全,撤销标红并归入危险分组', () => {
     const acts = aggActionList('collections', row())
-    expect(acts.map((a) => a.key)).toEqual(['open', 'manage', 'rename', 'stats', 'copy', 'revoke'])
+    expect(acts.map((a) => a.key)).toEqual(['open', 'manage', 'rename', 'cover', 'stats', 'copy', 'revoke'])
     expect(acts.find((a) => a.key === 'revoke')?.danger).toBe(true)
     expect(acts.find((a) => a.key === 'revoke')?.group).toBe('危险')
   })

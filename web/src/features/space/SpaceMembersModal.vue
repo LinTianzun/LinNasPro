@@ -69,6 +69,7 @@ const rows = computed(() => props.members.map((m) => {
     key: m.key,
     name: m.name || account?.name || m.key,
     initial: (m.name || account?.name || m.key || '成').slice(0, 1),
+    avatar: account?.avatarUrl || '',
     sub: m.isMe ? '我 · 当前账号' : (devs.length ? `${devs.length} 台已登记设备` : '会话成员'),
     known: devs.length > 0,
     online,
@@ -78,6 +79,13 @@ const rows = computed(() => props.members.map((m) => {
 }))
 const onlineDevices = computed(() => allDevices.value.filter((d) => d.online))
 const currentDeviceId = computed(() => props.devices.find((d) => d.current)?.id || '')
+/** 平台标识大小写不敏感:服务端下发 "Android" / "PC",历史数据可能是空串或小写。 */
+function platformOf(d: { platform?: string }): 'android' | 'ios' | 'pc' {
+  const p = (d.platform || '').toLowerCase()
+  if (p.includes('android')) return 'android'
+  if (p.includes('ios') || p.includes('iphone') || p.includes('ipad')) return 'ios'
+  return 'pc'
+}
 </script>
 
 <template>
@@ -87,7 +95,10 @@ const currentDeviceId = computed(() => props.devices.find((d) => d.current)?.id 
       <section v-if="rows.length" class="mem__sec">
         <h4 class="mem__hd">会话成员 <span>{{ rows.length }}</span></h4>
         <div v-for="r in rows" :key="r.key" class="mem__row">
-          <span class="mem__av" :style="{ background: r.tone }">{{ r.initial }}</span>
+          <span class="mem__av" :style="{ background: r.tone }">
+            <img v-if="r.avatar" class="mem__avimg" :src="r.avatar" :alt="r.name" loading="lazy" decoding="async" />
+            <template v-else>{{ r.initial }}</template>
+          </span>
           <span class="mem__main">
             <b>{{ r.name }}</b>
             <small>{{ r.device ? `${r.sub} · ${r.device}` : r.sub }}</small>
@@ -100,11 +111,11 @@ const currentDeviceId = computed(() => props.devices.find((d) => d.current)?.id 
         <LnIcon v-if="allDevices.length === 0" name="monitor" :size="20" class="mem__empty" />
         <div v-for="d in allDevices" :key="d.id" class="mem__row">
           <span class="mem__dev">
-            <LnIcon :name="d.platform === 'android' ? 'smartphone' : 'monitor'" :size="16" />
+            <LnIcon :name="platformOf(d) === 'android' ? 'smartphone' : (platformOf(d) === 'ios' ? 'smartphone' : 'monitor')" :size="16" />
           </span>
           <span class="mem__main">
             <b>{{ d.name }}</b>
-            <small>{{ String(d.platform).toLowerCase().includes('android') ? 'Android 手机' : 'PC / Web' }}{{ d.id === currentDeviceId ? ' · 当前设备' : '' }}</small>
+            <small>{{ platformOf(d) === 'android' ? 'Android 手机' : (platformOf(d) === 'ios' ? 'iOS 设备' : 'PC / Web') }}{{ d.id === currentDeviceId ? ' · 当前设备' : '' }}</small>
           </span>
           <span class="mem__state" :class="{ on: d.online }"><i></i>{{ d.online ? '在线' : '离线' }}</span>
         </div>
@@ -124,7 +135,8 @@ const currentDeviceId = computed(() => props.devices.find((d) => d.current)?.id 
 .mem__hd { font-size: var(--fs-xs); font-weight: 600; color: var(--l-text-dim); margin: 0 0 2px; }
 .mem__hd span { font-weight: 400; }
 .mem__row { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: var(--radius-md); background: var(--l-surface-high); }
-.mem__av { width: 32px; height: 32px; border-radius: var(--radius-sm); color: #fff; display: grid; place-items: center; font-size: var(--fs-sm); font-weight: 700; flex: none; }
+.mem__av { width: 32px; height: 32px; border-radius: var(--radius-sm); color: #fff; display: grid; place-items: center; font-size: var(--fs-sm); font-weight: 700; flex: none; overflow: hidden; }
+.mem__avimg { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .mem__dev { width: 32px; height: 32px; border-radius: var(--radius-sm); border: var(--stroke) solid var(--l-outline); display: grid; place-items: center; color: var(--l-primary); flex: none; }
 .mem__main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .mem__main b { font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

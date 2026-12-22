@@ -83,6 +83,7 @@ import TrashRow from './TrashRow.vue'
 import ComboView from '@/features/combo/ComboView.vue'
 import CollectionManageDialog from '@/features/combo/CollectionManageDialog.vue'
 import CollectionRenameModal from '@/features/combo/CollectionRenameModal.vue'
+import CollectionCoverPicker from '@/features/combo/CollectionCoverPicker.vue'
 import { collectionCoverUrls } from './collectionCover'
 import type { ComboMediaPayload } from '@/features/combo/ComboView.vue'
 import * as filesApi from '@/api/modules/files'
@@ -855,7 +856,7 @@ const comboPreviewDir = ref('')
 function onComboPreview(p: { name: string; isDir: boolean; size: number; modTime: number; path: string; lib: string }): void {
   const parts = p.path.split('/').filter(Boolean)
   comboPreviewDir.value = parts.length > 1 ? '/' + parts.slice(0, -1).join('/') : '/'
-  detailEntry.value = { name: p.name, isDir: false, size: p.size, modTime: p.modTime }
+  detailEntry.value = { name: p.name, isDir: p.isDir, size: p.size, modTime: p.modTime }
   if (narrow.value) sheetOpen.value = true
 }
 /** 合集/收藏夹里双击媒体:切到媒体库,用 play/list 深链直接进页内播放/查看态。 */
@@ -1258,6 +1259,7 @@ const {
   shareQrOpen, shareQrTarget, shareQrSrc, submitShareCode, onShareCreated, openShareLanding,
   runAggAction, runAggRowAction, emptyTrash,
   collRenameOpen, collRenameId, collRenameName, onCollRenamed,
+  coverPickOpen, onCoverPicked,
 } = useBrowseAggOps({
   aggScope, aggRow, aggRows, railLibs, pendingReveal, store,
   ensureRendered, cursor, anchor, detailEntry, setDirQuery,
@@ -2270,6 +2272,9 @@ const showLoadMore = computed(
       @saved="onCollRenamed"
     />
 
+    <!-- 合集快速换封面(卡片 ⋯ 菜单「更换封面」):图片选择器,选中即写回合集 -->
+    <CollectionCoverPicker v-model:open="coverPickOpen" @confirm="onCoverPicked" />
+
     <!-- 新建收藏夹 -->
     <LnModal v-if="lazySeen.has('favNew')" v-model="favNewOpen" title="新建收藏夹" width="380px">
       <LnField label="收藏夹名称">
@@ -2351,9 +2356,9 @@ const showLoadMore = computed(
       @update:model-value="(v: boolean) => { if (!v) aggStats = null }"
     >
       <template #header>
-        <div class="browse__delhead">
+        <div class="browse__delhead browse__delhead--neutral">
           <span class="browse__delhead-icon"><LnIcon name="chart" :size="20" /></span>
-          <h2 class="browse__delhead-title">{{ aggStats?.title }}</h2>
+          <h2 class="browse__delhead-title browse__delhead-title--neutral" :title="aggStats?.title">{{ aggStats?.title }}</h2>
         </div>
       </template>
       <ShareDailyChart v-if="aggStats?.chart" :daily="aggStats.chart.daily" @update:days="onStatsDays" />

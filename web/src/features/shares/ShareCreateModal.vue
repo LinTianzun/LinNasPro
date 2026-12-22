@@ -205,10 +205,10 @@ const createdTags = computed(() => {
     </div>
     <template #footer>
       <template v-if="createdUrl">
-        <LnBtn variant="ghost" icon="refresh" @click="resetForAnother">再建一个</LnBtn>
-        <LnBtn variant="tonal" icon="copy" @click="copyCreated">复制</LnBtn>
-        <LnBtn variant="tonal" icon="globe" @click="openCreated">打开分享页</LnBtn>
-        <LnBtn variant="primary" @click="emit('update:open', false)">完成</LnBtn>
+        <LnBtn size="sm" variant="ghost" icon="refresh" @click="resetForAnother">再建一个</LnBtn>
+        <LnBtn size="sm" variant="tonal" icon="copy" @click="copyCreated">复制</LnBtn>
+        <LnBtn size="sm" variant="tonal" icon="globe" @click="openCreated">打开</LnBtn>
+        <LnBtn size="sm" variant="primary" @click="emit('update:open', false)">完成</LnBtn>
       </template>
       <template v-else>
         <LnBtn variant="ghost" @click="emit('update:open', false)">取消</LnBtn>

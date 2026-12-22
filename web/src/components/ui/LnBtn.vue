@@ -112,6 +112,10 @@ const emit = defineEmits<{ click: [e: MouseEvent] }>()
 
 .ln-btn--block { width: 100%; }
 
+/* 按钮文本不折行:窄弹窗 / 卡片操作行里按钮被挤压时,标签绝不换成两行。 */
+.ln-btn__text { min-width: 0; white-space: nowrap; }
+.ln-btn--sm .ln-btn__text { font-size: var(--fs-sm); }
+
 .ln-btn__spinner {
   width: 15px;
   height: 15px;

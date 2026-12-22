@@ -134,6 +134,7 @@ export function aggActionList(scope: AggScope, row: AggRow): AggAction[] {
         { key: 'open', label: '打开合集', icon: 'folder', group: '操作' },
         { key: 'manage', label: '合集管理', icon: 'settings', group: '操作' },
         { key: 'rename', label: '重命名', icon: 'edit', group: '操作' },
+        { key: 'cover', label: '更换封面', icon: 'image', group: '操作' },
         { key: 'stats', label: '统计', icon: 'chart', group: '操作' },
         { key: 'copy', label: '复制清单', icon: 'copy', group: '操作' },
         { key: 'revoke', label: '撤销合集', icon: 'trash', danger: true, group: '危险' },

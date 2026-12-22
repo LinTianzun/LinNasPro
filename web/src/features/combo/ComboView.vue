@@ -209,6 +209,7 @@ const sortedFlatFiles = computed(() => {
 const shownFlat = computed(() =>
   sortedFlatFiles.value.filter((f) => matchCategory(f) && matchKeyword(f.name, f.vpath)),
 )
+const flatFilesView = computed(() => shownFlat.value)
 const allSelected = computed(() => shown.value.length > 0 && shown.value.every((e) => selected.value.has(e.vpath)))
 const missingCount = computed(() => entries.value.filter((e) => e.missing).length)
 /** 当前在媒体库页内播放/查看的条目:合集与目录列表都高亮它。 */
@@ -335,9 +336,9 @@ const {
   load,
   onChanged: () => emit('changed'),
 })
-/** 单击文件:只把详情推给右侧面板,不选中也不打开(选中只走勾选框)。 */
-function previewFile(it: { name: string; size: number; modTime: number; vpath: string; lib: string }): void {
-  emit('preview-entry', { name: it.name, isDir: false, size: it.size, modTime: it.modTime, path: it.vpath, lib: it.lib })
+/** 单击条目:把元信息推给右侧面板;文件不选中、目录用于下钻详情跟随。 */
+function previewFile(it: { name: string; size: number; modTime: number; vpath: string; lib?: string; isDir?: boolean }): void {
+  emit('preview-entry', { name: it.name, isDir: !!it.isDir, size: it.size, modTime: it.modTime, path: it.vpath, lib: it.lib || it.vpath.split('/')[1] || '' })
 }
 
 function parentPath(vpath: string): { lib: string; path: string } {
@@ -403,6 +404,7 @@ function open(e: FolderEntryMeta) {
     return
   }
   if (e.isDir || e.kind === 'dir') {
+    previewFile({ ...e, isDir: true })
     goDir({ vpath: toVPath(e.vpath) })
     return
   }
@@ -502,6 +504,7 @@ function dirRoot(): void {
 /** embedded 目录里的文件:媒体交给媒体库页内播放器,其它走下载;不离开 scope 的深链语义。 */
 function openDirEntry(it: DirEntry): void {
   if (it.isDir) {
+    previewFile({ ...it, isDir: true })
     void openDir(it.vpath)
     return
   }
@@ -931,17 +934,17 @@ async function deleteCombo() {
           :busy="flatLoading"
           @retry="retryFlat"
         />
-        <div v-else-if="shownFlat.length" class="combo__flat" data-testid="combo-flat-files">
+        <div v-else-if="flatFilesView.length" class="combo__flat" data-testid="combo-flat-files">
           <div class="combo__flat-head">
             <button class="combo__flat-toggle" type="button" :aria-expanded="!flatCollapsed" data-testid="combo-flat-toggle" @click="flatCollapsed = !flatCollapsed">
               <LnIcon :name="flatCollapsed ? 'chevron-right' : 'chevron-down'" :size="14" />
-              <span class="combo__flat-title">合集内所有文件 <small>{{ shownFlat.length }} 项</small></span>
+              <span class="combo__flat-title">合集内所有文件 <small>{{ flatFilesView.length }} 项</small></span>
             </button>
             <span class="combo__flat-hint">{{ flatCollapsed ? '已收起' : '双击直接播放 / 查看' }}</span>
           </div>
           <div v-if="!flatCollapsed" class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-flat-body">
             <div
-              v-for="f in shownFlat"
+              v-for="f in flatFilesView"
               :key="f.vpath"
               class="crow"
               :class="{

@@ -7,7 +7,7 @@ import { normalizeDailySeries, shareAccessSection, type ShareDailyPoint } from '
 import { trashDelete, trashEmpty, trashRestore } from '@/api/modules/trash'
 import { favoritesRemove } from '@/api/modules/favorites'
 import { sharesDelete, sharesUpdate, shareQrUrl, shareAccessLog, type ShareCreateResult } from '@/api/modules/shares'
-import { collectionDelete } from '@/api/modules/collection'
+import { collectionDelete, collectionUpdate } from '@/api/modules/collection'
 import type { LsEntry } from '@/api/modules/files'
 
 /** 聚合范围的行级动作与批量操作(收藏/合集/分享/回收站)。纯逻辑拆分(第5批)。 */
@@ -301,6 +301,29 @@ export function useBrowseAggOps(deps: {
     scheduleCounts()
   }
 
+  /** 合集快速换封面:卡片 ⋯ 菜单直接打开图片选择器,不必再进合集管理弹窗。 */
+  const coverPickOpen = ref(false)
+  const coverPickId = ref('')
+  const coverPickName = ref('')
+  function openCollectionCover(r: AggRow): void {
+    coverPickId.value = r.key
+    coverPickName.value = r.name
+    coverPickOpen.value = true
+  }
+  async function onCoverPicked(vpaths: string[]): Promise<void> {
+    const id = coverPickId.value
+    if (!id || !vpaths.length) return
+    try {
+      const c = await collectionUpdate(id, { cover: vpaths[0] })
+      if (aggRow.value?.key === id) aggRow.value = { ...aggRow.value, cover: c.cover ?? vpaths[0] }
+      toast(`已更换合集封面:${coverPickName.value}`, 'ok')
+      await loadAgg({ force: true })
+      scheduleCounts()
+    } catch (e) {
+      toast(e instanceof Error ? e.message : '封面更换失败', 'err')
+    }
+  }
+
   async function runAggAction(r: AggRow, key: string) {
     switch (key) {
       case 'locate': await locateAggRow(r); break
@@ -310,6 +333,7 @@ export function useBrowseAggOps(deps: {
         break
       case 'manage': if (aggScope.value === 'collections') deps.onManageCollection?.(r); break
       case 'rename': if (aggScope.value === 'collections') openCollectionRename(r); break
+      case 'cover': if (aggScope.value === 'collections') openCollectionCover(r); break
       case 'unfav': await unfavoriteAggRow(r); break
       case 'restore': await restoreAggRow(r); break
       case 'copy': await copyAggText(r); break
@@ -378,5 +402,6 @@ export function useBrowseAggOps(deps: {
     openShareLanding, onShareCreated,
     runAggAction, runAggRowAction, emptyTrash,
     collRenameOpen, collRenameId, collRenameName, openCollectionRename, onCollRenamed,
+    coverPickOpen, coverPickId, coverPickName, openCollectionCover, onCoverPicked,
   }
 }

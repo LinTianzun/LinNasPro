@@ -308,10 +308,11 @@ type spacePeerDevice struct {
 }
 
 type spacePeerAccount struct {
-	Key     string            `json:"key"`
-	Name    string            `json:"name"`
-	Self    bool              `json:"self"`
-	Devices []spacePeerDevice `json:"devices"`
+	Key       string            `json:"key"`
+	Name      string            `json:"name"`
+	Self      bool              `json:"self"`
+	AvatarUrl string            `json:"avatarUrl,omitempty"`
+	Devices   []spacePeerDevice `json:"devices"`
 }
 
 // applyPeerAliases 用设备管理里的命名覆盖账号设备列表里的设备名。
@@ -393,7 +394,7 @@ func (s *Server) handleSpacePeers(w http.ResponseWriter, r *http.Request) {
 			if dn := asString(u["displayName"]); dn != "" {
 				name = dn
 			}
-			out = append(out, spacePeerAccount{Key: key, Name: name, Self: key == owner, Devices: devs[key]})
+			out = append(out, spacePeerAccount{Key: key, Name: name, Self: key == owner, AvatarUrl: asString(u["avatarUrl"]), Devices: devs[key]})
 			seen[key] = true
 		}
 	}
@@ -437,6 +438,25 @@ func (s *Server) handleSpacePeers(w http.ResponseWriter, r *http.Request) {
 	for i := range out {
 		if out[i].Devices == nil {
 			out[i].Devices = []spacePeerDevice{}
+		}
+	}
+	// 设备管理里登记过、但还没在对话里发过消息的设备,也补进「我的设备」候选;
+	// 按设备 ID 去重,平台 / 在线状态以设备管理记录为准。
+	if s.devices != nil {
+		for i := range out {
+			if !out[i].Self {
+				continue
+			}
+			have := map[string]bool{}
+			for _, d := range out[i].Devices {
+				have[d.ID] = true
+			}
+			for _, rd := range s.devices.peersDevices() {
+				if !have[rd.ID] {
+					out[i].Devices = append(out[i].Devices, rd)
+					have[rd.ID] = true
+				}
+			}
 		}
 	}
 	// 设备管理里改过名(别名)后,「新建会话」里列出的设备也要显示别名 ——

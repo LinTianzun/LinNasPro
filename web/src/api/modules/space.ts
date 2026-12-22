@@ -388,6 +388,8 @@ export interface SpacePeerAccount {
   name: string
   /** 当前登录账号本身（不能拉自己）。 */
   self: boolean
+  /** 头像地址(服务端 /api/auth/avatar 路径,未设置头像为空串)。 */
+  avatarUrl?: string
   devices: SpacePeerDevice[]
 }
 

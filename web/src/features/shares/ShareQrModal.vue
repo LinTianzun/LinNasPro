@@ -51,9 +51,9 @@ function openPage(): void {
       </button>
     </div>
     <template #footer>
-      <LnBtn v-if="fullUrl" variant="tonal" icon="copy" @click="copyUrl">复制链接</LnBtn>
-      <LnBtn v-if="fullUrl" variant="tonal" icon="globe" @click="openPage">打开分享页</LnBtn>
-      <LnBtn variant="ghost" @click="emit('update:open', false)">关闭</LnBtn>
+      <LnBtn v-if="fullUrl" size="sm" variant="tonal" icon="copy" @click="copyUrl">复制</LnBtn>
+      <LnBtn v-if="fullUrl" size="sm" variant="tonal" icon="globe" @click="openPage">打开</LnBtn>
+      <LnBtn size="sm" variant="ghost" @click="emit('update:open', false)">关闭</LnBtn>
     </template>
   </LnModal>
 </template>
@@ -66,7 +66,7 @@ function openPage(): void {
 }
 .shareqr__frame .shareqr__img { border: 0; border-radius: var(--radius-sm); }
 .shareqr__link {
-  display: flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0;
+  display: flex; align-items: center; gap: 6px; width: 100%; max-width: 100%; min-width: 0;
   height: 32px; padding: 0 10px; border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-pill); background: var(--l-surface-high);
   color: var(--l-text-dim); font-size: var(--fs-caption); cursor: pointer;

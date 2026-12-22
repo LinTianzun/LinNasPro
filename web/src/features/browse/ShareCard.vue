@@ -285,10 +285,11 @@ function onAction(key: string): void {
 .sharecard__check:focus-within { opacity: 1; }
 @media (hover: none) { .sharecard__check { opacity: 1; } }
 
-/* 操作行:与信息区用一条淡线隔开;复制保留文字(主操作),其余纯图标。 */
-.sharecard__ops { display: flex; align-items: center; gap: 2px; margin: 10px 10px 0; padding: 9px 0 10px 2px;
-  border-top: var(--stroke) solid var(--l-outline); }
-.sharecard__copy { flex: 0 0 auto; min-height: var(--icon-hit-sm); padding: 0 8px; font-size: var(--fs-xs); }
+/* 操作行:与信息区用一条淡线隔开;复制保留文字(主操作),其余纯图标。
+   网格卡片宽度有限:操作行内命中区收一档(28px)、间距压到 1px,避免最右侧撤销图标溢出卡片圆角。 */
+.sharecard__ops { display: flex; align-items: center; gap: 1px; margin: 10px 8px 0; padding: 9px 0 10px 1px;
+  border-top: var(--stroke) solid var(--l-outline); --icon-hit-sm: 28px; }
+.sharecard__copy { flex: 0 0 auto; min-height: var(--icon-hit-sm); padding: 0 6px; font-size: var(--fs-xs); }
 .sharecard__iconbtn { flex: 0 0 auto; width: var(--icon-hit-sm); min-height: var(--icon-hit-sm); padding: 0; color: var(--l-text-dim); }
 .sharecard__iconbtn:hover:not(:disabled) { color: var(--l-text); }
 /* 撤销只把图标染成危险色:四张卡同时挂红框会把整页衬得像告警面板。 */

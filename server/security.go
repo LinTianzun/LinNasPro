@@ -608,28 +608,78 @@ func (s *Server) normalizeShareBrand(title, tagline, cover string) (string, stri
 }
 
 // resolveShareCover 解析分享封面到磁盘绝对路径(权限过滤与 normalizeShareBrand 一致)。
+// 未自定义封面时,回退到分享目标里的第一张可见图片。
 func (s *Server) resolveShareCover(sh *Share) (string, error) {
-	if sh == nil || sh.CoverVPath == "" {
+	if sh == nil {
 		return "", fmt.Errorf("未设置封面")
 	}
-	lib, abs, err := s.cfg.Resolve(sh.CoverVPath)
+	if sh.CoverVPath != "" {
+		lib, abs, err := s.cfg.Resolve(sh.CoverVPath)
+		if err != nil {
+			return "", err
+		}
+		if s.inVault(abs) || s.inTrash(abs) || s.excluded(lib, abs) {
+			return "", fmt.Errorf("越权路径")
+		}
+		info, err := os.Stat(abs)
+		if err != nil || info.IsDir() {
+			return "", fmt.Errorf("封面不存在")
+		}
+		if !ShareCoverExts[strings.ToLower(filepath.Ext(abs))] {
+			return "", fmt.Errorf("不是图片")
+		}
+		if info.Size() > shareCoverMaxBytes {
+			return "", fmt.Errorf("封面过大")
+		}
+		return abs, nil
+	}
+	return s.fallbackShareCover(sh)
+}
+
+// fallbackShareCover 在未自定义封面时挑第一张可见图片:单文件分享本身是图片就用自己;
+// 目录分享读根目录,按名称排序取第一张图片(只看根目录,不递归,避免大目录扫盘)。
+func (s *Server) fallbackShareCover(sh *Share) (string, error) {
+	full, err := s.shareAbs(sh, "")
 	if err != nil {
 		return "", err
 	}
-	if s.inVault(abs) || s.inTrash(abs) || s.excluded(lib, abs) {
-		return "", fmt.Errorf("越权路径")
+	fi, err := os.Stat(full)
+	if err != nil {
+		return "", err
 	}
-	info, err := os.Stat(abs)
-	if err != nil || info.IsDir() {
-		return "", fmt.Errorf("封面不存在")
+	if !fi.IsDir() {
+		if ShareCoverExts[strings.ToLower(filepath.Ext(full))] {
+			return full, nil
+		}
+		return "", fmt.Errorf("单文件非图片")
 	}
-	if !ShareCoverExts[strings.ToLower(filepath.Ext(abs))] {
-		return "", fmt.Errorf("不是图片")
+	lib, _, err := s.cfg.Resolve(sh.VPath)
+	if err != nil {
+		return "", err
 	}
-	if info.Size() > shareCoverMaxBytes {
-		return "", fmt.Errorf("封面过大")
+	des, err := os.ReadDir(full)
+	if err != nil {
+		return "", err
 	}
-	return abs, nil
+	type cand struct{ name, abs string }
+	var cands []cand
+	for _, de := range des {
+		if strings.HasPrefix(de.Name(), ".") {
+			continue
+		}
+		child := filepath.Join(full, de.Name())
+		if s.excluded(lib, child) || s.inTrash(child) || de.IsDir() {
+			continue
+		}
+		if ShareCoverExts[strings.ToLower(filepath.Ext(de.Name()))] {
+			cands = append(cands, cand{de.Name(), child})
+		}
+	}
+	sort.Slice(cands, func(i, j int) bool { return strings.ToLower(cands[i].name) < strings.ToLower(cands[j].name) })
+	if len(cands) == 0 {
+		return "", fmt.Errorf("目录内无图片")
+	}
+	return cands[0].abs, nil
 }
 
 // handleShareCover GET /api/share/{id}/cover?pw= — 公开分享页的封面图。
@@ -828,7 +878,7 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 		"expiresAt": sh.ExpiresAt, "password": sh.PasswordHash != "",
 		"brandTitle": sh.BrandTitle, "brandTagline": sh.BrandTagline,
 	}
-	if sh.CoverVPath != "" {
+	if _, coverErr := s.resolveShareCover(sh); coverErr == nil {
 		resp["cover"] = "/api/share/" + sh.ID + "/cover"
 	}
 	if sh.MaxDownloads > 0 {
