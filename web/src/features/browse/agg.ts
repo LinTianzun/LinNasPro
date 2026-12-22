@@ -70,6 +70,10 @@ export interface AggShareMeta {
   visits: number
   lastVisitAt: number
   createdAt: number
+  /** 分享页自定义品牌与封面(均为可选)。 */
+  brandTitle?: string
+  brandTagline?: string
+  coverVPath?: string
 }
 
 /** 聚合行可执行的动作。视图层只负责渲染与转发,执行逻辑留在视图。 */
@@ -142,6 +146,7 @@ export function aggActionList(scope: AggScope, row: AggRow): AggAction[] {
         { key: 'copy', label: row.url ? '复制链接' : '复制名称', icon: 'copy', group: '操作' },
         { key: 'qr', label: '二维码', icon: 'grid', group: '操作' },
         { key: 'editlink', label: '改分享码', icon: 'edit', group: '操作' },
+        { key: 'brand', label: '品牌与封面', icon: 'image', group: '操作' },
         { key: 'stats', label: '访问统计', icon: 'chart', group: '操作' },
         { key: 'revoke', label: '撤销分享', icon: 'x', danger: true, group: '危险' },
       ]

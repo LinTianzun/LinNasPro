@@ -3,7 +3,7 @@ import { toast } from '@/stores/toast'
 import { askConfirm } from '@/lib/confirm'
 import { dirOfRow, pathInLib, type AggRow, type AggScope } from './agg'
 import { invalidateAggOffline } from './useAggScope'
-import { shareAccessSection } from '@/lib/shareAccess'
+import { normalizeDailySeries, shareAccessSection, type ShareDailyPoint } from '@/lib/shareAccess'
 import { trashDelete, trashEmpty, trashRestore } from '@/api/modules/trash'
 import { favoritesRemove } from '@/api/modules/favorites'
 import { sharesDelete, sharesUpdate, shareQrUrl, shareAccessLog, type ShareCreateResult } from '@/api/modules/shares'
@@ -36,7 +36,7 @@ export function useBrowseAggOps(deps: {
   aggSel: { clear: () => void }
   pickMode: Ref<string | null>
   favSet: Ref<Set<string>>
-  aggStats: Ref<{ title: string; rows: { label: string; value: string }[] } | null>
+  aggStats: Ref<{ title: string; rows: { label: string; value: string }[]; chart?: { daily: ShareDailyPoint[]; days: number } | null } | null>
   /** 合集动作:打开合集下钻 / 打开合集管理弹窗(弹窗状态仍归 BrowseView)。 */
   onEnterCollection?: (r: AggRow) => void
   onManageCollection?: (r: AggRow) => void
@@ -154,27 +154,68 @@ export function useBrowseAggOps(deps: {
     }
   }
 
+  const statsDays = ref(14)
+  const statsShareId = ref('')
   async function openAggStats(r: AggRow) {
     const base = r.stats || []
     aggStats.value = {
       title: `${r.name} · ${aggScope.value === 'shares' ? '访问统计' : '统计'}`,
       rows: base,
+      chart: null,
     }
-    // 分享详情:补一段「最近访问明细」(服务端只给管理员/创建者,普通用户保持汇总即可)。
+    // 分享详情:补「每日趋势图 + 最近访问明细」(服务端只给管理员/创建者)。
     if (aggScope.value !== 'shares') return
+    statsShareId.value = r.key
     try {
-      const log = await shareAccessLog(r.key)
+      const log = await shareAccessLog(r.key, statsDays.value)
       const items = Array.isArray(log?.items) ? log.items : []
+      const days = log?.days || statsDays.value
+      const daily = normalizeDailySeries(log?.daily, days)
       aggStats.value = {
         title: `${r.name} · 访问统计`,
         rows: [...base, ...shareAccessSection(items, log?.cap ?? 50)],
+        chart: { daily, days },
       }
     } catch {
       aggStats.value = {
         title: `${r.name} · 访问统计`,
         rows: [...base, { label: '最近访问明细', value: '无权限或读取失败' }],
+        chart: null,
       }
     }
+  }
+  /** 切换统计窗口(7 / 14 / 30 天)后重拉当前分享的序列。 */
+  function onStatsDays(days: number): void {
+    statsDays.value = days
+    const r = aggRows.value.find((x) => x.key === statsShareId.value) || aggRow.value
+    if (r && aggScope.value === 'shares') void openAggStats(r)
+  }
+
+  /** 分享页品牌与封面编辑弹窗。 */
+  const shareBrandOpen = ref(false)
+  const shareBrandTarget = ref<{ id: string; name: string; brandTitle?: string; brandTagline?: string; coverVPath?: string } | null>(null)
+  function openShareBrandEditor(r: AggRow) {
+    shareBrandTarget.value = {
+      id: r.key,
+      name: r.name,
+      brandTitle: r.share?.brandTitle || '',
+      brandTagline: r.share?.brandTagline || '',
+      coverVPath: r.share?.coverVPath || '',
+    }
+    shareBrandOpen.value = true
+  }
+  async function onShareBrandSaved(patch: { id: string; brandTitle: string; brandTagline: string; coverVPath: string }) {
+    if (aggRow.value?.key === patch.id) {
+      aggRow.value = {
+        ...aggRow.value,
+        share: aggRow.value.share
+          ? { ...aggRow.value.share, brandTitle: patch.brandTitle, brandTagline: patch.brandTagline, coverVPath: patch.coverVPath }
+          : aggRow.value.share,
+      }
+    }
+    await loadAgg({ force: true })
+    const fresh = aggRows.value.find((x) => x.key === patch.id)
+    if (fresh && aggRow.value?.key === patch.id) aggRow.value = fresh
   }
 
   /** 改分享码弹窗:把 /s/<code> 的 code 换成自定义值(留空恢复默认 id)。 */
@@ -274,6 +315,7 @@ export function useBrowseAggOps(deps: {
       case 'copy': await copyAggText(r); break
       case 'editlink': openShareCodeEditor(r); break
       case 'qr': shareQrTarget.value = r; shareQrOpen.value = true; break
+      case 'brand': openShareBrandEditor(r); break
       case 'stats': openAggStats(r); break
       case 'purge':
         if (!(await askConfirm({ title: '彻底删除', text: `将永久删除「${r.name}」,无法恢复。`, confirmText: '彻底删除' }))) return
@@ -329,7 +371,8 @@ export function useBrowseAggOps(deps: {
   return {
     locateAggRow, refreshAggAfterChange,
     restoreOpen, restoreRows, openRestorePicker, restoreOriginal, restoreToChosen, doRestoreTrash,
-    restoreAggRow, unfavoriteAggRow, copyAggText, openAggStats,
+    restoreAggRow, unfavoriteAggRow, copyAggText, openAggStats, onStatsDays,
+    shareBrandOpen, shareBrandTarget, openShareBrandEditor, onShareBrandSaved,
     shareCodeOpen, shareCodeId, shareCodeValue, shareCodeBusy, shareUrlPrefix, openShareCodeEditor,
     shareQrOpen, shareQrTarget, shareQrSrc, submitShareCode,
     openShareLanding, onShareCreated,

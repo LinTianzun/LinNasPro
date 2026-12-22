@@ -138,7 +138,12 @@ button{cursor:pointer}
 .app{background:var(--surface);border:1px solid var(--outline);border-radius:var(--radius-lg);box-shadow:var(--card-shadow);overflow:hidden;min-height:220px}
 .foot{margin-top:18px;text-align:center;color:var(--text-dim);font-size:var(--fs-xs);line-height:1.6}
 /* ---- 顶部信息区 ---- */
+.cover{position:relative;height:200px;overflow:hidden;background:var(--surface-high)}
+.cover__img{display:block;width:100%;height:100%;object-fit:cover}
+.cover::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.20),rgba(0,0,0,0) 45%,var(--surface));background:linear-gradient(180deg,rgba(0,0,0,.20),transparent 45%,var(--surface))}
 .hero{padding:20px 22px 16px;border-bottom:1px solid var(--outline);background:var(--surface);background:linear-gradient(180deg,color-mix(in srgb,var(--primary) 5%,var(--surface)),var(--surface) 82%)}
+.hero--cover{padding-top:14px;background:var(--surface)}
+.hero__brand{margin:0;font-size:var(--fs-lg);font-weight:700;line-height:1.3;word-break:break-word;color:var(--text)}
 .hero__top{display:flex;align-items:center;gap:13px;min-width:0}
 .hero__ic{width:46px;height:46px;border-radius:var(--radius-md);display:grid;place-items:center;flex:none;background:var(--surface-high);color:var(--text-dim)}
 .hero__main{min-width:0;flex:1 1 auto}
@@ -272,6 +277,7 @@ button.item__main{width:100%}
   .wrap{padding:16px 10px 36px}
   .head{margin-bottom:12px;padding:0 4px}
   .shead{display:none}
+  .cover{height:160px}
   .hero{padding:16px 14px 13px}
   .hero__ic{width:42px;height:42px}
   .hero__name{font-size:var(--fs-lg)}
@@ -300,7 +306,7 @@ button.item__main{width:100%}
 <div class="bg" aria-hidden="true"><i></i><i></i></div>
 <div class="wrap">
 <header class="head">
-  <div class="brand"><div class="logo">L</div><div><div class="title">LinNasPro 分享</div><div class="subtitle">本地云盘 · 安全分享</div></div></div>
+  <div class="brand"><div class="logo" id="blogo">L</div><div><div class="title" id="btitle">LinNasPro 分享</div><div class="subtitle" id="bsub">本地云盘 · 安全分享</div></div></div>
   <span class="shead"><svg class="ic" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="M9.2 12.2l2 2 3.6-3.9"/></svg>安全分享 · 下载走一次性票据</span>
 </header>
 <main id="app" class="app" aria-live="polite"><div class="state"><span class="spin"></span><p class="state__s">正在加载…</p></div></main>
@@ -375,14 +381,29 @@ function chipList(d){
   if(d.password){out.push({i:"lock",t:"已通过密码验证"})}
   return out.map(x=>'<span class="chip'+(x.danger?" chip--danger":"")+'">'+svg(x.i,13)+'<span>'+esc(x.t)+'</span></span>').join('');
 }
+function applyBrand(d){
+  const t=d&&d.brandTitle?String(d.brandTitle).trim():"";
+  const s=d&&d.brandTagline?String(d.brandTagline).trim():"";
+  const bt=document.getElementById("btitle"),bs=document.getElementById("bsub"),bl=document.getElementById("blogo");
+  if(bt)bt.textContent=t||"LinNasPro 分享";
+  if(bs)bs.textContent=s||"本地云盘 · 安全分享";
+  if(bl)bl.textContent=(t||"LinNasPro").charAt(0).toUpperCase()||"L";
+  document.title=((d&&d.name)?d.name+" · ":"")+((t||"LinNasPro")+" 分享");
+}
+function coverHTML(d){
+  if(!d||!d.cover)return "";
+  const src=d.cover+"?pw="+encodeURIComponent(pw);
+  return '<div class="cover" id="coverbox"><img class="cover__img" src="'+esc(src)+'" alt="" decoding="async"></div>';
+}
 function heroHTML(d,p){
   const k=d.isDir?"folder":kindOf(d.name);
   let sub="";
   if(d.isDir){sub="共享文件夹 · 共 "+((d.entries||[]).length)+" 项"}
   else{sub=KIND_LABEL[k]||"文件";if(d.size!=null)sub+=" · "+fmtSize(d.size);if(d.modTime)sub+=" · "+fmtDT(d.modTime)}
-  return '<div class="hero"><div class="hero__top">'
+  const brand=d.brandTitle?'<div class="hero__brand">'+esc(d.brandTitle)+'</div>':"";
+  return '<div class="hero'+(d.cover?' hero--cover':'')+'"><div class="hero__top">'
     +'<span class="hero__ic ico ico--'+k+'">'+svg(KIND_ICON[k]||"file",24)+'</span>'
-    +'<div class="hero__main"><h1 class="hero__name">'+esc(d.name||"分享")+'</h1><div class="hero__sub">'+esc(sub)+'</div></div>'
+    +'<div class="hero__main">'+brand+'<h1 class="hero__name">'+esc(d.name||"分享")+'</h1><div class="hero__sub">'+esc(sub)+'</div></div>'
     +'</div><div class="chips" id="hchips">'+chipList(d)+'</div></div>';
 }
 function refreshHeroChips(){
@@ -399,6 +420,7 @@ function bindCommon(){
   app.querySelectorAll("[data-retry]").forEach(a=>{a.onclick=(ev)=>{ev.preventDefault();load(a.getAttribute("data-retry")||"")}});
   app.querySelectorAll("[data-reload]").forEach(a=>{a.onclick=(ev)=>{ev.preventDefault();load(state&&state.p?state.p:"")}});
   app.querySelectorAll("[data-clear-filter]").forEach(a=>{a.onclick=(ev)=>{ev.preventDefault();clearFilter()}});
+  app.querySelectorAll(".cover__img").forEach(im=>{im.onerror=()=>{const c=document.getElementById("coverbox");if(c)c.style.display="none"};if(im.complete&&im.naturalWidth===0){const c=document.getElementById("coverbox");if(c)c.style.display="none"}});
 }
 async function load(p,fromGate){
   p=p||"";
@@ -434,7 +456,7 @@ async function load(p,fromGate){
   }
   pwTried=false;
   if(pw&&location.search){try{history.replaceState(null,"",location.pathname)}catch(e){}}
-  document.title=(d.name||"分享")+" · LinNasPro 分享";
+  applyBrand(d);
   state={d:d,p:p};
   if(d.isDir){renderDir(d,p)}else{renderFile(d,p)}
 }
@@ -449,7 +471,7 @@ function askPw(d,p){
   const nm=d&&d.name?d.name:"受保护的分享";
   const kindTxt=d&&d.isDir?"共享文件夹":"共享文件";
   const err=pwTried?"密码不正确，请重新输入":"";
-  document.title=(d&&d.name?d.name:"需要密码")+" · LinNasPro 分享";
+  applyBrand(d);
   app.innerHTML='<div class="gate">'
     +'<div class="gate__ic">'+svg("lock",28)+'</div>'
     +'<h1 class="gate__name">'+esc(nm)+'</h1>'
@@ -598,7 +620,7 @@ function refreshList(){
 function renderDir(d,p){
   state={d:d,p:p};
   dirState={entries:d.entries||[],q:"",kind:"all",sort:"name-asc",p:p,d:d};
-  app.innerHTML=heroHTML(d,p)
+  app.innerHTML=coverHTML(d)+heroHTML(d,p)
     +'<div class="tools">'
     +'<label class="search">'+svg("search",16)+'<input id="dq" type="search" placeholder="搜索当前文件夹" autocomplete="off" enterkeyhint="search" aria-label="搜索当前文件夹"></label>'
     +'<div class="kindchips" id="kindchips"></div>'
@@ -667,7 +689,7 @@ function renderFile(d,p){
   let acts="";
   if(canOpen&&d.allowDownload)acts+='<button type="button" class="btn btn--lg" id="dlbtn">'+svg("download",17)+'<span>下载文件</span></button>';
   if(canOpen)acts+='<a class="btn btn--ghost btn--lg" href="'+esc(src)+'" target="_blank" rel="noopener">'+svg("link",16)+'<span>在新窗口打开</span></a>';
-  app.innerHTML=heroHTML(d,p)+body+'<div class="actions actions--file">'+acts+'</div>';
+  app.innerHTML=coverHTML(d)+heroHTML(d,p)+body+'<div class="actions actions--file">'+acts+'</div>';
   const b=document.getElementById("dlbtn");
   if(b)b.onclick=()=>dl(p,b);
   const v=app.querySelector("video");

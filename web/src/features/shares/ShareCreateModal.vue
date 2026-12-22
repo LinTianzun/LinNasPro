@@ -31,6 +31,10 @@ const expires = ref(0)
 const allowDl = ref(true)
 const maxDl = ref('0')
 const oneTime = ref(false)
+const brandOn = ref(false)
+const brandTitle = ref('')
+const brandTagline = ref('')
+const brandCover = ref('')
 const busy = ref(false)
 const created = ref<ShareCreateResult | null>(null)
 const createdUrl = ref('')
@@ -57,6 +61,10 @@ watch(
     allowDl.value = true
     maxDl.value = '0'
     oneTime.value = false
+    brandOn.value = false
+    brandTitle.value = ''
+    brandTagline.value = ''
+    brandCover.value = ''
     created.value = null
     createdUrl.value = ''
     qrFailed.value = false
@@ -79,6 +87,10 @@ function resetForAnother(): void {
   allowDl.value = true
   maxDl.value = '0'
   oneTime.value = false
+  brandOn.value = false
+  brandTitle.value = ''
+  brandTagline.value = ''
+  brandCover.value = ''
 }
 
 async function doCreate() {
@@ -92,6 +104,9 @@ async function doCreate() {
       allowDownload: allowDl.value,
       maxDownloads: maxDlNumber.value,
       oneTime: allowDl.value && oneTime.value,
+      ...(brandOn.value
+        ? { brandTitle: brandTitle.value.trim(), brandTagline: brandTagline.value.trim(), coverVPath: brandCover.value.trim() }
+        : {}),
     })
     created.value = r
     createdUrl.value = `${location.origin}${r.url}`
@@ -173,6 +188,20 @@ const createdTags = computed(() => {
       <LnCheck v-model="oneTime" class="scm__opt" :class="{ 'is-disabled': !allowDl }" :disabled="!allowDl">
         单次链接(下载 1 次即失效)
       </LnCheck>
+      <LnCheck v-model="brandOn" class="scm__opt" data-testid="share-brand-toggle">
+        自定义分享页品牌与封面(可选)
+      </LnCheck>
+      <template v-if="brandOn">
+        <LnField label="品牌标题">
+          <LnInput v-model="brandTitle" placeholder="留空使用 LinNasPro 分享" />
+        </LnField>
+        <LnField label="品牌副标题">
+          <LnInput v-model="brandTagline" placeholder="留空使用 本地云盘 · 安全分享" />
+        </LnField>
+        <LnField label="封面图路径">
+          <LnInput v-model="brandCover" placeholder="存储库内图片，例如 /lib1/cover.jpg" />
+        </LnField>
+      </template>
     </div>
     <template #footer>
       <template v-if="createdUrl">

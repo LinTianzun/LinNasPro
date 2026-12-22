@@ -53,6 +53,8 @@ export interface AggQuery {
   kind: AggFilterKind
   lib: string
   from: number
+  /** 分享状态筛选(仅 shares 范围生效,其余恒为空)。 */
+  state: string
 }
 
 export interface AggScopeLoadInput {
@@ -69,6 +71,8 @@ export interface AggScopeApi {
   favFoldersCollapsed: Ref<boolean>
   aggKind: Ref<AggFilterKind>
   aggKeyword: Ref<string>
+  /** 分享状态筛选(全部为空串)。 */
+  aggShareState: Ref<string>
   trashLib: Ref<string>
   trashTime: Ref<TrashTimeRange>
   hasTrashFilter: ComputedRef<boolean>
@@ -82,6 +86,7 @@ export interface AggScopeApi {
   reloadFavFolders: () => Promise<void>
   onAggKind: (k: AggFilterKind) => void
   onAggFilter: (v: string) => void
+  onAggShareState: (v: string) => void
   currentAggQuery: () => AggQuery
   hasAggQuery: (f: AggQuery) => boolean
   /** 服务端分页游标(W-02):loadMoreAgg 用它而非 aggRows.length,供测试断言。 */
@@ -107,6 +112,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
   /** R03/R04:类型 + 关键词过滤状态。筛选条只改这两个 ref,不改动后端数据。 */
   const aggKind = ref<AggFilterKind>('all')
   const aggKeyword = ref('')
+  const aggShareState = ref('')
   /** 回收站专属筛选:按库 + 删除时间,与类型/关键词串联(其它 scope 恒为不过滤)。 */
   const trashLib = ref('')
   const trashTime = ref<TrashTimeRange>('all')
@@ -122,18 +128,21 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
   /** 一次列表请求的筛选快照:缓存、在途合并、深链判定都按它分区,避免旧筛选结果回灌。 */
   function currentAggQuery(): AggQuery {
     const trash = scope.value === 'trash'
+    const shares = scope.value === 'shares'
     return {
       q: aggKeyword.value.trim(),
-      kind: aggKind.value,
+      // 分享没有类型筛选,统一按 all 传给服务端(状态筛选走 state 参数)。
+      kind: shares ? 'all' : aggKind.value,
       lib: trash ? trashLib.value : '',
       from: trash ? trashSince.value : 0,
+      state: shares ? aggShareState.value : '',
     }
   }
   function aggQueryKey(sc: AggScope, f: AggQuery): string {
-    return [sc, f.kind, f.q.toLowerCase(), f.lib, f.from].join('|')
+    return [sc, f.kind, f.q.toLowerCase(), f.lib, f.from, f.state].join('|')
   }
   function hasAggQuery(f: AggQuery): boolean {
-    return !!(f.q || f.kind !== 'all' || f.lib || f.from)
+    return !!(f.q || f.kind !== 'all' || f.lib || f.from || f.state)
   }
 
   const aggViewRows = computed(() => {
@@ -142,9 +151,11 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
     if (aggError.value && aggBaseRows.value.length) return aggBaseRows.value
     // 合集按「内含条目类型」筛选(类型键语义见 filterCollectionRows),其余范围按条目自身类型。
     const rows =
-      scope.value === 'collections'
-        ? filterCollectionRows(aggBaseRows.value, aggKind.value, aggKeyword.value)
-        : filterAggRows(aggBaseRows.value, aggKind.value, aggKeyword.value)
+      scope.value === 'shares'
+        ? aggBaseRows.value // 分享按服务端 q(关键词) + state(状态) 筛选
+        : scope.value === 'collections'
+          ? filterCollectionRows(aggBaseRows.value, aggKind.value, aggKeyword.value)
+          : filterAggRows(aggBaseRows.value, aggKind.value, aggKeyword.value)
     return scope.value === 'trash'
       ? filterTrashRowsSince(rows, trashLib.value, trashSince.value)
       : rows
@@ -156,6 +167,9 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
   }
   function onAggFilter(v: string): void {
     aggKeyword.value = v
+  }
+  function onAggShareState(v: string): void {
+    aggShareState.value = v === 'all' ? '' : v
   }
 
   /** 服务端时间字段统一为 Unix 秒(见 server/collections.go msThreshold),此处仅把 0/缺省归一为 undefined */
@@ -211,6 +225,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
       kind: f.kind === 'all' ? undefined : f.kind,
       lib: f.lib || undefined,
       from: f.from || undefined,
+      state: f.state || undefined,
     }
     let rows: AggRow[] = []
     let total = 0
@@ -312,6 +327,9 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
             visits: sh.visits || 0,
             lastVisitAt: sh.lastVisitAt || 0,
             createdAt: sh.createdAt || 0,
+            brandTitle: sh.brandTitle || '',
+            brandTagline: sh.brandTagline || '',
+            coverVPath: sh.coverVPath || '',
           },
           chips: [
             sh.expired ? '已失效' : sh.disabled ? '已停用' : sh.hasPassword ? '口令' : '公开',
@@ -462,7 +480,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
   }
 
   /** 筛选变化走服务端:关键词防抖,下拉即时;旧筛选的在途结果由 seq 守卫丢弃。 */
-  watch([aggKind, aggKeyword, trashLib, trashTime], (_next, _prev, onCleanup) => {
+  watch([aggKind, aggKeyword, trashLib, trashTime, aggShareState], (_next, _prev, onCleanup) => {
     if (!scope.value) return
     const timer = window.setTimeout(() => {
       if (!scope.value) return
@@ -483,9 +501,9 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
 
   return {
     aggRows, aggLoading, aggError, favFolders, favFoldersCollapsed,
-    aggKind, aggKeyword, trashLib, trashTime, hasTrashFilter,
+    aggKind, aggKeyword, aggShareState, trashLib, trashTime, hasTrashFilter,
     aggViewRows, trashLibOptions, aggTotal, aggLoadingMore, aggHasMore,
-    loadAgg, loadMoreAgg, reloadFavFolders, onAggKind, onAggFilter,
+    loadAgg, loadMoreAgg, reloadFavFolders, onAggKind, onAggFilter, onAggShareState,
     currentAggQuery, hasAggQuery,
     // W-02:测试可读的服务端分页游标。
     aggServerOffset: () => aggServerOffset,

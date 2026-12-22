@@ -327,9 +327,17 @@ func (s *Server) handleSharesCreate(w http.ResponseWriter, r *http.Request) {
 		AllowDownload bool   `json:"allowDownload"`
 		MaxDownloads  int64  `json:"maxDownloads"`
 		OneTime       bool   `json:"oneTime"`
+		BrandTitle    string `json:"brandTitle"`
+		BrandTagline  string `json:"brandTagline"`
+		CoverVPath    string `json:"coverVPath"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
+		return
+	}
+	brandTitle, brandTagline, coverVPath, berr := s.normalizeShareBrand(req.BrandTitle, req.BrandTagline, req.CoverVPath)
+	if berr != nil {
+		writeErr(w, 400, berr.Error())
 		return
 	}
 	lib, abs, err := s.cfg.Resolve(req.VPath)
@@ -353,6 +361,7 @@ func (s *Server) handleSharesCreate(w http.ResponseWriter, r *http.Request) {
 	sh := Share{
 		ID: randHex(6), VPath: req.VPath, Name: BaseVirtual(req.VPath), IsDir: info.IsDir(),
 		CreatedBy: currentUserName(r), CreatedAt: time.Now().Unix(), AllowDownload: req.AllowDownload,
+		BrandTitle: brandTitle, BrandTagline: brandTagline, CoverVPath: coverVPath,
 	}
 	if req.ExpiresHours > 0 {
 		sh.ExpiresAt = time.Now().Unix() + int64(req.ExpiresHours)*3600
@@ -368,24 +377,32 @@ func (s *Server) handleSharesCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "保存分享失败: "+err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"id": sh.ID, "url": "/s/" + sh.ID, "name": sh.Name, "isDir": sh.IsDir, "expiresAt": sh.ExpiresAt, "hasPassword": sh.PasswordHash != ""})
+	writeJSON(w, 200, map[string]any{
+		"id": sh.ID, "url": "/s/" + sh.ID, "name": sh.Name, "isDir": sh.IsDir,
+		"expiresAt": sh.ExpiresAt, "hasPassword": sh.PasswordHash != "",
+		"brandTitle": sh.BrandTitle, "brandTagline": sh.BrandTagline, "coverVPath": sh.CoverVPath,
+	})
 }
 
 func (s *Server) handleSharesList(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	p := parsePageSpec(q)
 	f := parseAggFilter(q)
-	if !p.paged && !f.active() {
+	state := strings.ToLower(strings.TrimSpace(q.Get("state")))
+	if !ValidShareState(state) {
+		state = ""
+	}
+	if !p.paged && !f.active() && state == "" {
 		writeJSON(w, 200, s.hideForeignShareDetail(s.shares.List(), r))
 		return
 	}
 	if !p.paged {
-		items, total := s.shares.ListPage(0, 0, f)
+		items, total := s.shares.ListPageFiltered(0, 0, f, state)
 		writePageJSON(w, s.hideForeignShareDetail(items, r), total, p, true)
 		return
 	}
-	items, total := s.shares.ListPage(p.offset, p.limit, f)
-	writePageJSON(w, s.hideForeignShareDetail(items, r), total, p, f.active())
+	items, total := s.shares.ListPageFiltered(p.offset, p.limit, f, state)
+	writePageJSON(w, s.hideForeignShareDetail(items, r), total, p, f.active() || state != "")
 }
 
 // hideForeignShareDetail 把「别人创建的分享」的最近访问明细抹掉:
@@ -544,10 +561,130 @@ func (s *Server) shareAbs(sh *Share, rel string) (string, error) {
 	return full, nil
 }
 
+// ShareCoverExts 允许作为分享封面的图片扩展名。
+var ShareCoverExts = map[string]bool{
+	".jpg": true, ".jpeg": true, ".png": true, ".gif": true,
+	".webp": true, ".bmp": true, ".avif": true,
+}
+
+const shareCoverMaxBytes = 20 << 20
+
+// normalizeShareBrand 规整并校验自定义品牌与封面字段。
+// 封面必须是存储库内存在且可见的图片文件(不允许保险箱 / 回收站 / 排除项)。
+func (s *Server) normalizeShareBrand(title, tagline, cover string) (string, string, string, error) {
+	title = strings.TrimSpace(title)
+	tagline = strings.TrimSpace(tagline)
+	cover = strings.TrimSpace(cover)
+	if len([]rune(title)) > 40 {
+		return "", "", "", fmt.Errorf("品牌标题最多 40 个字符")
+	}
+	if len([]rune(tagline)) > 60 {
+		return "", "", "", fmt.Errorf("品牌副标题最多 60 个字符")
+	}
+	if cover == "" {
+		return title, tagline, "", nil
+	}
+	if !strings.HasPrefix(cover, "/") {
+		return "", "", "", fmt.Errorf("封面路径应以 / 开头,例如 /lib1/cover.jpg")
+	}
+	lib, abs, err := s.cfg.Resolve(cover)
+	if err != nil {
+		return "", "", "", fmt.Errorf("封面路径无效: %s", err.Error())
+	}
+	if s.inVault(abs) || s.inTrash(abs) || s.excluded(lib, abs) {
+		return "", "", "", fmt.Errorf("该路径不可作为封面")
+	}
+	info, err := os.Stat(abs)
+	if err != nil || info.IsDir() {
+		return "", "", "", fmt.Errorf("封面图片不存在")
+	}
+	if !ShareCoverExts[strings.ToLower(filepath.Ext(abs))] {
+		return "", "", "", fmt.Errorf("封面仅支持 jpg / png / gif / webp / bmp / avif 图片")
+	}
+	if info.Size() > shareCoverMaxBytes {
+		return "", "", "", fmt.Errorf("封面图片不能超过 20 MB")
+	}
+	return title, tagline, cover, nil
+}
+
+// resolveShareCover 解析分享封面到磁盘绝对路径(权限过滤与 normalizeShareBrand 一致)。
+func (s *Server) resolveShareCover(sh *Share) (string, error) {
+	if sh == nil || sh.CoverVPath == "" {
+		return "", fmt.Errorf("未设置封面")
+	}
+	lib, abs, err := s.cfg.Resolve(sh.CoverVPath)
+	if err != nil {
+		return "", err
+	}
+	if s.inVault(abs) || s.inTrash(abs) || s.excluded(lib, abs) {
+		return "", fmt.Errorf("越权路径")
+	}
+	info, err := os.Stat(abs)
+	if err != nil || info.IsDir() {
+		return "", fmt.Errorf("封面不存在")
+	}
+	if !ShareCoverExts[strings.ToLower(filepath.Ext(abs))] {
+		return "", fmt.Errorf("不是图片")
+	}
+	if info.Size() > shareCoverMaxBytes {
+		return "", fmt.Errorf("封面过大")
+	}
+	return abs, nil
+}
+
+// handleShareCover GET /api/share/{id}/cover?pw= — 公开分享页的封面图。
+// 带密码的分享必须同时通过密码校验;封面请求不记访问次数。
+func (s *Server) handleShareCover(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	sh, state := s.shares.Resolve(id)
+	if sh == nil {
+		writeErr(w, 404, "分享不存在")
+		return
+	}
+	if ok, retry := s.allowShareTarget(sh.ID, clientIP(r)); !ok {
+		s.shareRateLimited(w, r, sh.ID, shareActionVisit, retry)
+		return
+	}
+	if state == "expired" {
+		writeErr(w, 404, "分享已过期")
+		return
+	}
+	if state == "disabled" {
+		writeErr(w, 403, "分享链接已失效")
+		return
+	}
+	if !sh.checkPw(r.URL.Query().Get("pw")) {
+		writeErr(w, 403, "需要密码")
+		return
+	}
+	abs, err := s.resolveShareCover(sh)
+	if err != nil {
+		writeErr(w, 404, "封面不存在")
+		return
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		writeErr(w, 404, "封面不存在")
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		writeErr(w, 500, "读取封面失败")
+		return
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	http.ServeContent(w, r, "cover"+strings.ToLower(filepath.Ext(abs)), info.ModTime(), f)
+}
+
 func (s *Server) handleSharesUpdate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID   string `json:"id"`
-		Code string `json:"code"`
+		ID           string  `json:"id"`
+		Code         *string `json:"code"`
+		BrandTitle   *string `json:"brandTitle"`
+		BrandTagline *string `json:"brandTagline"`
+		CoverVPath   *string `json:"coverVPath"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -557,8 +694,14 @@ func (s *Server) handleSharesUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "缺少分享 ID")
 		return
 	}
-	sh, state := s.shares.Resolve(req.ID)
-	if sh == nil || state == "missing" {
+	sh := s.shares.raw(req.ID)
+	if sh == nil {
+		// 兼容按自定义分享码解析
+		if resolved, _ := s.shares.Resolve(req.ID); resolved != nil {
+			sh = s.shares.raw(resolved.ID)
+		}
+	}
+	if sh == nil {
 		writeErr(w, 404, "分享不存在")
 		return
 	}
@@ -566,19 +709,53 @@ func (s *Server) handleSharesUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "无权修改这个分享")
 		return
 	}
-	code := strings.TrimSpace(req.Code)
-	if code != "" && !validShareCode(code) {
-		writeErr(w, 400, "分享码只能是 4~32 位字母、数字、- 或 _")
-		return
+	newCode := sh.Code
+	if req.Code != nil {
+		newCode = strings.TrimSpace(*req.Code)
+		if newCode != "" && !validShareCode(newCode) {
+			writeErr(w, 400, "分享码只能是 4~32 位字母、数字、- 或 _")
+			return
+		}
+		if newCode == sh.ID {
+			newCode = ""
+		}
 	}
-	if err := s.shares.SetCode(sh.ID, code); err != nil {
-		writeStoreErr(w, err)
-		return
+	newTitle, newTagline, newCover := sh.BrandTitle, sh.BrandTagline, sh.CoverVPath
+	if req.BrandTitle != nil || req.BrandTagline != nil || req.CoverVPath != nil {
+		t, tg, cv := sh.BrandTitle, sh.BrandTagline, sh.CoverVPath
+		if req.BrandTitle != nil {
+			t = *req.BrandTitle
+		}
+		if req.BrandTagline != nil {
+			tg = *req.BrandTagline
+		}
+		if req.CoverVPath != nil {
+			cv = *req.CoverVPath
+		}
+		nt, ntg, ncv, berr := s.normalizeShareBrand(t, tg, cv)
+		if berr != nil {
+			writeErr(w, 400, berr.Error())
+			return
+		}
+		newTitle, newTagline, newCover = nt, ntg, ncv
 	}
-	if code == sh.ID {
-		code = ""
+	if req.Code != nil {
+		if err := s.shares.SetCode(sh.ID, newCode); err != nil {
+			writeStoreErr(w, err)
+			return
+		}
 	}
-	writeJSON(w, 200, map[string]any{"id": sh.ID, "code": code, "url": "/s/" + firstNonEmpty(code, sh.ID)})
+	if req.BrandTitle != nil || req.BrandTagline != nil || req.CoverVPath != nil {
+		if err := s.shares.SetBrand(sh.ID, newTitle, newTagline, newCover); err != nil {
+			writeStoreErr(w, err)
+			return
+		}
+	}
+	writeJSON(w, 200, map[string]any{
+		"id": sh.ID, "code": newCode, "url": "/s/" + firstNonEmpty(newCode, sh.ID),
+		"brandTitle": newTitle, "brandTagline": newTagline, "coverVPath": newCover,
+		"hasCover": newCover != "",
+	})
 }
 
 var shareCodeRe = regexp.MustCompile(`^[A-Za-z0-9_-]{4,32}$`)
@@ -631,7 +808,10 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 	pw := r.URL.Query().Get("pw")
 	if !sh.checkPw(pw) {
 		s.shares.RecordAccess(sh.ID, clientIP(r), r.UserAgent(), shareActionVisit, shareResultPassword)
-		writeJSON(w, 200, map[string]any{"needPassword": true, "name": sh.Name, "isDir": sh.IsDir})
+		writeJSON(w, 200, map[string]any{
+			"needPassword": true, "name": sh.Name, "isDir": sh.IsDir,
+			"brandTitle": sh.BrandTitle, "brandTagline": sh.BrandTagline,
+		})
 		return
 	}
 	// ?p= 子路径:目录分享可逐级浏览子目录。
@@ -646,6 +826,10 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]any{
 		"name": sh.Name, "isDir": sh.IsDir, "allowDownload": sh.AllowDownload,
 		"expiresAt": sh.ExpiresAt, "password": sh.PasswordHash != "",
+		"brandTitle": sh.BrandTitle, "brandTagline": sh.BrandTagline,
+	}
+	if sh.CoverVPath != "" {
+		resp["cover"] = "/api/share/" + sh.ID + "/cover"
 	}
 	if sh.MaxDownloads > 0 {
 		resp["maxDownloads"] = sh.MaxDownloads

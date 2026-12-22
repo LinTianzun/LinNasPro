@@ -232,6 +232,7 @@ func NewServer(cfg *Config) *Server {
 	// 覆盖,必须显式挂上公开链,否则限流/日志/设备记录会被整体绕过。
 	s.mux.Handle("GET /api/share/{id}", s.publicAPI(http.HandlerFunc(s.handleShareInfo)))
 	s.mux.Handle("GET /api/share/{id}/raw", s.publicAPI(http.HandlerFunc(s.handleShareRaw)))
+	s.mux.Handle("GET /api/share/{id}/cover", s.publicAPI(http.HandlerFunc(s.handleShareCover)))
 	// 分享页下载:先换一次性票据,再凭票据取文件(票据只能用一次、60 秒有效)。
 	s.mux.Handle("GET /api/share/{id}/ticket", s.publicAPI(http.HandlerFunc(s.handleShareTicket)))
 	s.mux.Handle("GET /api/sl/{ticket}", s.publicAPI(http.HandlerFunc(s.handleShareTicketDownload)))

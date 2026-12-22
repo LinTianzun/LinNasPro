@@ -42,6 +42,7 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
@@ -111,6 +112,9 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
 
         /** 搜索框内容:收藏夹 / 收藏 / 合集 / 合集内条目都按名称实时过滤。 */
         var query by mutableStateOf("")
+
+        /** 类型筛选键(FavColKinds.DEFS):空串 = 全部;收藏页按条目类型,合集页按「含该类条目」。 */
+        var kind by mutableStateOf("")
 
         /** 非空 = 正在看某个合集的内容(页内二级状态,不新开 Activity)。 */
         /** true = 网格,false = 列表;收藏与合集共用这一个开关(记在本机偏好里)。 */
@@ -363,6 +367,7 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                                 if (ui.tab != t) {
                                     Haptics.selection(view)
                                     ui.tab = t
+                                    ui.kind = ""
                                 }
                             }
                             .padding(vertical = 9.dp),
@@ -377,12 +382,49 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                     }
                 }
             }
+            // 类型筛选胶囊:横向滚动;收藏页按条目类型,合集页按「合集里含有该类条目」。
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FavColKinds.DEFS.forEach { def ->
+                    val on = ui.kind == def.key
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (on) lin.primary else lin.surfaceHigh)
+                            .border(1.dp, if (on) lin.primary else lin.outline.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                            .clickable {
+                                if (ui.kind != def.key) {
+                                    Haptics.selection(view)
+                                    ui.kind = def.key
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            stringResource(def.labelRes),
+                            fontSize = LinNasType.CAPTION.sp,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (on) lin.onPrimary else lin.textDim,
+                        )
+                    }
+                }
+            }
             // 内容
             // 搜索词只过滤「名字」:收藏夹/合集按名字命中,未归组的收藏按条目名命中。
-            val fCols = ui.collections.filter { hit(it.name) }
-            val fFolders = ui.folders.filter { hit(it.name) }
+            // 类型键:合集按「含该类条目」,收藏夹只在全部/文件夹下显示,散落收藏按自身类型。
+            val kindKey = ui.kind
+            val fCols = FavColKinds.filterCollections(ui.collections.filter { hit(it.name) }, kindKey)
+            val fFolders = if (FavColKinds.matchFavoriteFolder(kindKey)) ui.folders.filter { hit(it.name) } else emptyList()
             val groupedPaths = ui.folders.flatMap { fo -> fo.entries.map { it.vpath } }.toSet()
-            val fLoose = ui.favorites.filter { it.vpath !in groupedPaths && hit(it.name) }
+            val fLoose = ui.favorites.filter {
+                it.vpath !in groupedPaths && hit(it.name) &&
+                    FavColKinds.matchFavorite(it.vpath, it.name, it.isDir, kindKey)
+            }
             Box(Modifier.fillMaxSize().padding(top = 10.dp)) {
                 when {
                     ui.loading -> SubLoading()

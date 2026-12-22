@@ -36,6 +36,11 @@ import com.linnaspro.app.ui.share.SharesScreen
 import com.linnaspro.app.ui.share.SharesScreenState
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import com.linnaspro.app.ui.share.ShareDailyChart
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.Dispatchers
@@ -76,8 +81,22 @@ class SharesActivity : AppCompatActivity() {
             LinNasTheme {
                 SharesScreen(
                     state = sharesState,
-                    onOpen = { id -> loaded.firstOrNull { it.id == id }?.let { showShareDialog(it, shareUrl(it.id)) } },
-                    onMore = { id -> loaded.firstOrNull { it.id == id }?.let { showMoreMenu(it, shareUrl(it.id)) } },
+                    onOpen = { id -> loaded.firstOrNull { it.id == id }?.let { showShareDialog(it, shareUrl(it)) } },
+                    onMore = { id -> loaded.firstOrNull { it.id == id }?.let { showMoreMenu(it, shareUrl(it)) } },
+                    onFilter = { f ->
+                        sharesState.filter = f
+                        val visibleIds = com.linnaspro.app.ui.share.visibleShares(sharesState.rows, f).map { it.id }.toSet()
+                        sharesState.selected = sharesState.selected.intersect(visibleIds)
+                    },
+                    onToggleSelecting = {
+                        sharesState.selecting = !sharesState.selecting
+                        if (!sharesState.selecting) sharesState.selected = emptySet()
+                    },
+                    onToggleSelect = { id ->
+                        sharesState.selected = if (id in sharesState.selected) sharesState.selected - id else sharesState.selected + id
+                    },
+                    onBatchCopy = { batchCopySelected() },
+                    onBatchRevoke = { batchRevokeSelected() },
                 )
             }
         }
@@ -108,25 +127,43 @@ class SharesActivity : AppCompatActivity() {
             }
             loaded = items
             sharesState.rows = items.map { s ->
-                val expired = s.expiresAt > 0 && s.expiresAt * 1000L < System.currentTimeMillis()
+                val expired = s.expired || (s.expiresAt > 0 && s.expiresAt * 1000L < System.currentTimeMillis())
                 val meta = buildString {
                     append(s.vpath)
                     append("  ·  ")
-                    append(if (s.expiresAt > 0) "${formatDate(s.expiresAt)} 过期" else getString(R.string.ui_forever))
-                    if (s.hasPassword) append(getString(R.string.ui_password_protected))
-                    if (s.allowDownload) append(getString(R.string.ui_downloadable))
+                    append(if (s.expiresAt > 0) getString(R.string.share_act_expired_suffix_fmt, formatDate(s.expiresAt)) else getString(R.string.ui_forever))
+                    if (s.hasPassword) append(getString(R.string.share_meta_pwd))
+                    if (s.oneTime) append(getString(R.string.share_meta_onetime))
+                    if (!s.allowDownload) append(getString(R.string.share_meta_nodl))
+                    if (s.disabled) append(getString(R.string.share_meta_disabled))
+                    append(getString(R.string.share_meta_counts_fmt, s.visits, s.downloads))
+                    if (s.hasBrand) append(getString(R.string.share_meta_brand))
                 }
                 ShareRowView(
                     id = s.id,
                     title = s.name.ifBlank { s.vpath.substringAfterLast('/') },
                     subtitle = meta,
-                    trailing = if (expired) "已过期" else if (s.expiresAt > 0) formatDate(s.expiresAt) else getString(R.string.ui_forever),
+                    trailing = when {
+                        s.disabled -> getString(R.string.share_state_disabled)
+                        expired -> getString(R.string.share_state_expired)
+                        s.expiresAt > 0 -> formatDate(s.expiresAt)
+                        else -> getString(R.string.ui_forever)
+                    },
                     expired = expired,
+                    disabled = s.disabled,
+                    hasPassword = s.hasPassword,
+                    oneTime = s.oneTime,
+                    allowDownload = s.allowDownload,
+                    hasBrand = s.hasBrand,
+                    visits = s.visits,
+                    downloads = s.downloads,
                 )
             }
+            val ids = items.map { it.id }.toSet()
+            sharesState.selected = sharesState.selected.intersect(ids)
             sharesState.loading = false
             sharesState.error = null
-            hint.text = "共 ${items.size} 个分享链接"
+            hint.text = getString(R.string.share_act_count_fmt, items.size)
         }
     }
 
@@ -145,6 +182,14 @@ class SharesActivity : AppCompatActivity() {
                             copyUrl(url)
                             toast(getString(R.string.ui_link_copied))
                         },
+                        ActionItem(getString(R.string.share_act_brand_cover), iconRes = R.drawable.ic_image) {
+                            sheets.dismiss()
+                            promptBrand(s)
+                        },
+                        ActionItem(getString(R.string.share_act_stats), iconRes = R.drawable.ic_edit) {
+                            sheets.dismiss()
+                            showStatsSheet(s)
+                        },
                         ActionItem(
                             getString(R.string.ui_cancel_sharing),
                             destructive = true,
@@ -160,11 +205,151 @@ class SharesActivity : AppCompatActivity() {
         }
     }
 
-    private fun shareUrl(id: String): String =
-        ServerConfig.baseUrl.trimEnd('/') + "/s/" + id
+    /** 链接优先用服务端下发的 url(可能自定义过分享码),兼容旧服务端退回 /s/<id>。 */
+    private fun shareUrl(s: Share): String =
+        ServerConfig.baseUrl.trimEnd('/') + s.link
+    private fun shareUrl(id: String): String = shareUrl(loaded.firstOrNull { it.id == id } ?: Share(
+        id = id, vpath = "", name = "", isDir = false, createdBy = "", createdAt = 0, expiresAt = 0,
+    ))
+
+    /** 加载某个分享的每日统计(近 14 天),供详情弹层里的趋势图使用。 */
+    private fun loadStats(s: Share) {
+        sharesState.statsId = s.id
+        sharesState.statsDaily = emptyList()
+        sharesState.statsLoading = true
+        lifecycleScope.launch {
+            try {
+                val acc = withContext(Dispatchers.IO) { client.shareAccess(s.id, 14) }
+                if (sharesState.statsId == s.id) {
+                    sharesState.statsDaily = acc.daily
+                }
+            } catch (_: Exception) {
+                if (sharesState.statsId == s.id) sharesState.statsDaily = emptyList()
+            } finally {
+                if (sharesState.statsId == s.id) sharesState.statsLoading = false
+            }
+        }
+    }
+
+    private fun showStatsSheet(s: Share) {
+        sharesState.statsId = s.id
+        sharesState.statsDaily = emptyList()
+        sharesState.statsLoading = true
+        lifecycleScope.launch {
+            try {
+                val acc = withContext(Dispatchers.IO) { client.shareAccess(s.id, 14) }
+                if (sharesState.statsId == s.id) sharesState.statsDaily = acc.daily
+            } catch (_: Exception) {
+                if (sharesState.statsId == s.id) sharesState.statsDaily = emptyList()
+            } finally {
+                if (sharesState.statsId == s.id) sharesState.statsLoading = false
+            }
+        }
+        sheets.show {
+            FormSheet(
+                state = FormSheetState(
+                    title = getString(R.string.share_act_stats_title_fmt, s.name.ifBlank { s.vpath }),
+                    info = listOf(
+                        InfoRow(getString(R.string.share_act_visits_label), getString(R.string.share_act_times_fmt, s.visits)),
+                        InfoRow(getString(R.string.share_act_downloads_label), getString(R.string.share_act_times_fmt, s.downloads)),
+                    ),
+                    actions = listOf(FormAction(getString(R.string.share_act_close)) { _, _ -> sheets.dismiss() }),
+                    extra = {
+                        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                            ShareDailyChart(daily = sharesState.statsDaily, loading = sharesState.statsLoading)
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
+    }
+
+    /** 编辑分享页品牌与封面(品牌标题 / 副标题 / 封面图路径)。 */
+    private fun promptBrand(s: Share) {
+        sheets.show {
+            FormSheet(
+                state = FormSheetState(
+                    title = getString(R.string.share_act_brand_cover),
+                    info = listOf(InfoRow(getString(R.string.share_act_brand_guide_label), getString(R.string.share_act_brand_guide_text))),
+                    fields = listOf(
+                        FormField(getString(R.string.share_act_brand_title_edit), s.brandTitle),
+                        FormField(getString(R.string.share_act_brand_tagline_edit), s.brandTagline),
+                        FormField(getString(R.string.share_act_brand_cover_edit), s.coverVPath),
+                    ),
+                    actions = listOf(
+                        FormAction(getString(R.string.share_act_save), FormActionStyle.Primary) { values, _ ->
+                            val cover = values[2].trim()
+                            if (cover.isNotEmpty() && !Regex("^/[^\\s]+\\.(jpe?g|png|gif|webp|bmp|avif)$", RegexOption.IGNORE_CASE).matches(cover)) {
+                                toast(getString(R.string.share_act_brand_cover_invalid))
+                                return@FormAction
+                            }
+                            lifecycleScope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        client.updateShareBrand(s.id, values[0], values[1], cover)
+                                    }
+                                    toast(getString(if (values[0].isNotBlank()) R.string.share_act_brand_saved else R.string.share_act_brand_reset))
+                                    sheets.dismiss()
+                                    loadList()
+                                } catch (e: Exception) {
+                                    toast(ErrorText.reason(applicationContext, e))
+                                }
+                            }
+                        },
+                        FormAction(getString(R.string.share_act_cancel)) { _, _ -> sheets.dismiss() },
+                    ),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
+    }
+
+    private fun selectedShares(): List<Share> = loaded.filter { it.id in sharesState.selected }
+
+    private fun batchCopySelected() {
+        val rows = selectedShares()
+        if (rows.isEmpty()) return
+        val text = rows.joinToString("\n") { shareUrl(it) }
+        val cm = getSystemService(android.content.ClipboardManager::class.java)
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.ui_linnaspro_share), text))
+        toast(getString(R.string.share_batch_copied_fmt, rows.size))
+    }
+
+    private fun batchRevokeSelected() {
+        val rows = selectedShares()
+        if (rows.isEmpty()) return
+        sheets.show {
+            ConfirmSheet(
+                state = ConfirmSheetState(
+                    title = getString(R.string.share_batch_revoke_title_fmt, rows.size),
+                    subtitle = getString(R.string.share_batch_revoke_sub_fmt, rows.size),
+                    confirmLabel = getString(R.string.share_batch_revoke_all),
+                    cancelLabel = getString(R.string.share_batch_keep),
+                    destructive = true,
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { client.deleteShares(rows.map { it.id }) }
+                                sharesState.selected = emptySet()
+                                sharesState.selecting = false
+                                toast(getString(R.string.share_batch_revoked_fmt, rows.size))
+                                loadList()
+                            } catch (e: Exception) {
+                                toast(ErrorText.reason(applicationContext, e))
+                            }
+                        }
+                    },
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
+    }
 
     private fun showShareDialog(s: Share, url: String) {
         val bmp = QrCode.make(url, 520)
+        loadStats(s)
         val qr: (@Composable () -> Unit)? = if (bmp != null) {
             {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -184,8 +369,8 @@ class SharesActivity : AppCompatActivity() {
                     title = getString(R.string.ui_share_link),
                     texts = listOf(url) + if (bmp == null) listOf(getString(R.string.ui_couldn_t_create_qr_code)) else emptyList(),
                     info = listOf(
-                        InfoRow("密码", if (s.hasPassword) getString(R.string.ui_set) else "无"),
-                        InfoRow("下载", if (s.allowDownload) getString(R.string.ui_allow) else getString(R.string.ui_block)),
+                        InfoRow(getString(R.string.share_act_pwd_label), if (s.hasPassword) getString(R.string.ui_set) else getString(R.string.share_act_none)),
+                        InfoRow(getString(R.string.share_act_download_label), if (s.allowDownload) getString(R.string.ui_allow) else getString(R.string.ui_block)),
                     ),
                     // 「复制链接」不关闭弹层,便于同时扫码;与旧版行为一致
                     actions = listOf(
@@ -193,9 +378,16 @@ class SharesActivity : AppCompatActivity() {
                             copyUrl(url)
                             toast(getString(R.string.ui_link_copied))
                         },
-                        FormAction("关闭") { _, _ -> sheets.dismiss() },
+                        FormAction(getString(R.string.share_act_close)) { _, _ -> sheets.dismiss() },
                     ),
-                    extra = qr,
+                    extra = {
+                        Column(Modifier.fillMaxWidth()) {
+                            if (qr != null) qr()
+                            Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                ShareDailyChart(daily = sharesState.statsDaily, loading = sharesState.statsLoading)
+                            }
+                        }
+                    },
                 ),
                 onDismiss = { sheets.dismiss() },
             )
@@ -216,27 +408,40 @@ class SharesActivity : AppCompatActivity() {
                         ),
                         FormField(getString(R.string.ui_valid_for_hours_blank_forever), numeric = true),
                         FormField(getString(R.string.ui_access_password_blank_none), password = true),
+                        FormField(getString(R.string.share_act_brand_title_new)),
+                        FormField(getString(R.string.share_act_brand_tagline_new)),
+                        FormField(getString(R.string.share_act_brand_cover_new)),
                     ),
                     // 用分段选择器替代「允许下载」复选框,默认禁止下载
                     segments = listOf(getString(R.string.ui_block_downloads), getString(R.string.ui_allow_downloads)),
                     selectedSegment = 0,
                     actions = listOf(
-                        FormAction("创建", FormActionStyle.Primary) { values, segment ->
+                        FormAction(getString(R.string.share_act_create), FormActionStyle.Primary) { values, segment ->
                             val vpath = values[0].trim()
                             val hoursVal = values[1].trim().toIntOrNull()?.takeIf { it > 0 } ?: 0
+                            val cover = values.getOrNull(5)?.trim().orEmpty()
+                            if (cover.isNotEmpty() && !Regex("^/[^\\s]+\\.(jpe?g|png|gif|webp|bmp|avif)$", RegexOption.IGNORE_CASE).matches(cover)) {
+                                toast(getString(R.string.share_act_brand_cover_invalid))
+                                return@FormAction
+                            }
                             lifecycleScope.launch {
                                 try {
                                     val s = withContext(Dispatchers.IO) {
-                                        client.createShare(vpath, hoursVal, values[2], segment == 1)
+                                        client.createShare(
+                                            vpath, hoursVal, values[2], segment == 1,
+                                            brandTitle = values.getOrNull(3)?.trim().orEmpty(),
+                                            brandTagline = values.getOrNull(4)?.trim().orEmpty(),
+                                            coverVPath = cover,
+                                        )
                                     }
-                                    toast("已创建分享:${s.name}")
+                                    toast(getString(R.string.share_act_created_fmt, s.name))
                                     loadList()
                                 } catch (e: Exception) {
                                     toast(ErrorText.reason(applicationContext, e))
                                 }
                             }
                         },
-                        FormAction("取消") { _, _ -> sheets.dismiss() },
+                        FormAction(getString(R.string.share_act_cancel)) { _, _ -> sheets.dismiss() },
                     ),
                 ),
                 onDismiss = { sheets.dismiss() },
@@ -249,7 +454,7 @@ class SharesActivity : AppCompatActivity() {
             ConfirmSheet(
                 state = ConfirmSheetState(
                     title = getString(R.string.ui_cancel_sharing),
-                    subtitle = "取消「${s.name}」的分享链接?链接将立即失效。",
+                    subtitle = getString(R.string.share_act_cancel_sub_fmt, s.name),
                     confirmLabel = getString(R.string.ui_cancel_sharing),
                     cancelLabel = getString(R.string.ui_keep),
                     destructive = true,

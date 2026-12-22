@@ -295,6 +295,8 @@ const shareRemaining = computed(() => {
       <dl class="dpanel__card">
         <template v-if="shareMeta">
           <div><dt>类型</dt><dd>{{ shareMeta.isDir ? '文件夹分享' : `文件分享 · ${fileTypeLabel(aggRow.name)}` }}</dd></div>
+          <div v-if="shareMeta.brandTitle"><dt>品牌</dt><dd class="dpanel__path">{{ shareMeta.brandTitle }}</dd></div>
+          <div v-if="shareMeta.coverVPath"><dt>封面</dt><dd class="dpanel__path" :title="shareMeta.coverVPath">{{ shareMeta.coverVPath }}</dd></div>
           <div><dt>有效期</dt><dd>{{ shareMeta.expiresAt ? fmtTime(shareMeta.expiresAt) : '长期有效' }}</dd></div>
           <div v-if="shareMeta.allowDownload && shareMeta.maxDownloads > 0">
             <dt>下载上限</dt><dd>{{ shareMeta.maxDownloads }} 次</dd>

@@ -1,3 +1,15 @@
+## 服务端 2.0.35 / Web 2.5.96 / Android 2.4.119 vc330（2026-12-22）
+
+- **公共分享页自定义品牌 / 封面图**：
+  - 服务端：`Share` 新增 `brandTitle`（≤40 字）/ `brandTagline`（≤60 字）/ `coverVPath` 与每日统计桶 `daily`；`normalizeShareBrand` 校验封面必须为存储库内存在的常见图片（jpg/jpeg/png/gif/webp/bmp/avif，≤20MB，禁止 vault/trash/排除目录）；新增 `GET /api/share/{id}/cover`（带密码校验、不记访问、`Cache-Control: private, max-age=300`）；`POST /api/shares/update` 改指针字段，仅改品牌/封面时分享码保持不变，空串可清除；`GET /api/share/{id}` 回传品牌字段与 `cover` 地址。
+  - 分享落地页 `/s/{id}`：有自定义品牌时标题/副标题/首字 logo 替换默认（同时更新 `document.title`），有封面时在 hero 上方渲染横幅（带渐变遮罩与加载失败自动隐藏），密码门验证后同样应用品牌。
+  - Web 管理端：新增 `ShareBrandModal.vue`（品牌标题/副标题/封面路径 + 实时预览卡 + 校验）与 `ShareCreateModal` 内可选品牌字段；卡片菜单与详情面板展示品牌信息。
+- **分享统计可视化图表**：服务端 `GET /api/shares/access` 新增 `days`（7/14/30）、`daily` 连续日期序列（缺日补零）与 `totals`；访问/下载在 `RecordVisitUA` / `ConsumeDownload` 打点并按 30 天窗口滚动清理。Web 新增 `ShareDailyChart.vue`（分组柱状图 + 7/14/30 天切换 + 汇总/峰值/图例/空态），统计弹窗接入图表并支持切换天数重拉。
+- **管理端批量撤销与筛选增强**：`GET /api/shares?state=` 支持全部/有效/已过期/已停用/有密码/单次/禁下载（`ValidShareState` + `ListPageFiltered`，非分页且带 state 时返回 `{items,total}`）；Web 工具栏新增分享状态筛选胶囊（compact 弹层复用），分享多选操作条新增「复制链接 / 撤销分享」，撤销走 `DELETE /api/shares?ids=a,b,c` 单请求。
+- **Android 对齐**：
+  - 文件分享：列表新增状态筛选胶囊、多选模式（复制所选链接 / 批量撤销单请求）、行菜单新增「品牌与封面」「访问统计」；创建与编辑表单支持品牌标题/副标题/封面路径；分享详情弹层与统计弹层内嵌 Compose 每日趋势柱状图；修复 `shares()` 的 `hasPassword` 解析（旧代码只读 `passwordSalt` 恒为 false），链接改用服务端下发 `url` 以支持自定义分享码。
+  - 我的收藏 / 我的合集：新增类型筛选胶囊（全部/文件夹/视频/图片/音频/文档/压缩包/其他，复用 `FileKinds` 权威口径）；收藏页按条目类型过滤，收藏夹仅在全部/文件夹下展示；合集页按「内含该类条目」筛选（对齐 Web `filterCollectionRows`）。
+- 测试：`go test ./...` 全绿（新增 `share_brand_stats_test.go`）；Web `vue-tsc -b`、改动范围 ESLint 0 error、Vitest 130 文件 / 1003 例通过（更新 `useAggScope` 查询快照含 `state`）；Android `testDebugUnitTest` 全量通过（新增 `SharesFilterTest`、`FavColKindsTest`；新增文案全部入 `strings.xml` + 英文翻译，无新增硬编码中文与裸 sp）。
 ## 服务端 2.0.34 / Web 2.5.95 / Android 2.4.118 vc329（2026-12-22）
 
 - **公共分享页 `/s/{id}` 全面重构（新增 `server/share_page.go`）**：

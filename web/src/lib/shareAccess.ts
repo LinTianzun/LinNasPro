@@ -14,6 +14,36 @@ export interface ShareAccessItem {
   result: ShareAccessResult
 }
 
+/** 每天一格的访问 / 下载计数(服务端按本地日期 YYYY-MM-DD 聚合,保留 30 天)。 */
+export interface ShareDailyPoint {
+  date: string
+  visits: number
+  downloads: number
+}
+
+export interface ShareAccessResp {
+  items: ShareAccessItem[]
+  cap: number
+  days?: number
+  daily?: ShareDailyPoint[]
+  totals?: { visits: number; downloads: number }
+}
+
+/** 把服务端每日统计补齐成最近 days 天的连续序列(旧后端没有 daily 时全 0)。 */
+export function normalizeDailySeries(daily: ShareDailyPoint[] | undefined, days = 14, now = new Date()): ShareDailyPoint[] {
+  const byDate = new Map<string, ShareDailyPoint>()
+  for (const d of daily || []) {
+    if (d && typeof d.date === 'string') byDate.set(d.date, { date: d.date, visits: Number(d.visits) || 0, downloads: Number(d.downloads) || 0 })
+  }
+  const out: ShareDailyPoint[] = []
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)
+    const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+    out.push(byDate.get(key) || { date: key, visits: 0, downloads: 0 })
+  }
+  return out
+}
+
 export interface StatRow {
   label: string
   value: string

@@ -395,6 +395,38 @@ data class Share(
     val expiresAt: Long, // 0 = 永久
     val hasPassword: Boolean = false,
     val allowDownload: Boolean = false,
+    /** 自定义分享码(/s/<code>)或默认 id;服务端下发 url 字段。 */
+    val url: String = "",
+    val oneTime: Boolean = false,
+    val maxDownloads: Long = 0,
+    val downloads: Long = 0,
+    val remaining: Long = -1,
+    val visits: Long = 0,
+    val disabled: Boolean = false,
+    val expired: Boolean = false,
+    /** 分享页自定义品牌与封面(仅公开落地页展示)。 */
+    val brandTitle: String = "",
+    val brandTagline: String = "",
+    val coverVPath: String = "",
+) {
+    /** 相对链接;兼容旧服务端没回 url 时按 id 兜底。 */
+    val link: String get() = url.ifBlank { "/s/$id" }
+    val hasBrand: Boolean get() = brandTitle.isNotBlank() || brandTagline.isNotBlank() || coverVPath.isNotBlank()
+}
+
+/** 分享某一天的访问 / 下载计数(/api/shares/access 的 daily)。 */
+data class ShareDaily(
+    val date: String,
+    val visits: Long = 0,
+    val downloads: Long = 0,
+)
+
+/** 分享统计接口返回(/api/shares/access):每日序列 + 明细条数 + 累计。 */
+data class ShareAccess(
+    val daily: List<ShareDaily> = emptyList(),
+    val itemCount: Int = 0,
+    val totalVisits: Long = 0,
+    val totalDownloads: Long = 0,
 )
 
 /** 操作日志条目(/api/audit)。 */

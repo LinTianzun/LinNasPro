@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shareAccessRows, shareAccessSection, shortUa } from './shareAccess'
+import { normalizeDailySeries, shareAccessRows, shareAccessSection, shortUa } from './shareAccess'
 
 describe('shareAccessRows', () => {
   it('没有记录时给占位行', () => {
@@ -28,6 +28,23 @@ describe('shareAccessRows', () => {
     const rows = shareAccessRows([{ at: 1765000000, action: 'probe', result: 'weird' }])
     expect(rows[0].label).toContain('probe · weird')
     expect(rows[0].value).toBe('—')
+  })
+})
+
+describe('normalizeDailySeries', () => {
+  it('补齐最近 N 天并缺日补 0，已有数据原样保留', () => {
+    const now = new Date(2026, 11, 22, 10, 0, 0)
+    const out = normalizeDailySeries([{ date: '2026-12-22', visits: 5, downloads: 2 }, { date: '2026-12-20', visits: 1, downloads: 0 }], 7, now)
+    expect(out).toHaveLength(7)
+    expect(out[0].date).toBe('2026-12-16')
+    expect(out[6]).toEqual({ date: '2026-12-22', visits: 5, downloads: 2 })
+    expect(out[4]).toEqual({ date: '2026-12-20', visits: 1, downloads: 0 })
+    expect(out[5]).toEqual({ date: '2026-12-21', visits: 0, downloads: 0 })
+  })
+  it('旧后端没有 daily 时返回全 0 连续序列', () => {
+    const out = normalizeDailySeries(undefined, 14, new Date(2026, 11, 22))
+    expect(out).toHaveLength(14)
+    expect(out.every((p) => p.visits === 0 && p.downloads === 0)).toBe(true)
   })
 })
 

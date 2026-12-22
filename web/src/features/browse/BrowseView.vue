@@ -37,9 +37,9 @@ import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import { collectionCreate, collectionDelete } from '@/api/modules/collection'
 import { favFoldersAdd, favFoldersCreate, type FavFolder } from '@/api/modules/favorites'
-import { sharesDelete } from '@/api/modules/shares'
 import { trashDelete } from '@/api/modules/trash'
 import SelectionBar from './SelectionBar.vue'
+import { batchCopyShareLinks, batchRevokeShares } from './shareBatch'
 import { defineAsyncComponent } from 'vue'
 const FolderPickModal = defineAsyncComponent(() => import('./FolderPickModal.vue'))
 import { useBrowseStore } from '@/stores/browse'
@@ -91,7 +91,9 @@ const CollectionPickModal = defineAsyncComponent(() => import('@/features/collec
 const FavFolderPickModal = defineAsyncComponent(() => import('@/features/favorites/FavFolderPickModal.vue'))
 const ShareCreateModal = defineAsyncComponent(() => import('@/features/shares/ShareCreateModal.vue'))
 const ShareCodeModal = defineAsyncComponent(() => import('@/features/shares/ShareCodeModal.vue'))
+import ShareDailyChart from '@/features/shares/ShareDailyChart.vue'
 const ShareQrModal = defineAsyncComponent(() => import('@/features/shares/ShareQrModal.vue'))
+const ShareBrandModal = defineAsyncComponent(() => import('@/features/shares/ShareBrandModal.vue'))
 const ZipPreviewModal = defineAsyncComponent(() => import('./ZipPreviewModal.vue'))
 import type { KindHit, LsEntry } from '@/api/modules/files'
 import { fileKind, fmtDateTime, fmtSize } from '@/lib/format'
@@ -342,9 +344,9 @@ const aggScope = computed<AggScope | ''>(() => {
 // 聚合数据层(rows/缓存/翻页/筛选)已拆到 useAggScope;渲染与事件转发仍留在本文件。
 const {
   aggRows, aggLoading, aggError, favFolders, favFoldersCollapsed,
-  aggKind, aggKeyword, trashLib, trashTime, hasTrashFilter,
+  aggKind, aggKeyword, aggShareState, trashLib, trashTime, hasTrashFilter,
   aggViewRows, trashLibOptions, aggTotal, aggLoadingMore, aggHasMore,
-  loadAgg, loadMoreAgg, reloadFavFolders, onAggKind, onAggFilter,
+  loadAgg, loadMoreAgg, reloadFavFolders, onAggKind, onAggFilter, onAggShareState,
   currentAggQuery, hasAggQuery,
 } = useAggScope({ scope: aggScope, railLibs, aggRow })
 const AGG_META: Record<AggScope, { ic: string; title: string; sub: string }> = {
@@ -709,28 +711,28 @@ function selectedAggRows(): AggRow[] {
 async function batchRevoke(): Promise<void> {
   const rows = selectedAggRows()
   if (!rows.length) return
-  const isShare = aggScope.value === 'shares'
+  if (aggScope.value === 'shares') {
+    await batchRevokeShares(rows, async () => { aggSel.clear(); await refreshAggAfterChange(); scheduleCounts() })
+    return
+  }
   const ok = await askConfirm({
-    title: isShare ? `撤销 ${rows.length} 个分享` : `删除 ${rows.length} 个合集`,
-    text: isShare
-      ? `撤销后这 ${rows.length} 个链接立即失效,已发出的二维码与口令一并作废。`
-      : `将删除这 ${rows.length} 个合集;其中的文件不会从存储中删除,只解除归类。`,
-    confirmText: isShare ? '全部撤销' : '全部删除',
+    title: `删除 ${rows.length} 个合集`,
+    text: `将删除这 ${rows.length} 个合集;其中的文件不会从存储中删除,只解除归类。`,
+    confirmText: '全部删除',
   })
   if (!ok) return
   let done = 0
   let fail = 0
   for (const r of rows) {
     try {
-      if (isShare) await sharesDelete(r.key)
-      else await collectionDelete(r.key)
+      await collectionDelete(r.key)
       done++
     } catch {
       fail++
     }
   }
   aggSel.clear()
-  toast(summarizeBatchResult({ ok: done, fail }, isShare ? '撤销' : '删除合集'), fail ? 'err' : 'ok')
+  toast(summarizeBatchResult({ ok: done, fail }, '删除合集'), fail ? 'err' : 'ok')
   await refreshAggAfterChange()
   scheduleCounts()
 }
@@ -780,7 +782,10 @@ const aggSelActions = computed<SelBarAction[]>(() => {
     case 'collections':
       return [{ key: 'revoke', label: '删除合集', icon: 'trash', variant: 'danger', testid: 'agg-batch-revoke' }]
     case 'shares':
-      return [{ key: 'revoke', label: '撤销分享', icon: 'x', variant: 'danger', testid: 'agg-batch-revoke' }]
+      return [
+        { key: 'copy', label: '复制链接', icon: 'copy', testid: 'agg-batch-copy' },
+        { key: 'revoke', label: '撤销分享', icon: 'x', variant: 'danger', testid: 'agg-batch-revoke' },
+      ]
     case 'trash':
       return [
         { key: 'restore', label: '恢复', icon: 'rotate', testid: 'trash-restore-selected' },
@@ -795,6 +800,7 @@ function onAggSelAction(key: string): void {
   if (key === 'fav-pick') openAggFavPick()
   else if (key === 'unfav') void batchUnfavorite()
   else if (key === 'revoke') void batchRevoke()
+  else if (key === 'copy') void batchCopyShareLinks(selectedAggRows(), location.origin)
   else if (key === 'restore') void batchRestoreTrash()
   else if (key === 'purge') void batchPurgeTrash()
 }
@@ -891,6 +897,7 @@ watch(() => route.query.scope, () => {
   // 筛选条件不跨 scope 携带(收藏的类型筛选不应带到回收站);shell 重组后重建。
   aggKind.value = 'all'
   aggKeyword.value = ''
+  aggShareState.value = ''
   trashLib.value = ''
   trashTime.value = 'all'
   if (aggScope.value) void loadAgg()
@@ -1151,7 +1158,7 @@ const infoData = ref<filesApi.InfoResult | null>(null)
 // 聚合行动作(runAggAction)仍由本组件提供,弹窗状态沿用同一批 ref。
 
 /** 聚合行的统计弹窗(分享访问量 / 合集条目数)。 */
-const aggStats = ref<{ title: string; rows: { label: string; value: string }[] } | null>(null)
+const aggStats = ref<{ title: string; rows: { label: string; value: string }[]; chart?: { daily: import('@/lib/shareAccess').ShareDailyPoint[]; days: number } | null } | null>(null)
 /** 新建合集弹窗 */
 const newCollOpen = ref(false)
 const newCollName = ref('')
@@ -1245,8 +1252,9 @@ const favSet = ref<Set<string>>(new Set())
 const {
   locateAggRow, refreshAggAfterChange,
   restoreOpen, restoreRows, openRestorePicker, restoreOriginal, restoreToChosen, doRestoreTrash,
-  restoreAggRow, openAggStats,
-  shareCodeOpen, shareCodeValue, shareCodeBusy, shareUrlPrefix,
+  restoreAggRow, openAggStats, onStatsDays,
+  onShareBrandSaved,
+  shareCodeOpen, shareBrandOpen, shareBrandTarget, shareCodeValue, shareCodeBusy, shareUrlPrefix,
   shareQrOpen, shareQrTarget, shareQrSrc, submitShareCode, onShareCreated, openShareLanding,
   runAggAction, runAggRowAction, emptyTrash,
   collRenameOpen, collRenameId, collRenameName, onCollRenamed,
@@ -1460,11 +1468,11 @@ const { onDropTo, onRailDrop, onDragEnter, onDragLeave, onDragOver, onDrop, isIn
 // Transition 负责,观感不变;flush:'sync' 保证首次打开当帧就能挂上,不会闪一下。
 const lazySeen = reactive(new Set<string>())
 const LAZY_MODALS = [
-  'favNew', 'conflict', 'shareCode', 'shareQr', 'info',
+  'favNew', 'conflict', 'shareCode', 'shareBrand', 'shareQr', 'info',
   'vaultImport', 'restore', 'collect', 'favPick', 'zip',
 ] as const
 watch(
-  [favNewOpen, conflictOpen, shareCodeOpen, shareQrOpen, infoOpen, vaultImportOpen, restoreOpen, collectOpen, favPickOpen, zipOpen],
+  [favNewOpen, conflictOpen, shareCodeOpen, shareBrandOpen, shareQrOpen, infoOpen, vaultImportOpen, restoreOpen, collectOpen, favPickOpen, zipOpen],
   (flags) => {
     flags.forEach((open, i) => { if (open) lazySeen.add(LAZY_MODALS[i]) })
   },
@@ -1601,6 +1609,8 @@ const showLoadMore = computed(
         <div class="browse__head-l2 browse__head-l2--agg">
           <FileToolbar
             :type-filter="aggKind"
+            :share-states="aggScope === 'shares'"
+            :share-state="aggShareState || 'all'"
             :sort-key="store.sortKey"
             :sort-dir="store.sortDir"
             :mode="store.mode"
@@ -1615,6 +1625,7 @@ const showLoadMore = computed(
             :search="aggKeyword"
             :compact="narrowSm"
             @update:type-filter="onAggKind"
+            @update:share-state="onAggShareState"
             @update:sort-key="(v) => store.setPrefs({ sortKey: v })"
             @update:sort-dir="(v) => store.setPrefs({ sortDir: v })"
             @update:mode="(v) => store.setPrefs({ mode: v })"
@@ -2336,7 +2347,7 @@ const showLoadMore = computed(
     <!-- 聚合行统计(分享访问量 / 合集条目数) -->
     <LnModal
       :model-value="!!aggStats"
-      width="420px"
+      width="520px"
       @update:model-value="(v: boolean) => { if (!v) aggStats = null }"
     >
       <template #header>
@@ -2345,6 +2356,7 @@ const showLoadMore = computed(
           <h2 class="browse__delhead-title">{{ aggStats?.title }}</h2>
         </div>
       </template>
+      <ShareDailyChart v-if="aggStats?.chart" :daily="aggStats.chart.daily" @update:days="onStatsDays" />
       <dl class="browse__statrows" data-testid="agg-stats">
         <div v-for="row in aggStats?.rows || []" :key="row.label">
           <dt>{{ row.label }}</dt>
@@ -2427,6 +2439,9 @@ const showLoadMore = computed(
 
     <!-- 改分享码(分享链接 /s/<code> 可自定义) -->
     <ShareCodeModal v-if="lazySeen.has('shareCode')" v-model:open="shareCodeOpen" v-model:value="shareCodeValue" :prefix="shareUrlPrefix" :busy="shareCodeBusy" @submit="submitShareCode" />
+
+    <!-- 分享页品牌与封面:标题 / 副标题 / 封面图路径 -->
+    <ShareBrandModal v-if="lazySeen.has('shareBrand')" v-model:open="shareBrandOpen" :target="shareBrandTarget" @saved="onShareBrandSaved" />
 
     <!-- 分享二维码:服务端按 id 出图,URL 不含分享码 -->
     <ShareQrModal v-if="lazySeen.has('shareQr')" v-model:open="shareQrOpen" :src="shareQrSrc" :name="shareQrTarget?.name || ''" :url="shareQrTarget?.url || ''" />

@@ -48,7 +48,7 @@ describe('useAggScope 回收站时间窗 from 冻结 (W-01)', () => {
     vi.advanceTimersByTime(1100)
     await nextTick()
     expect(api.currentAggQuery().from).toBe(first)
-    expect(api.currentAggQuery()).toEqual({ q: '', kind: 'all', lib: '', from: first })
+    expect(api.currentAggQuery()).toEqual({ q: '', kind: 'all', lib: '', from: first, state: '' })
   })
 
   it('再次改时间窗才重算 from', async () => {

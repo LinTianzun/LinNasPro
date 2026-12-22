@@ -39,6 +39,55 @@ type Share struct {
 	Recent []ShareAccess `json:"recent,omitempty"`
 	// LastVisitUA 最近一次访问的设备标识(截断,避免 UA 全文落盘)。与访问次数一样只记最后一次。
 	LastVisitUA string `json:"lastVisitUa,omitempty"`
+	// BrandTitle / BrandTagline / CoverVPath 自定义分享页品牌与封面(仅公开落地页展示)。
+	BrandTitle string `json:"brandTitle,omitempty"`
+	// BrandTagline 品牌副标题(默认「本地云盘 · 安全分享」)。
+	BrandTagline string `json:"brandTagline,omitempty"`
+	// CoverVPath 封面图片的虚拟路径(需为存在的图片文件;空 = 无封面)。
+	CoverVPath string `json:"coverVPath,omitempty"`
+	// Daily 按天聚合的访问 / 下载计数(仅保留最近 shareDailyKeepDays 天),用于统计图表。
+	Daily map[string]shareDaily `json:"daily,omitempty"`
+}
+
+// shareDaily 是某一天的访问 / 下载计数。
+type shareDaily struct {
+	Visits    int64 `json:"visits"`
+	Downloads int64 `json:"downloads"`
+}
+
+// shareDailyKeepDays 是每日统计保留天数(与图表默认窗口一致)。
+const shareDailyKeepDays = 30
+
+// bumpDailyLocked 给某一天的统计累加并把窗口外(超过 shareDailyKeepDays 天)的桶清掉。
+func (sh *Share) bumpDailyLocked(now time.Time, visits, downloads int64) {
+	if sh.Daily == nil {
+		sh.Daily = map[string]shareDaily{}
+	}
+	key := now.Format("2006-01-02")
+	d := sh.Daily[key]
+	d.Visits += visits
+	d.Downloads += downloads
+	sh.Daily[key] = d
+	cutoff := now.AddDate(0, 0, -shareDailyKeepDays).Format("2006-01-02")
+	for k := range sh.Daily {
+		if k < cutoff {
+			delete(sh.Daily, k)
+		}
+	}
+}
+
+// DailySeries 返回最近 days 天(含今天)的每日统计,缺的日期补 0。
+func (sh *Share) dailySeries(now time.Time, days int) []map[string]any {
+	if days <= 0 || days > shareDailyKeepDays {
+		days = 14
+	}
+	out := make([]map[string]any, 0, days)
+	for i := days - 1; i >= 0; i-- {
+		key := now.AddDate(0, 0, -i).Format("2006-01-02")
+		d := sh.Daily[key]
+		out = append(out, map[string]any{"date": key, "visits": d.Visits, "downloads": d.Downloads})
+	}
+	return out
 }
 
 func (sh *Share) checkPw(pw string) bool {
@@ -169,6 +218,37 @@ func (st *shareStore) Resolve(key string) (*Share, string) {
 	return st.GetState(id)
 }
 
+// SetBrand 更新分享的自定义品牌与封面;空字符串表示清除该项。
+func (st *shareStore) SetBrand(id, title, tagline, cover string) error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for i := range st.items {
+		it := &st.items[i]
+		if it.ID != id {
+			continue
+		}
+		it.BrandTitle = title
+		it.BrandTagline = tagline
+		it.CoverVPath = cover
+		st.dirty = true
+		return st.flushLocked(true)
+	}
+	return errNotFound("分享不存在")
+}
+
+// Stats 返回某个分享的每日统计序列(最近 days 天)与是否存在。
+func (st *shareStore) Stats(id string, days int) ([]map[string]any, *Share, bool) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	now := time.Now()
+	for i := range st.items {
+		if st.items[i].ID == id {
+			return st.items[i].dailySeries(now, days), &st.items[i], true
+		}
+	}
+	return nil, nil, false
+}
+
 // SetCode 修改分享的自定义分享码(空字符串表示恢复使用 ID)。
 func (st *shareStore) SetCode(id, code string) error {
 	st.mu.Lock()
@@ -208,9 +288,11 @@ func (st *shareStore) RecordVisitUA(id, ip, ua string) {
 			continue
 		}
 		st.items[i].Visits++
-		st.items[i].LastVisitAt = time.Now().Unix()
+		now := time.Now()
+		st.items[i].LastVisitAt = now.Unix()
 		st.items[i].LastVisitIP = ip
 		st.items[i].LastVisitUA = ua
+		st.items[i].bumpDailyLocked(now, 1, 0)
 		st.dirty = true
 		_ = st.flushLocked(false)
 		return
@@ -237,7 +319,9 @@ func (st *shareStore) ConsumeDownload(id string) (bool, int64) {
 			return false, 0
 		}
 		sh.Downloads++
-		sh.LastDownloadAt = time.Now().Unix()
+		now := time.Now()
+		sh.LastDownloadAt = now.Unix()
+		sh.bumpDailyLocked(now, 0, 1)
 		var remaining int64 = -1
 		if sh.MaxDownloads > 0 {
 			remaining = sh.MaxDownloads - sh.Downloads
@@ -292,19 +376,53 @@ func (st *shareStore) Delete(id string) bool {
 }
 
 func (st *shareStore) List() []map[string]any {
-	out, _ := st.ListPage(0, 0, aggFilter{})
+	out, _ := st.ListPageFiltered(0, 0, aggFilter{}, "")
 	return out
 }
 
 // ListPage 只把筛选后的请求页构造成 DTO,返回筛选后总数供分页元信息使用。
 // limit<=0 表示全量(兼容老调用)。
 func (st *shareStore) ListPage(offset, limit int, f aggFilter) ([]map[string]any, int) {
+	return st.ListPageFiltered(offset, limit, f, "")
+}
+
+// ValidShareState 报告分享状态筛选键是否合法(空串表示全部)。
+func ValidShareState(s string) bool {
+	switch s {
+	case "", "active", "expired", "disabled", "password", "onetime", "nodl":
+		return true
+	}
+	return false
+}
+
+// matchShareState 判断分享是否命中状态筛选。
+func matchShareState(sh Share, now int64, state string) bool {
+	expired := sh.ExpiresAt > 0 && now > sh.ExpiresAt
+	switch state {
+	case "active":
+		return !sh.Disabled && !expired
+	case "expired":
+		return expired
+	case "disabled":
+		return sh.Disabled
+	case "password":
+		return sh.PasswordHash != ""
+	case "onetime":
+		return sh.OneTime
+	case "nodl":
+		return !sh.AllowDownload
+	}
+	return true
+}
+
+// ListPageFiltered 在 ListPage 基础上支持按状态筛选(state 见 ValidShareState)。
+func (st *shareStore) ListPageFiltered(offset, limit int, f aggFilter, state string) ([]map[string]any, int) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	now := time.Now().Unix()
 	matched := make([]Share, 0, len(st.items))
 	for _, sh := range st.items {
-		if f.match(sh.Name, sh.VPath, "", sh.IsDir, 0) {
+		if f.match(sh.Name, sh.VPath, "", sh.IsDir, 0) && matchShareState(sh, now, state) {
 			matched = append(matched, sh)
 		}
 	}
@@ -328,6 +446,8 @@ func (st *shareStore) ListPage(offset, limit int, f aggFilter) ([]map[string]any
 			"downloads": sh.Downloads, "remaining": remaining,
 			"visits": sh.Visits, "lastVisitAt": sh.LastVisitAt, "lastVisitIp": sh.LastVisitIP, "lastVisitUa": sh.LastVisitUA,
 			"expired": expired, "code": sh.Code, "url": "/s/" + firstNonEmpty(sh.Code, sh.ID),
+			"brandTitle": sh.BrandTitle, "brandTagline": sh.BrandTagline, "coverVPath": sh.CoverVPath,
+			"hasCover": sh.CoverVPath != "",
 		})
 	}
 	return out, total

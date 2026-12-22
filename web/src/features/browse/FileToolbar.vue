@@ -37,12 +37,17 @@ const props = withDefaults(
     searchPlaceholder?: string
     /** 列表/网格段:调用方要在别处(如「最近」左侧)渲染时关掉,避免两套按钮。 */
     showViewToggle?: boolean
+    /** 分享范围:第一排胶囊改为分享状态筛选,并提供当前状态值。 */
+    shareStates?: boolean
+    shareState?: string
   }>(),
   {
     full: true,
     compact: false,
     showSearch: false,
     search: '',
+    shareStates: false,
+    shareState: 'all',
     searchTestId: 'agg-search',
     searchPlaceholder: '筛选名称或路径…',
     showViewToggle: true,
@@ -53,7 +58,9 @@ const filterOpen = ref(false)
 const filterBtn = ref<HTMLElement | null>(null)
 const filterPop = ref<HTMLElement | null>(null)
 const popStyle = ref<Record<string, string>>({ left: '0px', top: '0px' })
-const activeFilterLabel = computed(() => FILTERS.find((f) => f.key === props.typeFilter)?.label ?? '筛选')
+const filterList = computed(() => (props.shareStates ? SHARE_STATES : FILTERS))
+const curFilter = computed(() => (props.shareStates ? props.shareState || 'all' : props.typeFilter))
+const activeFilterLabel = computed(() => filterList.value.find((f) => f.key === curFilter.value)?.label ?? '筛选')
 
 function placePop() {
   const b = filterBtn.value
@@ -65,8 +72,9 @@ function toggleFilters() {
   filterOpen.value = !filterOpen.value
   if (filterOpen.value) void nextTick(placePop)
 }
-function pickFilter(k: TypeFilter) {
-  emit('update:typeFilter', k)
+function pickFilter(k: string) {
+  if (props.shareStates) emit('update:shareState', k)
+  else emit('update:typeFilter', k as TypeFilter)
   filterOpen.value = false
 }
 function onDocDown(e: MouseEvent) {
@@ -84,6 +92,7 @@ const showA = computed(() => props.showSelectAll ?? props.full)
 
 const emit = defineEmits<{
   'update:typeFilter': [v: TypeFilter]
+  'update:shareState': [v: string]
   'update:sortKey': [v: SortKey]
   'update:sortDir': [v: SortDir]
   'update:mode': [v: ViewMode]
@@ -108,6 +117,16 @@ const FILTERS: { key: TypeFilter; label: string }[] = [
   { key: 'other', label: '其他' },
 ]
 
+const SHARE_STATES: { key: string; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'active', label: '有效' },
+  { key: 'expired', label: '已过期' },
+  { key: 'disabled', label: '已停用' },
+  { key: 'password', label: '有密码' },
+  { key: 'onetime', label: '单次' },
+  { key: 'nodl', label: '禁下载' },
+]
+
 function toggleDir() {
   emit('update:sortDir', props.sortDir === 'asc' ? 'desc' : 'asc')
 }
@@ -119,7 +138,7 @@ function toggleDir() {
       <button
         ref="filterBtn"
         class="ftb__filterbtn"
-        :class="{ 'is-on': typeFilter !== 'all' }"
+        :class="{ 'is-on': curFilter !== 'all' }"
         type="button"
         data-testid="filter-btn"
         @click.stop="toggleFilters"
@@ -130,9 +149,9 @@ function toggleDir() {
       <Teleport to="body">
         <div v-if="filterOpen" ref="filterPop" class="ftb__filterpop ln-pop" data-testid="filter-pop" :style="popStyle">
           <LnChip
-            v-for="f in FILTERS"
+            v-for="f in filterList"
             :key="f.key"
-            :active="typeFilter === f.key"
+            :active="curFilter === f.key"
             clickable
             @click.stop="pickFilter(f.key)"
           >
@@ -141,13 +160,14 @@ function toggleDir() {
         </div>
       </Teleport>
     </div>
-    <div v-else-if="showF" class="ftb__filters">
+    <div v-else-if="showF" class="ftb__filters" :data-testid="shareStates ? 'share-state-filters' : undefined">
       <LnChip
-        v-for="f in FILTERS"
+        v-for="f in filterList"
         :key="f.key"
-        :active="typeFilter === f.key"
+        :active="curFilter === f.key"
         clickable
-        @click="emit('update:typeFilter', f.key)"
+        :data-testid="shareStates ? `share-state-${f.key}` : undefined"
+        @click="shareStates ? emit('update:shareState', f.key) : emit('update:typeFilter', f.key as TypeFilter)"
       >
         {{ f.label }}
       </LnChip>

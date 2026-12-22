@@ -114,6 +114,20 @@ func (s *Server) handleShareAccess(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "只能查看自己创建的分享")
 		return
 	}
+	days := 14
+	if v := r.URL.Query().Get("days"); v != "" {
+		if n := atoiSafe(v); n == 7 || n == 14 || n == 30 {
+			days = n
+		}
+	}
 	items, _ := s.shares.AccessLog(sh.ID)
-	writeJSON(w, 200, map[string]any{"items": items, "cap": shareAccessLogCap})
+	daily, current, ok := s.shares.Stats(sh.ID, days)
+	if !ok || current == nil {
+		writeErr(w, 404, "分享不存在")
+		return
+	}
+	writeJSON(w, 200, map[string]any{
+		"items": items, "cap": shareAccessLogCap, "days": days, "daily": daily,
+		"totals": map[string]any{"visits": current.Visits, "downloads": current.Downloads},
+	})
 }

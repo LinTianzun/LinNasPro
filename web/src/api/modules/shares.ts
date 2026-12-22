@@ -2,7 +2,7 @@
 import { api } from '../client'
 import type { PageOpts, Paged } from './paging'
 import { pageSuffix } from './paging'
-import type { ShareAccessItem } from '../../lib/shareAccess'
+import type { ShareAccessResp } from '../../lib/shareAccess'
 
 export interface ShareItem {
   id: string
@@ -28,7 +28,15 @@ export interface ShareItem {
   /** 自定义分享码(/s/<code>);为空表示用 id。 */
   code?: string
   url: string
+  /** 自定义分享页品牌标题 / 副标题 / 封面图虚拟路径。 */
+  brandTitle?: string
+  brandTagline?: string
+  coverVPath?: string
+  hasCover?: boolean
 }
+
+/** 分享列表状态筛选键(与 server/share 的 ValidShareState 对应)。 */
+export type ShareStateFilter = '' | 'active' | 'expired' | 'disabled' | 'password' | 'onetime' | 'nodl'
 
 export interface ShareCreateResult {
   id: string
@@ -37,6 +45,9 @@ export interface ShareCreateResult {
   isDir: boolean
   expiresAt: number
   hasPassword: boolean
+  brandTitle?: string
+  brandTagline?: string
+  coverVPath?: string
 }
 
 export function sharesList(): Promise<ShareItem[]> {
@@ -60,6 +71,9 @@ export function sharesCreate(req: {
   allowDownload: boolean
   maxDownloads: number // 0 = 不限
   oneTime: boolean
+  brandTitle?: string
+  brandTagline?: string
+  coverVPath?: string
 }): Promise<ShareCreateResult> {
   return api('/api/shares', { method: 'POST', body: req })
 }
@@ -77,7 +91,15 @@ export function sharesUpdate(id: string, code: string): Promise<{ id: string; co
   return api('/api/shares/update', { method: 'POST', body: { id, code } })
 }
 
-/** 某个分享的最近访问明细(仅管理员/创建者可见,服务端最多保留 50 条)。 */
-export function shareAccessLog(id: string): Promise<{ items: ShareAccessItem[]; cap: number }> {
-  return api(`/api/shares/access?id=${encodeURIComponent(id)}`)
+/** 更新分享页品牌 / 封面(不传 code 时分享码保持不变)。 */
+export function sharesUpdateBrand(
+  id: string,
+  patch: { brandTitle: string; brandTagline: string; coverVPath: string },
+): Promise<{ id: string; url: string; brandTitle: string; brandTagline: string; coverVPath: string; hasCover?: boolean }> {
+  return api('/api/shares/update', { method: 'POST', body: { id, ...patch } })
+}
+
+/** 某个分享的最近访问明细 + 每日统计(仅管理员/创建者可见,服务端最多保留 50 条明细 / 30 天按天统计)。 */
+export function shareAccessLog(id: string, days = 14): Promise<ShareAccessResp> {
+  return api(`/api/shares/access?id=${encodeURIComponent(id)}&days=${days}`)
 }

@@ -6,6 +6,8 @@ export interface PageOpts {
   q?: string
   kind?: string
   lib?: string
+  /** 分享列表的状态筛选(active / expired / disabled / password / onetime / nodl)。 */
+  state?: string
   /** Unix 秒起始时间,目前用于回收站删除时间窗。 */
   from?: number
   to?: number
@@ -26,6 +28,7 @@ export function pageQuery(opts?: PageOpts): string {
   if (opts?.q) q.set('q', opts.q)
   if (opts?.kind && opts.kind !== 'all') q.set('kind', opts.kind)
   if (opts?.lib) q.set('lib', opts.lib)
+  if (opts?.state && opts.state !== 'all') q.set('state', opts.state)
   if (opts?.from && opts.from > 0) q.set('from', String(opts.from))
   if (opts?.to && opts.to > 0) q.set('to', String(opts.to))
   return q.toString()

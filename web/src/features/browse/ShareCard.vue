@@ -115,6 +115,7 @@ function onAction(key: string): void {
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="copy" title="复制链接" aria-label="复制链接" data-testid="share-card-copy" @click="onAction('copy')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="grid" title="二维码" aria-label="二维码" data-testid="share-card-qr" @click="onAction('qr')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="key" title="修改分享码" aria-label="修改分享码" data-testid="share-card-edit" @click="onAction('editlink')" />
+        <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="image" title="品牌与封面" aria-label="品牌与封面" data-testid="share-card-brand" @click="onAction('brand')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="chart" title="访问统计" aria-label="访问统计" data-testid="share-card-stats" @click="onAction('stats')" />
         <LnBtn class="sharecard__iconbtn sharecard__iconbtn--danger" size="sm" variant="ghost" icon="trash" title="撤销分享" aria-label="撤销分享" data-testid="share-card-revoke" @click="onAction('revoke')" />
       </span>
@@ -158,6 +159,7 @@ function onAction(key: string): void {
         <LnBtn class="sharecard__copy" size="sm" variant="tonal" icon="copy" data-testid="share-card-copy" @click="onAction('copy')">复制</LnBtn>
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="grid" title="二维码" aria-label="二维码" data-testid="share-card-qr" @click="onAction('qr')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="key" title="修改分享码" aria-label="修改分享码" data-testid="share-card-edit" @click="onAction('editlink')" />
+        <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="image" title="品牌与封面" aria-label="品牌与封面" data-testid="share-card-brand" @click="onAction('brand')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="chart" title="访问统计" aria-label="访问统计" data-testid="share-card-stats" @click="onAction('stats')" />
         <LnBtn class="sharecard__iconbtn sharecard__iconbtn--danger" size="sm" variant="ghost" icon="trash" title="撤销分享" aria-label="撤销分享" data-testid="share-card-revoke" @click="onAction('revoke')" />
       </div>

@@ -223,18 +223,24 @@ internal fun LinNasProClient.trashEmpty(lib: String = ""): Int {
 // ---- M7 分享链接 ----
 
 /** POST /api/shares → {id,url,...}。 */
-/** POST /api/shares → {id,url,...}。 */
-
-/** POST /api/shares → {id,url,...}。 */
-/** POST /api/shares → {id,url,...}。 */
-internal fun LinNasProClient.createShare(vpath: String, expiresHours: Int, password: String, allowDownload: Boolean): Share {
-    val text = post("/api/shares", JSONObject()
+internal fun LinNasProClient.createShare(
+    vpath: String,
+    expiresHours: Int,
+    password: String,
+    allowDownload: Boolean,
+    brandTitle: String = "",
+    brandTagline: String = "",
+    coverVPath: String = "",
+): Share {
+    val body = JSONObject()
         .put("vpath", vpath)
         .put("expiresHours", expiresHours)
         .put("password", password)
         .put("allowDownload", allowDownload)
-        .toString())
-    val o = JSONObject(text)
+    if (brandTitle.isNotBlank()) body.put("brandTitle", brandTitle.trim())
+    if (brandTagline.isNotBlank()) body.put("brandTagline", brandTagline.trim())
+    if (coverVPath.isNotBlank()) body.put("coverVPath", coverVPath.trim())
+    val o = JSONObject(post("/api/shares", body.toString()))
     return Share(
         id = o.optString("id"),
         vpath = vpath,
@@ -243,41 +249,87 @@ internal fun LinNasProClient.createShare(vpath: String, expiresHours: Int, passw
         createdBy = ServerConfig.sessionUser,
         createdAt = System.currentTimeMillis() / 1000,
         expiresAt = o.optLong("expiresAt"),
-        hasPassword = o.optBoolean("hasPassword"),
+        hasPassword = password.isNotBlank() || o.optBoolean("hasPassword"),
         allowDownload = allowDownload,
+        url = o.optString("url"),
+        brandTitle = o.optString("brandTitle", brandTitle.trim()),
+        brandTagline = o.optString("brandTagline", brandTagline.trim()),
+        coverVPath = o.optString("coverVPath", coverVPath.trim()),
     )
 }
 
-/** GET /api/shares → 分享列表。 */
-/** GET /api/shares → 分享列表。 */
-
-/** GET /api/shares → 分享列表。 */
 /** GET /api/shares → 分享列表。 */
 internal fun LinNasProClient.shares(): List<Share> {
     val arr = JSONArray(get("/api/shares"))
     return (0 until arr.length()).mapNotNull { i ->
         val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        val id = o.optString("id")
         Share(
-            id = o.optString("id"),
+            id = id,
             vpath = o.optString("vpath"),
             name = o.optString("name"),
             isDir = o.optBoolean("isDir"),
             createdBy = o.optString("createdBy"),
             createdAt = o.optLong("createdAt"),
             expiresAt = o.optLong("expiresAt"),
-            hasPassword = o.optString("passwordSalt").isNotBlank(),
+            // 服务端列表回 hasPassword 布尔值;旧服务端只有 passwordSalt。
+            hasPassword = o.optBoolean("hasPassword", o.optString("passwordSalt").isNotBlank()),
             allowDownload = o.optBoolean("allowDownload"),
+            url = o.optString("url").ifBlank { if (id.isNotBlank()) "/s/$id" else "" },
+            oneTime = o.optBoolean("oneTime"),
+            maxDownloads = o.optLong("maxDownloads"),
+            downloads = o.optLong("downloads"),
+            remaining = o.optLong("remaining", -1),
+            visits = o.optLong("visits"),
+            disabled = o.optBoolean("disabled"),
+            expired = o.optBoolean("expired"),
+            brandTitle = o.optString("brandTitle"),
+            brandTagline = o.optString("brandTagline"),
+            coverVPath = o.optString("coverVPath"),
         )
     }
 }
 
 /** DELETE /api/shares?id= → 取消分享。 */
-/** DELETE /api/shares?id= → 取消分享。 */
-
-/** DELETE /api/shares?id= → 取消分享。 */
-/** DELETE /api/shares?id= → 取消分享。 */
 internal fun LinNasProClient.deleteShare(id: String) {
     del("/api/shares", mapOf("id" to id))
+}
+
+/** DELETE /api/shares?ids=a,b,c → 批量撤销分享(单次请求)。 */
+internal fun LinNasProClient.deleteShares(ids: List<String>) {
+    if (ids.isEmpty()) return
+    del("/api/shares", mapOf("ids" to ids.joinToString(",")))
+}
+
+/** POST /api/shares/update → 更新分享页品牌与封面(不传分享码,原分享码保持不变)。 */
+internal fun LinNasProClient.updateShareBrand(id: String, brandTitle: String, brandTagline: String, coverVPath: String) {
+    post("/api/shares/update", JSONObject()
+        .put("id", id)
+        .put("brandTitle", brandTitle.trim())
+        .put("brandTagline", brandTagline.trim())
+        .put("coverVPath", coverVPath.trim())
+        .toString())
+}
+
+/** GET /api/shares/access?id=&days= → 分享每日统计序列(近 7/14/30 天)。 */
+internal fun LinNasProClient.shareAccess(id: String, days: Int = 14): ShareAccess {
+    val o = JSONObject(get("/api/shares/access", mapOf("id" to id, "days" to days.toString())))
+    val arr = o.optJSONArray("daily") ?: JSONArray()
+    val daily = (0 until arr.length()).mapNotNull { i ->
+        val d = arr.optJSONObject(i) ?: return@mapNotNull null
+        ShareDaily(
+            date = d.optString("date"),
+            visits = d.optLong("visits"),
+            downloads = d.optLong("downloads"),
+        )
+    }
+    val totals = o.optJSONObject("totals")
+    return ShareAccess(
+        daily = daily,
+        itemCount = o.optJSONArray("items")?.length() ?: 0,
+        totalVisits = totals?.optLong("visits") ?: 0L,
+        totalDownloads = totals?.optLong("downloads") ?: 0L,
+    )
 }
 
 // ---- P1:详情 / 大小 / 字幕 / 日志 ----
