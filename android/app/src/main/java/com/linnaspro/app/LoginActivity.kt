@@ -326,12 +326,23 @@ class LoginActivity : AppCompatActivity() {
         // 原实现是 ObjectAnimator(on View)；Compose 页无 View 可动画，保留提示语义即可。
     }
 
-    /** 把加密保存的会话写回 ServerConfig（token 会重新激活）。 */
+    /**
+     * 把加密保存的会话写回 ServerConfig（token 会重新激活）。
+     *
+     * 会话按服务器地址绑定：用户刚在连接页连上/切换到的新地址不能被旧会话记录覆盖，
+     * 否则旧 IP 失效（DHCP 换址）时会出现「连接页健康检查成功，登录页却提示无法连接服务器」。
+     * 地址不一致时视为没有可复用会话，交给账号密码 / 指纹凭据重新换票，并写回新地址。
+     */
     private fun applySavedSession(): Boolean {
         val meta = Prefs.sessionMeta() ?: return false
+        val savedBase = meta[3].trimEnd('/')
+        val curBase = ServerConfig.baseUrl.trimEnd('/')
+        if (!sessionBaseMatches(curBase, savedBase)) {
+            return false
+        }
         // T-09:三字段原子写回,避免并发读到撕裂态。
         ServerConfig.setSession(meta[0], meta[1], meta[2])
-        if (meta[3].isNotBlank()) ServerConfig.baseUrl = meta[3]
+        if (curBase.isBlank() && savedBase.isNotBlank()) ServerConfig.baseUrl = meta[3]
         ServerConfig.multiUser = true
         return true
     }
@@ -463,6 +474,18 @@ class LoginActivity : AppCompatActivity() {
 }
 
 /**
+ * 已保存会话的地址是否仍可复用于当前服务器地址：
+ * 任一侧为空视为可复用（老数据兜底）；两侧都有值时必须同址（忽略结尾斜杠）。
+ * 地址不一致时绝不能把旧地址写回 ServerConfig，否则 DHCP 换 IP 后 App 会一直连旧地址。
+ */
+internal fun sessionBaseMatches(current: String, saved: String): Boolean {
+    val c = current.trim().trimEnd('/')
+    val s = saved.trim().trimEnd('/')
+    if (c.isBlank() || s.isBlank()) return true
+    return c.equals(s, ignoreCase = true)
+}
+
+/**
  * 会话恢复：进程启动时把「下次自动登录」的加密会话写回 ServerConfig，
  * 让 MainActivity 在判断是否需要登录之前就已经拿到 sessionToken。
  *
@@ -476,7 +499,7 @@ object SessionRestore {
         // 说明用户已切到别的服务器,不能把这台的 token 套过去(会立刻 401)。
         val savedBase = meta[3].trimEnd('/')
         val curBase = ServerConfig.baseUrl.trimEnd('/')
-        if (curBase.isNotBlank() && savedBase.isNotBlank() && savedBase != curBase) return false
+        if (!sessionBaseMatches(curBase, savedBase)) return false
         // T-09:三字段原子写回,避免并发读到撕裂态。
         ServerConfig.setSession(meta[0], meta[1], meta[2])
         if (meta[3].isNotBlank()) ServerConfig.baseUrl = meta[3]

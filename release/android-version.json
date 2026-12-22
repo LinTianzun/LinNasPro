@@ -1,16 +1,22 @@
 {
-  "versionName": "2.4.121",
-  "versionCode": 332,
-  "file": "linNasPro-2.4.121-release.apk",
-  "sha256": "4811eb641800d5686c572f3dee23c29671f213831b1694004b6c34fb173b6233",
-  "notes": "**我的收藏列表缩略图修复**：`FavFolderShelf` 列表模式封面缩到 34px 时未重置合集拼贴网格（n2/n3/n4 仍多列），只显示首图被压成细条；`AggCard` 合集 n3 首图 `grid-row: span 2` 也在列表下覆盖；现列表下统一 `1fr` 单格并重置首图跨度。\n**对话空间设备去重**：\n**视频分享封面首帧**：未自定义封面时，单文件视频分享回退到自身；目录分享无图片时回退首段视频；`/api/share/{id}/cover` 对视频走缩略图抽帧（960px），公开页自动展示。\n**合集根视图统一卡片**：根视图把顶层条目与展平文件包进单张 `.combo__sections--unified` 卡片，新增「合集条目」分组头，保留 `combo-entry-*` / `combo-flat-*` e2e 契约与上下顺序。\n**消息行头像与平台图标**：Web `SpaceMessageRow` 头像按账号头像显示，无头像按发送平台（Android/iOS/PC）选手机/显示器图标；Android `SpaceChatScreen` 与成员弹窗接入 `SpacePeer.avatarUrl`（带令牌直链，Coil 加载）、平台图标与分组（会话成员 / 在线互通设备）。\n测试：`go test ./...` 全绿（新增 `TestSpacePeersDedupeAndRegistryDevices`）；Web Vitest 130 文件 / 1003 例通过（ComboView 行数守卫 1005≤1010）；Android `testDebugUnitTest` 全量通过（含 I18nGuard/TypographyGuard 等护栏）。",
+  "versionName": "2.4.122",
+  "versionCode": 333,
+  "file": "linNasPro-2.4.122-release.apk",
+  "sha256": "e962966bfd6f35721888e74ead1df23ea2490ccc5dc9c46be16024d07cfdfe90",
+  "notes": "**修复 Android 手机 App 无法连接服务器（DHCP 换址后连接页成功、登录页却报「无法连接」）**：`LoginActivity.applySavedSession` 恢复加密会话时无条件把会话元数据里的旧 `baseUrl` 写回 `ServerConfig`，覆盖用户刚在连接页连上的新服务器地址；随后 `/api/auth/me` 仍请求旧 IP（如 PC 从 `192.168.10.2` 变成 `192.168.18.114`），服务端日志里只有新地址的健康检查、没有后续接口请求。现按服务器地址绑定会话：地址不一致时不复用旧会话、不覆盖当前地址，改由账号密码 / 指纹凭据重新登录并把新地址写回会话；`SessionRestore` 复用同一 `sessionBaseMatches` 判定。新增 `SessionBaseMatchTest`。",
   "history": [
+    {
+      "version": "2.4.122",
+      "notes": [
+        "**修复 Android 手机 App 无法连接服务器（DHCP 换址后连接页成功、登录页却报「无法连接」）**：`LoginActivity.applySavedSession` 恢复加密会话时无条件把会话元数据里的旧 `baseUrl` 写回 `ServerConfig`，覆盖用户刚在连接页连上的新服务器地址；随后 `/api/auth/me` 仍请求旧 IP（如 PC 从 `192.168.10.2` 变成 `192.168.18.114`），服务端日志里只有新地址的健康检查、没有后续接口请求。现按服务器地址绑定会话：地址不一致时不复用旧会话、不覆盖当前地址，改由账号密码 / 指纹凭据重新登录并把新地址写回会话；`SessionRestore` 复用同一 `sessionBaseMatches` 判定。新增 `SessionBaseMatchTest`。"
+      ]
+    },
     {
       "version": "2.4.121",
       "notes": [
         "**我的收藏列表缩略图修复**：`FavFolderShelf` 列表模式封面缩到 34px 时未重置合集拼贴网格（n2/n3/n4 仍多列），只显示首图被压成细条；`AggCard` 合集 n3 首图 `grid-row: span 2` 也在列表下覆盖；现列表下统一 `1fr` 单格并重置首图跨度。",
         "**对话空间设备去重**：",
-        "**视频分享封面首帧**：未自定义封面时，单文件视频分享回退到自身；目录分享无图片时回退首段视频；`/api/share/{id}/cover` 对视频走缩略图抽帧（960px），公开页自动展示。",
+        "**视频分享封面首帧**：未自定义封面时，单文件视频分享回退到自身；目录分享无图片时回退首段视频；`/api/share/{id}/cover` 对视频走缩略图抽帧（960px），公开页自动展示。修复 `filepath.Ext` 带点传给 `isVideoExt` 导致回退恒失败（实测 `/api/share/{id}` 回传 `cover` 且端点返回 200 image/jpeg）。",
         "**合集根视图统一卡片**：根视图把顶层条目与展平文件包进单张 `.combo__sections--unified` 卡片，新增「合集条目」分组头，保留 `combo-entry-*` / `combo-flat-*` e2e 契约与上下顺序。",
         "**消息行头像与平台图标**：Web `SpaceMessageRow` 头像按账号头像显示，无头像按发送平台（Android/iOS/PC）选手机/显示器图标；Android `SpaceChatScreen` 与成员弹窗接入 `SpacePeer.avatarUrl`（带令牌直链，Coil 加载）、平台图标与分组（会话成员 / 在线互通设备）。",
         "测试：`go test ./...` 全绿（新增 `TestSpacePeersDedupeAndRegistryDevices`）；Web Vitest 130 文件 / 1003 例通过（ComboView 行数守卫 1005≤1010）；Android `testDebugUnitTest` 全量通过（含 I18nGuard/TypographyGuard 等护栏）。"
@@ -109,15 +115,6 @@
         "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 982 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1177 例**全绿、`:app:lintDebug` 通过。",
         "**版本与发版**：服务端 **2.0.22**、Web **2.5.83**、Android **2.4.110（versionCode 321）**；产物 `release/linNasPro-server-2.0.22-windows-amd64.exe` 与 `release/linNasPro-2.4.110-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.22` 标签。",
         "**剩余大文件（后续可继续）**：Web `MediaView.vue` 2376、`StorageOverviewTab.vue` 2090、`OverviewView.vue` 1848、`SettingsPanel.vue` 1709、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`ZipPreviewModal.vue` 797、`SpaceConversations.vue` 882；Android `PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/FileTabController.kt` 1054、`ui/tabs/TransferTabController.kt` 839、`ui/storage/StorageScreen.kt` 973、`ui/player/PlayerSheetsController.kt` 831；服务端 Go 文件（`space_store.go` 1273、`api.go` 1204 等）内聚度高，优先级最低。"
-      ]
-    },
-    {
-      "version": "2.4.109",
-      "notes": [
-        "**滤镜预设改为服务端下发（闭环上一轮审计项）**：① **服务端 2.0.21**：`PublicProfile` 新增 `preset` 标记（`kind==\"filter\"` 且 `Origin!=\"user\"` 的内置/管理端滤镜档为 true，用户烧录的 `filter-*` 不带），`quality_profile_kind_test.go` 补齐断言；② **Web 2.5.82**：`lib/qualityFilters.ts` 新增 `presetsFromProfiles`（只取带 `preset` 标记、可用且有滤镜的纯滤镜档，内置预设去掉 `preset-` 前缀，参数经 `filtersToParams` 归一化），quality store 新增 `filterPresets` getter，`FilterPanel` 优先渲染服务端预设并始终保留首位「原图」，服务端未下发时回退本地 12 预设；新增 3 例单测；③ **Android 2.4.109（versionCode 320）**：`PublicProfile` 解析/透传 `preset`，`QualityFilters.kt` 新增 `presetsFromProfiles` / `filterPresetsFor`（内置预设复用本地多语言名、自定义预设用服务端 label），`FilterSections`、`applyFilterPreset`、`filterApplyLabel` 改用动态预设列表，服务端无预设时回退本地 12 预设；新增 3 例单测。",
-        "**Android 压缩包内容预览（对齐 Web）**：接入 `GET /api/zip/list`（`ClientFiles.archiveList` / `NasRepository.archiveList`），新增 `ArchivePreviewSheet`（只读列出当前目录，目录可进入 / 返回上一级，文件显示未压缩大小，标记不安全 / 加密 / 符号链接 / 不支持条目与截断提示）；文件动作单新增「查看压缩包内容」（只读角色可用，解压仍需写权限），原「解压到…」保留；新增中英字符串各 11 条与 `ArchiveListingTest` 2 例。",
-        "**审计澄清**：Android `StorageActivity` 明确只提供整理规则 / 作业查看，执行 / 撤销整理仍走 Web 管理端（原设计，非遗漏）；`/api/vault/dupes*`、`/api/tools/*` 等管理端能力同理。剩余待真机 / CI 项同上一轮。",
-        "**测试**：Go `go vet ./...` / `go test ./...` 全绿；Web ESLint 0 error（5 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 981 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1177 例**全绿、`:app:lintDebug` 通过。"
       ]
     }
   ]

@@ -1,3 +1,6 @@
+## 服务端 2.0.37 / Web 2.5.98 / Android 2.4.122 vc333（2026-12-22）
+- **修复 Android 手机 App 无法连接服务器（DHCP 换址后连接页成功、登录页却报「无法连接」）**：`LoginActivity.applySavedSession` 恢复加密会话时无条件把会话元数据里的旧 `baseUrl` 写回 `ServerConfig`，覆盖用户刚在连接页连上的新服务器地址；随后 `/api/auth/me` 仍请求旧 IP（如 PC 从 `192.168.10.2` 变成 `192.168.18.114`），服务端日志里只有新地址的健康检查、没有后续接口请求。现按服务器地址绑定会话：地址不一致时不复用旧会话、不覆盖当前地址，改由账号密码 / 指纹凭据重新登录并把新地址写回会话；`SessionRestore` 复用同一 `sessionBaseMatches` 判定。新增 `SessionBaseMatchTest`。
+
 ## 服务端 2.0.37 / Web 2.5.98 / Android 2.4.121 vc332（2026-12-22）
 - **我的收藏列表缩略图修复**：`FavFolderShelf` 列表模式封面缩到 34px 时未重置合集拼贴网格（n2/n3/n4 仍多列），只显示首图被压成细条；`AggCard` 合集 n3 首图 `grid-row: span 2` 也在列表下覆盖；现列表下统一 `1fr` 单格并重置首图跨度。
 - **对话空间设备去重**：
