@@ -202,6 +202,29 @@ describe('DocSpeechPlayer', () => {
     expect(player.currentIndex).toBe(1)
     expect(engine.spoken[0].text).toBe('乙。')
   })
+
+  it('jumpTo 可直接跳到上一段 / 下一段并从头播放,暂停态也会恢复播放', () => {
+    const engine = new FakeEngine()
+    const onSegment = vi.fn()
+    const onPlaying = vi.fn()
+    const player = new DocSpeechPlayer(engine, makeSegments(['甲。', '乙。', '丙。']), { rate: 1 }, { onSegment, onPlaying })
+    player.jumpTo(2)
+    expect(player.isPlaying).toBe(true)
+    expect(player.currentIndex).toBe(2)
+    expect(engine.spoken[engine.spoken.length - 1].text).toBe('丙。')
+    expect(onSegment).toHaveBeenLastCalledWith(2, expect.objectContaining({ key: 'k-2' }))
+    player.pause()
+    player.jumpTo(0)
+    expect(player.isPlaying).toBe(true)
+    expect(player.currentIndex).toBe(0)
+    expect(engine.spoken[engine.spoken.length - 1].text).toBe('甲。')
+    expect(onPlaying).toHaveBeenLastCalledWith(true)
+    // 迟到回调来自被取消的旧段,不应推进当前段
+    engine.spoken[engine.spoken.length - 2].end()
+    expect(player.currentIndex).toBe(0)
+    player.jumpTo(99)
+    expect(player.currentIndex).toBe(2)
+  })
 })
 
 describe('normalizeReadAssistPrefs', () => {

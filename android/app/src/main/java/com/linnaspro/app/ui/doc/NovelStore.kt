@@ -603,7 +603,13 @@ class NovelStore(context: Context, private val onSavedChanged: () -> Unit = {}) 
                 .coerceIn(NovelReaderPrefs.RATE_MIN, NovelReaderPrefs.RATE_MAX),
             audioGap = o.optInt("audioGap", 0).coerceIn(0, NovelReaderPrefs.AUDIO_GAP_MAX),
             audioZhOnly = o.optBoolean("audioZhOnly", true),
+            audioAutoFollow = o.optBoolean("audioAutoFollow", true),
             showReadingInfo = o.optBoolean("showReadingInfo", true),
+            letterSpacing = o.optDouble("letterSpacing", 0.0).toFloat()
+                .coerceIn(NovelReaderPrefs.LETTER_MIN, NovelReaderPrefs.LETTER_MAX),
+            firstLineIndent = o.optBoolean("firstLineIndent", true),
+            justifyText = o.optBoolean("justifyText", false),
+            keepScreenOn = o.optBoolean("keepScreenOn", false),
         )
     }
 
@@ -630,7 +636,13 @@ class NovelStore(context: Context, private val onSavedChanged: () -> Unit = {}) 
                     .coerceIn(NovelReaderPrefs.RATE_MIN.toDouble(), NovelReaderPrefs.RATE_MAX.toDouble()))
                 .put("audioGap", p.audioGap.coerceIn(0, NovelReaderPrefs.AUDIO_GAP_MAX))
                 .put("audioZhOnly", p.audioZhOnly)
+                .put("audioAutoFollow", p.audioAutoFollow)
                 .put("showReadingInfo", p.showReadingInfo)
+                .put("letterSpacing", p.letterSpacing.toDouble()
+                    .coerceIn(NovelReaderPrefs.LETTER_MIN.toDouble(), NovelReaderPrefs.LETTER_MAX.toDouble()))
+                .put("firstLineIndent", p.firstLineIndent)
+                .put("justifyText", p.justifyText)
+                .put("keepScreenOn", p.keepScreenOn)
                 .toString(),
         ).apply()
     }

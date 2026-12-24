@@ -1,10 +1,20 @@
 {
-    "versionName":  "2.4.147",
-    "versionCode":  358,
-    "file":  "linNasPro-2.4.147-release.apk",
-    "sha256":  "8d3471fa74814f76b8d53502cfa4c565c19d8b8ae4ed09f1e5581bdb55fd6e9e",
-    "notes":  "**十套主题对比度审计与修复**：`design/tokens.json` 调整三套浅色主题主色（mono `#2E7D6B`→`#286C5C`、lilac `#6C5CE7`→`#6050E2`、blush `#C25E75`→`#A93D55`，保持色相并使正文 / 强调字 / 按钮字对白底、surfaceHigh、ink 均 ≥4.5:1），同步到 `colors.xml`、`LinNasComposeTheme.kt`、Web `tokens.css`、`web/src/stores/ui.ts`、`TopBar.vue` 与 `server/share_page.go`；64 个 `novel_*` 颜色迁入 `tokens.json` 的 `androidComponentColors` 由 `scripts/gen-tokens.mjs` 统一生成，生成器保留 Web 移动端命中区 `@media` 块；Android 小说入口卡 TXT 徽章改实色 `accentSoft` + 描边、抽屉抽出 `NovelDrawerPanel`、播放器 `MoreStateCard` 选中副文案改 `TextBody`；`ContrastTest` 新增五套浅色主题小说组件与播放器对比度守卫；新增 `NovelThemeSnapshotTest`（5 主题 × 入口 / 书架 / 抽屉 = 15 张）并扩展播放器主题快照（+8 张），Windows Roborazzi 基线共 71 张通过 `:app:verifyRoborazziDebug`（Linux 基线待在 Linux / CI 重录）。\n**Web 阅读器听书与自动滚动**：新增 `docReadAssist.ts`（朗读队列、分句切分、`DocSpeechPlayer`、浏览器 `speechSynthesis` 适配层、中文语音列表、自动滚动纯函数与偏好归一化）与 14 例单测；`DocReader.vue` 工具栏新增「听书 / 自动滚动」，听书浮条支持暂停/继续/重读、语速 0.8–1.5×、中文音色选择与关闭，当前朗读段落在竖屏 / 小说 / 分页三模式同步高亮并自动跨页跨章续读；自动滚动按像素/秒推进（24 / 36 / 54 / 78 px/s 可切换），手动滚轮、触摸或翻页键立即暂停，到末尾提示，偏好走 `safeStorage`；`doc-reader.spec.ts` 新增 mock `speechSynthesis` 的听书 + 自动滚动 e2e 门禁。\n**超大文档分页优化**：`docPaging.ts` 拆为轻量页引用索引 `buildDocPageIndex` 与主线程惰性物化页正文两段，Worker 只回传 `refs` 与 `chapterParas`，页 `text` / `paras` 首次访问才生成，千万字级文本跨线程克隆与常驻内存约省掉两份正文；动态页长 1200–12000 字、目标约 1200 页、真实页数上限 2000 页，超限时标记 `truncated` 并在阅读器顶部明确提示；大书首屏滚动模式减少初始挂载页数；补分页上限 / 惰性物化 / 段落共享单测。\n**Android 平板与折叠屏适配**：`NovelLogic.shelfColumns` 按宽度 3→6 列（720 / 900 / 1200dp 分档）；平板 / 折叠屏展开态横屏时横排模式自动双页（`autoDoublePage`，手机仍按用户设置）；单页正文、顶栏、悬浮进度条与底部 dock 限宽 720dp 居中，书单 / 操作底部抽屉限宽 640dp；补 JVM 单测。\n**格式扩展评估**：新增 `docs/DOC_FORMATS_EVALUATION_2026-12-24.md`：EPUB 内嵌图片分阶段方案与模型影响、MOBI / AZW3 不自研结论、优先做书单 / 书签 JSON + Markdown 导出的建议与排期。\n**验证**：Go `go vet ./...` 与全量 `go test` 通过；Web ESLint 0 错误、全量单测与 `build:embed` 通过、全量 Playwright e2e 通过；Android 全量单测与 `:app:verifyRoborazziDebug`（71 张 Windows 基线）通过、release 构建通过。",
+    "versionName":  "2.4.148",
+    "versionCode":  359,
+    "file":  "linNasPro-2.4.148-release.apk",
+    "sha256":  "82fc6c5bba53505e721789e73330076432bfb7dbf0bc759b4c8fafe2fe78b46f",
+    "notes":  "**Web 视频播放界面**：舞台支持长按 380ms 进入 2× 临时倍速（松手恢复原倍速并吞掉误触 click）、`J/L` 前后 10 秒、`\u003c` / `\u003e` 或 `,` / `.` 调节倍速；倍速标签高亮为「2× 快进中」；视频键盘快捷键与长按逻辑抽入 `useMediaVideoBoost.ts`（`MediaView.vue` 行数回落到 1495 行，满足 1525 行守卫）；新增真实 `tiny.webm` 测试夹具与 e2e 门禁。\n**Web 阅读器**：目录抽屉新增搜索框（按卷名/章名过滤并按卷分组、显示「匹配 N 章」与空态）和正序/倒序切换（卷标题仍在分组组首）；外观扩展段距与版心宽度并持久化到 `linnas.doc.appearance.v1`（`docAppearance.ts` / `docToc.ts` 纯逻辑与单测）；听书浮条新增上一段/下一段（`DocSpeechPlayer.jumpTo`）与 15/30/60 分钟定时关闭（到点自动停止并提示）。\n**Android 小说目录**：`NovelLogic.tocRows(chapters, query, desc)` 支持按章名/卷名不区分大小写搜索（卷名命中保留该卷全部章节）与倒序（卷分组与组内章节一起反转、卷标题仍在组首），`NovelTocSheet` 新增搜索框（带清空按钮）、章节计数/匹配计数与正序/倒序切换胶囊，补 `NovelLogicTest` 用例。\n**Android 外观四个子面板扩展**：字体（字号四档快捷 + 字距三档）、段落（行距三档快捷 + 首行缩进 + 两端对齐开关）、屏幕（页边距三档快捷 + 阅读时屏幕常亮，退出恢复系统策略）、主题（预览卡双行质感 + 恢复默认外观）；新增 `letterSpacing` / `firstLineIndent` / `justifyText` / `keepScreenOn` / `audioAutoFollow` 偏好并同步 `NovelStore` 读写与渲染样式。\n**Android 听书增强**：语速快捷档（0.75× / 1.0× / 1.25× / 1.5× / 2.0×）、定时关闭（15 / 30 / 60 分钟 + 倒计时，到点自动停止，手动停止/播完自动清定时）、朗读自动跟随（跨段/跨章翻到当前段落，可关）；新增中英文文案。",
     "history":  [
+                    {
+                        "version":  "2.4.148",
+                        "notes":  [
+                                      "**Web 视频播放界面**：舞台支持长按 380ms 进入 2× 临时倍速（松手恢复原倍速并吞掉误触 click）、`J/L` 前后 10 秒、`\u003c` / `\u003e` 或 `,` / `.` 调节倍速；倍速标签高亮为「2× 快进中」；视频键盘快捷键与长按逻辑抽入 `useMediaVideoBoost.ts`（`MediaView.vue` 行数回落到 1495 行，满足 1525 行守卫）；新增真实 `tiny.webm` 测试夹具与 e2e 门禁。",
+                                      "**Web 阅读器**：目录抽屉新增搜索框（按卷名/章名过滤并按卷分组、显示「匹配 N 章」与空态）和正序/倒序切换（卷标题仍在分组组首）；外观扩展段距与版心宽度并持久化到 `linnas.doc.appearance.v1`（`docAppearance.ts` / `docToc.ts` 纯逻辑与单测）；听书浮条新增上一段/下一段（`DocSpeechPlayer.jumpTo`）与 15/30/60 分钟定时关闭（到点自动停止并提示）。",
+                                      "**Android 小说目录**：`NovelLogic.tocRows(chapters, query, desc)` 支持按章名/卷名不区分大小写搜索（卷名命中保留该卷全部章节）与倒序（卷分组与组内章节一起反转、卷标题仍在组首），`NovelTocSheet` 新增搜索框（带清空按钮）、章节计数/匹配计数与正序/倒序切换胶囊，补 `NovelLogicTest` 用例。",
+                                      "**Android 外观四个子面板扩展**：字体（字号四档快捷 + 字距三档）、段落（行距三档快捷 + 首行缩进 + 两端对齐开关）、屏幕（页边距三档快捷 + 阅读时屏幕常亮，退出恢复系统策略）、主题（预览卡双行质感 + 恢复默认外观）；新增 `letterSpacing` / `firstLineIndent` / `justifyText` / `keepScreenOn` / `audioAutoFollow` 偏好并同步 `NovelStore` 读写与渲染样式。",
+                                      "**Android 听书增强**：语速快捷档（0.75× / 1.0× / 1.25× / 1.5× / 2.0×）、定时关闭（15 / 30 / 60 分钟 + 倒计时，到点自动停止，手动停止/播完自动清定时）、朗读自动跟随（跨段/跨章翻到当前段落，可关）；新增中英文文案。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.147",
                         "notes":  [
@@ -117,17 +127,6 @@
                                       "**全屏与画中画**：全屏为纯舞台铺满 + 底部黑色渐变压条（细进度条 + 白色控件 + 紫色主播放），隐藏舞台悬停胶囊；画中画改为页内右下角深色悬浮小窗（左上「本地媒体」胶囊、左下片名、底部紫色播放 / 上下集 / 迷你进度 / 时间 / 全屏 / 关闭），Esc 先退出画中画、再退出播放界面。",
                                       "**顺手修复**：浮层打开时 Esc 会误触发退出播放界面（现在只关浮层）；画质 / 滤镜两个入口互相切换被透明遮罩拦截（改为文档级 pointerdown 判定）。",
                                       "**验证**：Web 单测 134 文件 1029 例（含全部样式 / 拆分守卫）与 `vue-tsc` / Vite 构建通过；媒体播放器相关 e2e（media-view-fixes / media-list-compact / media-order-fit / media-playback-enhancements / qa-independent-fixes）播放器断言全部通过；1440 / 390 宽度截图核对无溢出。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.136",
-                        "notes":  [
-                                      "告警中心统计卡标签修正：「告警总数 / 生效中 / 未读」不再错用「告警状态 / 告警列表」；未读数按当前列表实时统计。",
-                                      "新增状态筛选胶囊（全部 / 未读 / 生效中 / 已恢复），随列表实时过滤；筛选无匹配时显示专属空态与提示。",
-                                      "未读告警点击即可查看详情弹层（此前只静默标记已读不展示详情），后台补一次 ack 并刷新列表，失败提示原因。",
-                                      "加载失败补可重试入口：无数据时整块错误态带重试按钮；已有数据时保留列表并内联显示错误条与重试。",
-                                      "安全中心改为每次 `onResume` 自动刷新摘要（会话数 / 在线设备 / 未读告警），从会话、设备、告警、审计等页面返回后计数不再过期；首屏不再重复请求。",
-                                      "新增纯逻辑 `AlertFilter.kt` 与 `AlertFilterTest` 3 例；验证：Android 全量单测 1246 例 0 失败（含全部守卫），`:app:assembleDebug` 与 `release.ps1 -AndroidOnly` 打包通过。"
                                   ]
                     }
                 ]

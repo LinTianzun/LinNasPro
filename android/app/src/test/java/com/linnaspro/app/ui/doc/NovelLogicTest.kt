@@ -56,6 +56,44 @@ class NovelLogicTest {
     }
 
     @Test
+    fun tocRowsSupportsSearchAndReverseWithVolumeHeaders() {
+        val list = listOf(
+            ReaderChapter(0, "第一章 家有狐妖", "正文一", volume = "第一卷 家有妖狐"),
+            ReaderChapter(1, "第二章 绝色佳人", "正文二", volume = "第一卷 家有妖狐"),
+            ReaderChapter(2, "第六十章 前往中土", "正文三", volume = "第二卷 吾师吾道"),
+            ReaderChapter(3, "第六十一章 中土风云", "正文四", volume = "第二卷 吾师吾道"),
+        )
+        // 倒序：卷分组与组内章节都反转，卷标题仍在组首。
+        val desc = NovelLogic.tocRows(list, desc = true)
+        assertEquals(
+            listOf("第二卷 吾师吾道", "第六十一章 中土风云", "第六十章 前往中土", "第一卷 家有妖狐", "第二章 绝色佳人", "第一章 家有狐妖"),
+            desc.map { row ->
+                when (row) {
+                    is TocRow.Volume -> row.title
+                    is TocRow.Chapter -> row.title
+                }
+            },
+        )
+        assertEquals(3, (desc[1] as TocRow.Chapter).chapterIndex)
+        assertEquals(4, NovelLogic.tocChapterCount(desc))
+
+        // 按章名匹配保留所属卷标题。
+        val byTitle = NovelLogic.tocRows(list, query = "中土")
+        assertEquals("第二卷 吾师吾道", (byTitle[0] as TocRow.Volume).title)
+        assertEquals(2, NovelLogic.tocChapterCount(byTitle))
+
+        // 按卷名匹配保留该卷全部章节。
+        val byVolume = NovelLogic.tocRows(list, query = "家有妖狐")
+        assertEquals(3, byVolume.size)
+        assertEquals(2, NovelLogic.tocChapterCount(byVolume))
+
+        // 搜索 + 倒序叠加，空结果返回空列表。
+        val combined = NovelLogic.tocRows(list, query = "中土", desc = true)
+        assertEquals("第六十一章 中土风云", (combined[1] as TocRow.Chapter).title)
+        assertTrue(NovelLogic.tocRows(list, query = "不存在的章节").isEmpty())
+    }
+
+    @Test
     fun readerChaptersWithVolumeOnlyAndBlankBodyFallsBackEmpty() {
         val doc = docOf(DocChapterData("第一卷", "", kind = "volume"))
         assertTrue(NovelLogic.readerChapters(doc).isEmpty())

@@ -280,13 +280,31 @@ fun NovelTocSheet(
     onPick: (Int) -> Unit,
 ) {
     val colors = readerSheetColors(rc)
-    // 只按加载版本重算,避免每次重组对整本大列表做 equals 比较。
-    val rows = remember(version) { NovelLogic.tocRows(chapters) }
-    val initialIndex = remember(rows) {
-        rows.indexOfFirst { it is TocRow.Chapter && it.chapterIndex == currentChapter }
+    val view = LocalView.current
+    var query by remember { mutableStateOf("") }
+    var desc by remember { mutableStateOf(false) }
+    // 只按加载版本/查询/排序重算,避免每次重组对整本大列表做 equals 比较。
+    val rows = remember(version, query, desc) { NovelLogic.tocRows(chapters, query, desc) }
+    val initialIndex = remember(version) {
+        NovelLogic.tocRows(chapters).indexOfFirst { it is TocRow.Chapter && it.chapterIndex == currentChapter }
             .coerceAtLeast(0)
     }
     val tocState = rememberLazyListState(initialFirstVisibleItemIndex = (initialIndex - 1).coerceAtLeast(0))
+    // 输入或切换排序后回到列表顶部;首次打开仍定位到当前章。
+    LaunchedEffect(query, desc) {
+        if (query.isNotEmpty() || desc) tocState.scrollToItem(0)
+    }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = rc.accent,
+        unfocusedBorderColor = rc.border,
+        focusedTextColor = rc.text,
+        unfocusedTextColor = rc.text,
+        cursorColor = rc.accent,
+        focusedContainerColor = rc.surface,
+        unfocusedContainerColor = rc.surface,
+        focusedPlaceholderColor = rc.sub,
+        unfocusedPlaceholderColor = rc.sub,
+    )
     NovelDrawer(
         title = stringResource(R.string.novel_toc_title, bookName),
         onDismiss = onDismiss,
@@ -301,6 +319,93 @@ fun NovelTocSheet(
                 modifier = Modifier.padding(bottom = 8.dp),
             )
         }
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            placeholder = {
+                Text(
+                    text = stringResource(R.string.novel_toc_search_hint),
+                    fontSize = LinNasType.BODY_SMALL.sp,
+                    color = rc.sub,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_search),
+                    contentDescription = null,
+                    tint = rc.sub,
+                    modifier = Modifier.size(18.dp),
+                )
+            },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                Haptics.tap(view)
+                                query = ""
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.novel_toc_clear),
+                            tint = rc.sub,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
+            } else null,
+            textStyle = TextStyle(color = rc.text, fontSize = LinNasType.BODY_SMALL.sp),
+            colors = fieldColors,
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (query.isBlank()) {
+                    stringResource(R.string.novel_toc_count, chapters.size)
+                } else {
+                    stringResource(R.string.novel_toc_match, NovelLogic.tocChapterCount(rows))
+                },
+                color = rc.sub,
+                fontSize = LinNasType.OVERLINE.sp,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(rc.soft)
+                    .clickable {
+                        Haptics.selection(view)
+                        desc = !desc
+                    }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    painter = painterResource(if (desc) R.drawable.ic_sort_down else R.drawable.ic_sort_up),
+                    contentDescription = null,
+                    tint = rc.accent,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = stringResource(if (desc) R.string.novel_toc_order_desc else R.string.novel_toc_order_asc),
+                    color = rc.accent,
+                    fontSize = LinNasType.OVERLINE.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
         if (rows.isEmpty()) {
             Box(
                 Modifier
@@ -309,7 +414,9 @@ fun NovelTocSheet(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = stringResource(R.string.novel_toc_empty),
+                    text = stringResource(
+                        if (query.isBlank()) R.string.novel_toc_empty else R.string.novel_toc_no_match,
+                    ),
                     color = colors.dim,
                     fontSize = LinNasType.CAPTION.sp,
                 )
@@ -696,6 +803,38 @@ private fun FontPanel(prefs: NovelReaderPrefs, colors: NovelColors, onPrefs: (No
             textAlign = TextAlign.End,
         )
     }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val sizeLabels = listOf(
+            R.string.novel_preset_compact,
+            R.string.novel_preset_standard,
+            R.string.novel_preset_large,
+            R.string.novel_preset_xlarge,
+        )
+        NovelReaderPrefs.FONT_PRESETS.forEachIndexed { idx, size ->
+            NovelChip(
+                text = stringResource(sizeLabels[idx]),
+                selected = prefs.fontSize == size,
+                onClick = { onPrefs(prefs.copy(fontSize = size)) },
+                colors = colors,
+            )
+        }
+    }
+    NovelFieldLabel(stringResource(R.string.novel_letter_spacing), colors)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val letterOptions = listOf(
+            R.string.novel_preset_compact to NovelReaderPrefs.LETTER_MIN,
+            R.string.novel_preset_standard to 0.04f,
+            R.string.novel_preset_loose to 0.08f,
+        )
+        letterOptions.forEach { (label, value) ->
+            NovelChip(
+                text = stringResource(label),
+                selected = abs(prefs.letterSpacing - value) < 0.005f,
+                onClick = { onPrefs(prefs.copy(letterSpacing = value)) },
+                colors = colors,
+            )
+        }
+    }
     NovelFieldLabel(stringResource(R.string.novel_font_weight), colors)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NovelChip(
@@ -731,6 +870,22 @@ private fun FontPanel(prefs: NovelReaderPrefs, colors: NovelColors, onPrefs: (No
 
 @Composable
 private fun ParagraphPanel(prefs: NovelReaderPrefs, colors: NovelColors, onPrefs: (NovelReaderPrefs) -> Unit) {
+    NovelFieldLabel(stringResource(R.string.novel_line_height), colors)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val lineLabels = listOf(
+            R.string.novel_preset_compact,
+            R.string.novel_preset_standard,
+            R.string.novel_preset_loose,
+        )
+        NovelReaderPrefs.LINE_PRESETS.forEachIndexed { idx, value ->
+            NovelChip(
+                text = stringResource(lineLabels[idx]),
+                selected = abs(prefs.lineHeight - value) < 0.02f,
+                onClick = { onPrefs(prefs.copy(lineHeight = value)) },
+                colors = colors,
+            )
+        }
+    }
     StepSlider(
         title = stringResource(R.string.novel_line_height),
         valueText = String.format(Locale.US, "%.2f", prefs.lineHeight),
@@ -753,10 +908,40 @@ private fun ParagraphPanel(prefs: NovelReaderPrefs, colors: NovelColors, onPrefs
         },
         colors = colors,
     )
+    SwitchRow(
+        title = stringResource(R.string.novel_para_indent),
+        desc = stringResource(R.string.novel_para_indent_desc),
+        checked = prefs.firstLineIndent,
+        onChange = { onPrefs(prefs.copy(firstLineIndent = it)) },
+        colors = colors,
+    )
+    SwitchRow(
+        title = stringResource(R.string.novel_para_justify),
+        desc = stringResource(R.string.novel_para_justify_desc),
+        checked = prefs.justifyText,
+        onChange = { onPrefs(prefs.copy(justifyText = it)) },
+        colors = colors,
+    )
 }
 
 @Composable
 private fun ScreenPanel(prefs: NovelReaderPrefs, colors: NovelColors, onPrefs: (NovelReaderPrefs) -> Unit) {
+    NovelFieldLabel(stringResource(R.string.novel_page_margin), colors)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val marginLabels = listOf(
+            R.string.novel_preset_compact,
+            R.string.novel_preset_standard,
+            R.string.novel_preset_loose,
+        )
+        NovelReaderPrefs.MARGIN_PRESETS.forEachIndexed { idx, value ->
+            NovelChip(
+                text = stringResource(marginLabels[idx]),
+                selected = prefs.pageMargin == value,
+                onClick = { onPrefs(prefs.copy(pageMargin = value)) },
+                colors = colors,
+            )
+        }
+    }
     StepSlider(
         title = stringResource(R.string.novel_page_margin),
         valueText = stringResource(R.string.novel_value_px, prefs.pageMargin),
@@ -766,6 +951,13 @@ private fun ScreenPanel(prefs: NovelReaderPrefs, colors: NovelColors, onPrefs: (
             val stepped = (raw / NovelReaderPrefs.MARGIN_STEP).roundToInt() * NovelReaderPrefs.MARGIN_STEP
             onPrefs(prefs.copy(pageMargin = stepped.coerceIn(NovelReaderPrefs.MARGIN_MIN, NovelReaderPrefs.MARGIN_MAX)))
         },
+        colors = colors,
+    )
+    SwitchRow(
+        title = stringResource(R.string.novel_keep_screen_on),
+        desc = stringResource(R.string.novel_keep_screen_on_desc),
+        checked = prefs.keepScreenOn,
+        onChange = { onPrefs(prefs.copy(keepScreenOn = it)) },
         colors = colors,
     )
     SwitchRow(
@@ -816,12 +1008,24 @@ private fun ThemePanel(prefs: NovelReaderPrefs, colors: NovelColors, onPrefs: (N
                                 .border(1.dp, tc.border, RoundedCornerShape(8.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = "Aa",
-                                color = tc.text,
-                                fontSize = LinNasType.OVERLINE.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "Aa",
+                                    color = tc.text,
+                                    fontSize = LinNasType.OVERLINE.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Box(
+                                    Modifier
+                                        .width(14.dp)
+                                        .height(2.dp)
+                                        .clip(RoundedCornerShape(1.dp))
+                                        .background(tc.sub.copy(alpha = 0.7f)),
+                                )
+                            }
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
@@ -852,6 +1056,14 @@ private fun ThemePanel(prefs: NovelReaderPrefs, colors: NovelColors, onPrefs: (N
         checked = prefs.themeFollowSystem,
         onChange = { onPrefs(prefs.copy(themeFollowSystem = it)) },
         colors = colors,
+    )
+    ReaderWideButton(
+        text = stringResource(R.string.novel_appearance_reset),
+        bg = colors.alt,
+        fg = colors.text,
+        borderColor = colors.outline,
+        onClick = { onPrefs(NovelReaderPrefs()) },
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
@@ -1205,6 +1417,9 @@ fun NovelAudioSheet(
     onPlayPause: () -> Unit,
     onStop: () -> Unit,
     onFromHere: () -> Unit,
+    sleepMinutes: Int,
+    sleepLeftMs: Long,
+    onSleep: (Int) -> Unit,
     onPrefs: (NovelReaderPrefs) -> Unit,
 ) {
     val colors = readerSheetColors(rc)
@@ -1394,6 +1609,16 @@ fun NovelAudioSheet(
                 },
                 colors = colors,
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { rate ->
+                    NovelChip(
+                        text = stringResource(R.string.novel_audio_rate_value, String.format(Locale.US, "%.2f", rate)),
+                        selected = abs(prefs.audioRate - rate) < 0.03f,
+                        onClick = { onPrefs(prefs.copy(audioRate = rate)) },
+                        colors = colors,
+                    )
+                }
+            }
             val gap = prefs.audioGap
             StepSlider(
                 title = stringResource(R.string.novel_audio_gap),
@@ -1409,6 +1634,42 @@ fun NovelAudioSheet(
                 },
                 colors = colors,
             )
+            SwitchRow(
+                title = stringResource(R.string.novel_audio_follow),
+                desc = stringResource(R.string.novel_audio_follow_desc),
+                checked = prefs.audioAutoFollow,
+                onChange = { onPrefs(prefs.copy(audioAutoFollow = it)) },
+                colors = colors,
+            )
+            NovelFieldLabel(stringResource(R.string.novel_audio_sleep), colors)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0, 15, 30, 60).forEach { minutes ->
+                    NovelChip(
+                        text = if (minutes == 0) {
+                            stringResource(R.string.novel_audio_sleep_off)
+                        } else {
+                            stringResource(R.string.novel_audio_sleep_min, minutes)
+                        },
+                        selected = sleepMinutes == minutes,
+                        onClick = { onSleep(minutes) },
+                        colors = colors,
+                    )
+                }
+            }
+            if (sleepLeftMs > 0L) {
+                val leftText = String.format(
+                    Locale.US,
+                    "%02d:%02d",
+                    (sleepLeftMs / 60000L).toInt(),
+                    ((sleepLeftMs % 60000L) / 1000L).toInt(),
+                )
+                Text(
+                    text = stringResource(R.string.novel_audio_sleep_left, leftText),
+                    color = colors.accent,
+                    fontSize = LinNasType.OVERLINE.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             Spacer(Modifier.height(4.dp))
         }
     }

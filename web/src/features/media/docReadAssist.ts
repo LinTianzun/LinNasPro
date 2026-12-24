@@ -249,6 +249,17 @@ export class DocSpeechPlayer {
     this.handlers.onPlaying?.(false)
   }
 
+  /** 直接跳到指定段并从头播放（上一段 / 下一段用）；暂停或未开始时也会进入播放。 */
+  jumpTo(index: number) {
+    if (!this.segments.length) return
+    this.runId++
+    this.loadSegment(clampIndex(index, this.segments.length))
+    this.state = 'playing'
+    this.handlers.onPlaying?.(true)
+    this.engine.cancel()
+    this.speakChunk(this.runId)
+  }
+
   setRate(rate: number) {
     if (!(rate > 0)) return
     this.opts.rate = rate

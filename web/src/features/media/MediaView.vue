@@ -39,6 +39,7 @@ import DocReader from './DocReader.vue'
 import DocShelfModal from './DocShelfModal.vue'
 import { useMediaGroups, type MediaGroup } from './useMediaGroups'
 import { useMediaDeepLink } from './useMediaDeepLink'
+import { useMediaVideoBoost } from './useMediaVideoBoost'
 const router = useRouter()
 const route = useRoute()
 /** 音乐播放界面内联在媒体库里展示(不跳转),选中「播放」或点音频时打开。 */
@@ -315,6 +316,7 @@ onUnmounted(() => {
   observer?.disconnect()
   disposeDupInfo()
   cancelVidNextHint()
+  videoBoost.reset()
   window.removeEventListener('keydown', onPlayKey)
   window.removeEventListener('popstate', onPlayerPopState)
   window.removeEventListener('mousemove', imageStage.onMove)
@@ -335,53 +337,7 @@ function onPlayKey(e: KeyboardEvent): void {
   if (vidOpen.value) {
     // 清晰度 / 滤镜浮层打开时,键盘事件交给浮层自己处理(如 Esc 只关浮层、不退出播放界面)。
     if (document.querySelector('[data-testid="media-quality-pop"]')) return
-    const v = vidEl.value
-    if (e.key === ' ' || e.key === 'k') {
-      e.preventDefault()
-      vidToggle()
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault()
-      if (v) v.currentTime = Math.max(0, v.currentTime - 5)
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault()
-      if (v) v.currentTime = Math.min(v.duration || 0, v.currentTime + 5)
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      vidVolume({ target: { value: String(Math.min(1, vidVol.value + 0.05)) } } as unknown as Event)
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      vidVolume({ target: { value: String(Math.max(0, vidVol.value - 0.05)) } } as unknown as Event)
-    } else if (e.key === 'm' || e.key === 'M') {
-      vidToggleMute()
-    } else if (e.key === 'n' || e.key === 'N') {
-      // 队列导航:下一条 / 上一条 / 首尾。
-      e.preventDefault()
-      vidPlayNext()
-    } else if (e.key === 'p' || e.key === 'P') {
-      e.preventDefault()
-      vidPrev()
-    } else if (e.key === 'Home') {
-      e.preventDefault()
-      if (vidList.value.length) vidIndex.value = 0
-    } else if (e.key === 'End') {
-      e.preventDefault()
-      if (vidList.value.length) vidIndex.value = vidList.value.length - 1
-    } else if (e.key === 'b' || e.key === 'B' || e.key === 'c' || e.key === 'C') {
-      // 字幕循环:关 → 第 1 条 → … → 关(无字幕时不提示)。
-      videoExtras.cycleTrack()
-    } else if (e.key === '[') {
-      // 字幕提前 0.5 秒(与 [ ] 调音轨偏移的习惯一致)。
-      e.preventDefault()
-      videoExtras.adjustDelay(-0.5)
-    } else if (e.key === ']') {
-      e.preventDefault()
-      videoExtras.adjustDelay(0.5)
-    } else if (e.key === 'f' || e.key === 'F') {
-      void vidFull()
-    } else if (e.key === 'Escape') {
-      if (vidPipOn.value) vidPip()
-      else backToLibrary()
-    }
+    videoBoost.handleKey(e)
     return
   }
   if (imgOpen.value) {
@@ -436,6 +392,7 @@ watch(vidOpen, (open) => {
   } else {
     vidMenu.value = null
     vidPipOn.value = false
+    videoBoost.reset()
   }
 })
 watch(vidIndex, () => {
@@ -705,6 +662,14 @@ const {
 const { openDeepLink } = useMediaDeepLink({
   route, type, autoPlayType, openIn, applyDeepLinkProfile, closePlayers,
 })
+// 视频舞台长按 2× 临时倍速 + J/L/< /> 等快捷键,逻辑在 useMediaVideoBoost。
+const videoBoost = useMediaVideoBoost({
+  vidEl, vidRate, vidOpen, vidError, vidList, vidIndex, vidVol, vidPipOn, rates: RATES,
+  vidSetRate, vidSkip, vidToggle, vidVolume, vidToggleMute, vidPlayNext, vidPrev,
+  vidFull, vidPip, backToLibrary,
+  cycleTrack: () => videoExtras.cycleTrack(), adjustDelay: (sec) => videoExtras.adjustDelay(sec),
+})
+const { boost: vidHoldBoost } = videoBoost
 function openItem(h: IndexHit) {
   const all = hits.value
   openIn(
@@ -885,7 +850,18 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
       <div class="med__hero med__hero--video">
         <div ref="vidHost" class="med__player-card med__player-card--video" @click="vidMenu = null">
           <div class="med__glow" aria-hidden="true"></div>
-          <div ref="vidStage" class="med__stage med__stage--video" tabindex="0" aria-label="视频播放区,空格播放/暂停,方向键快进快退" data-testid="media-video-stage">
+          <div
+            ref="vidStage"
+            class="med__stage med__stage--video"
+            tabindex="0"
+            aria-label="视频播放区,空格播放/暂停,方向键快进快退,J/L 前后 10 秒,长按画面 2 倍速"
+            data-testid="media-video-stage"
+            @pointerdown="videoBoost.start"
+            @pointerup="videoBoost.end"
+            @pointercancel="videoBoost.end"
+            @pointerleave="videoBoost.end"
+            @click.capture="videoBoost.onClickCapture"
+          >
             <video
               v-if="currentVid"
               ref="vidEl"
@@ -921,7 +897,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
               <span class="med__tags med__tags--overlay">
                 <span class="med__tag">本地媒体</span>
                 <span v-if="vidDur" class="med__tag">{{ fmtClock(vidDur) }}</span>
-                <span class="med__tag">{{ vidRate }}×</span>
+                <span class="med__tag" :class="{ 'med__tag--boost': vidHoldBoost }" data-testid="media-hold-boost">{{ vidHoldBoost ? '2× 快进中' : `${vidRate}×` }}</span>
                 <span v-if="vidLoop" class="med__tag">循环</span>
                 <span v-if="vidPipOn" class="med__tag">画中画</span>
                 <span v-if="vidFullOn" class="med__tag">全屏</span>
@@ -1002,11 +978,11 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
               <button class="med__ctl" type="button" data-testid="media-vid-prev" :disabled="vidIndex === 0" title="上一个 (P)" @click="vidPrev">
                 <LnIcon name="prev" :size="20" />
               </button>
-              <LnBtn variant="ghost" size="sm" class="med__skip" icon="rotate" title="后退 10 秒" aria-label="后退 10 秒" @click="vidSkip(-10)" />
+              <LnBtn variant="ghost" size="sm" class="med__skip" icon="rotate" title="后退 10 秒 (J)" aria-label="后退 10 秒" @click="vidSkip(-10)" />
               <button class="med__ctl med__ctl--main" type="button" :title="vidPlaying ? '暂停 (空格)' : '播放 (空格)'" @click="vidToggle">
                 <LnIcon :name="vidPlaying ? 'pause' : 'play'" :size="24" />
               </button>
-              <LnBtn variant="ghost" size="sm" class="med__skip med__skip--fwd" icon="rotate" title="前进 10 秒" aria-label="前进 10 秒" @click="vidSkip(10)" />
+              <LnBtn variant="ghost" size="sm" class="med__skip med__skip--fwd" icon="rotate" title="前进 10 秒 (L)" aria-label="前进 10 秒" @click="vidSkip(10)" />
               <button class="med__ctl" type="button" data-testid="media-vid-next" :disabled="vidIndex >= vidList.length - 1" title="下一个 (N)" @click="vidPlayNext">
                 <LnIcon name="next" :size="20" />
               </button>
@@ -1015,7 +991,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
               </button>
               <span class="med__ctl-sep" aria-hidden="true"></span>
               <div class="med__rate">
-                <button class="med__ctl med__ctl--text" type="button" title="倍速" @click.stop="vidMenu = vidMenu ? null : 'rate'">{{ vidRate }}×</button>
+                <button class="med__ctl med__ctl--text" type="button" title="倍速 (按 &lt; / &gt; 调节)" @click.stop="vidMenu = vidMenu ? null : 'rate'">{{ vidRate }}×</button>
                 <div v-if="vidMenu === 'rate'" class="med__rate-menu" @click.stop>
                   <button v-for="r in RATES" :key="r" type="button" :class="{ on: r === vidRate }" @click="vidSetRate(r)">{{ r }}×</button>
                 </div>

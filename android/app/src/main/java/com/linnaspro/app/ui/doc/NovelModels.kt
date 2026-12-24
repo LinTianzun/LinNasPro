@@ -147,7 +147,12 @@ data class NovelReaderPrefs(
     val audioRate: Float = 1.2f,
     val audioGap: Int = 0,
     val audioZhOnly: Boolean = true,
+    val audioAutoFollow: Boolean = true,
     val showReadingInfo: Boolean = true,
+    val letterSpacing: Float = 0f,
+    val firstLineIndent: Boolean = true,
+    val justifyText: Boolean = false,
+    val keepScreenOn: Boolean = false,
 ) {
     companion object {
         const val FONT_MIN = 14
@@ -168,6 +173,18 @@ data class NovelReaderPrefs(
         const val RATE_MAX = 2.4f
         const val RATE_STEP = 0.05f
         const val AUDIO_GAP_MAX = 4
+        const val LETTER_MIN = 0f
+        const val LETTER_MAX = 0.12f
+        const val LETTER_STEP = 0.02f
+
+        /** 字号快捷档位。 */
+        val FONT_PRESETS = intArrayOf(15, 19, 22, 25)
+
+        /** 行距快捷档位。 */
+        val LINE_PRESETS = floatArrayOf(1.45f, 1.72f, 2.05f)
+
+        /** 页边距快捷档位。 */
+        val MARGIN_PRESETS = intArrayOf(8, 18, 30)
     }
 }
 
@@ -324,12 +341,27 @@ object NovelLogic {
         return out
     }
 
-    /** 目录展示:把卷标题作为分组标题插入(仅用于目录抽屉,不参与正文索引)。 */
-    fun tocRows(chapters: List<ReaderChapter>): List<TocRow> {
+    /**
+     * 目录展示:把卷标题作为分组标题插入(仅用于目录抽屉,不参与正文索引)。
+     * [query] 非空时按章名或卷名不区分大小写匹配(卷名命中保留该卷全部章节);
+     * [desc] 为 true 时章节倒序,卷标题仍位于所属分组的组首。
+     */
+    fun tocRows(
+        chapters: List<ReaderChapter>,
+        query: String = "",
+        desc: Boolean = false,
+    ): List<TocRow> {
+        val q = query.trim()
+        val hasQuery = q.isNotEmpty()
+        val order = if (desc) chapters.indices.reversed() else chapters.indices
         val out = ArrayList<TocRow>()
         var lastVolume = ""
-        chapters.forEachIndexed { i, ch ->
+        for (i in order) {
+            val ch = chapters[i]
             val vol = ch.volume.trim()
+            val volHit = hasQuery && vol.isNotEmpty() && vol.contains(q, ignoreCase = true)
+            val titleHit = !hasQuery || ch.title.contains(q, ignoreCase = true)
+            if (hasQuery && !titleHit && !volHit) continue
             if (vol.isNotEmpty() && vol != lastVolume) {
                 out += TocRow.Volume(vol)
                 lastVolume = vol
@@ -338,6 +370,9 @@ object NovelLogic {
         }
         return out
     }
+
+    /** 目录匹配结果里的章节数(不含卷标题),用于「匹配 N 章」提示。 */
+    fun tocChapterCount(rows: List<TocRow>): Int = rows.count { it is TocRow.Chapter }
 
     fun chapterLabel(book: NovelBook, chapters: List<ReaderChapter>, chapterIndex: Int): String {
         val ch = chapters.getOrNull(chapterIndex.coerceIn(0, max(0, chapters.lastIndex))) ?: return ""

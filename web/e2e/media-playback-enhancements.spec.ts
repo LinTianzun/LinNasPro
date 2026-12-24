@@ -3,6 +3,8 @@
 // 2) 视频:进度条悬停预览浮层(截图请求 + 时间文字),点击跳转立即清理;
 // 3) 图片:滚轮以指针锚点缩放 + 相邻预取;
 // 全部通过 route 拦截,不依赖真实转码/解码,断言 UI 契约与 API 调用。
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { test, expect, type Page } from './fixtures'
 import { setupDataMock } from './mock/data'
 import { login } from './helpers'
@@ -314,5 +316,61 @@ test.describe('媒体库页内播放界面能力对齐', () => {
     await expect(page.getByTestId('media-player-inline-video')).toHaveCount(0)
     await expect(page.getByTestId('media-play-page')).toBeVisible()
     await expect(page).toHaveURL(/#\/media\?type=video/)
+  })
+
+  test('视频:长按画面临时 2× 倍速并吞掉误触,J/L 快退快进 10 秒,< / > 调节倍速', async ({ page }) => {
+    await mockMedia(page, 'video', 2)
+    const tiny = readFileSync(resolve(process.cwd(), 'e2e/fixtures/tiny.webm'))
+    await page.route('**/api/stream*', (route) =>
+      route.fulfill({ status: 200, contentType: 'video/webm', body: tiny }),
+    )
+    await page.route('**/api/playback*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ found: false }) }),
+    )
+    await page.route('**/api/subtitle*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
+    )
+    await page.goto('/#/media?type=video')
+    await page.getByTestId('media-play-page').click()
+    await expect(page.getByTestId('media-player-inline-video')).toBeVisible()
+    await expect(page.getByTestId('media-video-error')).toHaveCount(0)
+    // 真实 webm 只有 2 秒；这里把时间轴属性桩成 120 秒 / 恒播放态，验证交互契约。
+    await page.evaluate(() => {
+      const v = document.querySelector('video') as HTMLVideoElement
+      Object.defineProperty(v, 'paused', { get: () => false, configurable: true })
+      Object.defineProperty(v, 'duration', { get: () => 120, configurable: true })
+      let t = 0
+      Object.defineProperty(v, 'currentTime', { get: () => t, set: (x: number) => { t = Number(x) || 0 }, configurable: true })
+      v.play = () => Promise.resolve()
+      v.pause = () => undefined
+    })
+    const stage = page.getByTestId('media-video-stage')
+    const tag = page.getByTestId('media-hold-boost')
+    const rate = () => page.evaluate(() => (document.querySelector('video') as HTMLVideoElement).playbackRate)
+    const time = () => page.evaluate(() => (document.querySelector('video') as HTMLVideoElement).currentTime)
+
+    // < / > 调倍速；J / L 前后 10 秒。
+    await expect(tag).toHaveText('1×')
+    await page.keyboard.press('.')
+    await expect(tag).toHaveText('1.25×')
+    await expect.poll(rate).toBe(1.25)
+    await page.keyboard.press(',')
+    await expect(tag).toHaveText('1×')
+    await expect.poll(rate).toBe(1)
+    await page.keyboard.press('l')
+    await expect.poll(time).toBe(10)
+    await page.keyboard.press('j')
+    await expect.poll(time).toBe(0)
+
+    // 长按画面 380ms 进入 2× 快进；松手恢复用户倍速，且松手后的 click 不触发暂停。
+    const box = await stage.boundingBox()
+    expect(box).not.toBeNull()
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2)
+    await page.mouse.down()
+    await expect(tag).toHaveText('2× 快进中', { timeout: 3000 })
+    await expect.poll(rate).toBe(2)
+    await page.mouse.up()
+    await expect(tag).toHaveText('1×')
+    await expect.poll(rate).toBe(1)
   })
 })

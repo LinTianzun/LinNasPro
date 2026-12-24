@@ -87,10 +87,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -588,6 +590,10 @@ fun NovelReaderScreen(
     var ttsChapter by remember { mutableIntStateOf(-1) }
     var ttsPara by remember { mutableIntStateOf(-1) }
     var ttsPlaying by remember { mutableStateOf(false) }
+    // 听书定时关闭:audioSleepEnd 为 0 表示未开启;audioSleepLeft 仅用于倒计时展示。
+    var audioSleepMinutes by remember { mutableIntStateOf(0) }
+    var audioSleepEnd by remember { mutableLongStateOf(0L) }
+    var audioSleepLeft by remember { mutableLongStateOf(0L) }
 
     val prefsRef by rememberUpdatedState(prefs)
     val chaptersRef by rememberUpdatedState(chapters)
@@ -620,6 +626,12 @@ fun NovelReaderScreen(
             tts.stop()
             tts.shutdown()
         }
+    }
+
+    // 阅读常亮:仅在阅读页生效,退出时恢复系统默认熄屏策略。
+    DisposableEffect(prefs.keepScreenOn) {
+        view.keepScreenOn = prefs.keepScreenOn
+        onDispose { view.keepScreenOn = false }
     }
 
     // 初次加载 / 重试:并行计算章节与分页,避免主线程卡顿。
@@ -953,6 +965,8 @@ fun NovelReaderScreen(
             scope.launch { pagerState.scrollToPage(spreadOf(pg)) }
         }
     }
+    // 给 TTS 回调使用的最新版定位函数(朗读自动跟随)。
+    val goToPositionRef by rememberUpdatedState(goToPosition)
 
     val turnPage: (Int) -> Unit = turn@{ delta ->
         if (delta == 0 || chapters.isEmpty()) return@turn
@@ -1260,6 +1274,7 @@ fun NovelReaderScreen(
             ttsChapter = ci
             ttsPara = pi
             ttsPlaying = true
+            if (p.audioAutoFollow) goToPositionRef(ci, pi)
         } else {
             ttsPlaying = false
             toast(res.getString(R.string.novel_audio_unavailable_playing))
@@ -1286,6 +1301,38 @@ fun NovelReaderScreen(
         ttsPlaying = false
         ttsPara = -1
         ttsChapter = -1
+        audioSleepMinutes = 0
+        audioSleepEnd = 0L
+        audioSleepLeft = 0L
+    }
+    val stopSpeakingRef by rememberUpdatedState(stopSpeaking)
+    val setAudioSleep: (Int) -> Unit = sleep@{ minutes ->
+        if (minutes <= 0) {
+            audioSleepMinutes = 0
+            audioSleepEnd = 0L
+            audioSleepLeft = 0L
+            return@sleep
+        }
+        val ms = minutes * 60_000L
+        audioSleepMinutes = minutes
+        audioSleepEnd = System.currentTimeMillis() + ms
+        audioSleepLeft = ms
+    }
+    // 听书定时:每分钟仅更新倒计时文案,到点自动停止。
+    LaunchedEffect(audioSleepEnd) {
+        while (audioSleepEnd > 0L) {
+            val remain = audioSleepEnd - System.currentTimeMillis()
+            if (remain <= 0L) {
+                audioSleepLeft = 0L
+                audioSleepEnd = 0L
+                audioSleepMinutes = 0
+                stopSpeakingRef()
+                toast(res.getString(R.string.novel_audio_sleep_done))
+                break
+            }
+            audioSleepLeft = remain
+            delay(500)
+        }
     }
     SideEffect {
         tts.onDone = done@{
@@ -1302,6 +1349,9 @@ fun NovelReaderScreen(
                 tts.resetPosition()
                 ttsChapter = -1
                 ttsPara = -1
+                audioSleepMinutes = 0
+                audioSleepEnd = 0L
+                audioSleepLeft = 0L
                 return@done
             }
             gapJob?.cancel()
@@ -1319,6 +1369,7 @@ fun NovelReaderScreen(
                     ttsChapter = nxt.first
                     ttsPara = nxt.second
                     ttsPlaying = true
+                    if (p.audioAutoFollow) goToPositionRef(nxt.first, nxt.second)
                 } else {
                     ttsPlaying = false
                 }
@@ -1529,6 +1580,11 @@ fun NovelReaderScreen(
         lineHeight = (prefs.fontSize * prefs.lineHeight).sp,
         fontFamily = fontFamily,
         fontWeight = if (prefs.bold) FontWeight.Bold else FontWeight.Normal,
+        letterSpacing = prefs.letterSpacing.em,
+        textAlign = if (prefs.justifyText) TextAlign.Justify else TextAlign.Start,
+        textIndent = TextIndent(
+            firstLine = if (prefs.firstLineIndent) (prefs.fontSize * 2).sp else 0.sp,
+        ),
     )
     val contentTop: Dp = when {
         chromeHidden -> 8.dp
@@ -2092,6 +2148,9 @@ fun NovelReaderScreen(
             onFromHere = {
                 if (chapters.isNotEmpty()) startSpeaking(readableChapter, readablePara)
             },
+            sleepMinutes = audioSleepMinutes,
+            sleepLeftMs = audioSleepLeft,
+            onSleep = setAudioSleep,
             onPrefs = updatePrefs,
         )
         null -> Unit

@@ -32,6 +32,22 @@ import {
   type DocListEntry,
 } from './docBookLists'
 import { buildDocPages, chaptersOf, materializeDocPages, type DocChapterLike, type DocPage, type DocPagedIndex, type DocPagedResult } from './docPaging'
+import { buildTocView, tocChapterCount, type TocCatalogItem } from './docToc'
+import {
+  DOC_APPEARANCE_DEFAULTS,
+  DOC_APPEARANCE_KEY,
+  DOC_FONT_MAX,
+  DOC_FONT_MIN,
+  DOC_LINE_HEIGHTS,
+  DOC_PARA_GAPS,
+  DOC_THEMES,
+  cycleValue,
+  normalizeDocAppearance,
+  themeLabelOf,
+  widthLabelOf,
+  type DocFontFamily,
+  type DocThemeKey,
+} from './docAppearance'
 import {
   AUTO_SCROLL_SPEEDS,
   DocSpeechPlayer,
@@ -79,10 +95,26 @@ const doc = ref<DocRead | null>(null)
 type DocMode = 'scroll' | 'novel' | 'paged'
 const mode = ref<DocMode>('scroll')
 const modeTouched = ref(false)
-const fontSize = ref(16)
-const lineHeight = ref(1.9)
-const fontFamily = ref<'serif' | 'sans'>('serif')
-const theme = ref<'paper' | 'green' | 'sepia' | 'night'>('paper')
+function loadAppearancePrefs() {
+  try { return normalizeDocAppearance(JSON.parse(lsGet(DOC_APPEARANCE_KEY, '{}'))) } catch { return { ...DOC_APPEARANCE_DEFAULTS } }
+}
+const initialAppearance = loadAppearancePrefs()
+const fontSize = ref(initialAppearance.fontSize)
+const lineHeight = ref(initialAppearance.lineHeight)
+const paraGap = ref(initialAppearance.paraGap)
+const fontFamily = ref<DocFontFamily>(initialAppearance.fontFamily)
+const theme = ref<DocThemeKey>(initialAppearance.theme)
+const contentWidth = ref(initialAppearance.contentWidth)
+watch([fontSize, lineHeight, paraGap, fontFamily, theme, contentWidth], () => {
+  lsSet(DOC_APPEARANCE_KEY, JSON.stringify(normalizeDocAppearance({
+    fontSize: fontSize.value,
+    lineHeight: lineHeight.value,
+    paraGap: paraGap.value,
+    fontFamily: fontFamily.value,
+    theme: theme.value,
+    contentWidth: contentWidth.value,
+  })))
+})
 const keyword = ref('')
 const page = ref(1)
 const doublePage = ref(false)
@@ -112,6 +144,44 @@ const ttsVoices = ref<{ uri: string; label: string }[]>(listSpeechVoices())
 let ttsPlayer: DocSpeechPlayer | null = null
 let ttsErrorShown = false
 let voiceTimer: number | undefined
+// 听书定时关闭：0 = 不开启，其余为分钟数；按绝对时间倒计时，切后台也不会漂。
+const TTS_SLEEPS = [0, 15, 30, 60] as const
+const ttsSleepMinutes = ref(0)
+const ttsSleepEnd = ref(0)
+const ttsSleepLeft = ref('')
+let ttsSleepTimer: number | undefined
+function clearTtsSleep(): void {
+  if (ttsSleepTimer) { window.clearInterval(ttsSleepTimer); ttsSleepTimer = undefined }
+  ttsSleepMinutes.value = 0
+  ttsSleepEnd.value = 0
+  ttsSleepLeft.value = ''
+}
+function updateTtsSleep(): void {
+  if (!ttsSleepEnd.value) return
+  const left = Math.max(0, ttsSleepEnd.value - Date.now())
+  if (left <= 0) {
+    clearTtsSleep()
+    stopTts()
+    toast('听书已到定时时间，已自动停止', 'info')
+    return
+  }
+  const m = Math.floor(left / 60000)
+  const s = Math.floor((left % 60000) / 1000)
+  ttsSleepLeft.value = `${m}:${String(s).padStart(2, '0')}`
+}
+function cycleTtsSleep(): void {
+  const i = TTS_SLEEPS.indexOf(ttsSleepMinutes.value as (typeof TTS_SLEEPS)[number])
+  const next = TTS_SLEEPS[(i + 1) % TTS_SLEEPS.length]
+  if (ttsSleepTimer) { window.clearInterval(ttsSleepTimer); ttsSleepTimer = undefined }
+  ttsSleepEnd.value = 0
+  ttsSleepLeft.value = ''
+  ttsSleepMinutes.value = next
+  if (next > 0) {
+    ttsSleepEnd.value = Date.now() + next * 60000
+    updateTtsSleep()
+    ttsSleepTimer = window.setInterval(updateTtsSleep, 1000)
+  }
+}
 const ttsStatusText = computed(() => {
   if (!ttsSegments.value.length) return ''
   if (ttsPlaying.value) return '正在朗读'
@@ -212,6 +282,7 @@ function restartTts() {
   startTtsFromCurrent()
 }
 function stopTts() {
+  clearTtsSleep()
   ttsPlayer?.stop()
   ttsPlayer = null
   ttsPlaying.value = false
@@ -219,6 +290,21 @@ function stopTts() {
   ttsActiveKey.value = ''
   ttsIndex.value = -1
   ttsBarOpen.value = false
+}
+/** 上一段 / 下一段：未开始朗读时从当前阅读位置算起；已在朗读则按当前段前后跳。 */
+function ttsJumpSegment(delta: number) {
+  if (!ttsSupported) { toast('当前浏览器不支持语音朗读，请使用最新版 Chrome / Edge / Safari', 'info'); return }
+  if (!ttsPlayer) { startTtsFromCurrent(); return }
+  const total = ttsSegments.value.length
+  if (!total) return
+  const cur = ttsIndex.value >= 0
+    ? ttsIndex.value
+    : locateSpeechStart(ttsSegments.value, mode.value, pageNo.value, Math.max(0, currentChapterIndex.value))
+  const target = Math.min(total - 1, Math.max(0, cur + delta))
+  if (target === cur && ttsPlayer.isPlaying) return
+  ttsBarOpen.value = true
+  ttsDone.value = false
+  ttsPlayer.jumpTo(target)
 }
 function cycleTtsRate() {
   const i = TTS_RATES.indexOf(assistPrefs.value.ttsRate as (typeof TTS_RATES)[number])
@@ -579,6 +665,8 @@ async function loadDoc() {
   visibleCount.value = 8
   novelLimit.value = 3
   tocLimit.value = 120
+  tocQuery.value = ''
+  tocDesc.value = false
   pct.value = 0
   keyword.value = ''
   searchInput.value = ''
@@ -832,6 +920,8 @@ let scrollRaf = 0
 const visibleCount = ref(8)
 const novelLimit = ref(3)
 const tocLimit = ref(120)
+const tocQuery = ref('')
+const tocDesc = ref(false)
 // 小说模式一次挂载 3 章,滚动到底自动续载,避免几千章的长篇 TXT / EPUB 一次性铺满 DOM。
 const visibleChapters = computed(() => rawChapters.value.slice(0, novelLimit.value))
 const visiblePages = computed(() => pages.value.slice(0, Math.min(visibleCount.value, pages.value.length)))
@@ -842,10 +932,10 @@ const thumbPages = computed(() => {
   const start = Math.max(1, Math.min(pageNo.value - 24, total - 59))
   return pages.value.slice(start - 1, start + 59)
 })
-const visibleCatalog = computed(() => catalogItems.value.slice(0, tocLimit.value))
+const visibleCatalog = computed(() => tocView.value.slice(0, tocLimit.value))
 
 // 目录按章节下标而不是标题匹配:同名章节(例如很多「第 X 章」同名、卷名与章名重复)也能准确定位页码。
-const catalogItems = computed(() => {
+const catalogItems = computed<TocCatalogItem[]>(() => {
   const chs = rawChapters.value
   const first = new Map<number, number>()
   const last = new Map<number, number>()
@@ -872,13 +962,17 @@ const catalogItems = computed(() => {
   }
   return items
 })
+// 目录搜索 / 正序倒序：按卷分组过滤，倒序时卷分组与组内章节一起反转。
+const tocView = computed<TocCatalogItem[]>(() => buildTocView(catalogItems.value, tocQuery.value, tocDesc.value))
+const tocMatchedChapters = computed(() => tocChapterCount(tocView.value))
 const currentPageInfo = computed(() => pages.value[pageNo.value - 1] || null)
 const currentChapterTitle = computed(() => currentPageInfo.value?.chapter || '')
 const currentChapterIndex = computed(() => currentPageInfo.value?.chapterIndex ?? -1)
 const chapterTitleText = computed(() => currentChapterTitle.value || '正文')
 watch(currentChapterIndex, (ci) => {
-  if (ci >= 0 && ci + 1 > tocLimit.value) tocLimit.value = Math.min(catalogItems.value.length, ci + 40)
+  if (ci >= 0 && ci + 1 > tocLimit.value && !tocQuery.value.trim()) tocLimit.value = Math.min(catalogItems.value.length, ci + 40)
 })
+watch([tocQuery, tocDesc], () => { tocLimit.value = 120 })
 watch(
   [mode, () => doc.value, () => visiblePages.value.length, () => visibleChapters.value.length, () => catalogOpen.value, () => searchOpen.value],
   async () => { await nextTick(); setupPageObserver() },
@@ -970,20 +1064,27 @@ function jumpChapter(ci: number) {
 }
 
 function changeFont(d: number) {
-  fontSize.value = Math.max(13, Math.min(24, fontSize.value + d))
+  fontSize.value = Math.max(DOC_FONT_MIN, Math.min(DOC_FONT_MAX, fontSize.value + d))
 }
 function cycleLh() {
-  const arr = [1.6, 1.9, 2.2]
-  lineHeight.value = arr[(arr.indexOf(lineHeight.value) + 1) % arr.length]
+  lineHeight.value = cycleValue(DOC_LINE_HEIGHTS, lineHeight.value as (typeof DOC_LINE_HEIGHTS)[number]) as number
 }
-const THEMES: { key: 'paper' | 'green' | 'sepia' | 'night'; label: string }[] = [
-  { key: 'paper', label: '纸白' }, { key: 'green', label: '护眼绿' }, { key: 'sepia', label: '羊皮纸' }, { key: 'night', label: '夜间' },
-]
+function cycleParaGap() {
+  paraGap.value = cycleValue(DOC_PARA_GAPS, paraGap.value as (typeof DOC_PARA_GAPS)[number]) as number
+}
+function cycleFontFamily() {
+  fontFamily.value = fontFamily.value === 'serif' ? 'sans' : 'serif'
+}
+function cycleWidth() {
+  const widths = [640, 760, 920]
+  contentWidth.value = cycleValue(widths, contentWidth.value as 640 | 760 | 920)
+}
+const themeLabel = computed(() => themeLabelOf(theme.value))
+const widthLabel = computed(() => widthLabelOf(contentWidth.value))
 function cycleTheme() {
-  const i = THEMES.findIndex((t) => t.key === theme.value)
-  theme.value = THEMES[(i + 1) % THEMES.length].key
+  const keys = DOC_THEMES.map((t) => t.key)
+  theme.value = cycleValue(keys, theme.value)
 }
-const themeLabel = computed(() => THEMES.find((t) => t.key === theme.value)?.label || '纸白')
 const modeLabel = computed(() => (mode.value === 'novel' ? '小说阅读模式' : mode.value === 'scroll' ? `竖屏滚动阅读 · P.${pageNo.value}/${totalPages.value}` : `分页阅读 · ${pageNo.value}/${totalPages.value}`))
 
 // 同批文档:搜索 + 格式筛选 + 倒序
@@ -1094,8 +1195,27 @@ onBeforeUnmount(() => {
       <aside v-if="catalogOpen" class="dr__toc" data-testid="doc-toc">
         <div class="dr__toc-head">
           <b>目录</b>
-          <span>{{ rawChapters.length }} 章 · {{ totalPages }} 页</span>
+          <span>{{ tocQuery.trim() ? `匹配 ${tocMatchedChapters} 章` : `${rawChapters.length} 章 · ${totalPages} 页` }}</span>
           <LnBtn size="sm" variant="ghost" icon="x" title="收起目录" aria-label="收起目录" @click="catalogOpen = false" />
+        </div>
+        <div class="dr__toc-tools">
+          <input
+            v-model="tocQuery"
+            class="dr__toc-search"
+            type="search"
+            placeholder="搜索章节 / 卷名"
+            aria-label="搜索目录"
+            data-testid="doc-toc-search"
+          >
+          <LnBtn
+            size="sm"
+            variant="ghost"
+            class="dr__toc-order"
+            :class="{ 'dr__on': tocDesc }"
+            data-testid="doc-toc-order"
+            :title="tocDesc ? '当前倒序，点击切换正序' : '当前正序，点击切换倒序'"
+            @click="tocDesc = !tocDesc"
+          >{{ tocDesc ? '倒序' : '正序' }}</LnBtn>
         </div>
         <div class="dr__toc-list">
           <button
@@ -1116,13 +1236,14 @@ onBeforeUnmount(() => {
             </span>
           </button>
           <LnBtn
-            v-if="tocLimit < catalogItems.length"
+            v-if="tocLimit < tocView.length"
             size="sm"
             variant="ghost"
             class="dr__toc-more"
-            @click="tocLimit = Math.min(catalogItems.length, tocLimit + 200)"
-          >显示更多目录（还有 {{ catalogItems.length - tocLimit }} 项）</LnBtn>
+            @click="tocLimit = Math.min(tocView.length, tocLimit + 200)"
+          >显示更多目录（还有 {{ tocView.length - tocLimit }} 项）</LnBtn>
           <p v-if="!catalogItems.length" class="dr__dim">这份文档没有可识别的章节</p>
+          <p v-else-if="!tocView.length" class="dr__dim" data-testid="doc-toc-empty">没有匹配的章节，换个关键词试试</p>
         </div>
         <div class="dr__toc-foot">
           <div class="dr__toc-progress-row"><span>阅读进度</span><b>{{ pct }}%</b></div>
@@ -1142,9 +1263,11 @@ onBeforeUnmount(() => {
           <div class="dr__group">
             <LnBtn size="sm" variant="ghost" title="减小字号" @click="changeFont(-1)">A-</LnBtn>
             <LnBtn size="sm" variant="ghost" title="增大字号" @click="changeFont(1)">A+</LnBtn>
-            <LnBtn size="sm" variant="ghost" title="行距" @click="cycleLh">行距 {{ lineHeight }}</LnBtn>
-            <LnBtn size="sm" variant="ghost" @click="fontFamily = fontFamily === 'serif' ? 'sans' : 'serif'">{{ fontFamily === 'serif' ? '衬线' : '无衬线' }}</LnBtn>
-            <LnBtn size="sm" variant="ghost" @click="cycleTheme">底色：{{ themeLabel }}</LnBtn>
+            <LnBtn size="sm" variant="ghost" title="行距" data-testid="doc-lh-btn" @click="cycleLh">行距 {{ lineHeight }}</LnBtn>
+            <LnBtn size="sm" variant="ghost" title="段落间距" data-testid="doc-gap-btn" @click="cycleParaGap">段距 {{ paraGap }}em</LnBtn>
+            <LnBtn size="sm" variant="ghost" title="字体" @click="cycleFontFamily">{{ fontFamily === 'serif' ? '衬线' : '无衬线' }}</LnBtn>
+            <LnBtn size="sm" variant="ghost" title="阅读底色" data-testid="doc-theme-btn" @click="cycleTheme">底色：{{ themeLabel }}</LnBtn>
+            <LnBtn size="sm" variant="ghost" title="版心宽度" data-testid="doc-width-btn" @click="cycleWidth">版心：{{ widthLabel }}</LnBtn>
             <LnBtn size="sm" variant="ghost" icon="search" @click="openSearch">搜索</LnBtn>
             <LnBtn size="sm" :variant="catalogOpen ? 'primary' : 'ghost'" icon="list" @click="catalogOpen = !catalogOpen">目录</LnBtn>
           </div>
@@ -1205,7 +1328,17 @@ onBeforeUnmount(() => {
               data-testid="doc-tts-play"
               @click="toggleTts"
             >{{ ttsPlaying ? '暂停' : ttsDone ? '重新朗读' : '继续' }}</LnBtn>
+            <LnBtn size="sm" variant="ghost" icon="prev" data-testid="doc-tts-prev" title="上一段" aria-label="上一段" @click="ttsJumpSegment(-1)" />
+            <LnBtn size="sm" variant="ghost" icon="next" data-testid="doc-tts-next" title="下一段" aria-label="下一段" @click="ttsJumpSegment(1)" />
             <LnBtn size="sm" variant="ghost" data-testid="doc-tts-rate" title="切换朗读语速" @click="cycleTtsRate">语速 {{ assistPrefs.ttsRate }}×</LnBtn>
+            <LnBtn
+              size="sm"
+              variant="ghost"
+              :class="{ 'dr__on': ttsSleepMinutes > 0 }"
+              data-testid="doc-tts-sleep"
+              :title="ttsSleepMinutes > 0 ? `定时关闭：剩余 ${ttsSleepLeft}，点击切换` : '定时关闭听书（关 → 15 → 30 → 60 分钟）'"
+              @click="cycleTtsSleep"
+            >{{ ttsSleepMinutes > 0 ? `定时 ${ttsSleepLeft || `${ttsSleepMinutes} 分`}` : '定时' }}</LnBtn>
             <select
               v-if="ttsVoices.length"
               class="dr__tts-voice"
@@ -1226,7 +1359,7 @@ onBeforeUnmount(() => {
           ref="stageRef"
           class="dr__stage"
           :class="[`dr__stage--${theme}`, { 'dr__stage--paged': mode === 'paged' }]"
-          :style="{ fontSize: fontSize + 'px', lineHeight: String(lineHeight), fontFamily: fontFamily === 'serif' ? 'Georgia, serif' : 'system-ui, sans-serif' }"
+          :style="{ fontSize: fontSize + 'px', lineHeight: String(lineHeight), fontFamily: fontFamily === 'serif' ? 'Georgia, serif' : 'system-ui, sans-serif', '--dr-para-gap': paraGap + 'em', '--dr-page-w': contentWidth + 'px' }"
           data-testid="doc-stage"
           @scroll="onScroll"
           @wheel.passive="onManualScrollIntent"
@@ -1537,6 +1670,12 @@ onBeforeUnmount(() => {
 .dr__toc { display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-radius: var(--radius-xl); border: var(--stroke) solid var(--l-outline); background: var(--l-surface); padding: var(--sp-3) 8px var(--sp-3) var(--sp-3); gap: 8px; }
 .dr__toc-head { display: flex; align-items: center; gap: 6px; flex: none; padding-right: 2px; }
 .dr__toc-head b { font-size: var(--fs-sm); flex: none; }
+      .dr__toc-tools { flex: none; display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+      .dr__toc-search { flex: 1; min-width: 0; height: 30px; padding: 0 9px; border-radius: var(--radius-md); border: var(--stroke) solid var(--l-outline); background: var(--l-surface); color: var(--l-text); font-size: var(--fs-caption); outline: none; }
+      .dr__toc-search:focus { border-color: var(--l-primary); }
+      .dr__toc-search::placeholder { color: var(--l-text-dim); }
+      .dr__toc-order { flex: none; height: 30px; padding: 0 9px; }
+      .dr__toc-order.dr__on { color: var(--l-primary); border: var(--stroke) solid var(--l-primary); background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface)); }
 .dr__toc-head span { flex: 1; min-width: 0; font-size: var(--fs-micro); color: var(--l-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dr__toc-head :deep(.ln-btn) { width: 24px; height: 24px; padding: 0; flex: none; }
 .dr__toc-list { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 3px; padding-right: 4px; }
@@ -1592,19 +1731,19 @@ onBeforeUnmount(() => {
 .dr__canvas { display: flex; flex-direction: column; align-items: center; gap: var(--sp-4); }
 /* 长文滚动时浏览器跳过屏幕外纸张的布局 / 绘制,滚动手感更稳,阅读位置不丢。 */
 .dr__canvas .doc-paper { content-visibility: auto; contain-intrinsic-size: auto 820px; }
-.doc-paper { width: min(100%, 760px); padding: 30px 38px 22px; border-radius: var(--radius-sm); background: #fffdf8; color: #222; box-shadow: var(--sh-ink-4);  }
+.doc-paper { --dr-para-gap: 0.9em; --dr-page-w: 760px; width: min(100%, var(--dr-page-w, 760px)); padding: 30px 38px 22px; border-radius: var(--radius-sm); background: #fffdf8; color: #222; box-shadow: var(--sh-ink-4);  }
 .dr__stage--green .doc-paper { background: #f4fbef; color: #20301d; }
 .dr__stage--sepia .doc-paper { background: #f7ecd7; color: #3a2d1c; }
 .dr__stage--night .doc-paper { background: #1b1f2a; color: #d6dae4; box-shadow: var(--sh-3); }
 .doc-paper__head { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 10px; margin-bottom: 18px; border-bottom: 1px solid rgb(15 23 42 / 10%); font-family: system-ui, sans-serif; font-size: var(--fs-xs); letter-spacing: .04em; opacity: .62; }
 .doc-paper__title { margin: 0 0 6px; font-size: 1.55em; line-height: 1.3; }
 .doc-paper__sub { margin: 0 0 18px; font-size: .78em; opacity: .6; }
-.doc-paper__text { margin: 0 0 .9em; white-space: pre-wrap; word-break: break-word; }
+.doc-paper__text { margin: 0 0 var(--dr-para-gap, 0.9em); white-space: pre-wrap; word-break: break-word; }
 .doc-paper__foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 22px; padding-top: 10px; border-top: 1px solid rgb(15 23 42 / 10%); font-family: system-ui, sans-serif; font-size: var(--fs-xs); opacity: .55; overflow: hidden; }
 .doc-paper__foot span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dr__more { font-size: var(--fs-caption); color: var(--l-text-dim); padding: 4px 12px; border-radius: var(--radius-pill); background: rgb(255 255 255 / 70%); }
 .dr__stage--night .dr__more { background: rgb(255 255 255 / 10%); }
-.novel-paper { max-width: 720px; margin: 0 auto; padding: 28px 34px; border-radius: var(--radius-md); background: #fffdf8; color: #232323; box-shadow: var(--sh-ink-4);  }
+.novel-paper { --dr-para-gap: 0.9em; --dr-page-w: 720px; max-width: var(--dr-page-w, 720px); margin: 0 auto; padding: 28px 34px; border-radius: var(--radius-md); background: #fffdf8; color: #232323; box-shadow: var(--sh-ink-4);  }
 .dr__stage--green .novel-paper { background: #f4fbef; color: #20301d; }
 .dr__stage--sepia .novel-paper { background: #f7ecd7; color: #3a2d1c; }
 .dr__stage--night .novel-paper { background: #1b1f2a; color: #d6dae4; }
@@ -1615,7 +1754,7 @@ onBeforeUnmount(() => {
 .novel-chapter { margin-bottom: 28px; content-visibility: auto; contain-intrinsic-size: auto 620px; }
 .novel-chapter h3 { margin: 0 0 14px; font-size: 1.25em; }
 .novel-chapter h3.novel-chapter__vol { padding: 6px 12px; border-left: 3px solid var(--l-primary); border-radius: var(--radius-sm); background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 8%, transparent); }
-.novel-chapter p { margin: 0 0 .9em; text-indent: 2em; }
+.novel-chapter p { margin: 0 0 var(--dr-para-gap, 0.9em); text-indent: 2em; }
 .novel-chapter p.novel-dialog { text-indent: 0; }
 .dr__novel-more { display: flex; justify-content: center; padding: 8px 0 16px; }
 .dr__paged { display: flex; gap: 16px; justify-content: center; align-items: flex-start; min-height: 100%; }
