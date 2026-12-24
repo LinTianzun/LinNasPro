@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.linnaspro.app.FeedbackHistoryItem
 import com.linnaspro.app.FeedbackStatus
 import com.linnaspro.app.FeedbackSubmitResult
 import com.linnaspro.app.R
@@ -95,6 +97,7 @@ internal fun FeedbackBody(
         diagnostics: String,
     ) -> FeedbackSubmitResult,
     diagnostics: String,
+    loadHistory: suspend () -> List<FeedbackHistoryItem> = { emptyList() },
 ) {
     val c = LocalLinNasColors.current
     val scope = rememberCoroutineScope()
@@ -113,6 +116,13 @@ internal fun FeedbackBody(
     var validation by remember { mutableStateOf<FeedbackValidation?>(null) }
     var submitError by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<FeedbackSubmitResult?>(null) }
+    var history by remember { mutableStateOf<List<FeedbackHistoryItem>>(emptyList()) }
+    var historyReload by remember { mutableStateOf(0) }
+
+    LaunchedEffect(historyReload) {
+        val res = withContext(Dispatchers.IO) { runCatching { loadHistory() } }
+        history = res.getOrDefault(emptyList())
+    }
 
     LaunchedEffect(reloadKey) {
         loading = true
@@ -150,7 +160,7 @@ internal fun FeedbackBody(
                     )
                 }
             }
-            res.onSuccess { result = it }
+            res.onSuccess { result = it; historyReload++ }
             res.onFailure { submitError = it.message.orEmpty() }
             submitting = false
         }
@@ -272,6 +282,7 @@ internal fun FeedbackBody(
                             result = null
                         }
                     }
+                    FeedbackHistorySection(history, onOpenUrl)
                     return@SubColumn
                 }
 
@@ -499,6 +510,7 @@ internal fun FeedbackBody(
                             onClick = { doSubmit() },
                         )
                     }
+                    FeedbackHistorySection(history, onOpenUrl)
                 }
             }
         }
@@ -536,6 +548,75 @@ private fun FieldBlock(
             color = c.textDim,
             fontSize = LinNasType.CAPTION.sp,
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FeedbackHistorySection(
+    items: List<FeedbackHistoryItem>,
+    onOpenUrl: (String) -> Unit,
+) {
+    if (items.isEmpty()) return
+    val c = LocalLinNasColors.current
+    SubSection(stringResource(R.string.feedback_history_title, items.size))
+    SubCard {
+        Column(Modifier.fillMaxWidth()) {
+            items.forEachIndexed { idx, it ->
+                if (idx > 0) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                            .height(1.dp)
+                            .background(c.outline),
+                    )
+                }
+                val metaBase = stringResource(
+                    R.string.feedback_history_meta,
+                    it.number,
+                    it.categoryLabel.ifBlank { it.category },
+                )
+                val date = if (it.createdAt <= 0) "" else java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault())
+                    .format(java.util.Date(it.createdAt))
+                val meta = buildString {
+                    append(metaBase)
+                    if (it.platform == "android") append(" · Android")
+                    if (date.isNotBlank()) append(" · ").append(date)
+                }
+                val rowMod = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .then(
+                        if (it.url.isNotBlank()) {
+                            Modifier.clickable { onOpenUrl(it.url) }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(vertical = 10.dp, horizontal = 4.dp)
+                Column(
+                    rowMod,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        it.title,
+                        color = c.text,
+                        fontSize = LinNasType.BODY_SMALL.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        meta,
+                        color = c.textDim,
+                        fontSize = LinNasType.CAPTION.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 

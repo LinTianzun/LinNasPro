@@ -1,3 +1,12 @@
+## 服务端 2.0.78 / Web 2.5.135 / Android 2.4.159 vc370（2026-12-24）
+
+反馈历史、Web 更新包流式落盘与 Android lint 基线清理：
+
+- **反馈「我的反馈」跨端历史**：服务端新增 `DataDir/feedback_history.json` 按账号保存提交记录（最多 100 条，仅存分类 / 标题 / 平台 / 版本 / Issue 编号与链接，不存联系方式与诊断信息），新增 `GET /api/feedback/history`（任意登录角色可读自己的记录）；Web 反馈表单与 Android 反馈页底部新增「我的反馈」列表，展示 `#编号 · 分类 · 平台 · 日期` 并可点击打开 GitHub Issue，提交成功后自动刷新；旧版服务端无该接口时客户端静默降级。
+- **Web 更新包流式落盘**：`pickUpdateFileSink` 接入 File System Access API（`showSaveFilePicker`），`ServerUpdateDownloadSession` 支持 `UpdateFileSink` 边收边写用户选择的文件，增量 SHA-256 校验通过后才 `commitSink()` 提交，校验失败 / 取消 / 异常调用 `abortSink()` 不留下半成品；暂停 / 继续沿用同一写入端，服务端忽略 Range 返回 200 或 416 时 `truncate(0) + seek(0)` 重置；Firefox / Safari 等不支持时自动回退 Blob 下载。
+- **Android lint 基线 407 → 182**：清理 227 条未使用字符串资源（`values/strings.xml` 与 `values-en/strings.xml` 同步删除）、1 条未用字符串 `vc_resume_expired`，并把 `vc_bg_hours` 的 `PluralsCandidate` 误报标记 `tools:ignore`；`LintGateTest.BASELINE_CEILING` 从 407 下调到 182，剩余 69 条 `UnusedResources` 多为 Compose 主题色 / 旧 dimen / style 等受生成器或运行时约束的资源。
+- **测试与验证**：Go 新增 `feedback_history_test.go`（账号隔离 / 上限 / 重启持久化 / 提交后记录）与全量测试通过；Web 新增 `system.update.test.ts` 流式写入端用例（边收边写、commit、取消 abort）、`feedback.spec.ts` 历史条断言，ESLint / vue-tsc / build 通过；Android 编译、全量单测与 lint 通过。
+
 ## Android 2.4.158 vc369（2026-12-24）
 
 - **修复 Android「反馈与建议」进入时报错**：`FeedbackActivity` 遗漏了 `AndroidManifest.xml` 注册，`FeedbackActivity.start()` 会抛出 `ActivityNotFoundException`；现已补上清单声明（`Theme.LinNasPro.Child`、`windowSoftInputMode=adjustResize`、横竖屏 `configChanges`），页面可正常打开并加载反馈通道状态。

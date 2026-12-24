@@ -65,7 +65,7 @@ class LintGateTest {
     }
 
     private companion object {
-        /** 2.4.155 修复剩余 PluralsCandidate 6 条 + 转换 21 处 primitive state 并重算后的实测基线（407）。只允许往下改。 */
-        const val BASELINE_CEILING = 407
+        /** 2.4.158 清理 227 条未使用字符串资源后实测基线（182）。只允许往下改。 */
+        const val BASELINE_CEILING = 182
     }
 }

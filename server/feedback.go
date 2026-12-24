@@ -333,6 +333,18 @@ func (s *Server) handleFeedbackSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.recordFeedbackHistory(r, feedbackHistoryEntry{
+		Number:        meta.Number,
+		URL:           meta.HTMLURL,
+		Repo:          repo,
+		Category:      strings.TrimSpace(req.Category),
+		CategoryLabel: category.Label,
+		Title:         title,
+		Platform:      platform,
+		ClientVersion: clientVersion,
+		CreatedAt:     s.feedbackNowTime().UnixMilli(),
+	})
+
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"ok":     true,
 		"number": meta.Number,

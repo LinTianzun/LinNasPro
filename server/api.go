@@ -141,56 +141,59 @@ type Server struct {
 	feedbackHTTP    *http.Client
 	feedbackAPIBase string
 	feedbackNow     func() time.Time
+	// feedbackHistory 保存每个账号提交过的反馈（DataDir/feedback_history.json）。
+	feedbackHistory *feedbackHistoryStore
 }
 
 // NewServer creates the HTTP mux with all routes registered.
 func NewServer(cfg *Config) *Server {
 	s := &Server{
-		cfg:            cfg,
-		mux:            http.NewServeMux(),
-		uploads:        newUploadSessionStore(),
-		davLocks:       webdav.NewMemLS(),
-		devices:        newDeviceRegistry(cfg.DataDir),
-		auth:           newAuthStore(cfg.DataDir, cfg.IdleLockMinutes),
-		audit:          newAuditLog(cfg.DataDir),
-		shares:         newShareStore(cfg.DataDir),
-		dup:            newDupScanState(),
-		alerts:         newAlertStore(cfg.DataDir),
-		notifAcks:      newNotificationAckStore(cfg.DataDir),
-		diskHealth:     &diskHealthCache{},
-		patrol:         newPatrolManager(cfg.DataDir),
-		content:        &contentIndexer{},
-		organize:       newOrganizeManager(cfg.DataDir),
-		playback:       newPlaybackStore(cfg.DataDir),
-		docProgress:    newDocProgressStore(cfg.DataDir),
-		docSaved:       newDocSavedStore(cfg.DataDir),
-		collections:    newCollectionStore(cfg.DataDir),
-		vaultSeries:    newVaultSeriesStore(cfg.DataDir),
-		favorites:      newFavoriteStore(cfg.DataDir),
-		favFolders:     newFavFolderStore(cfg.DataDir),
-		backupPrefs:    newBackupPrefsStore(cfg.DataDir),
-		backup:         newBackupManager(cfg.DataDir),
-		spaceEvents:    newSpaceBroker(),
-		tasks:          newTaskManager(cfg.DataDir),
-		taskHooks:      map[TaskKind]func(*Task, string) bool{},
-		downloads:      newDownloadManager(cfg.DataDir),
-		zipJobs:        newZipJobManager(),
-		dlTickets:      newDLTickets(),
-		slTickets:      newSLTickets(),
-		toolTickets:    newToolTicketStore(),
-		vaultTasks:     newVaultTaskManager(cfg.DataDir),
-		vaultEncryptCh: make(chan struct{}, 1),
-		setup:          newSetupStore(cfg.DataDir),
-		inbox:          newInboxStore(cfg.DataDir),
-		net:            newNetMeter(),
-		profiles:       newProfileRegistry(cfg.DataDir),
-		tools:          LoadTools(cfg.DataDir),
-		upFlow:         &flowLimiter{},
-		downFlow:       &flowLimiter{},
-		upGate:         newDynGate(),
-		downGate:       newDynGate(),
-		playGauge:      &activityGauge{},
-		startedAt:      time.Now(),
+		cfg:             cfg,
+		mux:             http.NewServeMux(),
+		uploads:         newUploadSessionStore(),
+		davLocks:        webdav.NewMemLS(),
+		devices:         newDeviceRegistry(cfg.DataDir),
+		auth:            newAuthStore(cfg.DataDir, cfg.IdleLockMinutes),
+		audit:           newAuditLog(cfg.DataDir),
+		shares:          newShareStore(cfg.DataDir),
+		dup:             newDupScanState(),
+		alerts:          newAlertStore(cfg.DataDir),
+		notifAcks:       newNotificationAckStore(cfg.DataDir),
+		diskHealth:      &diskHealthCache{},
+		patrol:          newPatrolManager(cfg.DataDir),
+		content:         &contentIndexer{},
+		organize:        newOrganizeManager(cfg.DataDir),
+		playback:        newPlaybackStore(cfg.DataDir),
+		docProgress:     newDocProgressStore(cfg.DataDir),
+		docSaved:        newDocSavedStore(cfg.DataDir),
+		feedbackHistory: newFeedbackHistoryStore(cfg.DataDir),
+		collections:     newCollectionStore(cfg.DataDir),
+		vaultSeries:     newVaultSeriesStore(cfg.DataDir),
+		favorites:       newFavoriteStore(cfg.DataDir),
+		favFolders:      newFavFolderStore(cfg.DataDir),
+		backupPrefs:     newBackupPrefsStore(cfg.DataDir),
+		backup:          newBackupManager(cfg.DataDir),
+		spaceEvents:     newSpaceBroker(),
+		tasks:           newTaskManager(cfg.DataDir),
+		taskHooks:       map[TaskKind]func(*Task, string) bool{},
+		downloads:       newDownloadManager(cfg.DataDir),
+		zipJobs:         newZipJobManager(),
+		dlTickets:       newDLTickets(),
+		slTickets:       newSLTickets(),
+		toolTickets:     newToolTicketStore(),
+		vaultTasks:      newVaultTaskManager(cfg.DataDir),
+		vaultEncryptCh:  make(chan struct{}, 1),
+		setup:           newSetupStore(cfg.DataDir),
+		inbox:           newInboxStore(cfg.DataDir),
+		net:             newNetMeter(),
+		profiles:        newProfileRegistry(cfg.DataDir),
+		tools:           LoadTools(cfg.DataDir),
+		upFlow:          &flowLimiter{},
+		downFlow:        &flowLimiter{},
+		upGate:          newDynGate(),
+		downGate:        newDynGate(),
+		playGauge:       &activityGauge{},
+		startedAt:       time.Now(),
 	}
 	// 会话绝对存活上限(天);0 = 不限制。闲置锁定在 newAuthStore 里已按 IdleLockMinutes 设好。
 	s.auth.SetMaxAge(cfg.SessionMaxDays)
@@ -530,7 +533,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/files/by-kind":   true,
 	"/api/counts":          true,
 	"/api/content/status":  true, "/api/media": true, "/api/media/stats": true, "/api/media/doc": true, "/api/media/doc/asset": true, "/api/doc/progress": true, "/api/doc/saved": true, "/api/index/status": true,
-	"/api/upload/status": true, "/api/settings": true, "/api/feedback/status": true,
+	"/api/upload/status": true, "/api/settings": true, "/api/feedback/status": true, "/api/feedback/history": true,
 	"/api/devices": true, "/api/remote": true, "/api/autostart": true,
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
 	"/api/zip/list": true, "/api/zip/extract/status": true,
@@ -645,7 +648,7 @@ func (s *Server) authorize(sess *Session, r *http.Request) bool {
 		return true
 	}
 	// 用户反馈:任意登录角色(含 viewer)都可以向管理员配置的 GitHub 仓库提交 Issue。
-	if p == "/api/feedback" || p == "/api/feedback/status" {
+	if p == "/api/feedback" || p == "/api/feedback/status" || p == "/api/feedback/history" {
 		return true
 	}
 	// 媒体合集是每个账号自己的数据,任意登录角色(含 viewer)都可以管理自己的合集。

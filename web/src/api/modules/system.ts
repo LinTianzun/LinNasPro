@@ -247,6 +247,60 @@ export interface ServerUpdateDownload {
   fileName: string
   sha256: string
   bytes: number
+  /** 为 true 时字节已边收边写入用户选择的文件（sink），调用方校验 SHA-256 后再 commitSink()。 */
+  streamed?: boolean
+}
+
+/** 边下载边落盘的写入端（File System Access API）；提交前数据仅在临时文件里，abort 不会留下半成品。 */
+export interface UpdateFileSink {
+  write(chunk: Uint8Array): Promise<void>
+  reset(): Promise<void>
+  commit(): Promise<void>
+  abort(): Promise<void>
+}
+
+/**
+ * 在支持 File System Access API 的浏览器（Chromium / Edge）里让用户选择保存位置并返回流式写入端；
+ * 不支持时返回 null，由调用方回退到 Blob 下载。用户取消选择时抛出 AbortError，调用方应静默处理。
+ */
+export async function pickUpdateFileSink(suggestedName: string): Promise<UpdateFileSink | null> {
+  interface WritableLike {
+    write(chunk: Uint8Array): Promise<void>
+    truncate(size: number): Promise<void>
+    seek(pos: number): Promise<void>
+    close(): Promise<void>
+    abort(): Promise<void>
+  }
+  interface HandleLike {
+    createWritable(): Promise<WritableLike>
+  }
+  const picker = (window as unknown as { showSaveFilePicker?: (opts: unknown) => Promise<HandleLike> })
+    .showSaveFilePicker
+  if (typeof picker !== 'function') return null
+  const handle = await picker({
+    suggestedName,
+    types: [{ description: 'LinNasPro 服务端更新包', accept: { 'application/octet-stream': ['.exe'] } }],
+  })
+  const writable = await handle.createWritable()
+  return {
+    async write(chunk: Uint8Array) {
+      await writable.write(chunk)
+    },
+    async reset() {
+      await writable.truncate(0)
+      await writable.seek(0)
+    },
+    async commit() {
+      await writable.close()
+    },
+    async abort() {
+      try {
+        await writable.abort()
+      } catch {
+        /* 写入端已关闭或已中止 */
+      }
+    },
+  }
 }
 
 /**
@@ -345,11 +399,38 @@ export class ServerUpdateDownloadSession {
   private fileName = 'linNasPro-server.exe'
   /** 增量摘要：随分片到达计算，完成后无需再合并整包。 */
   private hasher = new Sha256()
+  /** 可选流式落盘写入端；为 null 时字节留在内存分块里，完成后交给 Blob。 */
+  private sink: UpdateFileSink | null
+  private sinkCommitted = false
 
   constructor(
     private readonly url: string,
     private readonly onProgress?: (loaded: number, total: number, resumed: boolean) => void,
-  ) {}
+    sink: UpdateFileSink | null = null,
+  ) {
+    this.sink = sink
+  }
+
+  /** 把流式写入端提交为正式文件（仅在 SHA-256 校验通过后调用）。 */
+  async commitSink(): Promise<void> {
+    if (!this.sink || this.sinkCommitted) return
+    await this.sink.commit()
+    this.sinkCommitted = true
+  }
+
+  /** 放弃流式写入端（校验失败、取消或异常时调用，不会留下半成品文件）。 */
+  async abortSink(): Promise<void> {
+    const sink = this.sink
+    this.sink = null
+    if (sink && !this.sinkCommitted) await sink.abort()
+  }
+
+  private async resetBuffer(): Promise<void> {
+    this.chunks = []
+    this.hasher = new Sha256()
+    this.loaded = 0
+    if (this.sink) await this.sink.reset()
+  }
 
   get bytes(): number {
     return this.loaded
@@ -381,6 +462,7 @@ export class ServerUpdateDownloadSession {
     this.hasher = new Sha256()
     this.loaded = 0
     this.total = 0
+    void this.abortSink()
   }
 
   async start(): Promise<ServerUpdateDownload> {
@@ -430,9 +512,7 @@ export class ServerUpdateDownloadSession {
       if (res.status === 401) throw new ApiError(401, '登录状态已失效，请重新登录')
       if (res.status === 416 && offset > 0) {
         // 断点超出服务端文件范围（文件被替换等）：清空进度，交给上层提示重新下载。
-        this.chunks = []
-        this.hasher = new Sha256()
-        this.loaded = 0
+        await this.resetBuffer()
         this.total = 0
         throw new ApiError(416, '续传断点已失效，请重新下载更新包')
       }
@@ -441,9 +521,7 @@ export class ServerUpdateDownloadSession {
       const resumed = offset > 0 && res.status === 206
       if (offset > 0 && res.status === 200) {
         // 服务端未支持 Range：丢弃已收字节，从头开始。
-        this.chunks = []
-        this.hasher = new Sha256()
-        this.loaded = 0
+        await this.resetBuffer()
       }
       const clen = Number(res.headers.get('Content-Length') || 0)
       if (res.status === 206) {
@@ -469,7 +547,9 @@ export class ServerUpdateDownloadSession {
             const { done, value } = await reader.read()
             if (done) break
             if (value && value.length > 0) {
-              this.chunks.push(value)
+              // 有流式写入端时边收边落盘，不在内存里保留整包字节。
+              if (this.sink) await this.sink.write(value)
+              else this.chunks.push(value)
               this.hasher.update(value)
               this.loaded += value.length
               this.onProgress?.(this.loaded, this.total, resumed)
@@ -482,7 +562,8 @@ export class ServerUpdateDownloadSession {
       } else {
         const buf = new Uint8Array(await res.arrayBuffer())
         if (buf.length > 0) {
-          this.chunks.push(buf)
+          if (this.sink) await this.sink.write(buf)
+          else this.chunks.push(buf)
           this.hasher.update(buf)
           this.loaded += buf.length
           this.onProgress?.(this.loaded, this.total, resumed)
@@ -490,6 +571,10 @@ export class ServerUpdateDownloadSession {
       }
 
       const sha256 = this.hasher.digestHex()
+      if (this.sink) {
+        // 字节已经写入临时文件，等待上层校验 SHA-256 后 commitSink() 或 abortSink()。
+        return { blob: new Blob([]), fileName: this.fileName, sha256, bytes: this.loaded, streamed: true }
+      }
       // 分块直接交给 Blob（按引用拼装），不再合并复制一份整包字节。
       const blob = new Blob(this.chunks as BlobPart[], { type: 'application/vnd.microsoft.portable-executable' })
       return { blob, fileName: this.fileName, sha256, bytes: this.loaded }

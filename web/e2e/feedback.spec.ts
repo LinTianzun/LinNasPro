@@ -10,6 +10,7 @@ interface FeedbackMockState {
   source: '' | 'env' | 'config'
   patches: Record<string, unknown>[]
   submits: Record<string, unknown>[]
+  history: Record<string, unknown>[]
 }
 
 async function mockFeedback(page: Page, opts: { configured?: boolean } = {}): Promise<FeedbackMockState> {
@@ -20,6 +21,7 @@ async function mockFeedback(page: Page, opts: { configured?: boolean } = {}): Pr
     source: opts.configured === false ? '' : 'config',
     patches: [],
     submits: [],
+    history: [],
   }
   const settingsPayload = () => ({
     feedbackRepo: state.repo,
@@ -38,6 +40,9 @@ async function mockFeedback(page: Page, opts: { configured?: boolean } = {}): Pr
       },
     })
   })
+  await page.route('**/api/feedback/history', async (route) => {
+    await route.fulfill({ json: { items: state.history } })
+  })
   await page.route('**/api/feedback', async (route) => {
     if (route.request().method() !== 'POST') {
       await route.fulfill({ status: 405, json: { error: 'method not allowed' } })
@@ -45,6 +50,18 @@ async function mockFeedback(page: Page, opts: { configured?: boolean } = {}): Pr
     }
     const body = route.request().postDataJSON() as Record<string, unknown>
     state.submits.push(body)
+    state.history.unshift({
+      id: 'h-42',
+      number: 42,
+      url: `https://github.com/${state.repo}/issues/42`,
+      repo: state.repo,
+      category: body.category,
+      categoryLabel: '功能建议',
+      title: body.title,
+      platform: body.platform,
+      clientVersion: body.clientVersion,
+      createdAt: Date.UTC(2026, 11, 24, 10, 0, 0),
+    })
     await route.fulfill({
       status: 201,
       json: { ok: true, number: 42, url: `https://github.com/${state.repo}/issues/42`, repo: state.repo },
@@ -97,6 +114,11 @@ test.describe('用户反馈', () => {
     const link = page.getByRole('link', { name: /在 GitHub 查看 Issue #42/ })
     await expect(link).toBeVisible()
     await expect(link).toHaveAttribute('href', 'https://github.com/LinTianzun/LinNasPro/issues/42')
+    // 提交后「我的反馈」刷新并展示刚提交的条目。
+    const hist = page.getByRole('dialog').getByTestId('feedback-history')
+    await expect(hist).toBeVisible()
+    await expect(hist).toContainText('希望书架支持自定义分组')
+    await expect(hist).toContainText('#42')
 
     const sub = state!.submits[0]
     expect(sub.category).toBe('feature')

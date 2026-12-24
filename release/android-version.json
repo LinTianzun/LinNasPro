@@ -1,10 +1,19 @@
 {
-    "versionName":  "2.4.158",
-    "versionCode":  369,
-    "file":  "linNasPro-2.4.158-release.apk",
-    "sha256":  "303be936cecd8e98e639eabf75dc7f4d836989ff241058ad61d409e20eadabb4",
-    "notes":  "**修复 Android「反馈与建议」进入时报错**：`FeedbackActivity` 遗漏了 `AndroidManifest.xml` 注册，`FeedbackActivity.start()` 会抛出 `ActivityNotFoundException`；现已补上清单声明（`Theme.LinNasPro.Child`、`windowSoftInputMode=adjustResize`、横竖屏 `configChanges`），页面可正常打开并加载反馈通道状态。\n**补充守卫**：`FeedbackAndTicketGuardTest` 新增「反馈页必须在清单中注册」，防止清单声明再被遗漏；本次仅 Android 端变更，服务端 2.0.77 与 Web 2.5.134 不变。",
+    "versionName":  "2.4.159",
+    "versionCode":  370,
+    "file":  "linNasPro-2.4.159-release.apk",
+    "sha256":  "0cc81bf7f8e42b10fbe57c3b778a41d2096bbefa5707aca9f94f6dfb8ffbf5f7",
+    "notes":  "**反馈「我的反馈」跨端历史**：服务端新增 `DataDir/feedback_history.json` 按账号保存提交记录（最多 100 条，仅存分类 / 标题 / 平台 / 版本 / Issue 编号与链接，不存联系方式与诊断信息），新增 `GET /api/feedback/history`（任意登录角色可读自己的记录）；Web 反馈表单与 Android 反馈页底部新增「我的反馈」列表，展示 `#编号 · 分类 · 平台 · 日期` 并可点击打开 GitHub Issue，提交成功后自动刷新；旧版服务端无该接口时客户端静默降级。\n**Web 更新包流式落盘**：`pickUpdateFileSink` 接入 File System Access API（`showSaveFilePicker`），`ServerUpdateDownloadSession` 支持 `UpdateFileSink` 边收边写用户选择的文件，增量 SHA-256 校验通过后才 `commitSink()` 提交，校验失败 / 取消 / 异常调用 `abortSink()` 不留下半成品；暂停 / 继续沿用同一写入端，服务端忽略 Range 返回 200 或 416 时 `truncate(0) + seek(0)` 重置；Firefox / Safari 等不支持时自动回退 Blob 下载。\n**Android lint 基线 407 → 182**：清理 227 条未使用字符串资源（`values/strings.xml` 与 `values-en/strings.xml` 同步删除）、1 条未用字符串 `vc_resume_expired`，并把 `vc_bg_hours` 的 `PluralsCandidate` 误报标记 `tools:ignore`；`LintGateTest.BASELINE_CEILING` 从 407 下调到 182，剩余 69 条 `UnusedResources` 多为 Compose 主题色 / 旧 dimen / style 等受生成器或运行时约束的资源。\n**测试与验证**：Go 新增 `feedback_history_test.go`（账号隔离 / 上限 / 重启持久化 / 提交后记录）与全量测试通过；Web 新增 `system.update.test.ts` 流式写入端用例（边收边写、commit、取消 abort）、`feedback.spec.ts` 历史条断言，ESLint / vue-tsc / build 通过；Android 编译、全量单测与 lint 通过。",
     "history":  [
+                    {
+                        "version":  "2.4.159",
+                        "notes":  [
+                                      "**反馈「我的反馈」跨端历史**：服务端新增 `DataDir/feedback_history.json` 按账号保存提交记录（最多 100 条，仅存分类 / 标题 / 平台 / 版本 / Issue 编号与链接，不存联系方式与诊断信息），新增 `GET /api/feedback/history`（任意登录角色可读自己的记录）；Web 反馈表单与 Android 反馈页底部新增「我的反馈」列表，展示 `#编号 · 分类 · 平台 · 日期` 并可点击打开 GitHub Issue，提交成功后自动刷新；旧版服务端无该接口时客户端静默降级。",
+                                      "**Web 更新包流式落盘**：`pickUpdateFileSink` 接入 File System Access API（`showSaveFilePicker`），`ServerUpdateDownloadSession` 支持 `UpdateFileSink` 边收边写用户选择的文件，增量 SHA-256 校验通过后才 `commitSink()` 提交，校验失败 / 取消 / 异常调用 `abortSink()` 不留下半成品；暂停 / 继续沿用同一写入端，服务端忽略 Range 返回 200 或 416 时 `truncate(0) + seek(0)` 重置；Firefox / Safari 等不支持时自动回退 Blob 下载。",
+                                      "**Android lint 基线 407 → 182**：清理 227 条未使用字符串资源（`values/strings.xml` 与 `values-en/strings.xml` 同步删除）、1 条未用字符串 `vc_resume_expired`，并把 `vc_bg_hours` 的 `PluralsCandidate` 误报标记 `tools:ignore`；`LintGateTest.BASELINE_CEILING` 从 407 下调到 182，剩余 69 条 `UnusedResources` 多为 Compose 主题色 / 旧 dimen / style 等受生成器或运行时约束的资源。",
+                                      "**测试与验证**：Go 新增 `feedback_history_test.go`（账号隔离 / 上限 / 重启持久化 / 提交后记录）与全量测试通过；Web 新增 `system.update.test.ts` 流式写入端用例（边收边写、commit、取消 abort）、`feedback.spec.ts` 历史条断言，ESLint / vue-tsc / build 通过；Android 编译、全量单测与 lint 通过。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.158",
                         "notes":  [
@@ -109,17 +118,6 @@
                                       "**Android 小说目录**：`NovelLogic.tocRows(chapters, query, desc)` 支持按章名/卷名不区分大小写搜索（卷名命中保留该卷全部章节）与倒序（卷分组与组内章节一起反转、卷标题仍在组首），`NovelTocSheet` 新增搜索框（带清空按钮）、章节计数/匹配计数与正序/倒序切换胶囊，补 `NovelLogicTest` 用例。",
                                       "**Android 外观四个子面板扩展**：字体（字号四档快捷 + 字距三档）、段落（行距三档快捷 + 首行缩进 + 两端对齐开关）、屏幕（页边距三档快捷 + 阅读时屏幕常亮，退出恢复系统策略）、主题（预览卡双行质感 + 恢复默认外观）；新增 `letterSpacing` / `firstLineIndent` / `justifyText` / `keepScreenOn` / `audioAutoFollow` 偏好并同步 `NovelStore` 读写与渲染样式。",
                                       "**Android 听书增强**：语速快捷档（0.75× / 1.0× / 1.25× / 1.5× / 2.0×）、定时关闭（15 / 30 / 60 分钟 + 倒计时，到点自动停止，手动停止/播完自动清定时）、朗读自动跟随（跨段/跨章翻到当前段落，可关）；新增中英文文案。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.147",
-                        "notes":  [
-                                      "**十套主题对比度审计与修复**：`design/tokens.json` 调整三套浅色主题主色（mono `#2E7D6B`→`#286C5C`、lilac `#6C5CE7`→`#6050E2`、blush `#C25E75`→`#A93D55`，保持色相并使正文 / 强调字 / 按钮字对白底、surfaceHigh、ink 均 ≥4.5:1），同步到 `colors.xml`、`LinNasComposeTheme.kt`、Web `tokens.css`、`web/src/stores/ui.ts`、`TopBar.vue` 与 `server/share_page.go`；64 个 `novel_*` 颜色迁入 `tokens.json` 的 `androidComponentColors` 由 `scripts/gen-tokens.mjs` 统一生成，生成器保留 Web 移动端命中区 `@media` 块；Android 小说入口卡 TXT 徽章改实色 `accentSoft` + 描边、抽屉抽出 `NovelDrawerPanel`、播放器 `MoreStateCard` 选中副文案改 `TextBody`；`ContrastTest` 新增五套浅色主题小说组件与播放器对比度守卫；新增 `NovelThemeSnapshotTest`（5 主题 × 入口 / 书架 / 抽屉 = 15 张）并扩展播放器主题快照（+8 张），Windows Roborazzi 基线共 71 张通过 `:app:verifyRoborazziDebug`（Linux 基线待在 Linux / CI 重录）。",
-                                      "**Web 阅读器听书与自动滚动**：新增 `docReadAssist.ts`（朗读队列、分句切分、`DocSpeechPlayer`、浏览器 `speechSynthesis` 适配层、中文语音列表、自动滚动纯函数与偏好归一化）与 14 例单测；`DocReader.vue` 工具栏新增「听书 / 自动滚动」，听书浮条支持暂停/继续/重读、语速 0.8–1.5×、中文音色选择与关闭，当前朗读段落在竖屏 / 小说 / 分页三模式同步高亮并自动跨页跨章续读；自动滚动按像素/秒推进（24 / 36 / 54 / 78 px/s 可切换），手动滚轮、触摸或翻页键立即暂停，到末尾提示，偏好走 `safeStorage`；`doc-reader.spec.ts` 新增 mock `speechSynthesis` 的听书 + 自动滚动 e2e 门禁。",
-                                      "**超大文档分页优化**：`docPaging.ts` 拆为轻量页引用索引 `buildDocPageIndex` 与主线程惰性物化页正文两段，Worker 只回传 `refs` 与 `chapterParas`，页 `text` / `paras` 首次访问才生成，千万字级文本跨线程克隆与常驻内存约省掉两份正文；动态页长 1200–12000 字、目标约 1200 页、真实页数上限 2000 页，超限时标记 `truncated` 并在阅读器顶部明确提示；大书首屏滚动模式减少初始挂载页数；补分页上限 / 惰性物化 / 段落共享单测。",
-                                      "**Android 平板与折叠屏适配**：`NovelLogic.shelfColumns` 按宽度 3→6 列（720 / 900 / 1200dp 分档）；平板 / 折叠屏展开态横屏时横排模式自动双页（`autoDoublePage`，手机仍按用户设置）；单页正文、顶栏、悬浮进度条与底部 dock 限宽 720dp 居中，书单 / 操作底部抽屉限宽 640dp；补 JVM 单测。",
-                                      "**格式扩展评估**：新增 `docs/DOC_FORMATS_EVALUATION_2026-12-24.md`：EPUB 内嵌图片分阶段方案与模型影响、MOBI / AZW3 不自研结论、优先做书单 / 书签 JSON + Markdown 导出的建议与排期。",
-                                      "**验证**：Go `go vet ./...` 与全量 `go test` 通过；Web ESLint 0 错误、全量单测与 `build:embed` 通过、全量 Playwright e2e 通过；Android 全量单测与 `:app:verifyRoborazziDebug`（71 张 Windows 基线）通过、release 构建通过。"
                                   ]
                     }
                 ]

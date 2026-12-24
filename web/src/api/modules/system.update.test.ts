@@ -206,4 +206,68 @@ describe('ServerUpdateDownloadSession', () => {
     expect(new Uint8Array(await done.blob.arrayBuffer())).toEqual(full)
     expect(done.bytes).toBe(6)
   })
+
+  it('提供流式写入端时边收边写盘，校验通过后 commit，取消/失败 abort 不留半成品', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(full.slice(0, 2))
+        controller.enqueue(full.slice(2, 5))
+        controller.enqueue(full.slice(5))
+        controller.close()
+      },
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(stream, { status: 200, headers: { 'Content-Length': '6' } })),
+    )
+    const written: number[] = []
+    let resets = 0
+    let commits = 0
+    let aborts = 0
+    const sink = {
+      write: vi.fn(async (c: Uint8Array) => {
+        written.push(...c)
+      }),
+      reset: vi.fn(async () => {
+        written.length = 0
+        resets++
+      }),
+      commit: vi.fn(async () => {
+        commits++
+      }),
+      abort: vi.fn(async () => {
+        aborts++
+      }),
+    }
+    const session = new ServerUpdateDownloadSession('/api/app/server?file=x', undefined, sink)
+    const done = await session.start()
+    expect(done.streamed).toBe(true)
+    expect(done.blob.size).toBe(0)
+    expect(done.bytes).toBe(6)
+    expect(written).toEqual([...full])
+    expect(commits).toBe(0)
+    await session.commitSink()
+    expect(commits).toBe(1)
+    expect(aborts).toBe(0)
+
+    // 校验失败 / 取消：abort 写入端，不提交
+    const stream2 = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(full.slice(0, 3))
+        controller.close()
+      },
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response(stream2, { status: 200, headers: { 'Content-Length': '3' } })),
+    )
+    const failedSink = { ...sink, commit: vi.fn(async () => {}), abort: vi.fn(async () => { aborts++ }) }
+    const s2 = new ServerUpdateDownloadSession('/api/app/server?file=x', undefined, failedSink)
+    await s2.start()
+    s2.cancel()
+    await Promise.resolve()
+    expect(aborts).toBeGreaterThanOrEqual(1)
+    expect(failedSink.commit).not.toHaveBeenCalled()
+    expect(resets).toBe(0)
+  })
 })

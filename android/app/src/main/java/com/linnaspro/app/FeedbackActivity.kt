@@ -37,6 +37,7 @@ class FeedbackActivity : ComponentActivity() {
                         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                     },
                     loadStatus = { client.feedbackStatus() },
+                    loadHistory = { client.feedbackHistory() },
                     submit = { category, title, content, contact, diag ->
                         client.submitFeedback(category, title, content, contact, appVersion, diag)
                     },

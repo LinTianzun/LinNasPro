@@ -190,6 +190,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/settings", accessAdmin, (*Server).handleSettingsUpdate},
 	// 用户反馈 → GitHub Issues(任意登录角色可提交,含 viewer)
 	{http.MethodGet, "/api/feedback/status", accessUser, (*Server).handleFeedbackStatus},
+	{http.MethodGet, "/api/feedback/history", accessUser, (*Server).handleFeedbackHistory},
 	{http.MethodPost, "/api/feedback", accessUser, (*Server).handleFeedbackSubmit},
 
 	// 隐私保险箱(隐藏目录 + 密码门禁)

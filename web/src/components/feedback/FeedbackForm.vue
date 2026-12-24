@@ -10,14 +10,16 @@ import { ApiError } from '@/api/client'
 import {
   FEEDBACK_CATEGORIES,
   buildWebDiagnostics,
+  feedbackHistory,
   feedbackStatus,
   submitFeedback,
   type FeedbackCategory,
+  type FeedbackHistoryItem,
   type FeedbackStatus,
   type FeedbackSubmitResult,
 } from '@/api/modules/feedback'
 
-withDefaults(defineProps<{ showAdminHint?: boolean }>(), { showAdminHint: false })
+const props = withDefaults(defineProps<{ showAdminHint?: boolean }>(), { showAdminHint: false })
 const emit = defineEmits<{ submitted: [result: FeedbackSubmitResult] }>()
 
 const TITLE_MIN = 2
@@ -36,6 +38,27 @@ const includeDiag = ref(true)
 const submitting = ref(false)
 const error = ref('')
 const result = ref<FeedbackSubmitResult | null>(null)
+const history = ref<FeedbackHistoryItem[]>([])
+const historyLoading = ref(false)
+
+async function loadHistory() {
+  historyLoading.value = true
+  try {
+    const res = await feedbackHistory()
+    history.value = Array.isArray(res?.items) ? res.items : []
+  } catch {
+    // 旧版服务端没有 /api/feedback/history 时静默降级，不影响提交反馈。
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+function fmtHistoryTime(ts: number): string {
+  if (!ts) return ''
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 const titleLen = computed(() => [...title.value.trim()].length)
 const contentLen = computed(() => [...content.value.trim()].length)
@@ -99,6 +122,7 @@ async function submit() {
     })
     result.value = res
     emit('submitted', res)
+    void loadHistory()
   } catch (e) {
     if (e instanceof ApiError) error.value = e.message
     else error.value = '反馈提交失败，请检查网络后重试'
@@ -114,6 +138,7 @@ watch([title, content], () => {
 
 onMounted(() => {
   void loadStatus()
+  if (!props.showAdminHint) void loadHistory()
 })
 </script>
 
@@ -228,6 +253,32 @@ onMounted(() => {
         </LnBtn>
       </div>
     </template>
+
+    <!-- 我的反馈：只展示当前账号提交过的记录；旧版服务端无接口时不显示 -->
+    <div v-if="!showAdminHint && history.length" class="fbform__hist" data-testid="feedback-history">
+      <div class="fbform__hist-head">
+        <span class="fbform__hist-title">我的反馈</span>
+        <span class="fbform__hist-count">{{ history.length }} 条</span>
+      </div>
+      <ul class="fbform__hist-list">
+        <li v-for="h in history" :key="h.id || `${h.number}-${h.createdAt}`" class="fbform__hist-item">
+          <a v-if="h.url" class="fbform__hist-main" :href="h.url" target="_blank" rel="noopener noreferrer">
+            <span class="fbform__hist-t">{{ h.title }}</span>
+            <span class="fbform__hist-meta">
+              #{{ h.number }} · {{ h.categoryLabel || h.category }}
+              <template v-if="h.platform === 'android'"> · Android</template>
+              · {{ fmtHistoryTime(h.createdAt) }}
+            </span>
+            <LnIcon name="external" :size="13" />
+          </a>
+          <div v-else class="fbform__hist-main">
+            <span class="fbform__hist-t">{{ h.title }}</span>
+            <span class="fbform__hist-meta">#{{ h.number }} · {{ h.categoryLabel || h.category }} · {{ fmtHistoryTime(h.createdAt) }}</span>
+          </div>
+        </li>
+      </ul>
+    </div>
+    <div v-else-if="!showAdminHint && historyLoading && !history.length" class="fbform__hist-hint">正在同步我的反馈…</div>
   </div>
 </template>
 
@@ -287,4 +338,24 @@ onMounted(() => {
 .fbform__done-t { margin: 0; font-size: var(--fs-lg); }
 .fbform__done-d { margin: 0; font-size: var(--fs-sm); color: var(--l-text-dim); line-height: 1.6; max-width: 420px; }
 .fbform__done-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; justify-content: center; }
+.fbform__hist {
+  display: flex; flex-direction: column; gap: 8px; padding-top: var(--sp-3);
+  border-top: var(--stroke) solid var(--l-outline);
+}
+.fbform__hist-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.fbform__hist-title { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); }
+.fbform__hist-count { font-size: var(--fs-xs); color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
+.fbform__hist-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
+.fbform__hist-item { border-radius: var(--radius-md); border: var(--stroke) solid var(--l-outline); background: var(--l-surface-high); }
+.fbform__hist-main {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 10px;
+  padding: 9px 11px; color: var(--l-text); text-decoration: none; border-radius: inherit;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+a.fbform__hist-main:hover { background: var(--l-surface-high); background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high)); }
+a.fbform__hist-main:hover .fbform__hist-t { color: var(--l-primary); }
+.fbform__hist-t { grid-column: 1; font-size: var(--fs-sm); font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+.fbform__hist-meta { grid-column: 1; font-size: var(--fs-xs); color: var(--l-text-dim); line-height: 1.5; }
+.fbform__hist-main :deep(svg) { grid-column: 2; grid-row: 1 / span 2; color: var(--l-text-dim); }
+.fbform__hist-hint { font-size: var(--fs-xs); color: var(--l-text-dim); }
 </style>

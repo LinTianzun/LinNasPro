@@ -12,10 +12,12 @@ import {
   applyServerUpdate,
   cleanupServerReleases,
   health,
+  pickUpdateFileSink,
   rollbackServerUpdate,
   ServerUpdateDownloadSession,
   serverUpdate,
   type ServerUpdateInfo,
+  type UpdateFileSink,
 } from '@/api/modules/system'
 
 const BETA_KEY = 'linnas_update_beta'
@@ -255,6 +257,22 @@ async function runDownload() {
   error.value = ''
   notice.value = ''
   if (!session) {
+    // 支持 File System Access API 时边收边写用户选择的文件，大包不再整份停留在内存里；
+    // 不支持（Firefox / Safari）或选择器不可用时回退到 Blob 下载。暂停后继续沿用同一个写入端。
+    let sink: UpdateFileSink | null = null
+    try {
+      sink = await pickUpdateFileSink(v.fileName || 'linNasPro-server.exe')
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        downloading.value = false
+        return
+      }
+      sink = null
+    }
+    if (!alive) {
+      if (sink) await sink.abort()
+      return
+    }
     loaded.value = 0
     total.value = v.size && v.size > 0 ? v.size : 0
     session = new ServerUpdateDownloadSession(v.downloadUrl, (l, t, resumed) => {
@@ -262,7 +280,7 @@ async function runDownload() {
       loaded.value = l
       if (t > 0) total.value = t
       if (resumed) notice.value = '已从断点继续下载…'
-    })
+    }, sink)
   }
   try {
     const res = await session.start()
@@ -270,6 +288,7 @@ async function runDownload() {
     const expected = (v.sha256 || '').trim().toLowerCase()
     if (expected) {
       if (!res.sha256) {
+        await session.abortSink()
         resetSession()
         error.value =
           '当前浏览器环境无法计算 SHA-256，已取消保存以免拿到损坏的安装包。请改用 HTTPS 或 localhost 访问后重试。'
@@ -277,6 +296,7 @@ async function runDownload() {
         return
       }
       if (res.sha256 !== expected) {
+        await session.abortSink()
         resetSession()
         error.value = '更新包 SHA-256 校验失败，未保存文件。请重新检查更新后再下载。'
         updateStore.recordUpdateHistory({ action: 'download', ok: false, version: v.latestVersion, detail: error.value })
@@ -284,25 +304,36 @@ async function runDownload() {
       }
     }
     const name = v.fileName || res.fileName
+    const streamed = !!res.streamed
+    if (streamed) {
+      try {
+        await session.commitSink()
+      } catch {
+        resetSession()
+        error.value = '保存文件失败，请确认所选位置可写并留有足够空间后重试。'
+        updateStore.recordUpdateHistory({ action: 'download', ok: false, version: v.latestVersion, detail: error.value })
+        return
+      }
+    }
     downloadedName.value = name
     session = null
     paused.value = false
     downloading.value = false
-    saveBlob(res.blob, name)
+    if (!streamed) saveBlob(res.blob, name)
     updateStore.recordUpdateHistory({
       action: 'download',
       ok: true,
       version: v.latestVersion,
-      detail: `${expected ? 'SHA-256 校验通过，' : ''}已保存 ${name}（${fmtSize(res.bytes)}）`,
+      detail: `${expected ? 'SHA-256 校验通过，' : ''}${streamed ? '已保存到所选位置' : `已保存 ${name}`}（${fmtSize(res.bytes)}）`,
     })
+    const lead = expected ? 'SHA-256 校验通过，' : ''
+    const saved = streamed ? '已保存到所选位置' : `已开始保存 ${name}`
     if (v.applySupported) {
-      notice.value = expected
-        ? `SHA-256 校验通过，已开始保存 ${name}。可直接点击「应用到服务端并重启」自动完成升级，或手动替换 exe。`
-        : `已开始保存 ${name}。可直接应用到服务端并重启，或手动替换旧 exe。`
+      notice.value = `${lead}${saved}。可直接点击「应用到服务端并重启」自动完成升级，或手动替换 exe。`
+    } else if (expected) {
+      notice.value = `${lead}${saved}。退出托盘中的 LinNasPro，替换旧 exe 后重启即可完成更新。`
     } else {
-      notice.value = expected
-        ? `SHA-256 校验通过，已开始保存 ${name}。退出托盘中的 LinNasPro，替换旧 exe 后重启即可完成更新。`
-        : `已开始保存 ${name}。该更新包未提供校验值，请确认来源可信后替换旧 exe 并重启。`
+      notice.value = `${saved}。该更新包未提供校验值，请确认来源可信后替换旧 exe 并重启。`
     }
   } catch (e) {
     if (!alive) return

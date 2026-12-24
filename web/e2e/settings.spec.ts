@@ -311,6 +311,10 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
   })
 
   test('检查更新：GitHub 回退展示日志，下载后 SHA-256 校验通过并保存', async ({ page }) => {
+    // 走 Blob 回退路径验证浏览器下载；流式落盘由 system.update.test.ts 覆盖。
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true })
+    })
     const bytes = Buffer.from('MZ-fake-update-payload-073')
     const sha = createHash('sha256').update(bytes).digest('hex')
     const fileName = 'linNasPro-server-2.0.73-windows-amd64.exe'
@@ -359,6 +363,9 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
   })
 
   test('检查更新：下载内容与清单 SHA-256 不符时拒绝保存并提示', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true })
+    })
     const bytes = Buffer.from('MZ-tampered')
     const fileName = 'linNasPro-server-2.0.73-windows-amd64.exe'
     let downloadEvents = 0
@@ -399,6 +406,9 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
   })
 
   test('检查更新：下载中可暂停并继续，完成后自动保存', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true })
+    })
     const bytes = Buffer.from('MZ-pause-resume-payload-074')
     const sha = createHash('sha256').update(bytes).digest('hex')
     const fileName = 'linNasPro-server-2.0.74-windows-amd64.exe'

@@ -309,11 +309,18 @@ LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `us
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | **2.0.77** | `server/config.go` 的 `const Version` |
-| Android 客户端 | **2.4.158**（`versionCode` 369） | `android/app/build.gradle.kts` |
-| Web 管理端 | **2.5.134** | `web/package.json` 的 `version` |
+| Windows 服务端 | **2.0.78** | `server/config.go` 的 `const Version` |
+| Android 客户端 | **2.4.159**（`versionCode` 370） | `android/app/build.gradle.kts` |
+| Web 管理端 | **2.5.135** | `web/package.json` 的 `version` |
 
-三个组件独立演进，版本号互不推算。最近一轮（2.0.77 / 2.5.134 / 2.4.158）的主要变化：
+三个组件独立演进，版本号互不推算。最近一轮（2.0.78 / 2.5.135 / 2.4.159）的主要变化：
+
+- **反馈「我的反馈」跨端历史**：服务端按账号保存反馈提交记录并提供 `GET /api/feedback/history`，Web 与 Android 反馈页展示自己的历史记录并可点击打开 GitHub Issue。
+- **Web 更新包流式落盘**：支持 File System Access API 的浏览器可边下载边写入所选文件，SHA-256 校验通过后才正式提交，失败不留半成品；不支持时自动回退 Blob 下载。
+- **Android lint 基线 407 → 182**：清理 227 条未使用字符串资源并同步下调门禁上限。
+- **Android 反馈入口修复**：`FeedbackActivity` 补上 `AndroidManifest.xml` 注册。
+
+此前一轮的主要变化：
 
 - **Android 反馈入口崩溃修复**：`FeedbackActivity` 补上 `AndroidManifest.xml` 注册（此前遗漏，点击「反馈与建议」会因 `ActivityNotFoundException` 报错退出），并补充清单守卫测试。
 - **Android 更新包断点续传**：下载中可暂停 / 继续 / 取消，保留 `.part` 并用 `Range` 从断点恢复（206 追加、200 自动重下、416 清分片重下），同时修复下载速度一直显示 `—`。

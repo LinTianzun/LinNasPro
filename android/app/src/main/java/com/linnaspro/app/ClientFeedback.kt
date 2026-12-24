@@ -18,6 +18,39 @@ data class FeedbackSubmitResult(
     val repo: String,
 )
 
+data class FeedbackHistoryItem(
+    val id: String,
+    val number: Int,
+    val url: String,
+    val category: String,
+    val categoryLabel: String,
+    val title: String,
+    val platform: String,
+    val createdAt: Long,
+)
+
+internal fun LinNasProClient.feedbackHistory(): List<FeedbackHistoryItem> {
+    val o = JSONObject(get("/api/feedback/history"))
+    val arr = o.optJSONArray("items") ?: return emptyList()
+    val out = ArrayList<FeedbackHistoryItem>(arr.length())
+    for (i in 0 until arr.length()) {
+        val it = arr.optJSONObject(i) ?: continue
+        out.add(
+            FeedbackHistoryItem(
+                id = it.optString("id"),
+                number = it.optInt("number"),
+                url = it.optString("url"),
+                category = it.optString("category"),
+                categoryLabel = it.optString("categoryLabel"),
+                title = it.optString("title"),
+                platform = it.optString("platform"),
+                createdAt = it.optLong("createdAt"),
+            ),
+        )
+    }
+    return out
+}
+
 internal fun LinNasProClient.feedbackStatus(): FeedbackStatus {
     val o = JSONObject(get("/api/feedback/status"))
     return FeedbackStatus(

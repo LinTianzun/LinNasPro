@@ -35,6 +35,24 @@ export interface FeedbackSubmitResult {
   repo: string
 }
 
+export interface FeedbackHistoryItem {
+  id: string
+  number: number
+  url: string
+  repo: string
+  category: FeedbackCategory
+  categoryLabel?: string
+  title: string
+  platform: 'web' | 'android'
+  clientVersion?: string
+  createdAt: number
+}
+
+/** 当前账号提交过的反馈（最新在前）；旧版服务端没有该接口时调用方应静默降级。 */
+export function feedbackHistory(): Promise<{ items: FeedbackHistoryItem[] }> {
+  return api<{ items: FeedbackHistoryItem[] }>('/api/feedback/history', { noCache: true })
+}
+
 export function feedbackStatus(): Promise<FeedbackStatus> {
   return api<FeedbackStatus>('/api/feedback/status', { noCache: true })
 }
