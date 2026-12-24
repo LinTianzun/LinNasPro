@@ -1,3 +1,12 @@
+## 服务端 2.0.79 / Web 2.5.135 / Android 2.4.160 vc371（2026-12-24）
+
+更新失败重试、触控目标 / 大字号适配与大库索引基准：
+
+- **Android 更新检查失败可直接重试**：检查更新进入错误态时除错误文案外新增「检查更新」按钮，无需退出页面重新进入即可重试；错误态沿用已有 `vc_check_update` 文案。
+- **Android 无障碍与折叠屏细节**：反馈页分类 / 页面胶囊与检查更新页后台间隔胶囊的最小高度提升到 48dp，满足 TalkBack / 大字号下的触控目标建议；后台检查间隔选项由单行 `Row` 改为 `FlowRow`，窄屏或大字体下自动换行不再横向裁切。
+- **服务端大库索引性能基准**：新增 `server/index_bench_test.go`，用合成存储库度量万级规模全量 staging 扫描与单文件增量更新；本机 5000 文件全量 staging 约 180ms / 9MB 分配，单文件 `updateSubtree` 约 10ms。
+- **核对既有更新与门禁能力**：Android 更新页已展示待装版要点与多版本历史日志（`/api/app/version` 的 `history`），Web 更新面板在无更新时已提供 GitHub Release 链接；GitHub Actions 已包含 `:app:verifyRoborazziDebug`、`:app:lintDebug`、全量 Playwright 与带 secrets 条件注入的发布流程，本轮核对通过无需改动。
+
 ## 服务端 2.0.78 / Web 2.5.135 / Android 2.4.159 vc370（2026-12-24）
 
 反馈历史、Web 更新包流式落盘与 Android lint 基线清理：

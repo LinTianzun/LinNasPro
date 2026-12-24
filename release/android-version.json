@@ -1,10 +1,19 @@
 {
-    "versionName":  "2.4.159",
-    "versionCode":  370,
-    "file":  "linNasPro-2.4.159-release.apk",
-    "sha256":  "0cc81bf7f8e42b10fbe57c3b778a41d2096bbefa5707aca9f94f6dfb8ffbf5f7",
-    "notes":  "**反馈「我的反馈」跨端历史**：服务端新增 `DataDir/feedback_history.json` 按账号保存提交记录（最多 100 条，仅存分类 / 标题 / 平台 / 版本 / Issue 编号与链接，不存联系方式与诊断信息），新增 `GET /api/feedback/history`（任意登录角色可读自己的记录）；Web 反馈表单与 Android 反馈页底部新增「我的反馈」列表，展示 `#编号 · 分类 · 平台 · 日期` 并可点击打开 GitHub Issue，提交成功后自动刷新；旧版服务端无该接口时客户端静默降级。\n**Web 更新包流式落盘**：`pickUpdateFileSink` 接入 File System Access API（`showSaveFilePicker`），`ServerUpdateDownloadSession` 支持 `UpdateFileSink` 边收边写用户选择的文件，增量 SHA-256 校验通过后才 `commitSink()` 提交，校验失败 / 取消 / 异常调用 `abortSink()` 不留下半成品；暂停 / 继续沿用同一写入端，服务端忽略 Range 返回 200 或 416 时 `truncate(0) + seek(0)` 重置；Firefox / Safari 等不支持时自动回退 Blob 下载。\n**Android lint 基线 407 → 182**：清理 227 条未使用字符串资源（`values/strings.xml` 与 `values-en/strings.xml` 同步删除）、1 条未用字符串 `vc_resume_expired`，并把 `vc_bg_hours` 的 `PluralsCandidate` 误报标记 `tools:ignore`；`LintGateTest.BASELINE_CEILING` 从 407 下调到 182，剩余 69 条 `UnusedResources` 多为 Compose 主题色 / 旧 dimen / style 等受生成器或运行时约束的资源。\n**测试与验证**：Go 新增 `feedback_history_test.go`（账号隔离 / 上限 / 重启持久化 / 提交后记录）与全量测试通过；Web 新增 `system.update.test.ts` 流式写入端用例（边收边写、commit、取消 abort）、`feedback.spec.ts` 历史条断言，ESLint / vue-tsc / build 通过；Android 编译、全量单测与 lint 通过。",
+    "versionName":  "2.4.160",
+    "versionCode":  371,
+    "file":  "linNasPro-2.4.160-release.apk",
+    "sha256":  "b18e8e3f9db7f3dd446f51485331853ddcd6d0f614c860978cadb1021ea79f11",
+    "notes":  "**Android 更新检查失败可直接重试**：检查更新进入错误态时除错误文案外新增「检查更新」按钮，无需退出页面重新进入即可重试；错误态沿用已有 `vc_check_update` 文案。\n**Android 无障碍与折叠屏细节**：反馈页分类 / 页面胶囊与检查更新页后台间隔胶囊的最小高度提升到 48dp，满足 TalkBack / 大字号下的触控目标建议；后台检查间隔选项由单行 `Row` 改为 `FlowRow`，窄屏或大字体下自动换行不再横向裁切。\n**服务端大库索引性能基准**：新增 `server/index_bench_test.go`，用合成存储库度量万级规模全量 staging 扫描与单文件增量更新；本机 5000 文件全量 staging 约 180ms / 9MB 分配，单文件 `updateSubtree` 约 10ms。\n**核对既有更新与门禁能力**：Android 更新页已展示待装版要点与多版本历史日志（`/api/app/version` 的 `history`），Web 更新面板在无更新时已提供 GitHub Release 链接；GitHub Actions 已包含 `:app:verifyRoborazziDebug`、`:app:lintDebug`、全量 Playwright 与带 secrets 条件注入的发布流程，本轮核对通过无需改动。",
     "history":  [
+                    {
+                        "version":  "2.4.160",
+                        "notes":  [
+                                      "**Android 更新检查失败可直接重试**：检查更新进入错误态时除错误文案外新增「检查更新」按钮，无需退出页面重新进入即可重试；错误态沿用已有 `vc_check_update` 文案。",
+                                      "**Android 无障碍与折叠屏细节**：反馈页分类 / 页面胶囊与检查更新页后台间隔胶囊的最小高度提升到 48dp，满足 TalkBack / 大字号下的触控目标建议；后台检查间隔选项由单行 `Row` 改为 `FlowRow`，窄屏或大字体下自动换行不再横向裁切。",
+                                      "**服务端大库索引性能基准**：新增 `server/index_bench_test.go`，用合成存储库度量万级规模全量 staging 扫描与单文件增量更新；本机 5000 文件全量 staging 约 180ms / 9MB 分配，单文件 `updateSubtree` 约 10ms。",
+                                      "**核对既有更新与门禁能力**：Android 更新页已展示待装版要点与多版本历史日志（`/api/app/version` 的 `history`），Web 更新面板在无更新时已提供 GitHub Release 链接；GitHub Actions 已包含 `:app:verifyRoborazziDebug`、`:app:lintDebug`、全量 Playwright 与带 secrets 条件注入的发布流程，本轮核对通过无需改动。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.159",
                         "notes":  [
@@ -108,16 +117,6 @@
                                       "**Android lint 门禁修复**：`:app:lintDebug` 从 7 Error / 303 warnings 修到 **0 Error / 300 warnings**——`DocReaderActivity.dispatchKeyEvent` 受限 API 覆写加 `@SuppressLint(\"RestrictedApi\")`（保留音量键翻页）；`LiveVideoFilters` 的 `disableLocalFiltersForRecovery` / `applyLiveVideoEffects` 补 `@OptIn(UnstableApi::class)`；`novel_zone_tap_desc`（含 `28%`）与 `settings_throttle_playback_hint` 增加 `formatted=\"false\"`，消除 StringFormatInvalid / StringFormatCount 与潜在 `getString` 格式化崩溃。",
                                       "**细节修正**：Android `SpaceFilesModel.formatFileSize` 改用 `Locale.US` 格式化小数，避免非英文系统语言下出现逗号小数、与 Web 口径不一致；Web `doc-reader.spec.ts` 听书 mock 的 `onend` 等待由 120ms 提到 800ms，消除全量并行 Playwright 时在暂停 / 变速 / 跳段断言之间提前自动跳段的偶发假红（单跑通过）。",
                                       "**验证**：Go `go vet ./...` 与 `go test -count=1 ./...` 通过；Web ESLint 0 错误、Vitest 138 文件 / 1075 项通过、`build:embed` 通过、全量 Playwright 320 项通过（本地 Chromium）；Android `:app:testDebugUnitTest --rerun` 通过、`:app:lintDebug` 通过（0 error）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.148",
-                        "notes":  [
-                                      "**Web 视频播放界面**：舞台支持长按 380ms 进入 2× 临时倍速（松手恢复原倍速并吞掉误触 click）、`J/L` 前后 10 秒、`\u003c` / `\u003e` 或 `,` / `.` 调节倍速；倍速标签高亮为「2× 快进中」；视频键盘快捷键与长按逻辑抽入 `useMediaVideoBoost.ts`（`MediaView.vue` 行数回落到 1495 行，满足 1525 行守卫）；新增真实 `tiny.webm` 测试夹具与 e2e 门禁。",
-                                      "**Web 阅读器**：目录抽屉新增搜索框（按卷名/章名过滤并按卷分组、显示「匹配 N 章」与空态）和正序/倒序切换（卷标题仍在分组组首）；外观扩展段距与版心宽度并持久化到 `linnas.doc.appearance.v1`（`docAppearance.ts` / `docToc.ts` 纯逻辑与单测）；听书浮条新增上一段/下一段（`DocSpeechPlayer.jumpTo`）与 15/30/60 分钟定时关闭（到点自动停止并提示）。",
-                                      "**Android 小说目录**：`NovelLogic.tocRows(chapters, query, desc)` 支持按章名/卷名不区分大小写搜索（卷名命中保留该卷全部章节）与倒序（卷分组与组内章节一起反转、卷标题仍在组首），`NovelTocSheet` 新增搜索框（带清空按钮）、章节计数/匹配计数与正序/倒序切换胶囊，补 `NovelLogicTest` 用例。",
-                                      "**Android 外观四个子面板扩展**：字体（字号四档快捷 + 字距三档）、段落（行距三档快捷 + 首行缩进 + 两端对齐开关）、屏幕（页边距三档快捷 + 阅读时屏幕常亮，退出恢复系统策略）、主题（预览卡双行质感 + 恢复默认外观）；新增 `letterSpacing` / `firstLineIndent` / `justifyText` / `keepScreenOn` / `audioAutoFollow` 偏好并同步 `NovelStore` 读写与渲染样式。",
-                                      "**Android 听书增强**：语速快捷档（0.75× / 1.0× / 1.25× / 1.5× / 2.0×）、定时关闭（15 / 30 / 60 分钟 + 倒计时，到点自动停止，手动停止/播完自动清定时）、朗读自动跟随（跨段/跨章翻到当前段落，可关）；新增中英文文案。"
                                   ]
                     }
                 ]

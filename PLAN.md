@@ -1,3 +1,5 @@
+> **已完成（2026-12-24，服务端 2.0.79 / Web 2.5.135 / Android 2.4.160 vc371 发版）：更新失败重试 + 触控目标与大字号适配 + 大库索引基准** —— Android 检查更新错误态新增重试按钮；反馈分类胶囊与后台间隔胶囊最小高度提升至 48dp，间隔选项改 `FlowRow` 自动换行；服务端新增 `index_bench_test.go` 覆盖 5000 文件全量 staging 与单文件增量更新基准；同时核对 Android 历史更新日志、Web GitHub Release 链接与 CI 的 Roborazzi / lint / Playwright / secrets 发布门禁均已就绪。
+
 > **已完成（2026-12-24，服务端 2.0.78 / Web 2.5.135 / Android 2.4.159 vc370 发版）：反馈历史 + Web 流式落盘 + lint 基线清理** —— 服务端 `feedback_history.json` 与 `GET /api/feedback/history`，Web / Android 反馈页新增「我的反馈」（#编号 · 分类 · 平台 · 日期，点击打开 Issue，提交后自动刷新）；Web `pickUpdateFileSink` + `ServerUpdateDownloadSession` 流式写入端（File System Access API，边收边写盘，SHA-256 通过后 commit，失败/取消 abort，暂停续传沿用写入端，200/416 重置写入位置，不支持时回退 Blob）；Android 清理 227 条未使用字符串资源与 `vc_resume_expired`，`lint-baseline.xml` 407 → 182，`LintGateTest` 上限同步下调。
 
 > **已完成（2026-12-24，Android 2.4.158 vc369 发版）：修复反馈入口报错** —— `FeedbackActivity` 此前未写入 `AndroidManifest.xml`，从「我的 → 反馈与建议」进入会触发 `ActivityNotFoundException`；现补充清单注册（`Theme.LinNasPro.Child`、`adjustResize`、`configChanges`），并在 `FeedbackAndTicketGuardTest` 新增「反馈页必须在清单中注册」守卫；服务端 2.0.77 / Web 2.5.134 不变。

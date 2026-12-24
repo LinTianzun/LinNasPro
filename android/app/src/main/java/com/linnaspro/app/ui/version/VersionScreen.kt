@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -211,6 +212,7 @@ internal fun VersionScreen(
 
             VersionPhase.ERROR -> {
                 SubNote(ui.errorLine)
+                SubAction(stringResource(R.string.vc_check_update), onClick = onCheck)
             }
             VersionPhase.IDLE -> Unit
         }
@@ -332,18 +334,23 @@ private fun DownloadProgress(progress: Float?) {
     )
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun IntervalChips(selected: Int, onSelect: (Int) -> Unit) {
     val colors = LocalLinNasColors.current
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         UPDATE_INTERVAL_OPTIONS.forEach { hours ->
             val active = hours == selected
             Box(
                 Modifier
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (active) colors.primary.copy(alpha = 0.18f) else colors.surfaceHigh)
                     .clickable { onSelect(hours) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

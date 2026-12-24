@@ -637,12 +637,12 @@ private fun CategoryChips(
             val on = item == selected
             Box(
                 Modifier
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 48.dp)
                     .clip(shape)
                     .background(if (on) c.primary else c.surfaceHigh)
                     .border(1.dp, if (on) c.primary else c.outline, shape)
                     .clickable(enabled = enabled) { onSelect(item) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
