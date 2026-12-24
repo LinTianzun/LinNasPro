@@ -149,4 +149,79 @@ class VersionScreenTest {
         compose.onNodeWithText(ctx.getString(R.string.vc_channel_github)).assertIsDisplayed()
         compose.onNodeWithText(ctx.getString(R.string.vc_channel_local)).assertDoesNotExist()
     }
+
+    @Test
+    fun pausedShowsResumeAndCancelCallbacks() {
+        var resumed = 0
+        var canceled = 0
+        val ui = state().apply {
+            phase = VersionPhase.PAUSED
+            progress = 0.4f
+            statusLine = "已暂停，已保存 3.2 MB"
+        }
+        compose.setContentThemed {
+            VersionScreen(
+                ui = ui,
+                apkDirectUrl = "", onCheck = {}, onShare = {}, onDownload = {}, onOpenWeb = {}, onCopyLink = {},
+                onResumeDownload = { resumed++ },
+                onCancelDownload = { canceled++ },
+            )
+        }
+        compose.onNodeWithText("已暂停，已保存 3.2 MB").assertIsDisplayed()
+        compose.onNodeWithText(ctx.getString(R.string.vc_resume_download)).performScrollTo().performClick()
+        compose.onNodeWithText(ctx.getString(R.string.vc_cancel_download)).performScrollTo().performClick()
+        assertEquals(1, resumed)
+        assertEquals(1, canceled)
+    }
+
+    @Test
+    fun downloadingShowsPauseAndCancelCallbacks() {
+        var paused = 0
+        var canceled = 0
+        val ui = state().apply {
+            phase = VersionPhase.DOWNLOADING
+            progress = 0.2f
+            statusLine = "已下载 20%"
+        }
+        compose.setContentThemed {
+            VersionScreen(
+                ui = ui,
+                apkDirectUrl = "", onCheck = {}, onShare = {}, onDownload = {}, onOpenWeb = {}, onCopyLink = {},
+                onPauseDownload = { paused++ },
+                onCancelDownload = { canceled++ },
+            )
+        }
+        compose.onNodeWithText(ctx.getString(R.string.vc_pause_download)).performScrollTo().performClick()
+        compose.onNodeWithText(ctx.getString(R.string.vc_cancel_download)).performScrollTo().performClick()
+        assertEquals(1, paused)
+        assertEquals(1, canceled)
+    }
+
+    @Test
+    fun backgroundSettingsCallbacksFire() {
+        var enabled: Boolean? = null
+        var interval: Int? = null
+        var notify: Boolean? = null
+        val ui = state().apply {
+            bgEnabled = true
+            bgIntervalHours = 12
+            bgNotify = true
+        }
+        compose.setContentThemed {
+            VersionScreen(
+                ui = ui,
+                apkDirectUrl = "", onCheck = {}, onShare = {}, onDownload = {}, onOpenWeb = {}, onCopyLink = {},
+                onBgEnabledChange = { enabled = it },
+                onBgIntervalChange = { interval = it },
+                onBgNotifyChange = { notify = it },
+            )
+        }
+        compose.onNodeWithText(ctx.getString(R.string.vc_bg_interval)).performScrollTo()
+        compose.onNodeWithText(ctx.getString(R.string.vc_bg_hours, 24)).performScrollTo().performClick()
+        assertEquals(24, interval)
+        compose.onNodeWithText(ctx.getString(R.string.vc_bg_notify)).performScrollTo().performClick()
+        assertEquals(false, notify)
+        compose.onNodeWithText(ctx.getString(R.string.vc_bg_check)).performScrollTo().performClick()
+        assertEquals(false, enabled)
+    }
 }

@@ -72,8 +72,9 @@ class UpdateIntegrityTest {
     @Test
     fun `client verifies hash and blocks downgrade`() {
         val act = readProjectFile("android/app/src/main/java/com/linnaspro/app/VersionCheckActivity.kt")
-        assertTrue("download should verify sha256", act.contains("UpdateIntegrity.sha256Hex(out)"))
-        assertTrue("mismatch should delete the file", act.contains("R.string.vc_apk_hash_mismatch"))
+        val dl = readProjectFile("android/app/src/main/java/com/linnaspro/app/ui/version/UpdateDownloader.kt")
+        assertTrue("download should verify sha256", dl.contains("UpdateIntegrity.sha256Hex(out)"))
+        assertTrue("mismatch should delete the file", dl.contains("R.string.vc_apk_hash_mismatch") && dl.contains("out.delete()"))
         assertTrue("install should block downgrade", act.contains("expected.code <= ui.localCode"))
         assertTrue("downgrade should toast", act.contains("R.string.vc_apk_downgrade_blocked"))
 

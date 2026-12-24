@@ -6,7 +6,7 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import SettingsSection from './SettingsSection.vue'
 import { askConfirm } from '@/lib/confirm'
 import { lsGet, lsSet } from '@/lib/safeStorage'
-import { useUpdateStore } from '@/stores/update'
+import { useUpdateStore, type UpdateHistoryAction } from '@/stores/update'
 import { fmtSize } from '@/lib/format'
 import {
   applyServerUpdate,
@@ -146,6 +146,36 @@ const tokenUrl = 'https://github.com/settings/personal-access-tokens'
 
 const restBusy = computed(() => applying.value || rollingBack.value || restarting.value)
 
+const history = computed(() => updateStore.state.history)
+const lastResult = computed(() => updateStore.lastUpdateResult.value)
+
+function actionLabel(a: UpdateHistoryAction): string {
+  switch (a) {
+    case 'check':
+      return '检查更新'
+    case 'download':
+      return '下载更新包'
+    case 'apply':
+      return '应用更新'
+    case 'rollback':
+      return '回滚版本'
+    case 'cleanup':
+      return '清理旧包'
+    default:
+      return a
+  }
+}
+
+function fmtWhen(ts: number): string {
+  const d = new Date(ts)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+function clearHistory() {
+  updateStore.clearUpdateHistory()
+}
+
 async function check(manual = false) {
   if (loading.value) return
   loading.value = true
@@ -159,9 +189,23 @@ async function check(manual = false) {
     info.value = res
     downloadedName.value = ''
     updateStore.setInfo(res)
+    if (manual || res.hasUpdate || res.source === 'none') {
+      updateStore.recordUpdateHistory({
+        action: 'check',
+        ok: res.source !== 'none' || !res.message,
+        version: res.latestVersion || undefined,
+        detail: res.hasUpdate
+          ? `发现新版本 v${res.latestVersion}（${sourceLabel.value}）`
+          : res.source === 'none'
+            ? res.message || '未发现可用更新源'
+            : `当前已是最新版本 v${res.currentVersion}`,
+      })
+    }
   } catch (e) {
     if (!alive) return
-    error.value = e instanceof Error && e.message ? e.message : '检查更新失败，请稍后重试'
+    const msg = e instanceof Error && e.message ? e.message : '检查更新失败，请稍后重试'
+    error.value = msg
+    updateStore.recordUpdateHistory({ action: 'check', ok: false, detail: msg })
   } finally {
     firstLoad = false
     if (alive) {
@@ -229,11 +273,13 @@ async function runDownload() {
         resetSession()
         error.value =
           '当前浏览器环境无法计算 SHA-256，已取消保存以免拿到损坏的安装包。请改用 HTTPS 或 localhost 访问后重试。'
+        updateStore.recordUpdateHistory({ action: 'download', ok: false, version: v.latestVersion, detail: error.value })
         return
       }
       if (res.sha256 !== expected) {
         resetSession()
         error.value = '更新包 SHA-256 校验失败，未保存文件。请重新检查更新后再下载。'
+        updateStore.recordUpdateHistory({ action: 'download', ok: false, version: v.latestVersion, detail: error.value })
         return
       }
     }
@@ -243,6 +289,12 @@ async function runDownload() {
     paused.value = false
     downloading.value = false
     saveBlob(res.blob, name)
+    updateStore.recordUpdateHistory({
+      action: 'download',
+      ok: true,
+      version: v.latestVersion,
+      detail: `${expected ? 'SHA-256 校验通过，' : ''}已保存 ${name}（${fmtSize(res.bytes)}）`,
+    })
     if (v.applySupported) {
       notice.value = expected
         ? `SHA-256 校验通过，已开始保存 ${name}。可直接点击「应用到服务端并重启」自动完成升级，或手动替换 exe。`
@@ -268,6 +320,7 @@ async function runDownload() {
     }
     resetSession()
     error.value = e instanceof Error && e.message ? e.message : '下载失败，请稍后重试'
+    updateStore.recordUpdateHistory({ action: 'download', ok: false, version: v.latestVersion, detail: error.value })
   } finally {
     if (alive) downloading.value = false
   }
@@ -290,7 +343,7 @@ function cancelDownload() {
   notice.value = '已取消下载。'
 }
 
-async function waitRestart(prevVersion: string) {
+async function waitRestart(prevVersion: string, action: 'apply' | 'rollback') {
   if (restartTimer !== null) window.clearInterval(restartTimer)
   restarting.value = true
   let attempts = 0
@@ -314,6 +367,12 @@ async function waitRestart(prevVersion: string) {
         notice.value = changed
           ? `服务端已重启并升级到 v${h.version}，刷新页面即可使用新版本。`
           : '服务端已重启，刷新页面即可使用。'
+        updateStore.recordUpdateHistory({
+          action,
+          ok: true,
+          version: h.version || undefined,
+          detail: changed ? `服务端已重启并切换到 v${h.version}` : '服务端已重启',
+        })
       }
     } catch {
       sawDown = true
@@ -326,6 +385,7 @@ async function waitRestart(prevVersion: string) {
         applying.value = false
         rollingBack.value = false
         error.value = '等待服务端重启超时，请稍后手动刷新页面确认版本。'
+        updateStore.recordUpdateHistory({ action, ok: false, detail: error.value })
       }
     }
   }
@@ -349,11 +409,15 @@ async function applyUpdate() {
   try {
     const res = await applyServerUpdate(v.source, v.fileName)
     if (!alive) return
+    if (res && res.ok === false) {
+      throw new Error(res.message || '应用更新失败，请稍后重试')
+    }
     notice.value = res.message || '更新助手已启动，服务端即将重启…'
-    await waitRestart(prev)
+    await waitRestart(prev, 'apply')
   } catch (e) {
     applying.value = false
     error.value = e instanceof Error && e.message ? e.message : '应用更新失败，请稍后重试'
+    updateStore.recordUpdateHistory({ action: 'apply', ok: false, version: v.latestVersion, detail: error.value })
   }
 }
 
@@ -373,11 +437,15 @@ async function rollbackUpdate() {
   try {
     const res = await rollbackServerUpdate()
     if (!alive) return
+    if (res && res.ok === false) {
+      throw new Error(res.message || '回滚失败，请稍后重试')
+    }
     notice.value = res.message || '已启动回滚，服务端即将重启…'
-    await waitRestart(prev)
+    await waitRestart(prev, 'rollback')
   } catch (e) {
     rollingBack.value = false
     error.value = e instanceof Error && e.message ? e.message : '回滚失败，请稍后重试'
+    updateStore.recordUpdateHistory({ action: 'rollback', ok: false, version: info.value?.rollbackVersion, detail: error.value })
   }
 }
 
@@ -399,9 +467,15 @@ async function cleanupOld() {
     await check(false)
     if (!alive) return
     notice.value = msg
+    updateStore.recordUpdateHistory({
+      action: 'cleanup',
+      ok: res.ok !== false,
+      detail: `${msg}${res.removed?.length ? `（删除 ${res.removed.length} 个，释放 ${fmtSize(res.freed || 0)}）` : ''}`,
+    })
   } catch (e) {
     if (!alive) return
     error.value = e instanceof Error && e.message ? e.message : '清理失败，请稍后重试'
+    updateStore.recordUpdateHistory({ action: 'cleanup', ok: false, detail: error.value })
   } finally {
     if (alive) cleaning.value = false
   }
@@ -467,6 +541,18 @@ onBeforeUnmount(() => {
       <p v-if="info?.message" class="upd__msg" role="status">{{ info.message }}</p>
       <p v-if="error" class="upd__msg upd__msg--err" role="alert">{{ error }}</p>
       <p v-if="notice" class="upd__msg upd__msg--ok" role="status" data-testid="update-notice">{{ notice }}</p>
+
+      <div v-if="lastResult" class="upd__last" :class="{ 'is-err': !lastResult.ok }" data-testid="update-last-result">
+        <div class="upd__last-head">
+          <span class="upd__last-label">上次更新结果</span>
+          <span class="upd__last-state">
+            {{ actionLabel(lastResult.action) }}<template v-if="lastResult.version"> v{{ lastResult.version }}</template>
+            · {{ lastResult.ok ? '成功' : '失败' }}
+          </span>
+        </div>
+        <p v-if="lastResult.detail" class="upd__last-detail">{{ lastResult.detail }}</p>
+        <small class="upd__dim">{{ fmtWhen(lastResult.time) }}</small>
+      </div>
 
       <div v-if="showGuide" class="upd__guide" data-testid="update-permission-guide">
         <p class="upd__guide-title">GitHub 通道权限引导</p>
@@ -576,6 +662,41 @@ onBeforeUnmount(() => {
             清理旧更新包
           </LnBtn>
         </div>
+      </div>
+
+      <div class="upd__history" data-testid="update-history">
+        <div class="upd__history-head">
+          <span class="upd__history-title">更新记录</span>
+          <LnBtn
+            v-if="history.length"
+            variant="ghost"
+            size="sm"
+            data-testid="update-history-clear"
+            @click="clearHistory"
+          >
+            清空记录
+          </LnBtn>
+        </div>
+        <p v-if="!history.length" class="upd__dim">暂无记录。检查更新、下载、应用、回滚与清理都会记录在这里。</p>
+        <ul v-else class="upd__history-list">
+          <li
+            v-for="h in history"
+            :key="h.id"
+            class="upd__history-item"
+            :data-action="h.action"
+            :data-ok="h.ok ? '1' : '0'"
+          >
+            <span class="upd__history-dot" :class="h.ok ? 'is-ok' : 'is-err'" aria-hidden="true" />
+            <div class="upd__history-main">
+              <div class="upd__history-line">
+                <b>{{ actionLabel(h.action) }}<template v-if="h.version"> v{{ h.version }}</template></b>
+                <span class="upd__history-state" :class="h.ok ? 'is-ok' : 'is-err'">{{ h.ok ? '成功' : '失败' }}</span>
+                <time class="upd__history-time">{{ fmtWhen(h.time) }}</time>
+              </div>
+              <small v-if="h.detail" class="upd__history-detail">{{ h.detail }}</small>
+            </div>
+          </li>
+        </ul>
       </div>
     </div>
   </SettingsSection>
@@ -732,6 +853,103 @@ onBeforeUnmount(() => {
 }
 .upd__dim { font-size: var(--fs-caption); color: var(--l-text-dim); }
 .upd__actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.upd__last {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  background: var(--l-surface);
+  min-width: 0;
+}
+.upd__last.is-err {
+  border-color: var(--l-danger, #e5534b);
+  border-color: color-mix(in srgb, var(--l-danger, #e5534b) 40%, var(--l-outline));
+  background: var(--l-surface);
+  background: color-mix(in srgb, var(--l-danger, #e5534b) 7%, var(--l-surface));
+}
+.upd__last-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.upd__last-label { font-size: var(--fs-caption); font-weight: 600; color: var(--l-text-dim); }
+.upd__last-state { font-size: var(--fs-caption); font-weight: 600; color: var(--l-success); }
+.upd__last.is-err .upd__last-state { color: var(--l-danger, #e5534b); }
+.upd__last-detail {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: 1.55;
+  color: var(--l-text);
+  word-break: break-word;
+}
+.upd__history {
+  border-top: var(--stroke) solid var(--l-outline);
+  padding-top: var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.upd__history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.upd__history-title { font-size: var(--fs-caption); font-weight: 600; color: var(--l-text); }
+.upd__history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 230px;
+  overflow: auto;
+}
+.upd__history-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: var(--stroke) solid var(--l-outline);
+  border-top: var(--stroke) solid color-mix(in srgb, var(--l-outline) 45%, transparent);
+  min-width: 0;
+}
+.upd__history-item:first-child { border-top: 0; }
+.upd__history-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex: none;
+  background: var(--l-text-dim);
+}
+.upd__history-dot.is-ok { background: var(--l-success); }
+.upd__history-dot.is-err { background: var(--l-danger, #e5534b); }
+.upd__history-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.upd__history-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--fs-caption);
+  line-height: 1.45;
+  color: var(--l-text);
+}
+.upd__history-line b { font-weight: 600; }
+.upd__history-state { font-size: var(--fs-xs); font-weight: 600; color: var(--l-success); }
+.upd__history-state.is-err { color: var(--l-danger, #e5534b); }
+.upd__history-time { margin-left: auto; font-size: var(--fs-xs); color: var(--l-text-dim); white-space: nowrap; }
+.upd__history-detail {
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--l-text-dim);
+  word-break: break-word;
+}
 @media (max-width: 720px) {
   .upd__state { flex-wrap: wrap; }
   .upd__badge { margin-left: 18px; }

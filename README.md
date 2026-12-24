@@ -309,11 +309,18 @@ LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `us
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | **2.0.76** | `server/config.go` 的 `const Version` |
-| Android 客户端 | **2.4.156**（`versionCode` 367） | `android/app/build.gradle.kts` |
-| Web 管理端 | **2.5.133** | `web/package.json` 的 `version` |
+| Windows 服务端 | **2.0.77** | `server/config.go` 的 `const Version` |
+| Android 客户端 | **2.4.157**（`versionCode` 368） | `android/app/build.gradle.kts` |
+| Web 管理端 | **2.5.134** | `web/package.json` 的 `version` |
 
-三个组件独立演进，版本号互不推算。最近一轮（2.0.76 / 2.5.133 / 2.4.156）的主要变化：
+三个组件独立演进，版本号互不推算。最近一轮（2.0.77 / 2.5.134 / 2.4.157）的主要变化：
+
+- **Android 更新包断点续传**：下载中可暂停 / 继续 / 取消，保留 `.part` 并用 `Range` 从断点恢复（206 追加、200 自动重下、416 清分片重下），同时修复下载速度一直显示 `—`。
+- **Android 后台更新检查设置**：可开关自动检查、选择 6 / 12 / 24 / 72 小时频率、仅 Wi-Fi 检查、发现新版本是否通知，修改后立即重新排期。
+- **Web 更新历史与上次结果**：持久化最近 20 条检查 / 下载 / 应用 / 回滚 / 清理记录，展示「上次更新结果」与失败原因，可一键清空。
+- **Web 大更新包下载内存优化**：增量 SHA-256 随分片计算 + 分块 `Blob` 直接拼装，不再合并整包字节，非安全上下文也可校验。
+
+此前一轮（2.0.76 / 2.5.133 / 2.4.156）的主要变化：
 
 - **修复自更新助手不执行**：根因是写入 `update/apply-update.ps1` 时未带 UTF-8 BOM（Windows PowerShell 5.1 按 ANSI 解码，中文字节吞换行导致脚本语法错误静默退出），现改为 UTF-8 with BOM；助手同时改用 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` 启动、替换 exe 带重试并在异常时拉起服务，2.0.76 起自动更新与回滚可正常完成，从 2.0.74 首次升级需手动替换一次 exe。
 - **更新签名默认生效**：官方发布包默认内置更新验签公钥并自动生成 `.sig` 资产；`LINNAS_UPDATE_PUBKEY` 仍可覆盖，自更新前校验版本、SHA-256 与 Ed25519 签名。

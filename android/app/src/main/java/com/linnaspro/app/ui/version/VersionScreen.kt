@@ -3,6 +3,7 @@ package com.linnaspro.app.ui.version
 import androidx.compose.runtime.mutableLongStateOf
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,9 +37,10 @@ import com.linnaspro.app.ui.common.SubColumn
 import com.linnaspro.app.ui.common.SubKV
 import com.linnaspro.app.ui.common.SubNote
 import com.linnaspro.app.ui.common.SubSection
+import com.linnaspro.app.ui.common.SubSwitch
 
-/** 检查更新页的四态。 */
-internal enum class VersionPhase { IDLE, CHECKING, AVAILABLE, DOWNLOADING, UP_TO_DATE, ERROR }
+/** 检查更新页的状态。 */
+internal enum class VersionPhase { IDLE, CHECKING, AVAILABLE, DOWNLOADING, PAUSED, UP_TO_DATE, ERROR }
 
 /** 服务端 `/api/app/version` 描述的一版可安装包。 */
 internal data class ServerVer(
@@ -72,6 +75,11 @@ internal class VersionUiState {
     /** GitHub 通道权限不足时的引导文案与设置页链接;空串表示不显示引导。 */
     var guideLine by mutableStateOf("")
     var guideUrl by mutableStateOf("")
+    /** 后台更新检查设置（由 UpdateSettingsStore 读写）。 */
+    var bgEnabled by mutableStateOf(true)
+    var bgIntervalHours by mutableIntStateOf(12)
+    var bgWifiOnly by mutableStateOf(false)
+    var bgNotify by mutableStateOf(true)
 }
 
 /** 按版本名比较形如 2.4.154 的语义版本;解析失败时返回 0。 */
@@ -108,6 +116,13 @@ internal fun VersionScreen(
     onOpenWeb: () -> Unit,
     onCopyLink: () -> Unit,
     onOpenGuide: () -> Unit = {},
+    onPauseDownload: () -> Unit = {},
+    onResumeDownload: () -> Unit = {},
+    onCancelDownload: () -> Unit = {},
+    onBgEnabledChange: (Boolean) -> Unit = {},
+    onBgIntervalChange: (Int) -> Unit = {},
+    onBgWifiOnlyChange: (Boolean) -> Unit = {},
+    onBgNotifyChange: (Boolean) -> Unit = {},
 ) {
     SubColumn {
         val ph = ui.phase
@@ -161,17 +176,35 @@ internal fun VersionScreen(
             }
 
             VersionPhase.DOWNLOADING -> {
-                val p = ui.progress
-                val colors = LocalLinNasColors.current
-                if (p != null) {
-                    LinearProgressIndicator(
-                        progress = { p },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                        color = colors.primary,
-                        trackColor = colors.surfaceHigh,
-                    )
-                }
+                DownloadProgress(ui.progress)
                 SubNote(ui.statusLine)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        SubAction(stringResource(R.string.vc_pause_download), onClick = onPauseDownload)
+                    }
+                    Box(Modifier.weight(1f)) {
+                        SubAction(stringResource(R.string.vc_cancel_download), onClick = onCancelDownload)
+                    }
+                }
+            }
+
+            VersionPhase.PAUSED -> {
+                DownloadProgress(ui.progress)
+                SubNote(ui.statusLine)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        SubAction(stringResource(R.string.vc_resume_download), primary = true, onClick = onResumeDownload)
+                    }
+                    Box(Modifier.weight(1f)) {
+                        SubAction(stringResource(R.string.vc_cancel_download), onClick = onCancelDownload)
+                    }
+                }
             }
 
             VersionPhase.UP_TO_DATE -> SubNote(ui.statusLine)
@@ -188,6 +221,39 @@ internal fun VersionScreen(
                 if (ui.guideUrl.isNotBlank()) {
                     SubAction(stringResource(R.string.vc_open_github_settings), onClick = onOpenGuide)
                 }
+            }
+        }
+        SubSection(stringResource(R.string.vc_bg_title))
+        SubCard {
+            SubSwitch(
+                title = stringResource(R.string.vc_bg_check),
+                subtitle = stringResource(R.string.vc_bg_check_sub),
+                checked = ui.bgEnabled,
+                onCheckedChange = onBgEnabledChange,
+            )
+            if (ui.bgEnabled) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                    Text(
+                        text = stringResource(R.string.vc_bg_interval),
+                        fontSize = LinNasType.BODY_SMALL.sp,
+                        color = LocalLinNasColors.current.text,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    IntervalChips(selected = ui.bgIntervalHours, onSelect = onBgIntervalChange)
+                }
+                SubSwitch(
+                    title = stringResource(R.string.vc_bg_wifi),
+                    subtitle = stringResource(R.string.vc_bg_wifi_sub),
+                    checked = ui.bgWifiOnly,
+                    onCheckedChange = onBgWifiOnlyChange,
+                )
+                SubSwitch(
+                    title = stringResource(R.string.vc_bg_notify),
+                    subtitle = stringResource(R.string.vc_bg_notify_sub),
+                    checked = ui.bgNotify,
+                    onCheckedChange = onBgNotifyChange,
+                )
             }
         }
         SubSection(stringResource(R.string.vc_changelog))
@@ -252,6 +318,43 @@ internal fun pointsOf(v: ServerVer): List<String> {
         .filter { it.isNotBlank() && !it.matches(Regex("LinNasPro Android [\\d.]+")) }
     if (fromNotes.isNotEmpty()) return fromNotes
     return v.history.firstOrNull { it.first == v.name }?.second.orEmpty()
+}
+
+@Composable
+private fun DownloadProgress(progress: Float?) {
+    val p = progress ?: return
+    val colors = LocalLinNasColors.current
+    LinearProgressIndicator(
+        progress = { p },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        color = colors.primary,
+        trackColor = colors.surfaceHigh,
+    )
+}
+
+@Composable
+private fun IntervalChips(selected: Int, onSelect: (Int) -> Unit) {
+    val colors = LocalLinNasColors.current
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        UPDATE_INTERVAL_OPTIONS.forEach { hours ->
+            val active = hours == selected
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (active) colors.primary.copy(alpha = 0.18f) else colors.surfaceHigh)
+                    .clickable { onSelect(hours) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.vc_bg_hours, hours),
+                    fontSize = LinNasType.CAPTION.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (active) colors.primary else colors.textDim,
+                )
+            }
+        }
+    }
 }
 
 /** 待更新版本的醒目临时日志:更新前只在这里提醒,装完即并入下方正式日志。 */

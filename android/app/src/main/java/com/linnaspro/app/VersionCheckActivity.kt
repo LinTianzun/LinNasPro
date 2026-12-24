@@ -2,6 +2,10 @@ package com.linnaspro.app
 
 import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.ui.version.VersionPhase
+import com.linnaspro.app.ui.version.UpdateCheckConfig
+import com.linnaspro.app.ui.version.UpdateDownloadController
+import com.linnaspro.app.ui.version.UpdateSettingsStore
+import com.linnaspro.app.ui.version.normalizeUpdateConfig
 import com.linnaspro.app.ui.version.isRemoteNewer
 import com.linnaspro.app.ui.version.ApkSigner
 import com.linnaspro.app.ui.version.isGithubPermissionHint
@@ -32,7 +36,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
-import java.io.FileOutputStream
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import com.linnaspro.app.ui.common.SubSection
@@ -89,6 +92,26 @@ class VersionCheckActivity : ScreenScaffold() {
     /** 待安装的 APK:用户去「未知来源」设置页授权后,回到本页自动重试安装一次。 */
     private var pendingInstallFile: File? = null
 
+    /** 下载控制器：暂停/继续（断点续传）/取消，下载完成后回调安装。 */
+    private val downloader: UpdateDownloadController by lazy {
+        UpdateDownloadController(
+            ctx = applicationContext,
+            scope = lifecycleScope,
+            http = http,
+            ui = ui,
+            updateDir = { updateDir() },
+            token = { ServerConfig.sessionToken.ifBlank { ServerConfig.token } },
+            localName = { ui.localName },
+            localCode = { ui.localCode },
+            onDownloaded = { file, ver -> installApk(file, ver, null) },
+        )
+    }
+
+    override fun onDestroy() {
+        downloader.detach()
+        super.onDestroy()
+    }
+
     /**
      * 为什么用 ActivityResultLauncher 而不是 onResume:
      * 「安装未知来源应用」只能由用户在系统设置页手动开启,代码无法直接授予。
@@ -140,10 +163,17 @@ class VersionCheckActivity : ScreenScaffold() {
                 apkDirectUrl = apkDirectUrl(),
                 onCheck = { checkUpdate() },
                 onShare = { shareApk() },
-                onDownload = { downloadUpdate(it) },
+                onDownload = { downloader.start(it) },
                 onOpenWeb = { openWebUpdate() },
                 onCopyLink = { copyDirectLink() },
                 onOpenGuide = { openGuide() },
+                onPauseDownload = { downloader.pause() },
+                onResumeDownload = { downloader.resume() },
+                onCancelDownload = { downloader.cancel() },
+                onBgEnabledChange = { enabled -> setBgConfig { it.copy(enabled = enabled) } },
+                onBgIntervalChange = { hours -> setBgConfig { it.copy(intervalHours = hours) } },
+                onBgWifiOnlyChange = { wifiOnly -> setBgConfig { it.copy(wifiOnly = wifiOnly) } },
+                onBgNotifyChange = { notify -> setBgConfig { it.copy(notify = notify) } },
             )
         }
         UpdateCheckWorker.dismiss(this)
@@ -156,6 +186,11 @@ class VersionCheckActivity : ScreenScaffold() {
             ui.localLine = local.first
             ui.localCode = local.second
             ui.localName = localNameOf(local.first)
+            val cfg = UpdateSettingsStore.load()
+            ui.bgEnabled = cfg.enabled
+            ui.bgIntervalHours = cfg.intervalHours
+            ui.bgWifiOnly = cfg.wifiOnly
+            ui.bgNotify = cfg.notify
             val serverVersion = try {
                 withContext(Dispatchers.IO) { client.version() }
             } catch (_: Exception) {
@@ -292,35 +327,16 @@ class VersionCheckActivity : ScreenScaffold() {
         }
     }
 
-    /**
-     * v1.8.1:应用内下载更新包 —— 不跳浏览器。
-     * 进度与速度实时显示,下载完直接调起系统安装器。
-     */
-    private fun downloadUpdate(ver: com.linnaspro.app.ui.version.ServerVer) {
-        ui.phase = VersionPhase.DOWNLOADING
-        ui.progress = null
-        ui.statusLine = getString(R.string.vc_prepare_download)
-        lifecycleScope.launch {
-            val speed = SpeedMeter()
-            try {
-                val file = withContext(Dispatchers.IO) {
-                    downloadApk(ver, speed) { p, _ ->
-                        ui.progress = if (p > 0) p / 100f else null
-                        ui.statusLine = if (p > 0) {
-                            getString(R.string.vc_downloaded_pct, p, SpeedMeter.format(speed.latest()))
-                        } else {
-                            getString(R.string.vc_downloaded, SpeedMeter.format(speed.latest()))
-                        }
-                    }
-                }
-                ui.statusLine = getString(R.string.vc_download_done, file.name, file.length() / 1024 / 1024)
-                installApk(file, ver, null)
-            } catch (e: Exception) {
-                ui.statusLine = getString(R.string.vc_download_failed, ErrorText.friendlyText(applicationContext, e, R.string.vc_unknown))
-                ui.errorLine = ui.statusLine
-                ui.phase = VersionPhase.ERROR
-            }
-        }
+    /** 更新后台检查设置并即时重排周期任务（频率 / 仅 Wi-Fi / 开关变化时）。 */
+    private fun setBgConfig(change: (UpdateCheckConfig) -> UpdateCheckConfig) {
+        val old = UpdateSettingsStore.load()
+        val next = normalizeUpdateConfig(change(old))
+        UpdateSettingsStore.save(next)
+        ui.bgEnabled = next.enabled
+        ui.bgIntervalHours = next.intervalHours
+        ui.bgWifiOnly = next.wifiOnly
+        ui.bgNotify = next.notify
+        if (UpdateCheckWorker.shouldReschedule(old, next)) UpdateCheckWorker.reschedule(this)
     }
 
     /** 授权分享用的临时目录:FileProvider 只暴露 cacheDir 下的 share/ 与 update/(见 res/xml/file_paths.xml)。 */
@@ -369,54 +385,6 @@ class VersionCheckActivity : ScreenScaffold() {
         }
     } catch (_: Exception) {
         null
-    }
-
-    private fun downloadApk(ver: com.linnaspro.app.ui.version.ServerVer, speed: SpeedMeter, onProgress: (Int, Long) -> Unit): File {
-        // B7 起令牌不再拼进 URL,下载同样要走 X-Token 头;漏掉这里会在 /api/app/apk 上拿到 401
-        // (2.0.0 的内测反馈即此问题:能查到新版本,下载却报 "HTTP 401")。
-        val token = ServerConfig.sessionToken.ifBlank { ServerConfig.token }
-        val req = Request.Builder().url(ver.url).get().apply {
-            if (token.isNotBlank()) header("X-Token", token)
-        }.build()
-        http.newCall(req).execute().use { resp ->
-            if (resp.code == 401) throw ApiException(getString(R.string.vc_session_expired))
-            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
-            val body = resp.body ?: throw IllegalStateException(getString(R.string.vc_empty_response))
-            val total = body.contentLength()
-            // 文件名按版本唯一化:不同版本落到不同文件,避免安装器/PackageInstaller 复用同一 content URI 对应的旧包。
-            val out = File(updateDir(), "linnaspro-update-${ver.code}-${safeName(ver.name)}.apk")
-            // 顺势清掉其它历史更新包(排除本次目标),防止旧包残留被安装器再次复用。
-            cleanCachedUpdateApks(except = out)
-            if (out.exists()) out.delete()
-            var received = 0L
-            var lastPct = -1
-            val buf = ByteArray(128 * 1024)
-            body.byteStream().use { input ->
-                FileOutputStream(out).use { output ->
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        output.write(buf, 0, n)
-                        received += n
-                        val pct = if (total > 0) ((received * 100) / total).toInt() else 0
-                        if (pct != lastPct) {
-                            lastPct = pct
-                            onProgress(pct, total)
-                        }
-                    }
-                }
-            }
-            if (total > 0 && received != total) throw IllegalStateException(getString(R.string.vc_incomplete))
-            // B16 #13:清单给了 sha256 就必须逐字节对上 —— 防错误页、防半包、防传输中被替换。
-            if (ver.sha256.isNotBlank()) {
-                val actual = UpdateIntegrity.sha256Hex(out)
-                if (!UpdateIntegrity.matches(ver.sha256, actual)) {
-                    out.delete()
-                    throw IllegalStateException(getString(R.string.vc_apk_hash_mismatch))
-                }
-            }
-            return out
-        }
     }
 
     /**

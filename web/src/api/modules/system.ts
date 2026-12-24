@@ -1,5 +1,6 @@
 // 系统 / 存储库相关接口(P0 所需最小集)。
 import { api, ApiError, authHeaders } from '../client'
+import { Sha256 } from '../../lib/sha256'
 
 export interface HealthInfo {
   ok: boolean
@@ -281,6 +282,8 @@ export async function downloadServerUpdate(
 
   const total = Number(res.headers.get('Content-Length') || 0)
   const chunks: Uint8Array[] = []
+  // 边收边算 SHA-256，避免把整包再合并/拷贝一份去做 subtle.digest。
+  const hasher = new Sha256()
   let loaded = 0
   if (res.body) {
     const reader = res.body.getReader()
@@ -289,6 +292,7 @@ export async function downloadServerUpdate(
       if (done) break
       if (value && value.length > 0) {
         chunks.push(value)
+        hasher.update(value)
         loaded += value.length
         onProgress?.(loaded, total)
       }
@@ -296,27 +300,11 @@ export async function downloadServerUpdate(
   } else {
     const buf = new Uint8Array(await res.arrayBuffer())
     chunks.push(buf)
+    hasher.update(buf)
     loaded = buf.length
     onProgress?.(loaded, total)
   }
-  const merged = new Uint8Array(loaded)
-  let offset = 0
-  for (const c of chunks) {
-    merged.set(c, offset)
-    offset += c.length
-  }
-
-  let sha256 = ''
-  try {
-    if (globalThis.crypto?.subtle) {
-      const digest = await crypto.subtle.digest('SHA-256', merged)
-      sha256 = Array.from(new Uint8Array(digest))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('')
-    }
-  } catch {
-    /* 非安全上下文没有 subtle 时留空，由调用方在清单有校验值时拦下 */
-  }
+  const sha256 = hasher.digestHex()
 
   let fileName = 'linNasPro-server.exe'
   const cd = res.headers.get('Content-Disposition') || ''
@@ -328,7 +316,8 @@ export async function downloadServerUpdate(
       /* 保留默认文件名 */
     }
   }
-  const blob = new Blob([merged], { type: 'application/vnd.microsoft.portable-executable' })
+  // Blob 直接持有分块数组（浏览器按引用拼装，不复制整包）。
+  const blob = new Blob(chunks as BlobPart[], { type: 'application/vnd.microsoft.portable-executable' })
   return { blob, fileName, sha256, bytes: loaded }
 }
 
@@ -352,8 +341,10 @@ export class ServerUpdateDownloadSession {
   private paused = false
   private cancelled = false
   private running = false
-  private ctrl: AbortController | null = null
+  private abortCtrl: AbortController | null = null
   private fileName = 'linNasPro-server.exe'
+  /** 增量摘要：随分片到达计算，完成后无需再合并整包。 */
+  private hasher = new Sha256()
 
   constructor(
     private readonly url: string,
@@ -379,14 +370,15 @@ export class ServerUpdateDownloadSession {
   pause(): void {
     if (!this.running) return
     this.paused = true
-    this.ctrl?.abort()
+    this.abortCtrl?.abort()
   }
 
   cancel(): void {
     this.cancelled = true
     this.paused = false
-    this.ctrl?.abort()
+    this.abortCtrl?.abort()
     this.chunks = []
+    this.hasher = new Sha256()
     this.loaded = 0
     this.total = 0
   }
@@ -420,20 +412,10 @@ export class ServerUpdateDownloadSession {
     return msg
   }
 
-  private mergeChunks(): Uint8Array {
-    const merged = new Uint8Array(this.loaded)
-    let offset = 0
-    for (const c of this.chunks) {
-      merged.set(c, offset)
-      offset += c.length
-    }
-    return merged
-  }
-
   private async runOnce(): Promise<ServerUpdateDownload> {
     this.running = true
     const ctrl = new AbortController()
-    this.ctrl = ctrl
+    this.abortCtrl = ctrl
     try {
       const headers: Record<string, string> = { ...authHeaders(), Accept: 'application/octet-stream' }
       const offset = this.loaded
@@ -449,6 +431,7 @@ export class ServerUpdateDownloadSession {
       if (res.status === 416 && offset > 0) {
         // 断点超出服务端文件范围（文件被替换等）：清空进度，交给上层提示重新下载。
         this.chunks = []
+        this.hasher = new Sha256()
         this.loaded = 0
         this.total = 0
         throw new ApiError(416, '续传断点已失效，请重新下载更新包')
@@ -459,6 +442,7 @@ export class ServerUpdateDownloadSession {
       if (offset > 0 && res.status === 200) {
         // 服务端未支持 Range：丢弃已收字节，从头开始。
         this.chunks = []
+        this.hasher = new Sha256()
         this.loaded = 0
       }
       const clen = Number(res.headers.get('Content-Length') || 0)
@@ -486,6 +470,7 @@ export class ServerUpdateDownloadSession {
             if (done) break
             if (value && value.length > 0) {
               this.chunks.push(value)
+              this.hasher.update(value)
               this.loaded += value.length
               this.onProgress?.(this.loaded, this.total, resumed)
             }
@@ -498,27 +483,18 @@ export class ServerUpdateDownloadSession {
         const buf = new Uint8Array(await res.arrayBuffer())
         if (buf.length > 0) {
           this.chunks.push(buf)
+          this.hasher.update(buf)
           this.loaded += buf.length
           this.onProgress?.(this.loaded, this.total, resumed)
         }
       }
 
-      const merged = this.mergeChunks()
-      let sha256 = ''
-      try {
-        if (globalThis.crypto?.subtle) {
-          const digest = await crypto.subtle.digest('SHA-256', merged)
-          sha256 = Array.from(new Uint8Array(digest))
-            .map((b) => b.toString(16).padStart(2, '0'))
-            .join('')
-        }
-      } catch {
-        /* 非安全上下文没有 subtle 时留空 */
-      }
-      const blob = new Blob([merged], { type: 'application/vnd.microsoft.portable-executable' })
+      const sha256 = this.hasher.digestHex()
+      // 分块直接交给 Blob（按引用拼装），不再合并复制一份整包字节。
+      const blob = new Blob(this.chunks as BlobPart[], { type: 'application/vnd.microsoft.portable-executable' })
       return { blob, fileName: this.fileName, sha256, bytes: this.loaded }
     } finally {
-      this.ctrl = null
+      this.abortCtrl = null
       this.running = false
     }
   }

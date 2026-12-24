@@ -105,13 +105,14 @@ class TokenUrlTest {
      */
     @Test
     fun 更新包下载走XToken请求头() {
-        val src = read("VersionCheckActivity.kt")
-        val start = src.indexOf("private fun downloadApk(")
-        assertTrue("找不到 downloadApk", start >= 0)
-        val end = src.indexOf("\n    }", start).let { if (it < 0) src.length else it }
-        val body = src.substring(start, end)
-        assertTrue("downloadApk 未附加 X-Token 头", body.contains("header(\"X-Token\", token)"))
-        assertTrue("downloadApk 未在 401 时给出会话失效提示", body.contains("R.string.vc_session_expired"))
+        // 下载逻辑已抽到 ui/version/UpdateDownloader.kt（分段续传），断言跟到新文件继续钉死。
+        val src = read("ui/version/UpdateDownloader.kt")
+        val start = src.indexOf("private fun fetchToPart(")
+        assertTrue("找不到 fetchToPart", start >= 0)
+        val body = src.substring(start)
+        assertTrue("下载请求未附加 X-Token 头", body.contains("header(\"X-Token\", token)"))
+        assertTrue("下载未在 401 时给出会话失效提示", body.contains("R.string.vc_session_expired"))
+        assertTrue("下载不应把令牌拼进 URL", !body.contains("\"?token=\""))
     }
 
 }

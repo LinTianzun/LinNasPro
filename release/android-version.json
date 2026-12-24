@@ -1,19 +1,30 @@
 {
-    "versionName":  "2.4.156",
-    "versionCode":  367,
-    "file":  "linNasPro-2.4.156-release.apk",
-    "sha256":  "cddf54e06f5e17bec994912ed5386f9c91116f09886fd7128a7982053fe52929",
-    "notes":  "**更新包签名开箱即用**：`scripts/release.ps1` 在存在 `release/update-signing.key`（或 `LINNAS_UPDATE_SIGNING_KEY`）时推导 Ed25519 公钥并通过 `-ldflags -X main.updateBuiltinPubkey=...` 内置进服务端 exe；发布包默认即可校验官方更新包签名，`LINNAS_UPDATE_PUBKEY` 仍可覆盖。`server/tools/signupdate` 新增 `-pubkey` 仅打印公钥（不输出私钥），发布流程自动生成 `.sig` 资产。\n**更新失败自动回滚**：自更新助手在替换并重启新版后轮询 `/api/health` 与期望版本号 45 秒；若新进程退出、端口不通或版本不符，自动停止新进程、恢复 `.bak` 并重启旧版，写入 `update/auto-rollback.txt` 标记，旧版启动后不再误报「可回滚」。手动回滚不触发二次自动回滚。\n**灰度 / 分批发布**：GitHub Release 正文写入 `\u003c!-- rollout: 30 --\u003e` 表示仅向 30% 设备推送（正式通道生效，`beta` 抢先通道始终全量，`LINNAS_UPDATE_ROLLOUT_FORCE=1` 可强制命中）；设备分桶由主机名 + 仓库稳定哈希得到，`/api/app/server-version` 返回 `rolloutPercent/rolloutBucket/rolloutEligible` 并在未命中时给出可读说明。\n**Android EPUB 内嵌图片**：`docRead` 对 EPUB 自动带 `assets=1`；浏览/阅读器「小说阅读空间」滚动模式与横竖分页模式渲染 `[[img:\u003cassetID\u003e]]` 占位为自适应图片块（`LinNasProClient.getBytes` 带 `X-Token` 请求 `/api/media/doc/asset`，`BitmapFactory` 解码 + 24 张 LRU 内存缓存与主题化边框/占位/失败提示），听书跳过图片段并顺延到下一段正文。\n**CI / 发布门禁**：`ci.yml` 的 Windows 服务端构建补 `-H windowsgui`，Android 单测步骤增加 `:app:lintDebug`；`release.yml` 支持从 `UPDATE_SIGNING_KEY` / `LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` secrets 注入签名、内置公钥与反馈配置，并在上传前删除临时私钥。\n**测试与验证**：新增服务端灰度解析/分桶、内置公钥回退、助手自动回滚脚本断言；Android 新增 `EpubImageMarkersTest`。完成隔离实例对公开 GitHub Release 的真实自更新（apply → 健康检查 → 回滚）回归。",
+    "versionName":  "2.4.157",
+    "versionCode":  368,
+    "file":  "linNasPro-2.4.157-release.apk",
+    "sha256":  "c5be023b7b730cd53f63654958ac7e68fb454b54eb3cef70e432f8821f349eb7",
+    "notes":  "**Android 更新包断点续传**：下载更新包时保留 `.part` 分片，暂停/失败后继续下载会带 `Range: bytes=\u003c已收\u003e-` 续传（服务端本地 APK 走 `ServeContent`、GitHub 代理透传单段 Range，206 追加、200 自动归零重下、416 断点失效清分片重下）；新增 `ui/version/UpdateDownloader.kt` 与 `UpdateDownloadController.kt`，检查更新页提供「暂停下载 / 继续下载 / 取消下载」，暂停保留分片、取消删除分片，页面销毁中止请求但保留断点；同时修复下载速度一直显示 `—`（此前未调用 `SpeedMeter.update`）。\n**Android 后台更新检查设置**：检查更新页新增「后台更新检查」卡片——自动检查总开关、检查频率（6 / 12 / 24 / 72 小时）、仅 Wi-Fi 下检查、发现新版本时通知；`ui/version/UpdateSettings.kt` 持久化配置，`UpdateCheckWorker` 按设置生成周期任务与网络约束（仅 Wi-Fi 用 `NetworkType.UNMETERED`），开关 / 频率 / 仅 Wi-Fi 变化时取消旧任务重新排期；修复 `LinNasApp` 中 `Prefs.init` 晚于 `UpdateCheckWorker.schedule` 导致启动首次读取不到设置的问题；`SubSwitch` 支持整行点击切换。\n**Web 更新历史与上次结果**：`stores/update.ts` 持久化最多 20 条更新记录（检查 / 下载 / 应用 / 回滚 / 清理，含版本、成功与否、失败原因与时间）；检查更新面板新增「上次更新结果」与可清空的「更新记录」列表；应用 / 回滚接口返回 `ok=false` 时按失败处理并记录原因；同步调整 `settings.spec.ts` 更新相关断言改用 `data-testid`，避免与历史详情文本重复命中。\n**Web 大更新包下载内存优化**：新增 `lib/sha256.ts` 纯 TS 增量 SHA-256，`downloadServerUpdate` 与 `ServerUpdateDownloadSession` 在接收分片时边收边算摘要，并直接把分块数组交给 `Blob` 拼装——去掉整包 `merged` 字节拷贝与 `crypto.subtle.digest` 的二次内存占用，且在非安全上下文（无 `subtle`）也能计算校验值。\n**测试与验证**：Go `go vet ./...` 与全量测试通过；Web Vitest 142 个文件 1095 项、ESLint、`npm run build` / `build:embed`、Playwright `settings.spec.ts` 15 项通过；Android 全量单测 1321 项与 `:app:lintDebug`（0 error / 0 warning）通过；新增 `UpdateDownloaderTest`（续传决策 / Content-Range / 文件名 / 频率归一化 / 重排条件）、`sha256.test.ts`、`updateHistory.test.ts` 与版本页暂停 / 设置交互测试，并同步更新 `TokenUrlTest` / `UpdateIntegrityTest` 守卫到新的下载器文件。",
     "history":  [
+                    {
+                        "version":  "2.4.157",
+                        "notes":  [
+                                      "**Android 更新包断点续传**：下载更新包时保留 `.part` 分片，暂停/失败后继续下载会带 `Range: bytes=\u003c已收\u003e-` 续传（服务端本地 APK 走 `ServeContent`、GitHub 代理透传单段 Range，206 追加、200 自动归零重下、416 断点失效清分片重下）；新增 `ui/version/UpdateDownloader.kt` 与 `UpdateDownloadController.kt`，检查更新页提供「暂停下载 / 继续下载 / 取消下载」，暂停保留分片、取消删除分片，页面销毁中止请求但保留断点；同时修复下载速度一直显示 `—`（此前未调用 `SpeedMeter.update`）。",
+                                      "**Android 后台更新检查设置**：检查更新页新增「后台更新检查」卡片——自动检查总开关、检查频率（6 / 12 / 24 / 72 小时）、仅 Wi-Fi 下检查、发现新版本时通知；`ui/version/UpdateSettings.kt` 持久化配置，`UpdateCheckWorker` 按设置生成周期任务与网络约束（仅 Wi-Fi 用 `NetworkType.UNMETERED`），开关 / 频率 / 仅 Wi-Fi 变化时取消旧任务重新排期；修复 `LinNasApp` 中 `Prefs.init` 晚于 `UpdateCheckWorker.schedule` 导致启动首次读取不到设置的问题；`SubSwitch` 支持整行点击切换。",
+                                      "**Web 更新历史与上次结果**：`stores/update.ts` 持久化最多 20 条更新记录（检查 / 下载 / 应用 / 回滚 / 清理，含版本、成功与否、失败原因与时间）；检查更新面板新增「上次更新结果」与可清空的「更新记录」列表；应用 / 回滚接口返回 `ok=false` 时按失败处理并记录原因；同步调整 `settings.spec.ts` 更新相关断言改用 `data-testid`，避免与历史详情文本重复命中。",
+                                      "**Web 大更新包下载内存优化**：新增 `lib/sha256.ts` 纯 TS 增量 SHA-256，`downloadServerUpdate` 与 `ServerUpdateDownloadSession` 在接收分片时边收边算摘要，并直接把分块数组交给 `Blob` 拼装——去掉整包 `merged` 字节拷贝与 `crypto.subtle.digest` 的二次内存占用，且在非安全上下文（无 `subtle`）也能计算校验值。",
+                                      "**测试与验证**：Go `go vet ./...` 与全量测试通过；Web Vitest 142 个文件 1095 项、ESLint、`npm run build` / `build:embed`、Playwright `settings.spec.ts` 15 项通过；Android 全量单测 1321 项与 `:app:lintDebug`（0 error / 0 warning）通过；新增 `UpdateDownloaderTest`（续传决策 / Content-Range / 文件名 / 频率归一化 / 重排条件）、`sha256.test.ts`、`updateHistory.test.ts` 与版本页暂停 / 设置交互测试，并同步更新 `TokenUrlTest` / `UpdateIntegrityTest` 守卫到新的下载器文件。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.156",
                         "notes":  [
+                                      "**修复自更新助手不执行（2.0.76）**：根因是写入 `update/apply-update.ps1` 时未带 UTF-8 BOM——Windows PowerShell 5.1 会把无 BOM 的 `.ps1` 按系统 ANSI（中文环境 GBK）解码，UTF-8 中文字节吞掉后续换行导致脚本语法错误、助手静默退出，表现为 apply 后服务端已退出但 exe 未被替换；现改为 UTF-8 with BOM 写入并新增单测锁定。同时助手改用 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` 启动（不再使用会让无控制台 PowerShell 5.1 静默退出的 `DETACHED_PROCESS`），替换 exe 改为带重试的 `Replace-File`（容忍进程退出瞬间的文件锁），并在替换/回滚异常时自动拉起当前 target，避免服务失联。从 2.0.74 首次升级需手动替换一次 exe，2.0.76 起自动更新/回滚可正常使用。",
                                       "**更新包签名开箱即用**：`scripts/release.ps1` 在存在 `release/update-signing.key`（或 `LINNAS_UPDATE_SIGNING_KEY`）时推导 Ed25519 公钥并通过 `-ldflags -X main.updateBuiltinPubkey=...` 内置进服务端 exe；发布包默认即可校验官方更新包签名，`LINNAS_UPDATE_PUBKEY` 仍可覆盖。`server/tools/signupdate` 新增 `-pubkey` 仅打印公钥（不输出私钥），发布流程自动生成 `.sig` 资产。",
                                       "**更新失败自动回滚**：自更新助手在替换并重启新版后轮询 `/api/health` 与期望版本号 45 秒；若新进程退出、端口不通或版本不符，自动停止新进程、恢复 `.bak` 并重启旧版，写入 `update/auto-rollback.txt` 标记，旧版启动后不再误报「可回滚」。手动回滚不触发二次自动回滚。",
                                       "**灰度 / 分批发布**：GitHub Release 正文写入 `\u003c!-- rollout: 30 --\u003e` 表示仅向 30% 设备推送（正式通道生效，`beta` 抢先通道始终全量，`LINNAS_UPDATE_ROLLOUT_FORCE=1` 可强制命中）；设备分桶由主机名 + 仓库稳定哈希得到，`/api/app/server-version` 返回 `rolloutPercent/rolloutBucket/rolloutEligible` 并在未命中时给出可读说明。",
                                       "**Android EPUB 内嵌图片**：`docRead` 对 EPUB 自动带 `assets=1`；浏览/阅读器「小说阅读空间」滚动模式与横竖分页模式渲染 `[[img:\u003cassetID\u003e]]` 占位为自适应图片块（`LinNasProClient.getBytes` 带 `X-Token` 请求 `/api/media/doc/asset`，`BitmapFactory` 解码 + 24 张 LRU 内存缓存与主题化边框/占位/失败提示），听书跳过图片段并顺延到下一段正文。",
                                       "**CI / 发布门禁**：`ci.yml` 的 Windows 服务端构建补 `-H windowsgui`，Android 单测步骤增加 `:app:lintDebug`；`release.yml` 支持从 `UPDATE_SIGNING_KEY` / `LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` secrets 注入签名、内置公钥与反馈配置，并在上传前删除临时私钥。",
-                                      "**测试与验证**：新增服务端灰度解析/分桶、内置公钥回退、助手自动回滚脚本断言；Android 新增 `EpubImageMarkersTest`。完成隔离实例对公开 GitHub Release 的真实自更新（apply → 健康检查 → 回滚）回归。"
+                                      "**测试与验证**：Go `go vet ./...` 与全量测试通过（唯一一次失败是 `TestPairClaimRejectsDeadIssuer` 的 Windows TempDir 清理竞态，孤立复跑通过）；Android 全量单测 0 失败、`:app:lintDebug` 0 error / 0 warning（407 条基线过滤）；新增服务端灰度解析/分桶、内置公钥回退、助手自动回滚脚本断言、脚本 UTF-8 BOM 断言与进程创建参数断言；Android 新增 `EpubImageMarkersTest`。隔离实例实测真实自更新（GitHub 源经本地模拟 API：版本检测 → 验签 `verified` apply → `/api/health` 2.0.76 → 手动回滚 → `/api/health` 2.0.75，`apply.log` 记录替换与 health ok），并对公开 GitHub Release v2.0.76 实测版本检测与 `verified` 验签状态（本机网络将 `release-assets.githubusercontent.com` 解析为 127.0.0.1，GitHub 资产直连下载未在回归环境完成）。"
                                   ]
                     },
                     {
@@ -112,16 +123,6 @@
                                       "**Android 同步**：`ClientMedia` 新增 `docSavedGet/docSavedSync`，`NovelSavedSync` 与 Web 同口径合并（LWW + 墓碑 + 离线静默降级），`NovelStore` 维护书单 `updatedAt` 与书签 / 书单墓碑，`DocReaderActivity` / `NovelShelfActivity` 进入前同步、修改后 500ms 防抖回推；跳转 Web 书签时按 `pct` 映射到分页；补齐 `NovelSavedSyncTest`。",
                                       "**Web 稳定性与 e2e 门禁**：`playwright.config.ts` 本地 Windows 默认用系统 Edge、CI 用 Playwright Chromium，`.github/workflows/ci.yml` 的 web-build 已接入 Playwright 步骤；新增 `doc-saved-sync.spec.ts`。同时修复 e2e 暴露的问题：目录列表 / 合集条目与展平 / 文档进度与书签的 GET 绕过 1.2 秒短期缓存（`noCache`）；`overviewFresh` 同时绕过 5 秒 TTL 与 API 客户端 1.2 秒缓存（含在飞请求合并），复制 / 跨库移动前强制刷新容量，避免漏掉空间不足确认；音乐切视频时保留播放器历史条目，避免异步 `popstate` 立刻关掉新播放器；更新过时的 QA 用例断言（原地播放器、自动续页、统一 `toolbar-select-all`）。",
                                       "**验证**：Go `go vet ./...` 与全量测试通过；Web ESLint 0 警告、全量单测 136 文件 1048 项、`npm run build:embed` 通过；Web 全量 Playwright e2e 317 项通过；Android 全量单测 221 文件 1282 项 0 失败，release 构建通过。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.145",
-                        "notes":  [
-                                      "**Android 主题联动**：小说阅读空间的媒体入口卡、书架页、书单与全部底部抽屉改为从 `LocalLinNasColors` 派生（背景 / 卡片 / 选中态 / 主色按钮 / 文字与描边随 `ThemeStore` 的十套深浅主题切换）；书籍封面渐变保持固定插画色，打开书籍后的阅读界面与阅读器抽屉继续使用纸白 / 羊皮 / 护眼 / 夜间四套阅读主题。",
-                                      "**Web 大文档索引 Worker**：新增 `docPaging.ts` 纯函数与 `docPaging.worker.ts`，把分章 / 分页（1200–6000 字动态页长）/ 段落预计算移入 Web Worker；切换文档 / 卸载时终止旧任务，浏览器不支持或 Worker 失败自动回退主线程同步分页；打开大 TXT 主线程不再卡顿，云端续读进度在分页就绪后再恢复；补充 `docPaging.test.ts` 6 例单测（空文档、分页边界、超长段硬切、章节下标、封面标题去扩展名、超大书页长上限）。",
-                                      "**截图基线**：Windows 平台 Roborazzi 基线重录 43 张（`app/src/test/snapshots`，覆盖首页 / 文件 / 媒体 / 我的 / 设置 / 主题十色 / 播放器 / 回收站 / 分享接收 / 大字体），`:app:verifyRoborazziDebug` 通过；Linux 基线（`snapshots-linux`）需在 Linux / CI 环境重录。",
-                                      "**工程管理**：按版本归档历史未提交改动并打 tag，后续版本保持「验证 → 文档 → 发版 → commit / tag」节奏。",
-                                      "**验证**：Android 全量单测（含各源码守卫）与 release 构建通过；Web ESLint 0 警告、全量 135 文件 1040 项单测、类型检查、构建与 `build:embed` 通过；Go `go vet` 与全量测试通过。"
                                   ]
                     }
                 ]

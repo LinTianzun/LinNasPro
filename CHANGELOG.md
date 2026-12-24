@@ -1,3 +1,13 @@
+## 服务端 2.0.77 / Web 2.5.134 / Android 2.4.157 vc368（2026-12-24）
+
+更新体验增强（二批）：Android 更新包断点续传与后台检查设置、Web 更新历史与下载内存优化：
+
+- **Android 更新包断点续传**：下载更新包时保留 `.part` 分片，暂停/失败后继续下载会带 `Range: bytes=<已收>-` 续传（服务端本地 APK 走 `ServeContent`、GitHub 代理透传单段 Range，206 追加、200 自动归零重下、416 断点失效清分片重下）；新增 `ui/version/UpdateDownloader.kt` 与 `UpdateDownloadController.kt`，检查更新页提供「暂停下载 / 继续下载 / 取消下载」，暂停保留分片、取消删除分片，页面销毁中止请求但保留断点；同时修复下载速度一直显示 `—`（此前未调用 `SpeedMeter.update`）。
+- **Android 后台更新检查设置**：检查更新页新增「后台更新检查」卡片——自动检查总开关、检查频率（6 / 12 / 24 / 72 小时）、仅 Wi-Fi 下检查、发现新版本时通知；`ui/version/UpdateSettings.kt` 持久化配置，`UpdateCheckWorker` 按设置生成周期任务与网络约束（仅 Wi-Fi 用 `NetworkType.UNMETERED`），开关 / 频率 / 仅 Wi-Fi 变化时取消旧任务重新排期；修复 `LinNasApp` 中 `Prefs.init` 晚于 `UpdateCheckWorker.schedule` 导致启动首次读取不到设置的问题；`SubSwitch` 支持整行点击切换。
+- **Web 更新历史与上次结果**：`stores/update.ts` 持久化最多 20 条更新记录（检查 / 下载 / 应用 / 回滚 / 清理，含版本、成功与否、失败原因与时间）；检查更新面板新增「上次更新结果」与可清空的「更新记录」列表；应用 / 回滚接口返回 `ok=false` 时按失败处理并记录原因；同步调整 `settings.spec.ts` 更新相关断言改用 `data-testid`，避免与历史详情文本重复命中。
+- **Web 大更新包下载内存优化**：新增 `lib/sha256.ts` 纯 TS 增量 SHA-256，`downloadServerUpdate` 与 `ServerUpdateDownloadSession` 在接收分片时边收边算摘要，并直接把分块数组交给 `Blob` 拼装——去掉整包 `merged` 字节拷贝与 `crypto.subtle.digest` 的二次内存占用，且在非安全上下文（无 `subtle`）也能计算校验值。
+- **测试与验证**：Go `go vet ./...` 与全量测试通过；Web Vitest 142 个文件 1095 项、ESLint、`npm run build` / `build:embed`、Playwright `settings.spec.ts` 15 项通过；Android 全量单测 1321 项与 `:app:lintDebug`（0 error / 0 warning）通过；新增 `UpdateDownloaderTest`（续传决策 / Content-Range / 文件名 / 频率归一化 / 重排条件）、`sha256.test.ts`、`updateHistory.test.ts` 与版本页暂停 / 设置交互测试，并同步更新 `TokenUrlTest` / `UpdateIntegrityTest` 守卫到新的下载器文件。
+
 ## 服务端 2.0.76 / Web 2.5.133 / Android 2.4.156 vc367（2026-12-24）
 
 更新签名默认生效、升级失败自动回滚、灰度分批发布、Android EPUB 内嵌图片与 CI 门禁完善：

@@ -18,6 +18,8 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.linnaspro.app.ui.version.UpdateCheckConfig
+import com.linnaspro.app.ui.version.UpdateSettingsStore
 import com.linnaspro.app.ui.version.isRemoteNewer
 import com.linnaspro.app.ui.version.parseServerVersion
 import kotlinx.coroutines.Dispatchers
@@ -37,19 +39,35 @@ class UpdateCheckWorker(appContext: Context, params: WorkerParameters) : Corouti
         private const val NOTIFICATION_ID = 4310
         private const val KEY_NOTIFIED = "update_notified_version"
 
-        /** 调度/刷新周期任务;已存在时 KEEP,避免每次启动都重置计时。 */
+        /** 调度后台周期任务（按用户设置：开关 / 频率 / 仅 Wi-Fi）；已存在时 KEEP，避免每次启动都重置计时。 */
         fun schedule(ctx: Context) {
-            val req = PeriodicWorkRequestBuilder<UpdateCheckWorker>(12, TimeUnit.HOURS)
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build(),
-                )
-                .build()
             runCatching {
-                WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
+                val cfg = UpdateSettingsStore.load()
+                val wm = WorkManager.getInstance(ctx)
+                if (!cfg.enabled) {
+                    wm.cancelUniqueWork(WORK)
+                    return@runCatching
+                }
+                val req = PeriodicWorkRequestBuilder<UpdateCheckWorker>(cfg.intervalHours.toLong(), TimeUnit.HOURS)
+                    .setConstraints(
+                        Constraints.Builder()
+                            .setRequiredNetworkType(if (cfg.wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
+                            .build(),
+                    )
+                    .build()
+                wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
             }
         }
+
+        /** 用户改了设置：取消旧任务并按新频率/网络条件重新排期。 */
+        fun reschedule(ctx: Context) {
+            runCatching { WorkManager.getInstance(ctx).cancelUniqueWork(WORK) }
+            schedule(ctx)
+        }
+
+        /** 纯逻辑：设置变化后周期任务是否应重建（供单测）。 */
+        internal fun shouldReschedule(old: UpdateCheckConfig, new: UpdateCheckConfig): Boolean =
+            old.enabled != new.enabled || old.intervalHours != new.intervalHours || old.wifiOnly != new.wifiOnly
 
         /** 关闭更新通知并允许下次发现同一版本时再次提醒(进入检查更新页时调用)。 */
         fun dismiss(ctx: Context) {
@@ -69,6 +87,8 @@ class UpdateCheckWorker(appContext: Context, params: WorkerParameters) : Corouti
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         Prefs.init(ctx)
+        val cfg = UpdateSettingsStore.load()
+        if (!cfg.enabled) return Result.success()
         val meta = Prefs.sessionMeta()
         val base = (meta?.get(3) ?: Prefs.get("base_url", "")).trimEnd('/')
         val token = meta?.get(0)?.takeIf { it.isNotBlank() } ?: Prefs.get("token", "")
@@ -88,6 +108,7 @@ class UpdateCheckWorker(appContext: Context, params: WorkerParameters) : Corouti
             return Result.success()
         }
         if (Prefs.get(KEY_NOTIFIED, "") == ver.code.toString()) return Result.success()
+        if (!cfg.notify) return Result.success()
         notifyUpdate(ctx, ver.name, ver.code, ver.notes)
         Prefs.set(KEY_NOTIFIED, ver.code.toString())
         return Result.success()

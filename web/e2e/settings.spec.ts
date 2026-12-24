@@ -345,7 +345,7 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
     await page.goto('/#/settings?section=system')
     const panel = page.getByTestId('update-panel')
     await expect(panel).toBeVisible()
-    await expect(panel.getByText('发现新版本 v2.0.73')).toBeVisible()
+    await expect(panel.locator('.upd__state-tx b')).toContainText('发现新版本 v2.0.73')
     await expect(panel.locator('.upd__badge')).toContainText('GitHub Release')
     await expect(panel.getByText('新增检查更新')).toBeVisible()
     await expect(panel.getByText(/替换旧 exe 并重启/)).toBeVisible()
@@ -354,7 +354,8 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
     await page.getByTestId('update-download').click()
     const dl = await dlPromise
     expect(dl.suggestedFilename()).toBe(fileName)
-    await expect(panel.getByText(/SHA-256 校验通过/)).toBeVisible()
+    await expect(page.getByTestId('update-notice')).toContainText('SHA-256 校验通过')
+    await expect(page.getByTestId('update-history')).toContainText('下载更新包')
   })
 
   test('检查更新：下载内容与清单 SHA-256 不符时拒绝保存并提示', async ({ page }) => {
@@ -390,9 +391,10 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
     )
     await page.goto('/#/settings?section=system')
     const panel = page.getByTestId('update-panel')
-    await expect(panel.getByText('发现新版本 v2.0.73')).toBeVisible()
+    await expect(panel.locator('.upd__state-tx b')).toContainText('发现新版本 v2.0.73')
     await page.getByTestId('update-download').click()
-    await expect(panel.getByText(/SHA-256 校验失败/)).toBeVisible()
+    await expect(page.locator('.upd__msg--err')).toContainText('SHA-256 校验失败')
+    await expect(page.getByTestId('update-history')).toContainText('SHA-256 校验失败')
     expect(downloadEvents).toBe(0)
   })
 
@@ -435,7 +437,7 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
     })
     await page.goto('/#/settings?section=system')
     const panel = page.getByTestId('update-panel')
-    await expect(panel.getByText('发现新版本 v2.0.74')).toBeVisible()
+    await expect(panel.locator('.upd__state-tx b')).toContainText('发现新版本 v2.0.74')
     await page.getByTestId('update-download').click()
     await expect(page.getByTestId('update-pause')).toBeVisible()
     await page.getByTestId('update-pause').click()
@@ -444,7 +446,7 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
     await page.getByTestId('update-resume').click()
     const dl = await dlPromise
     expect(dl.suggestedFilename()).toBe(fileName)
-    await expect(panel.getByText(/SHA-256 校验通过/)).toBeVisible()
+    await expect(page.getByTestId('update-notice')).toContainText('SHA-256 校验通过')
   })
 
   test('检查更新：权限引导、应用到服务端并重启、回滚与清理旧包', async ({ page }) => {
@@ -492,11 +494,11 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
 
     await page.getByTestId('update-cleanup').click()
     await page.getByTestId('confirm-ok').click()
-    await expect(panel.getByText('已清理 1 个旧版本')).toBeVisible()
+    await expect(page.getByTestId('update-notice')).toContainText('已清理 1 个旧版本')
 
     await page.getByTestId('update-apply').click()
     await page.getByTestId('confirm-ok').click()
-    await expect(panel.getByText('更新助手已启动')).toBeVisible()
+    await expect(page.getByTestId('update-notice')).toContainText('更新助手已启动')
     expect(posts.some((u) => u.includes('/api/app/server/cleanup'))).toBe(true)
     expect(posts.some((u) => u.includes('/api/app/server/apply'))).toBe(true)
   })
