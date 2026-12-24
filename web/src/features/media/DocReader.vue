@@ -668,7 +668,7 @@ async function loadDoc() {
   novelLimit.value = 3
   tocLimit.value = 120
   tocQuery.value = ''
-  tocDesc.value = false
+  // 目录正序/倒序是用户偏好,切换文档时保持,不再每次打开都重置为正序。
   pct.value = 0
   keyword.value = ''
   searchInput.value = ''
@@ -923,8 +923,10 @@ let scrollRaf = 0
 const visibleCount = ref(8)
 const novelLimit = ref(3)
 const tocLimit = ref(120)
+const TOC_DESC_KEY = 'linnas.doc.tocDesc.v1'
 const tocQuery = ref('')
-const tocDesc = ref(false)
+const tocDesc = ref(lsGet(TOC_DESC_KEY, '0') === '1')
+watch(tocDesc, (v) => { lsSet(TOC_DESC_KEY, v ? '1' : '0') })
 // 小说模式一次挂载 3 章,滚动到底自动续载,避免几千章的长篇 TXT / EPUB 一次性铺满 DOM。
 const visibleChapters = computed(() => rawChapters.value.slice(0, novelLimit.value))
 const visiblePages = computed(() => pages.value.slice(0, Math.min(visibleCount.value, pages.value.length)))

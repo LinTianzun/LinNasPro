@@ -271,6 +271,11 @@ function toggleManage() {
   manageOpen.value = !manageOpen.value
   if (manageOpen.value && !mgrListId.value) mgrListId.value = activeListId.value || lists.value[0]?.id || null
 }
+function pickMgrList(id: string) {
+  if (mgrListId.value === id) return
+  mgrListId.value = id
+  mgrQuery.value = ''
+}
 
 function createListFromShelf() {
   const res = createBookList(lists.value, newListName.value, Date.now())
@@ -285,6 +290,7 @@ function createListFromShelf() {
   }
   persistLists(res.lists)
   mgrListId.value = res.list.id
+  mgrQuery.value = ''
   newListName.value = ''
   toast(`已创建书单「${res.list.name}」`, 'ok')
 }
@@ -413,7 +419,7 @@ async function onImportFile(e: Event) {
       </div>
 
       <div class="ds__tools">
-        <input v-model="query" class="ds__search" placeholder="搜索书名 / 路径…">
+        <input v-model="query" class="ds__search" type="search" aria-label="搜索书架文档" placeholder="搜索书名 / 路径…">
         <div class="ds__chips">
           <LnBtn size="sm" :variant="filter === 'all' ? 'primary' : 'ghost'" @click="filter = 'all'">全部</LnBtn>
           <LnBtn size="sm" :variant="filter === 'reading' ? 'primary' : 'ghost'" @click="filter = 'reading'">在读</LnBtn>
@@ -473,7 +479,7 @@ async function onImportFile(e: Event) {
                   class="ds__mgr-lpick"
                   :title="l.name"
                   data-testid="doc-shelf-pick"
-                  @click="mgrListId = l.id"
+                  @click="pickMgrList(l.id)"
                 >{{ l.name }} <small>{{ l.items.length }}</small></LnBtn>
                 <LnBtn size="sm" variant="ghost" icon="edit" title="重命名" data-testid="doc-shelf-rename" @click="startRename(l)" />
                 <LnBtn size="sm" variant="ghost" icon="trash" title="删除书单" data-testid="doc-shelf-delete" @click="confirmDeleteList(l)" />
@@ -502,7 +508,7 @@ async function onImportFile(e: Event) {
                 <b>添加文档</b>
                 <small>已在书单内会自动隐藏</small>
               </div>
-              <input v-model="mgrQuery" class="ds__search" placeholder="搜索要加入的书名 / 路径…">
+              <input v-model="mgrQuery" class="ds__search" type="search" aria-label="搜索要加入书单的文档" placeholder="搜索要加入的书名 / 路径…">
               <div class="ds__mgr-cands">
                 <LnBtn
                   v-for="d in mgrCandidates"

@@ -225,6 +225,7 @@ async function archiveRows(targets: ReviewRow[]): Promise<void> {
   busy.value = true
   let moved = 0
   let failed = 0
+  let threw = false
   try {
     const byInbox = new Map<string, string[]>()
     for (const r of pending) {
@@ -238,12 +239,14 @@ async function archiveRows(targets: ReviewRow[]): Promise<void> {
         moved += res.moved || 0
         failed += res.errors?.length ?? 0
       } catch (e) {
+        threw = true
         failed += names.length
         toast(e instanceof Error ? e.message : '入库失败', 'err')
       }
     }
     if (moved > 0) toast(`已入库 ${moved} 个文件${failed ? `，${failed} 个失败` : ''}`, failed ? 'err' : 'ok')
-    else if (failed > 0 && !byInbox.size) toast('入库失败', 'err')
+    // 服务端返回 errors 而不是抛错时也要给出反馈，避免「点了入库但什么都没发生」。
+    else if (failed > 0 && !threw) toast(`入库失败：${failed} 个文件未能归档，请检查目标目录权限或磁盘空间`, 'err')
     await load()
     if (detailOpen.value) refreshDetail()
   } finally {
@@ -287,10 +290,10 @@ async function restoreRow(r: ReviewRow): Promise<void> {
     await restoreInbox(r.inboxId, r.recordId)
     toast('已撤销入库，文件已回到待审核区', 'ok')
     await load()
-    if (detailOpen.value) {
-      if (detailRow.value && detailRow.value.key === r.key) {
-        detailRow.value = rows.value.find((x) => x.inboxId === r.inboxId && x.name === r.name && x.status === 'pending') ?? null
-      }
+    if (detailOpen.value && detailRow.value && detailRow.value.key === r.key) {
+      const found = rows.value.find((x) => x.inboxId === r.inboxId && x.name === r.name && x.status === 'pending') ?? null
+      detailRow.value = found
+      if (!found) detailOpen.value = false
     }
   } catch (e) {
     toast(e instanceof Error ? e.message : '撤销失败', 'err')

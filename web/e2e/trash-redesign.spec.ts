@@ -19,6 +19,11 @@ test.describe('回收站改版', () => {
   async function mockTrash(page: Page, withExpiring = false) {
     const now = Date.now()
     const d = (days: number) => Math.floor((now - days * 86_400_000) / 1000)
+    // 「今天」按本地零点计算，固定戳若用 now-5h 在凌晨会落到昨天导致跨午夜偶发失败。
+    const todayAt = Math.max(
+      Math.floor(new Date(new Date(now).setHours(0, 0, 0, 0)).getTime() / 1000),
+      Math.floor(now / 1000) - 3600,
+    )
     const rows = withExpiring
       ? [
           { id: 'a', name: '今天的Z.txt', origPath: '/lib1/Z.txt', libId: 'lib1', size: 1024, isDir: false, trashedAt: d(10) },
@@ -26,7 +31,7 @@ test.describe('回收站改版', () => {
           { id: 'c', name: '十天前M.mp4', origPath: '/lib1/M.mp4', libId: 'lib1', size: 4096, isDir: false, trashedAt: d(31) },
         ]
       : [
-          { id: 'a', name: '今天的Z.txt', origPath: '/lib1/Z.txt', libId: 'lib1', size: 1024, isDir: false, trashedAt: d(0.2) },
+          { id: 'a', name: '今天的Z.txt', origPath: '/lib1/Z.txt', libId: 'lib1', size: 1024, isDir: false, trashedAt: todayAt },
           { id: 'b', name: '三天前A.txt', origPath: '/lib2/A.txt', libId: 'lib2', size: 2048, isDir: false, trashedAt: d(3) },
           { id: 'c', name: '十天前M.mp4', origPath: '/lib1/M.mp4', libId: 'lib1', size: 4096, isDir: false, trashedAt: d(10) },
         ]

@@ -98,7 +98,7 @@ async function submit() {
   if (submitting.value) return
   error.value = ''
   if (!status.value?.configured) {
-    error.value = '反馈通道尚未配置，请联系管理员在「系统设置 → 反馈与建议」中配置 GitHub 仓库与 Token'
+    error.value = '反馈通道尚未就绪，请稍后重试或联系管理员检查反馈通道状态'
     return
   }
   if (titleLen.value < TITLE_MIN || titleLen.value > TITLE_MAX) {
@@ -173,8 +173,8 @@ onMounted(() => {
         <LnIcon name="alert" :size="16" />
         <span class="fbform__banner-tx">
           反馈通道尚未配置，暂时无法提交。
-          <template v-if="showAdminHint">请在下方配置 GitHub 仓库与 Token。</template>
-          <template v-else>请联系管理员在「系统设置 → 反馈与建议」中配置 GitHub 仓库与 Token。</template>
+          <template v-if="showAdminHint">请在下方查看反馈通道的就绪状态。</template>
+          <template v-else>请联系管理员在「系统设置 → 反馈与建议」中检查反馈通道状态。</template>
         </span>
       </div>
       <div v-else class="fbform__banner fbform__banner--ok">
