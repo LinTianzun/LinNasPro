@@ -2191,7 +2191,7 @@
     <string name="settings_upload_limit_kbps">上传限速(KB/s)</string>
     <string name="settings_download_limit_kbps">下载限速(KB/s)</string>
     <string name="settings_throttle_playback">播放视频时自动降速</string>
-    <string name="settings_throttle_playback_hint">有人在看视频时,上传/下载压到设定值的 30%(没设限速时按 2MB/s 兜底)</string>
+    <string name="settings_throttle_playback_hint" formatted="false">有人在看视频时,上传/下载压到设定值的 30%(没设限速时按 2MB/s 兜底)</string>
     <string name="settings_server_transfer_save">保存</string>
     <string name="settings_transfer_saved">传输策略已保存</string>
     <string name="settings_transfer_admin_only">只有管理员可以修改</string>
@@ -2982,7 +2982,7 @@
     <string name="novel_chapter_anim">章节入场动画</string>
     <string name="novel_chapter_anim_desc">只控制打开章节时的额外入场效果，不影响滚动。</string>
     <string name="novel_zone_tap">分区点按翻页</string>
-    <string name="novel_zone_tap_desc">开启后点按左侧 28% 上一页/章、右侧 28% 下一页/章；点按中间显示或隐藏控件。</string>
+    <string name="novel_zone_tap_desc" formatted="false">开启后点按左侧 28% 上一页/章、右侧 28% 下一页/章；点按中间显示或隐藏控件。</string>
     <string name="novel_volume_key">音量键翻页</string>
     <string name="novel_volume_key_desc">开启后音量下键上一页、音量上键下一页。</string>
     <string name="novel_auto_scroll_speed">自动滚动速度</string>

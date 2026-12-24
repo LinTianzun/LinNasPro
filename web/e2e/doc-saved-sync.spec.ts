@@ -184,4 +184,61 @@ test.describe('媒体文档书签 / 书单跨设备同步', () => {
     await expect(shelf).toContainText('1 个书单')
     await expect(shelf.getByRole('button', { name: '远端书单' })).toBeVisible()
   })
+
+  test('小说阅读空间补全全量文档并合并跨设备阅读进度', async ({ page }) => {
+    await mockSaved(page)
+    const all = Array.from({ length: 101 }, (_, i) => ({
+      libId: 'lib1',
+      path: `/lib1/docs/书${i + 1}.txt`,
+      name: `书${i + 1}.txt`,
+      size: 4096 + i,
+      modTime: 1707000000 + i,
+      kind: 'doc',
+    }))
+    await page.route(/\/api\/media\?/, (route) => {
+      const u = new URL(route.request().url())
+      if (u.searchParams.get('type') !== 'doc') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+      }
+      const offset = Number(u.searchParams.get('offset') || 0)
+      const limit = Number(u.searchParams.get('limit') || 50)
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(all.slice(offset, offset + limit)),
+      })
+    })
+    // Android 端读到了第 101 本;Web 媒体页首页只加载前 100 本,书架打开后应补全并展示云端进度。
+    await page.route('**/api/doc/progress**', (route) => {
+      const u = new URL(route.request().url())
+      if (route.request().method() === 'GET' && !u.searchParams.get('vpath')) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            items: [{
+              vpath: all[100].path,
+              chapter: 4,
+              para: 2,
+              page: 0,
+              pct: 37,
+              chapterTitle: '第五章 远行',
+              mode: 'Vertical',
+              platform: 'android',
+              at: Date.now(),
+            }],
+          }),
+        })
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ found: false, ok: true, accepted: true }) })
+    })
+    await page.goto('/#/media?type=doc')
+    await page.getByTestId('media-doc-shelf').click()
+    const shelf = page.getByTestId('doc-shelf')
+    await expect(shelf).toBeVisible()
+    await expect(shelf).toContainText('101 篇文档')
+    await expect(shelf.locator('.ds__hero')).toContainText('书101.txt')
+    await expect(shelf.locator('.ds__hero')).toContainText('已读 37%')
+    await expect(shelf).toContainText('书101.txt')
+  })
 })

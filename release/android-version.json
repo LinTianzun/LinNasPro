@@ -1,10 +1,19 @@
 {
-    "versionName":  "2.4.148",
-    "versionCode":  359,
-    "file":  "linNasPro-2.4.148-release.apk",
-    "sha256":  "82fc6c5bba53505e721789e73330076432bfb7dbf0bc759b4c8fafe2fe78b46f",
-    "notes":  "**Web 视频播放界面**：舞台支持长按 380ms 进入 2× 临时倍速（松手恢复原倍速并吞掉误触 click）、`J/L` 前后 10 秒、`\u003c` / `\u003e` 或 `,` / `.` 调节倍速；倍速标签高亮为「2× 快进中」；视频键盘快捷键与长按逻辑抽入 `useMediaVideoBoost.ts`（`MediaView.vue` 行数回落到 1495 行，满足 1525 行守卫）；新增真实 `tiny.webm` 测试夹具与 e2e 门禁。\n**Web 阅读器**：目录抽屉新增搜索框（按卷名/章名过滤并按卷分组、显示「匹配 N 章」与空态）和正序/倒序切换（卷标题仍在分组组首）；外观扩展段距与版心宽度并持久化到 `linnas.doc.appearance.v1`（`docAppearance.ts` / `docToc.ts` 纯逻辑与单测）；听书浮条新增上一段/下一段（`DocSpeechPlayer.jumpTo`）与 15/30/60 分钟定时关闭（到点自动停止并提示）。\n**Android 小说目录**：`NovelLogic.tocRows(chapters, query, desc)` 支持按章名/卷名不区分大小写搜索（卷名命中保留该卷全部章节）与倒序（卷分组与组内章节一起反转、卷标题仍在组首），`NovelTocSheet` 新增搜索框（带清空按钮）、章节计数/匹配计数与正序/倒序切换胶囊，补 `NovelLogicTest` 用例。\n**Android 外观四个子面板扩展**：字体（字号四档快捷 + 字距三档）、段落（行距三档快捷 + 首行缩进 + 两端对齐开关）、屏幕（页边距三档快捷 + 阅读时屏幕常亮，退出恢复系统策略）、主题（预览卡双行质感 + 恢复默认外观）；新增 `letterSpacing` / `firstLineIndent` / `justifyText` / `keepScreenOn` / `audioAutoFollow` 偏好并同步 `NovelStore` 读写与渲染样式。\n**Android 听书增强**：语速快捷档（0.75× / 1.0× / 1.25× / 1.5× / 2.0×）、定时关闭（15 / 30 / 60 分钟 + 倒计时，到点自动停止，手动停止/播完自动清定时）、朗读自动跟随（跨段/跨章翻到当前段落，可关）；新增中英文文案。",
+    "versionName":  "2.4.149",
+    "versionCode":  360,
+    "file":  "linNasPro-2.4.149-release.apk",
+    "sha256":  "48dc2a9ecc48554a33a36584631dfaa6f397c6652b5b6b8f87e6dc635527fac6",
+    "notes":  "**Web 小说阅读空间**：`DocShelfModal` 打开时不再只统计媒体库当前已加载的第一页文档，改为分页拉取全部文档（每页 500、上限 5000，与 Android 书架一致）；同时拉取 `/api/doc/progress` 并按 `at` 新旧合并到本机进度（与阅读器同一 LWW 规则、最多保留 200 条），Android / Web 跨端「继续阅读」、在读统计与书单过滤打开书架即生效；离线或接口失败静默回退本机进度与已加载列表，同步中显示「同步中…」；新增 101 本分页 + 云端进度合并 Playwright 门禁。\n**Android lint 门禁修复**：`:app:lintDebug` 从 7 Error / 303 warnings 修到 **0 Error / 300 warnings**——`DocReaderActivity.dispatchKeyEvent` 受限 API 覆写加 `@SuppressLint(\"RestrictedApi\")`（保留音量键翻页）；`LiveVideoFilters` 的 `disableLocalFiltersForRecovery` / `applyLiveVideoEffects` 补 `@OptIn(UnstableApi::class)`；`novel_zone_tap_desc`（含 `28%`）与 `settings_throttle_playback_hint` 增加 `formatted=\"false\"`，消除 StringFormatInvalid / StringFormatCount 与潜在 `getString` 格式化崩溃。\n**细节修正**：Android `SpaceFilesModel.formatFileSize` 改用 `Locale.US` 格式化小数，避免非英文系统语言下出现逗号小数、与 Web 口径不一致；Web `doc-reader.spec.ts` 听书 mock 的 `onend` 等待由 120ms 提到 800ms，消除全量并行 Playwright 时在暂停 / 变速 / 跳段断言之间提前自动跳段的偶发假红（单跑通过）。\n**验证**：Go `go vet ./...` 与 `go test -count=1 ./...` 通过；Web ESLint 0 错误、Vitest 138 文件 / 1075 项通过、`build:embed` 通过、全量 Playwright 320 项通过（本地 Chromium）；Android `:app:testDebugUnitTest --rerun` 通过、`:app:lintDebug` 通过（0 error）。",
     "history":  [
+                    {
+                        "version":  "2.4.149",
+                        "notes":  [
+                                      "**Web 小说阅读空间**：`DocShelfModal` 打开时不再只统计媒体库当前已加载的第一页文档，改为分页拉取全部文档（每页 500、上限 5000，与 Android 书架一致）；同时拉取 `/api/doc/progress` 并按 `at` 新旧合并到本机进度（与阅读器同一 LWW 规则、最多保留 200 条），Android / Web 跨端「继续阅读」、在读统计与书单过滤打开书架即生效；离线或接口失败静默回退本机进度与已加载列表，同步中显示「同步中…」；新增 101 本分页 + 云端进度合并 Playwright 门禁。",
+                                      "**Android lint 门禁修复**：`:app:lintDebug` 从 7 Error / 303 warnings 修到 **0 Error / 300 warnings**——`DocReaderActivity.dispatchKeyEvent` 受限 API 覆写加 `@SuppressLint(\"RestrictedApi\")`（保留音量键翻页）；`LiveVideoFilters` 的 `disableLocalFiltersForRecovery` / `applyLiveVideoEffects` 补 `@OptIn(UnstableApi::class)`；`novel_zone_tap_desc`（含 `28%`）与 `settings_throttle_playback_hint` 增加 `formatted=\"false\"`，消除 StringFormatInvalid / StringFormatCount 与潜在 `getString` 格式化崩溃。",
+                                      "**细节修正**：Android `SpaceFilesModel.formatFileSize` 改用 `Locale.US` 格式化小数，避免非英文系统语言下出现逗号小数、与 Web 口径不一致；Web `doc-reader.spec.ts` 听书 mock 的 `onend` 等待由 120ms 提到 800ms，消除全量并行 Playwright 时在暂停 / 变速 / 跳段断言之间提前自动跳段的偶发假红（单跑通过）。",
+                                      "**验证**：Go `go vet ./...` 与 `go test -count=1 ./...` 通过；Web ESLint 0 错误、Vitest 138 文件 / 1075 项通过、`build:embed` 通过、全量 Playwright 320 项通过（本地 Chromium）；Android `:app:testDebugUnitTest --rerun` 通过、`:app:lintDebug` 通过（0 error）。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.148",
                         "notes":  [
@@ -115,18 +124,6 @@
                                       "**Web 阅读滚动流畅度**：`DocReader.vue` 预计算每页段落与章节下标，避免模板每次渲染重复分段 / 高亮；移除平滑滚动并用 `requestAnimationFrame` 节流滚动事件；`IntersectionObserver` 跟踪当前页 / 章（滚动与小说模式进度不再停在第 1 页）；目录按索引映射起止页、空卷指向后续正文、按索引高亮同名章节；长目录分批（120 起，每次 +200）、正文页分批挂载 + `content-visibility:auto`；补充空格 / PageUp / PageDown / Home / End 翻动与 Esc 先关搜索 / 目录。",
                                       "**Android 阅读报错修复**：修复 `loading=true` 时调用 `listState.scrollToItem` 等待首次布局导致的永久转圈 / 卡死（先结束 loading 再滚动，续读期间暂停首页回写）；分页 / 目录 / 章节映射 / 搜索计数全部移到 `Dispatchers.Default`，不再在主线程重复 join 全文；章节按 24000 字兜底拆分、`DocPager.chapterStarts` O(n+m) 映射页码；捕获 OOM 提示 `doc_too_large`、补全空错误文案、修复书单 / 书签批外文档重试无效；`docRead` 读超时放宽到 180s 并共享连接池；目录侧栏对齐卷项（◆ + 半粗体）与按索引高亮；`DocReaderActivity` / 媒体库打开文档时把当前文档兜底进兄弟列表。",
                                       "**验证**：Go `go test ./...` 全过；Web 134 文件 1029 例单测（含全部样式 / 拆分守卫）与 `vue-tsc` / Vite 构建通过；Android 全量 1253 例单测 0 失败（新增 `DocPager` 层级映射 / 大章节拆分 / 搜索计数 3 例）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.137",
-                        "notes":  [
-                                      "**整体布局**：顶栏改为「返回媒体库 / 居中片名与副信息 / 右侧下载·文件夹·队列图标」；主区改为浅色圆角观看卡 + 深色影院舞台 + 底部白色控制台；舞台左上新增半透明胶囊标签、片名与「存储库 / 目录 · 大小 · 时间」副信息，中央新增播放 / 暂停圆钮（播放中为半透明暂停钮）。",
-                                      "**右侧播放列表可收起**：控制条最右与顶栏右上都有队列开关，收起后播放区与控制条铺满整行；列表保持单行紧凑（文件名 / 目录 / 大小同行，32px 行高，`content-visibility` 长队列优化不变），序号改为渐变缩略徽章，选中行浅色描边高亮。",
-                                      "**清晰度 / 滤镜浮层**：不再全屏居中 + 暗色遮罩，改为锚定在触发按钮正上方的白色浮层（全屏时 Teleport 进全屏元素）；点浮层外或另一个入口可直接关闭 / 切换，Esc 只关浮层不退出播放。清晰度浮动层改为单列档位列表（左侧方形档位徽章 + 名称 + 服务端 note + 右侧勾选，底部统计档位数）；滤镜浮层改为「标题 / 副标题 / 系统·我的计数 / 4 列缩略图预设 / 双列滑块 / 恢复原画·重置·应用到播放」，保留服务端烧录语义与诚实提示。",
-                                      "**控制条**：按参考图重排为「上一个 / 后退 10s / 主播放（紫色圆钮） / 前进 10s / 下一个 / 循环 / 倍速 / 清晰度 / 滤镜 / 字幕 / 静音 + 音量 / 画中画 / 全屏 / 队列」；核心 `.med__ctl` 仍为 9 个，进度条改为细条 + 右侧「当前 / 总时长」；窄屏 900px 以下自动换行，375px 无横向溢出。",
-                                      "**全屏与画中画**：全屏为纯舞台铺满 + 底部黑色渐变压条（细进度条 + 白色控件 + 紫色主播放），隐藏舞台悬停胶囊；画中画改为页内右下角深色悬浮小窗（左上「本地媒体」胶囊、左下片名、底部紫色播放 / 上下集 / 迷你进度 / 时间 / 全屏 / 关闭），Esc 先退出画中画、再退出播放界面。",
-                                      "**顺手修复**：浮层打开时 Esc 会误触发退出播放界面（现在只关浮层）；画质 / 滤镜两个入口互相切换被透明遮罩拦截（改为文档级 pointerdown 判定）。",
-                                      "**验证**：Web 单测 134 文件 1029 例（含全部样式 / 拆分守卫）与 `vue-tsc` / Vite 构建通过；媒体播放器相关 e2e（media-view-fixes / media-list-compact / media-order-fit / media-playback-enhancements / qa-independent-fixes）播放器断言全部通过；1440 / 390 宽度截图核对无溢出。"
                                   ]
                     }
                 ]

@@ -1,5 +1,6 @@
 package com.linnaspro.app
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -45,7 +46,12 @@ class DocReaderActivity : ComponentActivity() {
         }
     }
 
-    /** 阅读器开启「音量键翻页」时消费音量键,否则保持系统音量调节。 */
+    /**
+     * 阅读器开启「音量键翻页」时消费音量键,否则保持系统音量调节。
+     * ComponentActivity.dispatchKeyEvent 被 AndroidX 标为受限 API,但监听物理音量键必须在
+     * 窗口分发阶段截获;沿用平台 Activity 的标准覆写,并显式关闭该条 lint。
+     */
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             val delta = when (event.keyCode) {

@@ -2,6 +2,7 @@ package com.linnaspro.app.ui.space
 
 import com.linnaspro.app.SpaceAttachment
 import com.linnaspro.app.SpaceMessage
+import java.util.Locale
 
 /**
  * 会话内「文件」聚合视图的纯逻辑（可单测）：把同一会话所有附件按
@@ -83,7 +84,7 @@ fun formatFileSize(bytes: Long): String {
         i += 1
     }
     if (i == 0) return "${Math.round(v)} ${units[i]}"
-    val shown = if (v >= 100) Math.round(v).toString() else String.format("%.1f", v)
+    val shown = if (v >= 100) Math.round(v).toString() else String.format(Locale.US, "%.1f", v)
     return "$shown ${units[i]}"
 }
 

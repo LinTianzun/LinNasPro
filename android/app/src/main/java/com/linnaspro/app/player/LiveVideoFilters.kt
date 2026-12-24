@@ -298,6 +298,7 @@ internal fun PlayerController.syncLiveVideoEffectsBeforePrepare(force: Boolean =
  * 播放器出错时关闭本地滤镜,便于兜底重试时走原生渲染管线恢复播放。
  * 返回是否原本存在生效中的滤镜。
  */
+@OptIn(UnstableApi::class)
 internal fun PlayerController.disableLocalFiltersForRecovery(): Boolean {
     if (!hasActiveFilterParams(uiState.filterParams)) return false
     uiState.filterParams = defaultFilterParams()
@@ -312,6 +313,7 @@ internal fun PlayerController.disableLocalFiltersForRecovery(): Boolean {
  * 点预设 / 恢复原画传 immediate = true 立刻生效。
  * 在播放器未就绪时静默跳过,等下一次参数变化 / 起播后再应用。
  */
+@OptIn(UnstableApi::class)
 internal fun PlayerController.applyLiveVideoEffects(immediate: Boolean = false) {
     pendingFilterApply.remove(this)?.let { filterApplyHandler.removeCallbacks(it) }
     val run = Runnable {

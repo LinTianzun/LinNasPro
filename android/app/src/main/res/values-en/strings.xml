@@ -2191,7 +2191,7 @@
     <string name="settings_upload_limit_kbps">Upload limit (KB/s)</string>
     <string name="settings_download_limit_kbps">Download limit (KB/s)</string>
     <string name="settings_throttle_playback">Slow down while video plays</string>
-    <string name="settings_throttle_playback_hint">Transfers drop to 30% of the limit during playback (2 MB/s fallback if none)</string>
+    <string name="settings_throttle_playback_hint" formatted="false">Transfers drop to 30% of the limit during playback (2 MB/s fallback if none)</string>
     <string name="settings_server_transfer_save">Save</string>
     <string name="settings_transfer_saved">Transfer policy saved</string>
     <string name="settings_transfer_admin_only">Admins only</string>
@@ -2982,7 +2982,7 @@
     <string name="novel_chapter_anim">Chapter transition</string>
     <string name="novel_chapter_anim_desc">Only controls the extra transition when opening a chapter.</string>
     <string name="novel_zone_tap">Tap zones to turn pages</string>
-    <string name="novel_zone_tap_desc">Tap left 28% for previous, right 28% for next; tap center to toggle controls.</string>
+    <string name="novel_zone_tap_desc" formatted="false">Tap left 28% for previous, right 28% for next; tap center to toggle controls.</string>
     <string name="novel_volume_key">Volume keys turn pages</string>
     <string name="novel_volume_key_desc">Volume down goes back, volume up goes forward.</string>
     <string name="novel_auto_scroll_speed">Auto-scroll speed</string>

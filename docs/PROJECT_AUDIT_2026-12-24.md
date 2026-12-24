@@ -102,3 +102,21 @@
 - 目录：`NovelLogic.tocRows(chapters, query, desc)` 支持章名/卷名不区分大小写过滤（卷名命中保留该卷全部章节）与倒序；`NovelTocSheet` 新增搜索框（清空按钮）、总章数/匹配章数与正序/倒序切换胶囊，输入或切换排序后回到列表顶部；`NovelLogicTest` 补搜索/倒序/叠加用例。
 - 外观四子面板：字体（字号四档快捷 + 字距三档）、段落（行距三档快捷 + 首行缩进 + 两端对齐）、屏幕（页边距三档快捷 + 阅读时屏幕常亮，退出恢复系统策略）、主题（双行预览卡 + 恢复默认外观）；新增 `letterSpacing` / `firstLineIndent` / `justifyText` / `keepScreenOn` 偏好并接入 `bodyStyle` 与 `NovelStore` 读写、中英文案。
 - 听书：语速快捷档（0.75×–2.0×）、定时关闭 15/30/60 分钟 + mm:ss 倒计时（到点自动停止，手动停止/播完清理）、朗读自动跟随（跨段/跨章通过 `goToPosition` 翻到当前段落，可通过 `audioAutoFollow` 关闭）。
+
+## 7. 全项目核对（2026-12-24，服务端 2.0.68 / Web 2.5.127 / Android 2.4.149 vc360）
+
+### 7.1 核对范围与基线
+- 按功能闭环 / bug / 操作手感 / 性能重新核对三端，并实跑：Go `go vet ./...` + `go test -count=1 ./...`（全绿）；Web ESLint、Vitest 138 文件 1075 项、全量 Playwright 320 项；Android `:app:testDebugUnitTest --rerun`、`:app:lintDebug`、release 构建。上一轮只跑了 32 项相关 Playwright，本轮补齐全量。
+- 静态核对：三端占位文案 / TODO / 不可达入口（Android 「我的」全部可见行与安全中心行均有路由）；服务端路由表 288 条 / 客户端 API 抽查；依赖与版本守卫通过。
+
+### 7.2 本轮修复
+- **Web 小说阅读空间漏书 + 跨设备进度不生效（P1 闭环）**：`DocShelfModal` 原先直接使用媒体库当前类型的 `hits`（第一页 100 条），且只读本机 `linnas.doc.progress.v1`，不拉 `/api/doc/progress`；藏书多时书单 / 在读 / 继续阅读漏书，Android 端读过的书在 Web 书架上没有进度。现改为打开时 `mediaList('doc')` 每页 500 拉全量（上限 5000，与 Android `allDocs()` 一致）+ `docProgressList()` 合并（同一 LWW 规则：只接受 `at` 更新记录、保留 200 条，落回本机缓存），三个请求并行 `allSettled`，离线 / 失败静默回退本机与已加载行；`DocShelfModal` 增加「同步中…」状态。e2e 新增 101 本分页 + 云端进度用例。
+- **Android lint 门禁失败（工程质量 / CI 会红）**：`:app:lintDebug` 实测 7 Error / 303 warnings —— `DocReaderActivity.dispatchKeyEvent` / `super.dispatchKeyEvent`（RestrictedApi ×3）、`LiveVideoFilters` 的 `disableLocalFiltersForRecovery` / `applyLiveVideoEffects`（UnsafeOptInUsageError ×2）、`values-en/strings.xml` 的 `novel_zone_tap_desc` 含未转义 `28%`（StringFormatInvalid ×2）。修复：`@SuppressLint("RestrictedApi")` 保留窗口级音量键翻页；两函数补 `@OptIn(UnstableApi::class)`；`novel_zone_tap_desc` 与同样含 `30%` 的 `settings_throttle_playback_hint` 中英文都加 `formatted="false"`。复跑 0 errors / 300 warnings。
+- **Android 文件大小本地化不一致**：`SpaceFilesModel.formatFileSize` 用默认 Locale 的 `String.format("%.1f")`，部分系统语言会输出逗号小数，与 Web `toFixed(1)` 及既有单测期望不一致；改 `Locale.US`。
+- **Web 全量 e2e 偶发假红**：首轮全量 319 项中 `doc-reader.spec.ts` 听书用例失败（单跑 11.7s 通过），mock 朗读 `onend` 仅等 120ms，并行负载高时会在暂停 / 变速 / 跳段断言之间提前自动跳段；等待改为 800ms 后重跑全量通过。
+
+### 7.3 功能闭环核对结论（本轮）
+- **服务端**：认证 / 文件与存储 / 媒体（视频 / 图片 / 音频 / 文档）/ 保险箱 / 分享 / 收藏合集回收站 / 搜索 / 设备日志告警 / 设置 / 对话空间 / 外置工具 / 画质档位等路由完整，Go 全量测试通过；本轮未改业务代码（仅版本号随内嵌 UI 递增）。
+- **Web**：19 个路由页面 + 小说阅读空间（书架 / 书单 / 书签 / 听书 / 自动滚动 / 目录搜索倒序 / 外观扩展）均闭环；全量 Playwright 320 项通过。
+- **Android**：「我的」/ 安全中心 / 设置分区 / 媒体文档小说入口与书架均有真实路由，无置灰占位（`me_soon` 仅作兜底）；全量单测与 lintDebug 通过；播放界面本轮未改动。
+- **仍可继续改善（非阻塞）**：① `snapshots-linux` 仍需在 Linux / CI 重录（Windows 无法生成）；② lint 仍有 300 条 warning（主要为 `UnusedResources` 142 / `PluralsCandidate` 97，可分批清理并把基线只减不增地下调）；③ Web 小说阅读空间目前是模态书架，尚未像 Android 那样在媒体页做独立整页 + 书单管理，可在下一轮产品迭代评估；④ EPUB 内嵌图 / 书单导出按 `docs/DOC_FORMATS_EVALUATION_2026-12-24.md` 排期。

@@ -5,8 +5,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnModal from '@/components/ui/LnModal.vue'
-import { lsGet } from '@/lib/safeStorage'
+import { lsGet, lsSet } from '@/lib/safeStorage'
 import { fmtSize, fmtTime } from '@/lib/format'
+import { docProgressList, mediaList, type DocProgress } from '@/api/modules/media'
 import { bookmarksForDoc, type DocBookList, type DocBookmark } from './docBookLists'
 import {
   loadActiveBookLists,
@@ -23,7 +24,7 @@ const emit = defineEmits<{
   open: [row: ShelfRow]
 }>()
 
-type Progress = { page?: number; pct?: number; at?: number }
+type Progress = { page?: number; pct?: number; at?: number; platform?: string }
 const PROGRESS_KEY = 'linnas.doc.progress.v1'
 
 function readJson<T>(key: string, fallback: T): T {
@@ -46,12 +47,78 @@ const query = ref('')
 const filter = ref<'all' | 'reading' | 'bookmarked'>('all')
 const sortBy = ref<'recent' | 'name'>('recent')
 const activeListId = ref<string | null>(null)
+// 媒体库当前只加载了当前类型的第一页(100 条),书架必须拉全量文档,否则书单 / 进度 /
+// 继续阅读在藏书较多时都会漏书;失败时回退到媒体库已加载的 rows。
+const allRows = ref<ShelfRow[]>([])
+const allRowsLoaded = ref(false)
+const shelfSyncing = ref(false)
+let shelfSeq = 0
 
 function loadAll() {
   const p = readJson<Record<string, Progress>>(PROGRESS_KEY, {})
   progress.value = p && typeof p === 'object' && !Array.isArray(p) ? p : {}
   bookmarks.value = loadActiveBookmarks()
   lists.value = loadActiveBookLists()
+}
+
+/** 合并服务端阅读进度(与 DocReader 同一 LWW 规则:只接受 at 更新的记录),并落回本机缓存。 */
+function mergeRemoteProgress(items: DocProgress[]): boolean {
+  let changed = false
+  for (const it of items) {
+    if (!it || typeof it.vpath !== 'string' || !it.vpath) continue
+    const at = num(it.at)
+    const local = progress.value[it.vpath]
+    if (at <= num(local?.at)) continue
+    progress.value[it.vpath] = {
+      page: Math.max(0, Math.floor(num(it.page))),
+      pct: Math.max(0, Math.min(100, Math.floor(num(it.pct)))),
+      at,
+      platform: it.platform || '',
+    }
+    changed = true
+  }
+  if (changed) {
+    const keys = Object.keys(progress.value)
+    if (keys.length > 200) {
+      keys.sort((a, b) => num(progress.value[b]?.at) - num(progress.value[a]?.at))
+      for (const k of keys.slice(200)) delete progress.value[k]
+    }
+    try { lsSet(PROGRESS_KEY, JSON.stringify(progress.value)) } catch { /* 存储不可用时仅本次会话展示 */ }
+  }
+  return changed
+}
+
+/** 分页拉取全部文档(上限 5000,与 Android 书架一致),避免书架只看到媒体库第一页。 */
+async function fetchAllDocRows(): Promise<ShelfRow[] | null> {
+  const out: ShelfRow[] = []
+  for (let offset = 0; out.length < 5000; ) {
+    const batch = await mediaList('doc', { offset, limit: 500 })
+    const rows = (batch || []).map((h) => ({ path: h.path, name: h.name, size: h.size, modTime: h.modTime }))
+    out.push(...rows)
+    if (rows.length < 500) break
+    offset += rows.length
+  }
+  return out
+}
+
+async function refreshFromServer(seq: number) {
+  shelfSyncing.value = true
+  try {
+    const [docsRes, progressRes] = await Promise.allSettled([
+      fetchAllDocRows(),
+      docProgressList(),
+      syncDocSaved(),
+    ])
+    if (seq !== shelfSeq || !props.modelValue) return
+    if (docsRes.status === 'fulfilled' && docsRes.value) {
+      allRows.value = docsRes.value
+      allRowsLoaded.value = true
+    }
+    if (progressRes.status === 'fulfilled') mergeRemoteProgress(progressRes.value?.items || [])
+    loadAll()
+  } finally {
+    if (seq === shelfSeq) shelfSyncing.value = false
+  }
 }
 let offSavedChanged: (() => void) | undefined
 onMounted(() => {
@@ -64,8 +131,9 @@ onBeforeUnmount(() => {
 watch(() => props.modelValue, (open) => {
   if (!open) return
   loadAll()
-  // 打开小说阅读空间时拉取其它设备同步的书签 / 书单,完成后刷新列表。
-  void syncDocSaved().then(() => { if (props.modelValue) loadAll() })
+  // 打开小说阅读空间时拉取其它设备同步的书签 / 书单 / 阅读进度,并补全文档列表。
+  const seq = ++shelfSeq
+  void refreshFromServer(seq)
 }, { immediate: true })
 
 interface ShelfDoc {
@@ -79,10 +147,12 @@ interface ShelfDoc {
 }
 const extOf = (name: string) => (name.split('.').pop() || '').toLowerCase()
 
+const sourceRows = computed(() => (allRowsLoaded.value ? allRows.value : props.rows))
+
 const allDocs = computed<ShelfDoc[]>(() => {
   const active = activeListId.value ? lists.value.find((l) => l.id === activeListId.value) : null
   const allowed = active ? new Set(active.items.map((x) => x.path)) : null
-  return props.rows.map((row) => {
+  return sourceRows.value.map((row) => {
     const p = progress.value[row.path]
     const bms = bookmarksForDoc(bookmarks.value, row.path)
     const rawPct = Math.max(0, Math.min(100, Math.floor(num(p?.pct))))
@@ -152,6 +222,7 @@ function pctText(d: ShelfDoc): string {
         <span><b>{{ readingCount }}</b> 本在读</span>
         <span><b>{{ bookmarkCount }}</b> 个书签</span>
         <span><b>{{ lists.length }}</b> 个书单</span>
+        <span v-if="shelfSyncing">同步中…</span>
       </div>
 
       <div class="ds__tools">
@@ -189,7 +260,7 @@ function pctText(d: ShelfDoc): string {
         </button>
       </div>
       <p v-else class="ds__empty">
-        {{ activeList ? `书单「${activeList.name}」里还没有文档，在阅读器顶部点「书单」加入。` : (props.rows.length ? '当前筛选下没有文档。' : '媒体库里还没有文档，上传 TXT / EPUB / PDF 后会出现在这里。') }}
+        {{ activeList ? `书单「${activeList.name}」里还没有文档，在阅读器顶部点「书单」加入。` : (sourceRows.length ? '当前筛选下没有文档。' : '媒体库里还没有文档，上传 TXT / EPUB / PDF 后会出现在这里。') }}
       </p>
     </div>
     <template #footer>

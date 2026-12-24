@@ -1,3 +1,11 @@
+## 服务端 2.0.68 / Web 2.5.127 / Android 2.4.149 vc360（2026-12-24）
+
+全项目核对：Web 小说书架跨设备闭环 + Android lint 门禁修复 + 细节修正：
+- **Web 小说阅读空间**：`DocShelfModal` 打开时不再只统计媒体库当前已加载的第一页文档，改为分页拉取全部文档（每页 500、上限 5000，与 Android 书架一致）；同时拉取 `/api/doc/progress` 并按 `at` 新旧合并到本机进度（与阅读器同一 LWW 规则、最多保留 200 条），Android / Web 跨端「继续阅读」、在读统计与书单过滤打开书架即生效；离线或接口失败静默回退本机进度与已加载列表，同步中显示「同步中…」；新增 101 本分页 + 云端进度合并 Playwright 门禁。
+- **Android lint 门禁修复**：`:app:lintDebug` 从 7 Error / 303 warnings 修到 **0 Error / 300 warnings**——`DocReaderActivity.dispatchKeyEvent` 受限 API 覆写加 `@SuppressLint("RestrictedApi")`（保留音量键翻页）；`LiveVideoFilters` 的 `disableLocalFiltersForRecovery` / `applyLiveVideoEffects` 补 `@OptIn(UnstableApi::class)`；`novel_zone_tap_desc`（含 `28%`）与 `settings_throttle_playback_hint` 增加 `formatted="false"`，消除 StringFormatInvalid / StringFormatCount 与潜在 `getString` 格式化崩溃。
+- **细节修正**：Android `SpaceFilesModel.formatFileSize` 改用 `Locale.US` 格式化小数，避免非英文系统语言下出现逗号小数、与 Web 口径不一致；Web `doc-reader.spec.ts` 听书 mock 的 `onend` 等待由 120ms 提到 800ms，消除全量并行 Playwright 时在暂停 / 变速 / 跳段断言之间提前自动跳段的偶发假红（单跑通过）。
+- **验证**：Go `go vet ./...` 与 `go test -count=1 ./...` 通过；Web ESLint 0 错误、Vitest 138 文件 / 1075 项通过、`build:embed` 通过、全量 Playwright 320 项通过（本地 Chromium）；Android `:app:testDebugUnitTest --rerun` 通过、`:app:lintDebug` 通过（0 error）。
+
 ## 服务端 2.0.67 / Web 2.5.126 / Android 2.4.148 vc359（2026-12-24）
 
 视频播放手感与小说阅读体验：目录搜索/排序、外观扩展、听书进阶：

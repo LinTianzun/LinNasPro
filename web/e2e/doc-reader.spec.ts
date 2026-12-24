@@ -147,7 +147,9 @@ test.describe('媒体库文档阅读器', () => {
           current = u
           spoken.push(u.text)
           ;(window as unknown as { __spoken: string[] }).__spoken = spoken
-          timer = window.setTimeout(() => { synth.speaking = false; if (!paused) u.onend?.() }, 120)
+          // 朗读回调给足时间:全量并行跑 e2e 时机器负载高,过短(原 120ms)会在
+          // 「暂停 / 变速 / 上一段下一段」断言之间提前触发 onend 自动跳段,导致偶发假红。
+          timer = window.setTimeout(() => { synth.speaking = false; if (!paused) u.onend?.() }, 800)
         },
         cancel() { window.clearTimeout(timer); current = null; synth.speaking = false },
         pause() { paused = true; synth.paused = true; window.clearTimeout(timer) },
@@ -155,7 +157,7 @@ test.describe('媒体库文档阅读器', () => {
           paused = false
           synth.paused = false
           const u = current
-          if (u) timer = window.setTimeout(() => { synth.speaking = false; u.onend?.() }, 120)
+          if (u) timer = window.setTimeout(() => { synth.speaking = false; u.onend?.() }, 800)
         },
       }
       Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true })
