@@ -82,8 +82,13 @@ internal fun FavColActivity.loadCoverDir(vpath: String) {
     ui.coverPath = vpath
     ui.coverLoading = true
     lifecycleScope.launch {
-        val entries = withContext(Dispatchers.IO) {
-            runCatching { repo.ls(vpath).entries }.getOrDefault(emptyList())
+        val res = withContext(Dispatchers.IO) { runCatching { repo.ls(vpath).entries } }
+        if (ui.coverPath != vpath) return@launch
+        val entries = res.getOrElse {
+            ui.coverEntries = emptyList()
+            ui.coverLoading = false
+            toast(getString(R.string.media_c_load_failed))
+            return@launch
         }
         val dirs = entries.filter { it.isDir }.sortedBy { it.name.lowercase() }
         val images = entries.filter { !it.isDir && isImage(it.name) }.sortedBy { it.name.lowercase() }
@@ -191,8 +196,12 @@ internal fun FavColActivity.CoverPickerPanel(col: Collection) {
 
     LaunchedEffect(col.id) {
         if (ui.coverLibs.isEmpty()) {
-            ui.coverLibs = withContext(Dispatchers.IO) {
-                runCatching { client.libs() }.getOrDefault(emptyList())
+            val res = withContext(Dispatchers.IO) { runCatching { client.libs() } }
+            val libs = res.getOrNull()
+            if (libs == null) {
+                toast(getString(R.string.media_c_load_failed))
+            } else {
+                ui.coverLibs = libs
             }
         }
         if (ui.coverPath.isBlank()) {

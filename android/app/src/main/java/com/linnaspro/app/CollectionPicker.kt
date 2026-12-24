@@ -27,10 +27,16 @@ object CollectionPicker {
     ) {
         if (vpaths.isEmpty()) { Snack.show(ctx.getString(R.string.ui_nothing_to_add)); return }
         scope.launch {
-            val cols = withContext(Dispatchers.IO) {
-                runCatching { client.collectionsList() }.getOrDefault(emptyList())
+            val res = withContext(Dispatchers.IO) { runCatching { client.collectionsList() } }
+            withContext(Dispatchers.Main) {
+                val cols = res.getOrNull()
+                if (cols == null) {
+                    // 读取失败时不能弹出「还没有合集」的空选择器误导用户。
+                    Snack.show(ctx.getString(R.string.media_c_load_failed))
+                } else {
+                    showSheet(sheets, scope, ctx, client, cols, vpaths)
+                }
             }
-            withContext(Dispatchers.Main) { showSheet(sheets, scope, ctx, client, cols, vpaths) }
         }
     }
 

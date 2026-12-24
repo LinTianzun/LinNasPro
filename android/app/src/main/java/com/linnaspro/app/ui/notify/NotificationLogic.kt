@@ -70,7 +70,7 @@ fun notifySort(items: List<NotifyItem>): List<NotifyItem> = items.sortedWith(
 )
 
 /** 深链目标:服务端 link 取值 → 本端页面。 */
-enum class NotifyLinkTarget { None, Storage, Profile, Devices, Search, Browse }
+enum class NotifyLinkTarget { None, Storage, Settings, Devices, Search, Browse }
 
 /**
  * 把服务端的 link 归一化到已知目标;未知 / 空链接返回 None(调用方忽略跳转)。
@@ -81,7 +81,7 @@ fun notifyLinkTarget(link: String): NotifyLinkTarget {
     return when (path) {
         "", "/" -> NotifyLinkTarget.None
         "/storage" -> NotifyLinkTarget.Storage
-        "/settings" -> NotifyLinkTarget.Profile
+        "/settings" -> NotifyLinkTarget.Settings
         "/devices" -> NotifyLinkTarget.Devices
         "/search" -> NotifyLinkTarget.Search
         "/browse" -> NotifyLinkTarget.Browse

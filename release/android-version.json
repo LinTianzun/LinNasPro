@@ -1,17 +1,29 @@
 {
-    "versionName":  "2.4.160",
-    "versionCode":  371,
-    "file":  "linNasPro-2.4.160-release.apk",
-    "sha256":  "b18e8e3f9db7f3dd446f51485331853ddcd6d0f614c860978cadb1021ea79f11",
-    "notes":  "**Android 更新检查失败可直接重试**：检查更新进入错误态时除错误文案外新增「检查更新」按钮，无需退出页面重新进入即可重试；错误态沿用已有 `vc_check_update` 文案。\n**Android 无障碍与折叠屏细节**：反馈页分类 / 页面胶囊与检查更新页后台间隔胶囊的最小高度提升到 48dp，满足 TalkBack / 大字号下的触控目标建议；后台检查间隔选项由单行 `Row` 改为 `FlowRow`，窄屏或大字体下自动换行不再横向裁切。\n**服务端大库索引性能基准**：新增 `server/index_bench_test.go`，用合成存储库度量万级规模全量 staging 扫描与单文件增量更新；本机 5000 文件全量 staging 约 180ms / 9MB 分配，单文件 `updateSubtree` 约 10ms。\n**核对既有更新与门禁能力**：Android 更新页已展示待装版要点与多版本历史日志（`/api/app/version` 的 `history`），Web 更新面板在无更新时已提供 GitHub Release 链接；GitHub Actions 已包含 `:app:verifyRoborazziDebug`、`:app:lintDebug`、全量 Playwright 与带 secrets 条件注入的发布流程，本轮核对通过无需改动。",
+    "versionName":  "2.4.161",
+    "versionCode":  372,
+    "file":  "linNasPro-2.4.161-release.apk",
+    "sha256":  "f664520b1e8d73da2021973cc4e947d5cb180216f75fb6b8a9353653e17ae5e3",
+    "notes":  "**通知中心深链与刷新**：`/search` → 搜索页、`/browse` → 文件页、`/settings` → 系统设置页（原映射到个人中心），此前点击搜索 / 浏览类通知无反应；刷新加请求令牌防慢响应覆盖新结果，并统一走 `notifySort` 排序。\n**收藏切换失败不再伪装成功**：`ServerFavorites.toggle` 服务端失败改为返回 `null`，文件详情、图片查看器、搜索结果动作、文件页更多菜单、收藏夹取消收藏统一提示失败；此前失败仍弹出「已收藏 / 已取消收藏」甚至执行刷新。\n**图片查看器防串页**：快速翻页时 EXIF / 库信息 / 收藏态只允许当前页写回，详情弹层不在已翻页后弹出旧图；收藏态改读服务端（断网回退本机缓存），切换失败给出提示且不污染新图的收藏状态。\n**合集 / 收藏夹读取失败提示**：合集列表与详情、收藏夹列表与收藏夹详情、封面选择器、加入合集选择器读取失败时不再显示成「暂无内容」或「合集不存在」，保留已有数据并提示「加载失败」；合集与收藏夹请求加令牌，避免来回切换时旧响应串页。\n**文件详情收藏对齐**：收藏态优先取服务端数据，断网回退本地缓存；失败提示不再误报。",
     "history":  [
+                    {
+                        "version":  "2.4.161",
+                        "notes":  [
+                                      "**通知中心深链与刷新**：`/search` → 搜索页、`/browse` → 文件页、`/settings` → 系统设置页（原映射到个人中心），此前点击搜索 / 浏览类通知无反应；刷新加请求令牌防慢响应覆盖新结果，并统一走 `notifySort` 排序。",
+                                      "**收藏切换失败不再伪装成功**：`ServerFavorites.toggle` 服务端失败改为返回 `null`，文件详情、图片查看器、搜索结果动作、文件页更多菜单、收藏夹取消收藏统一提示失败；此前失败仍弹出「已收藏 / 已取消收藏」甚至执行刷新。",
+                                      "**图片查看器防串页**：快速翻页时 EXIF / 库信息 / 收藏态只允许当前页写回，详情弹层不在已翻页后弹出旧图；收藏态改读服务端（断网回退本机缓存），切换失败给出提示且不污染新图的收藏状态。",
+                                      "**合集 / 收藏夹读取失败提示**：合集列表与详情、收藏夹列表与收藏夹详情、封面选择器、加入合集选择器读取失败时不再显示成「暂无内容」或「合集不存在」，保留已有数据并提示「加载失败」；合集与收藏夹请求加令牌，避免来回切换时旧响应串页。",
+                                      "**文件详情收藏对齐**：收藏态优先取服务端数据，断网回退本地缓存；失败提示不再误报。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.160",
                         "notes":  [
-                                      "**Android 更新检查失败可直接重试**：检查更新进入错误态时除错误文案外新增「检查更新」按钮，无需退出页面重新进入即可重试；错误态沿用已有 `vc_check_update` 文案。",
-                                      "**Android 无障碍与折叠屏细节**：反馈页分类 / 页面胶囊与检查更新页后台间隔胶囊的最小高度提升到 48dp，满足 TalkBack / 大字号下的触控目标建议；后台检查间隔选项由单行 `Row` 改为 `FlowRow`，窄屏或大字体下自动换行不再横向裁切。",
-                                      "**服务端大库索引性能基准**：新增 `server/index_bench_test.go`，用合成存储库度量万级规模全量 staging 扫描与单文件增量更新；本机 5000 文件全量 staging 约 180ms / 9MB 分配，单文件 `updateSubtree` 约 10ms。",
-                                      "**核对既有更新与门禁能力**：Android 更新页已展示待装版要点与多版本历史日志（`/api/app/version` 的 `history`），Web 更新面板在无更新时已提供 GitHub Release 链接；GitHub Actions 已包含 `:app:verifyRoborazziDebug`、`:app:lintDebug`、全量 Playwright 与带 secrets 条件注入的发布流程，本轮核对通过无需改动。"
+                                      "**反馈通道文案对齐只读配置**：反馈表单在通道未就绪时不再提示「配置 GitHub 仓库与 Token」，改为提示稍后重试或联系管理员检查通道状态；管理员提示只读查看下方状态，普通用户提示前往「系统设置 → 反馈与建议」检查。",
+                                      "**阅读器目录正倒序偏好持久化**：目录倒序从 localStorage 恢复，切换书籍不再被重置为正序，偏好键 `linnas.doc.tocDesc.v1` 走 `safeStorage`。",
+                                      "**书架书单管理防串扰**：切换管理面板书单、新建书单时清空候选搜索词，避免上一书单的搜索残留把新书单候选全部过滤；两个搜索框补充 `type=\"search\"` 与 `aria-label`。",
+                                      "**上传收集箱入库与撤销闭环**：入库接口返回 `errors` 而非抛异常且全部失败时给出失败数量与排查提示；撤销入库后若当前条目已不在待审核列表，自动关闭详情弹窗，不再显示空壳。",
+                                      "**回收站 E2E 跨午夜稳定性**：修正测试夹具「今天」数据固定用 `now-5h` 在凌晨落到昨天的问题，改为按本地零点构造当天时间戳。",
+                                      "**验证**：Web ESLint / 142 个测试文件 1096 项 / `npm run build` 通过；Go `go vet` 与全量测试通过；Android 全量单测与 `lintDebug` 通过；Playwright 全量 330 项通过（首轮 4 项失败中 3 项为并发高负载超时、1 项为跨午夜夹具问题，修复后复跑通过）。"
                                   ]
                     },
                     {
@@ -108,15 +120,6 @@
                                       "**EPUB 内嵌图片（服务端 + Web）**：`server/doc_epub_images.go` 在章节正文按 `\u003cimg\u003e` / `\u003cimage\u003e` 生成独立占位段 `[[img:\u003cassetID\u003e]]`（仅 jpeg/png/gif/webp，单张 ≤5MB、单本 ≤200 张，跳过 SVG / 外链 / `data:`）；`/api/media/doc?...\u0026assets=1` 才输出占位（旧客户端行为不变）；新增 `GET /api/media/doc/asset?vpath=\u0026id=`（登录可读、`ETag` / `If-None-Match` 304、`nosniff`、`Cache-Control: private`），复用 manifest 解析并拒绝路径穿越；Web `DocReader` 三模式按占位渲染 `\u003cfigure\u003e`，听书分段自动跳过图片占位；新增 Go 专项测试与 Playwright EPub 图片 e2e。",
                                       "**Android lint 告警清理**：删除 142 个未使用资源（12 个 `bg_*` drawable、`layout/item_server.xml`、遗留 `IconCircle` / `RowIcon` 样式、`tile_md`、未用色值 / 字符串 / 样式）并给 162 条 `values-en` 含数量英文文案加 `tools:ignore=\"PluralsCandidate\"`（本轮报告 97 条 + 旧基线 65 条）；另外把 37 处 `mutableStateOf(0 / 0f / 0L)` 改为 `mutableIntStateOf` / `mutableFloatStateOf` / `mutableLongStateOf`；删除旧基线后重新生成 `lint-baseline.xml`：**486 → 414 条**，同步把 `LintGateTest.BASELINE_CEILING` 从 487 下调到 414；`colorsXml组件专用色仍在` 改守仍在使用的 `scrim` / `novel_on_cover`；`:app:lintDebug` 0 error。",
                                       "**验证**：Go `go vet ./...` + `go test -count=1 ./...` 通过；Web ESLint 0 错误、Vitest 139 文件 / 1080 项通过、`build:embed` 通过、全量 Playwright 322 项通过（含新增书单管理 / 导出与 EPUB 图片 e2e）；Android 全量单测 1296 项通过、`:app:lintDebug` 0 error（414 条旧告警归档在新基线，无新增）、release APK `linNasPro-2.4.150-release.apk` 构建成功；服务端 `linNasPro-server-2.0.69-windows-amd64.exe`（GUI 子系统校验通过）已产出。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.149",
-                        "notes":  [
-                                      "**Web 小说阅读空间**：`DocShelfModal` 打开时不再只统计媒体库当前已加载的第一页文档，改为分页拉取全部文档（每页 500、上限 5000，与 Android 书架一致）；同时拉取 `/api/doc/progress` 并按 `at` 新旧合并到本机进度（与阅读器同一 LWW 规则、最多保留 200 条），Android / Web 跨端「继续阅读」、在读统计与书单过滤打开书架即生效；离线或接口失败静默回退本机进度与已加载列表，同步中显示「同步中…」；新增 101 本分页 + 云端进度合并 Playwright 门禁。",
-                                      "**Android lint 门禁修复**：`:app:lintDebug` 从 7 Error / 303 warnings 修到 **0 Error / 300 warnings**——`DocReaderActivity.dispatchKeyEvent` 受限 API 覆写加 `@SuppressLint(\"RestrictedApi\")`（保留音量键翻页）；`LiveVideoFilters` 的 `disableLocalFiltersForRecovery` / `applyLiveVideoEffects` 补 `@OptIn(UnstableApi::class)`；`novel_zone_tap_desc`（含 `28%`）与 `settings_throttle_playback_hint` 增加 `formatted=\"false\"`，消除 StringFormatInvalid / StringFormatCount 与潜在 `getString` 格式化崩溃。",
-                                      "**细节修正**：Android `SpaceFilesModel.formatFileSize` 改用 `Locale.US` 格式化小数，避免非英文系统语言下出现逗号小数、与 Web 口径不一致；Web `doc-reader.spec.ts` 听书 mock 的 `onend` 等待由 120ms 提到 800ms，消除全量并行 Playwright 时在暂停 / 变速 / 跳段断言之间提前自动跳段的偶发假红（单跑通过）。",
-                                      "**验证**：Go `go vet ./...` 与 `go test -count=1 ./...` 通过；Web ESLint 0 错误、Vitest 138 文件 / 1075 项通过、`build:embed` 通过、全量 Playwright 320 项通过（本地 Chromium）；Android `:app:testDebugUnitTest --rerun` 通过、`:app:lintDebug` 通过（0 error）。"
                                   ]
                     }
                 ]

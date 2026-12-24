@@ -19,9 +19,25 @@ internal object InternalNav {
     @Volatile
     private var pendingVpath: String? = null
 
+    /** 仅切换底部导航到「文件」页（用于通知深链 /browse）。 */
+    @Volatile
+    private var pendingFilesTab: Boolean = false
+
     /** 内部页面请求主界面定位到某个存储库目录（只接受 /lib 前缀）。 */
     fun requestOpenVpath(vpath: String) {
         pendingVpath = sanitize(vpath)
+    }
+
+    /** 内部页面请求主界面切到「文件」页（不定位具体目录）。 */
+    fun requestOpenFilesTab() {
+        pendingFilesTab = true
+    }
+
+    /** 取走并清空「切到文件页」请求。 */
+    fun consumeOpenFilesTab(): Boolean {
+        val v = pendingFilesTab
+        pendingFilesTab = false
+        return v
     }
 
     /** 取走待处理的目录并清空；没有则返回 null。 */

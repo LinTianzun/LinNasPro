@@ -14,7 +14,9 @@ import com.linnaspro.app.ui.notify.NotifyLinkTarget
 import com.linnaspro.app.ui.notify.NotificationPage
 import com.linnaspro.app.ui.notify.notifyIsUnread
 import com.linnaspro.app.ui.notify.notifyLinkTarget
+import com.linnaspro.app.ui.notify.notifySort
 import com.linnaspro.app.ui.notify.notifyUnreadCount
+import com.linnaspro.app.ui.settings.PreferencesActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,6 +33,9 @@ class NotificationCenterActivity : ScreenScaffold() {
     private var loading by mutableStateOf(true)
     private var error by mutableStateOf<String?>(null)
     private var filter by mutableStateOf(NotifyFilter.All)
+
+    /** 每次刷新的令牌:慢响应晚到时不能覆盖更新的结果或错误状态。 */
+    private var loadToken = 0
 
     override fun title(): String = getString(R.string.notify_center_title)
 
@@ -55,10 +60,12 @@ class NotificationCenterActivity : ScreenScaffold() {
     private fun load() {
         loading = true
         error = null
+        val token = ++loadToken
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) { runCatching { client.notifications() } }
+            if (token != loadToken) return@launch
             result.onSuccess { page ->
-                items = page.items
+                items = notifySort(page.items)
                 unread = page.unread
                 loading = false
             }.onFailure { e ->
@@ -116,12 +123,17 @@ class NotificationCenterActivity : ScreenScaffold() {
 
     /** 点击行:按 link 映射跳转,未知链接忽略。 */
     private fun open(item: NotifyItem) {
-        val target = notifyLinkTarget(item.link)
-        val intent = when (target) {
+        val intent = when (notifyLinkTarget(item.link)) {
             NotifyLinkTarget.Storage -> Intent(this, StorageActivity::class.java)
-            NotifyLinkTarget.Profile -> Intent(this, ProfileActivity::class.java)
+            NotifyLinkTarget.Settings -> Intent(this, PreferencesActivity::class.java)
             NotifyLinkTarget.Devices -> Intent(this, DevicesActivity::class.java)
-            NotifyLinkTarget.Search, NotifyLinkTarget.Browse, NotifyLinkTarget.None -> null
+            NotifyLinkTarget.Search -> Intent(this, SearchActivity::class.java)
+            NotifyLinkTarget.Browse -> {
+                InternalNav.requestOpenFilesTab()
+                Intent(this, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            NotifyLinkTarget.None -> null
         } ?: return
         startActivity(intent)
     }

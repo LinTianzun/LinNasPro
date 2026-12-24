@@ -734,7 +734,13 @@ class FileTabController(
             actions += (if (fav) ctx.getString(R.string.action_unfavorite) else ctx.getString(R.string.action_favorite)) to {
                 host.launch {
                     val nowFav = ServerFavorites.toggle(ctx, host.client, FavoritesStore.Ref(vp, e.name, e.isDir))
-                    host.toast(if (nowFav) ctx.getString(R.string.ft_favorited) else ctx.getString(R.string.vault_favorite_removed))
+                    host.toast(
+                        when (nowFav) {
+                            null -> ctx.getString(R.string.detail_failed)
+                            true -> ctx.getString(R.string.ft_favorited)
+                            false -> ctx.getString(R.string.vault_favorite_removed)
+                        }
+                    )
                 }
             }
             showActionSheet(e.name, actions)

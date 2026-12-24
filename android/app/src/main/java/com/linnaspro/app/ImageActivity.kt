@@ -387,10 +387,12 @@ class ImageActivity : AppCompatActivity() {
 
     // ---------- v6 信息卡 ----------
 
+    private var metaToken = 0
     /** 拉取 EXIF / 位置信息填充底部信息卡;失败时保留占位符。 */
     private fun loadImageMeta() {
         val vp = vpaths.getOrElse(currentIndex) { "" }
         val name = names.getOrElse(currentIndex) { "" }.ifBlank { vp.substringAfterLast('/') }
+        val token = ++metaToken
         imageState.shotText = "—"
         imageState.dimText = "—"
         imageState.sizeText = "—"
@@ -398,12 +400,15 @@ class ImageActivity : AppCompatActivity() {
         imageState.cameraText = "—"
         imageState.libraryText = "—"
         lifecycleScope.launch {
-            // 收藏状态是 Room 查询,统一进协程(此前主线程 runBlocking,ANR 风险)。
-            imageState.favorite = FavoritesStore.isFavorite(this@ImageActivity, vp)
+            val fav = runCatching { ServerFavorites.isFavorite(this@ImageActivity, client, vp) }
+                .getOrDefault(false)
             val info = if (vp.startsWith("/")) {
                 withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
             } else null
             val libs = withContext(Dispatchers.IO) { runCatching { client.libs() }.getOrDefault(emptyList()) }
+            // 快速翻页时旧请求可能晚到:只允许当前页的请求写回信息卡。
+            if (token != metaToken) return@launch
+            imageState.favorite = fav
             if (info != null) {
                 if (info.width > 0 && info.height > 0) imageState.dimText = "${info.width}×${info.height}"
                 if (info.size > 0) imageState.sizeText = ShareIntake.humanSize(info.size)
@@ -432,7 +437,12 @@ class ImageActivity : AppCompatActivity() {
         )
         lifecycleScope.launch {
             val now = ServerFavorites.toggle(this@ImageActivity, client, ref)
-            imageState.favorite = now
+            if (now == null) {
+                toast(getString(R.string.detail_failed))
+                return@launch
+            }
+            // 请求期间用户可能已翻到其它图片:只在仍停留在原图时更新收藏态。
+            if (vpaths.getOrElse(currentIndex) { "" } == vp) imageState.favorite = now
             toast(getString(if (now) R.string.image_fav_added else R.string.image_fav_removed))
         }
     }
@@ -448,6 +458,8 @@ class ImageActivity : AppCompatActivity() {
             val info = if (vp.isNotBlank() && vp.startsWith("/")) {
                 withContext(Dispatchers.IO) { runCatching { client.info(vp) }.getOrNull() }
             } else null
+            // 等待 EXIF 期间已翻到别的图片时不再弹出旧图的详情。
+            if (vpaths.getOrElse(currentIndex) { "" } != vp) return@launch
             val rows = mutableListOf<InfoRow>()
             rows += InfoRow(getString(R.string.label_file_name), name.ifBlank { "—" })
             rows += InfoRow(getString(R.string.label_virtual_path), vp.ifBlank { "—" }, mono = true)

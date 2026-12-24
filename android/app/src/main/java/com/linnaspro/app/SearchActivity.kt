@@ -72,14 +72,20 @@ class SearchActivity : ComponentActivity() {
                 iconRes = R.drawable.ic_star,
             ) {
                 lifecycleScope.launch {
-                    runCatching {
-                        val now = ServerFavorites.toggle(
-                            this@SearchActivity,
-                            client,
-                            FavoritesStore.Ref(hit.vpath, hit.name, hit.isDir),
+                    val now = ServerFavorites.toggle(
+                        this@SearchActivity,
+                        client,
+                        FavoritesStore.Ref(hit.vpath, hit.name, hit.isDir),
+                    )
+                    Snack.show(
+                        getString(
+                            when (now) {
+                                null -> R.string.detail_failed
+                                true -> R.string.ft_favorited
+                                false -> R.string.vault_favorite_removed
+                            }
                         )
-                        Snack.show(getString(if (now) R.string.ft_favorited else R.string.vault_favorite_removed))
-                    }
+                    )
                 }
             }
             items += ActionItem(getString(R.string.action_detail), iconRes = R.drawable.ic_info) {

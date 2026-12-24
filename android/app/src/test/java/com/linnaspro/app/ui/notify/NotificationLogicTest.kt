@@ -85,7 +85,7 @@ class NotificationLogicTest {
         assertEquals(NotifyLinkTarget.Storage, notifyLinkTarget("/storage"))
         assertEquals(NotifyLinkTarget.Storage, notifyLinkTarget("/storage/"))
         assertEquals(NotifyLinkTarget.Storage, notifyLinkTarget("/storage?tab=backup"))
-        assertEquals(NotifyLinkTarget.Profile, notifyLinkTarget("/settings"))
+        assertEquals(NotifyLinkTarget.Settings, notifyLinkTarget("/settings"))
         assertEquals(NotifyLinkTarget.Devices, notifyLinkTarget("/devices"))
         assertEquals(NotifyLinkTarget.Search, notifyLinkTarget("/search?q=x"))
         assertEquals(NotifyLinkTarget.Browse, notifyLinkTarget("/browse"))

@@ -401,7 +401,12 @@ class MainActivity : AppCompatActivity(), TabHost {
             null
         }
         intent?.removeExtra("open_vpath")
-        val vpath = fromInternal ?: fromLegacy ?: return
+        val openFilesTab = InternalNav.consumeOpenFilesTab()
+        val vpath = fromInternal ?: fromLegacy
+        if (vpath == null) {
+            if (openFilesTab) selectTabFor(Tab.Files)
+            return
+        }
         selectTabFor(Tab.Files)
         fileTab.navigateTo(vpath)
     }

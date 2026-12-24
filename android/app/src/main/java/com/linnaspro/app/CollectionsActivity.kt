@@ -75,6 +75,9 @@ class CollectionsActivity : AppCompatActivity() {
     internal var currentCollection: Collection? = null
     internal val sheets = SheetHost(this)
 
+    /** 列表 / 详情共用的请求令牌:切换页面或刷新后,旧的慢响应不能覆盖当前界面。 */
+    private var listSeq = 0
+
     /** 页面状态：Compose 只读这里，Activity 负责改。 */
     private data class UiState(
         val title: String = "",
@@ -179,13 +182,19 @@ class CollectionsActivity : AppCompatActivity() {
 
     internal fun loadList() {
         ui.value = ui.value.copy(title = getString(R.string.ui_collections_title), action = getString(R.string.action_new), loading = true)
+        val token = ++listSeq
         lifecycleScope.launch {
-            val cols = withContext(Dispatchers.IO) {
-                runCatching { client.collectionsList() }.getOrDefault(emptyList())
-            }
+            val result = withContext(Dispatchers.IO) { runCatching { client.collectionsList() } }
+            if (token != listSeq) return@launch
             withContext(Dispatchers.Main) {
-                collections = cols
-                ui.value = ui.value.copy(loading = false, collections = cols)
+                result.onSuccess { cols ->
+                    collections = cols
+                    ui.value = ui.value.copy(loading = false, collections = cols)
+                }.onFailure {
+                    // 读取失败保留已有列表并提示,不要伪装成「还没有合集」。
+                    ui.value = ui.value.copy(loading = false)
+                    toast(getString(R.string.media_c_load_failed))
+                }
             }
         }
     }
@@ -303,22 +312,42 @@ class CollectionsActivity : AppCompatActivity() {
     internal fun loadDetail() {
         val id = currentId ?: return
         ui.value = ui.value.copy(action = getString(R.string.ui_manage), loading = true, type = currentType)
+        val token = ++listSeq
         lifecycleScope.launch {
-            val cols = withContext(Dispatchers.IO) { runCatching { client.collectionsList() }.getOrDefault(emptyList()) }
+            val colsRes = withContext(Dispatchers.IO) { runCatching { client.collectionsList() } }
+            if (token != listSeq) return@launch
+            val cols = colsRes.getOrElse {
+                ui.value = ui.value.copy(loading = false)
+                toast(getString(R.string.media_c_load_failed))
+                return@launch
+            }
             val col = cols.firstOrNull { it.id == id }
-            val rawMedia = if (col != null) withContext(Dispatchers.IO) {
-                runCatching { client.collectionMedia(id, currentType, 0, 500, order = "entry") }.getOrDefault(emptyList())
-            } else emptyList()
+            if (col == null) {
+                toast(getString(R.string.ui_collection_not_found))
+                currentId = null
+                loadList()
+                return@launch
+            }
+            val rawMedia = withContext(Dispatchers.IO) {
+                runCatching { client.collectionMedia(id, currentType, 0, 500, order = "entry") }
+            }.getOrElse {
+                if (token == listSeq) {
+                    toast(getString(R.string.media_c_load_failed))
+                    currentId = null
+                    loadList()
+                }
+                return@launch
+            }
+            if (token != listSeq) return@launch
             // 客户端再按「合集条目手动顺序」分组排序,确保文件夹分组在前、组内文件按条目序,
             // 与 Web 合集详情顺序完全一致(兼容目录/文件混合或旧服务端未按条目序返回的情况)。
-            val media = if (col != null) sortByEntryRank(
+            val media = sortByEntryRank(
                 entries = col.entries.map { EntryRef(it.vpath, it.isDir) },
                 items = rawMedia,
                 keyOf = { it.vpath ?: it.name },
                 nameOf = { it.name },
-            ) else emptyList()
+            )
             withContext(Dispatchers.Main) {
-                if (col == null) { toast(getString(R.string.ui_collection_not_found)); currentId = null; loadList(); return@withContext }
                 currentCollection = col
                 mediaList = media
                 ui.value = UiState(

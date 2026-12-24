@@ -144,6 +144,14 @@ class P2FlowsTest {
     }
 
     @Test
+    fun internalNav_filesTabRequestIsOneShot() {
+        assertFalse(InternalNav.consumeOpenFilesTab())
+        InternalNav.requestOpenFilesTab()
+        assertTrue(InternalNav.consumeOpenFilesTab())
+        assertFalse("一次请求只能消费一次", InternalNav.consumeOpenFilesTab())
+    }
+
+    @Test
     fun internalNav_legacyIntentExtraRejectedBelowApi34() {
         // @Config(sdk = [33])：API 34 以下拿不到可信的 launchedFromPackage，统一拒绝旧通道。
         assertFalse(InternalNav.allowLegacyIntentExtra(ctx, ctx.packageName))

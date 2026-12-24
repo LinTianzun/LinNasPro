@@ -458,7 +458,7 @@ import com.linnaspro.app.compose.LinNasType
         val act = this
         act.lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) {
-                runCatching { ServerFavorites.toggle(act, act.client, ref) }.isSuccess
+                runCatching { ServerFavorites.toggle(act, act.client, ref) }.getOrNull() != null
             }
             if (ok)
                 load()

@@ -249,8 +249,11 @@ import com.linnaspro.app.compose.LinNasType
 
     internal fun FavColActivity.loadAddLibs() {
         lifecycleScope.launch {
-            val libs = withContext(Dispatchers.IO) {
-                runCatching { client.libs() }.getOrDefault(emptyList())
+            val res = withContext(Dispatchers.IO) { runCatching { client.libs() } }
+            val libs = res.getOrElse {
+                ui.addLibs = emptyList()
+                Snack.show(getString(R.string.media_c_load_failed))
+                return@launch
             }
             ui.addLibs = libs
             val first = libs.firstOrNull() ?: return@launch
@@ -263,10 +266,14 @@ import com.linnaspro.app.compose.LinNasType
         ui.addPath = vpath
         ui.addLoading = true
         lifecycleScope.launch {
-            val entries = withContext(Dispatchers.IO) {
-                runCatching { client.ls(vpath).entries }.getOrDefault(emptyList())
-                    .sortedWith(compareByDescending<Entry> { it.isDir }.thenBy { it.name.lowercase() })
-            }
+            val res = withContext(Dispatchers.IO) { runCatching { client.ls(vpath).entries } }
+            if (ui.addPath != vpath) return@launch
+            val entries = res.getOrElse {
+                ui.addEntries = emptyList()
+                ui.addLoading = false
+                Snack.show(getString(R.string.media_c_load_failed))
+                return@launch
+            }.sortedWith(compareByDescending<Entry> { it.isDir }.thenBy { it.name.lowercase() })
             ui.addEntries = entries
             ui.addLoading = false
         }

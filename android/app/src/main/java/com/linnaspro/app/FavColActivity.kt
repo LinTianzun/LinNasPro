@@ -164,6 +164,10 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     /** UI 层数据访问经仓库层(DataAccessGuardTest:界面不得直连 HTTP 客户端)。 */
     internal val repo = com.linnaspro.app.data.NasRepository(client)
 
+    /** 列表刷新 / 收藏夹详情的请求令牌:慢响应晚到时不能覆盖新打开的界面。 */
+    private var loadSeq = 0
+    private var folderSeq = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         Prefs.init(applicationContext)
         setTheme(ThemeStore.styleRes(this))
@@ -179,15 +183,27 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
     internal fun load(keepOpen: String? = null) {
         ui.loading = true
         ui.error = null
+        val token = ++loadSeq
         lifecycleScope.launch {
-            val cols = withContext(Dispatchers.IO) {
-                runCatching { client.collectionsList() }.getOrDefault(emptyList())
+            val colsRes = withContext(Dispatchers.IO) {
+                runCatching { client.collectionsList() }
             }
             // 收藏与服务端 / Web 端同一份数据(favorites.json / favfolders.json),
             // 拉失败回退本机 Room 缓存;收藏夹 = Web 端的「收藏夹」分组。
             val favs = ServerFavorites.list(this@FavColActivity, client)
-            val folders = withContext(Dispatchers.IO) {
-                runCatching { client.favFolders() }.getOrDefault(emptyList())
+            val foldersRes = withContext(Dispatchers.IO) {
+                runCatching { client.favFolders() }
+            }
+            if (token != loadSeq) return@launch
+            val cols = colsRes.getOrDefault(ui.collections)
+            val folders = foldersRes.getOrDefault(ui.folders)
+            if (colsRes.isFailure || foldersRes.isFailure) {
+                // 服务端不可达且本地也拿不到任何内容时给出整页错误态;否则保留本机收藏并轻提示。
+                if (colsRes.isFailure && foldersRes.isFailure && favs.isEmpty() && cols.isEmpty() && folders.isEmpty()) {
+                    ui.error = getString(R.string.read_failed_title)
+                } else {
+                    Snack.show(getString(R.string.media_c_load_failed))
+                }
             }
             ui.collections = cols
             ui.favorites = favs
@@ -205,11 +221,17 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
 
     /** 拉一个收藏夹的条目详情。 */
     internal fun loadFolder(f: FavFolder) {
+        val token = ++folderSeq
         lifecycleScope.launch {
-            val items = withContext(Dispatchers.IO) {
-                runCatching { client.favFolderEntries(f.id) }.getOrDefault(emptyList())
+            val res = withContext(Dispatchers.IO) {
+                runCatching { client.favFolderEntries(f.id) }
             }
-            ui.folderItems = items
+            if (token != folderSeq || ui.openFolder?.id != f.id) return@launch
+            res.onSuccess { ui.folderItems = it }
+                .onFailure {
+                    ui.folderItems = emptyList()
+                    Snack.show(getString(R.string.media_c_load_failed))
+                }
         }
     }
 

@@ -49,15 +49,18 @@ object ServerFavorites {
     suspend fun isFavorite(ctx: Context, client: LinNasProClient, vpath: String): Boolean =
         list(ctx, client).any { it.vpath == vpath }
 
-    /** 切换收藏并返回切换后的状态(true = 现在已收藏)。服务端失败时不改本地状态。 */
-    suspend fun toggle(ctx: Context, client: LinNasProClient, ref: FavoritesStore.Ref): Boolean {
+    /**
+     * 切换收藏并返回切换后的状态(true = 现在已收藏)。
+     * 服务端失败时不改本地状态并返回 null,让调用方能够提示失败而不是把旧状态当成成功。
+     */
+    suspend fun toggle(ctx: Context, client: LinNasProClient, ref: FavoritesStore.Ref): Boolean? {
         val nowFavorite = !isFavorite(ctx, client, ref.vpath)
         val sent = runCatching {
             withContext(Dispatchers.IO) {
                 if (nowFavorite) client.favoriteAdd(ref.vpath) else client.favoriteRemove(ref.vpath)
             }
         }
-        if (sent.isFailure) return !nowFavorite
+        if (sent.isFailure) return null
         runCatching { FavoritesStore.setFavorite(ctx, ref, nowFavorite) }
         cache = if (nowFavorite) {
             listOf(ref) + cache.orEmpty().filterNot { it.vpath == ref.vpath }
