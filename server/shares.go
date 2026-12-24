@@ -236,6 +236,87 @@ func (st *shareStore) SetBrand(id, title, tagline, cover string) error {
 	return errNotFound("分享不存在")
 }
 
+// sharePolicyPatch 编辑分享的访问策略;指针为 nil 表示保持原值。
+type sharePolicyPatch struct {
+	ExpiresHours  *int
+	Password      *string // nil 保持;"" 清除密码(公开访问);非空重设密码
+	AllowDownload *bool
+	MaxDownloads  *int64
+	OneTime       *bool
+}
+
+// SetPolicy 更新分享的有效期 / 访问密码(是否公开) / 下载权限与次数上限。
+// 编辑后按最新策略重新判定 Disabled:一次性已用过或达到新的次数上限会重新停用,
+// 放宽策略(如延长有效期、改公开、提高上限)则可让分享恢复有效。
+func (st *shareStore) SetPolicy(id string, p sharePolicyPatch) (*Share, error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for i := range st.items {
+		it := &st.items[i]
+		if it.ID != id {
+			continue
+		}
+		now := time.Now().Unix()
+		if p.ExpiresHours != nil {
+			h := *p.ExpiresHours
+			if h < 0 || h > 24*365 {
+				return nil, errBadReq("有效期超出范围")
+			}
+			if h == 0 {
+				it.ExpiresAt = 0
+			} else {
+				it.ExpiresAt = now + int64(h)*3600
+			}
+		}
+		if p.AllowDownload != nil {
+			it.AllowDownload = *p.AllowDownload
+		}
+		if p.MaxDownloads != nil {
+			if *p.MaxDownloads < 0 {
+				return nil, errBadReq("下载次数上限不能为负数")
+			}
+			it.MaxDownloads = *p.MaxDownloads
+		}
+		if p.OneTime != nil {
+			it.OneTime = *p.OneTime
+		}
+		if !it.AllowDownload {
+			it.OneTime = false
+			it.MaxDownloads = 0
+		}
+		if it.OneTime {
+			it.MaxDownloads = 0
+		}
+		if p.Password != nil {
+			pw := *p.Password
+			if pw == "" {
+				it.PasswordSalt, it.PasswordHash = "", ""
+			} else {
+				if len(pw) > 128 {
+					return nil, errBadReq("访问密码过长")
+				}
+				it.PasswordSalt, it.PasswordHash = hashPassword(pw)
+			}
+		}
+		it.Disabled = false
+		it.DisabledReason = ""
+		if it.OneTime && it.Downloads >= 1 {
+			it.Disabled = true
+			it.DisabledReason = "单次链接已使用"
+		} else if it.MaxDownloads > 0 && it.Downloads >= it.MaxDownloads {
+			it.Disabled = true
+			it.DisabledReason = "下载次数已达上限"
+		}
+		st.dirty = true
+		if err := st.flushLocked(true); err != nil {
+			return nil, err
+		}
+		out := *it
+		return &out, nil
+	}
+	return nil, errNotFound("分享不存在")
+}
+
 // Stats 返回某个分享的每日统计序列(最近 days 天)与是否存在。
 func (st *shareStore) Stats(id string, days int) ([]map[string]any, *Share, bool) {
 	st.mu.Lock()

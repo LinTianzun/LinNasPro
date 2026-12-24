@@ -47,10 +47,21 @@ const libOptions = computed(() => [
 const showLibFilter = computed(() =>
   ['趋势', '磁盘健康', '大文件', '重复文件', '清理建议', '巡检'].includes(tab.value)
 )
-const canExport = computed(() => ['磁盘健康', '大文件', '重复文件', '巡检'].includes(tab.value))
+const canExport = computed(() => ['趋势', '磁盘健康', '大文件', '重复文件', '巡检'].includes(tab.value))
 const refreshing = ref(false)
 /** 页签加载失败时的持久内联错误(原先只 toast,一闪就没了,用户不知道刷新有没有生效)。 */
 const tabError = ref('')
+const updatedAt = ref('')
+const TAB_ICONS: Record<TabName, string> = {
+  概览: 'monitor',
+  趋势: 'chart',
+  磁盘健康: 'shield',
+  大文件: 'archive',
+  重复文件: 'copy',
+  清理建议: 'star',
+  巡检: 'search',
+  自动整理: 'settings'
+}
 
 /** 概览页算出的合计指标(趋势页的容量预测也会用到)。 */
 const overviewTotals = ref<StorageTotals>({ total: 0, used: 0, free: 0, files: 0 })
@@ -70,10 +81,11 @@ async function loadTab(t: TabName, preset?: LargePreset) {
     await nextTick()
     if (!apis.has(t)) await nextTick()
     await apis.get(t)?.load(preset)
+    updatedAt.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
   } catch (e) {
     // 原始异常细节不直接上屏,转成简短中文友好文案(审核 §三,错误条文案友好化)
     const detail = e instanceof Error ? e.message : String(e)
-    console.debug('[storage] 页签加载失败:', detail)
+    console.warn('[storage] 页签加载失败:', detail)
     tabError.value = friendlyError(e, '数据加载失败，请稍后重试')
   } finally {
     refreshing.value = false
@@ -86,6 +98,8 @@ function switchTab(t: TabName) {
 }
 
 function refreshCurrent() {
+  // 「重新统计」不能复用 5 秒 overview 缓存,强制重新取数
+  invalidateOverview()
   void loadTab(tab.value)
 }
 
@@ -157,7 +171,7 @@ async function runCleanup() {
       fail++
       // 原始异常细节不直接上屏,转成简短中文友好文案(审核 §三,错误条文案友好化)
       const detail = e instanceof Error ? e.message : String(e)
-      console.debug('[storage] 批量清理失败:', detail)
+      console.warn('[storage] 批量清理失败:', detail)
       if (!firstErr) firstErr = friendlyError(e, '部分文件移入回收站失败')
     } finally {
       cleanupDone.value++
@@ -214,6 +228,13 @@ onBeforeUnmount(() => {
           <b>存储空间</b>
         </div>
         <h1 class="stv__h1">存储空间</h1>
+        <p class="stv__sub">
+          <template v-if="overviewTotals.total">
+            已用 {{ fmtSize(overviewTotals.used) }} / {{ fmtSize(overviewTotals.total) }} · 剩余
+            {{ fmtSize(overviewTotals.free) }} ·
+          </template>
+          {{ app.libs.length }} 个存储库<template v-if="updatedAt"> · 更新于 {{ updatedAt }}</template>
+        </p>
       </div>
       <div class="stv__hd-acts">
         <LnBtn
@@ -242,9 +263,11 @@ onBeforeUnmount(() => {
           class="stv__chip"
           :data-testid="`storage-tab-${t}`"
           :class="{ on: tab === t }"
+          :aria-current="tab === t ? 'page' : undefined"
           @click="switchTab(t)"
         >
-          {{ t }}
+          <LnIcon :name="TAB_ICONS[t]" :size="14" />
+          <span>{{ t }}</span>
         </button>
         <LnSelect
           v-if="showLibFilter"
@@ -339,11 +362,14 @@ onBeforeUnmount(() => {
         <b>{{ fmtSize(cleanupBytes) }}</b>。
       </p>
       <p class="stv__dim">不会永久删除;确认后逐个执行,失败会汇总提示。</p>
+      <div v-if="cleanupBusy" class="stv__cleanup-prog" role="progressbar" :aria-valuenow="cleanupDone" aria-valuemin="0" :aria-valuemax="cleanupPaths.length">
+        <i :style="{ width: `${cleanupPaths.length ? Math.round((cleanupDone / cleanupPaths.length) * 100) : 0}%` }" />
+      </div>
       <p v-if="cleanupBusy" class="stv__dim">
         正在清理 {{ cleanupDone }} / {{ cleanupPaths.length }} …
       </p>
       <template #footer>
-        <LnBtn variant="ghost" @click="cleanupOpen = false">取消</LnBtn>
+        <LnBtn variant="ghost" :disabled="cleanupBusy" @click="cleanupOpen = false">取消</LnBtn>
         <LnBtn variant="danger" :loading="cleanupBusy" @click="runCleanup">确认移入回收站</LnBtn>
       </template>
     </LnModal>
@@ -399,7 +425,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-md);
   /* 静态回退先行,旧 WebView 不支持 color-mix 时退回纯 surface */
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-danger) 8%, var(--l-surface));
+  background: var(--l-danger);  background: color-mix(in srgb, var(--l-danger) 8%, var(--l-surface));
   color: var(--l-danger);
   font-size: var(--fs-caption);
 }
@@ -466,26 +492,57 @@ onBeforeUnmount(() => {
   margin-bottom: var(--sp-3);
 }
 .stv__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: calc(var(--touch-target) - 8px);
-  padding: 0 12px;
+  padding: 0 13px;
   border-radius: var(--radius-pill, 999px);
   border: var(--stroke) solid var(--l-outline);
   font-size: var(--fs-sm);
   color: var(--l-text-dim);
   background: var(--l-surface);
+  cursor: pointer;
   transition:
     background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    border-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
 .stv__chip:hover {
   color: var(--l-text);
   border-color: var(--l-text-dim);
+}
+.stv__chip:focus-visible {
+  outline: 2px solid var(--l-primary);
+  outline-offset: 2px;
 }
 .stv__chip.on {
   background: var(--l-primary);
   border-color: var(--l-primary);
   color: var(--l-on-primary);
   font-weight: 600;
+  box-shadow: none; box-shadow: 0 2px 8px color-mix(in srgb, var(--l-primary) 32%, transparent);
+}
+.stv__cleanup-prog {
+  height: 6px;
+  margin: var(--sp-2) 0;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  overflow: hidden;
+}
+.stv__cleanup-prog i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--l-primary);
+  transition: width var(--dur) var(--ease);
+}
+.stv__sub {
+  margin-top: 5px;
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 720px) {
   .stv__bar {

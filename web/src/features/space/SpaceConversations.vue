@@ -592,7 +592,7 @@ async function submitClear(): Promise<void> {
   min-height: 0;
   border-right: var(--stroke) solid var(--l-outline);
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
+  background: var(--l-surface);  background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
 }
 /* 与右侧聊天头同高（--sp-hd-h 由 .sp2 下发），保证两栏下边框对齐。 */
 .spc__hd {
@@ -685,9 +685,9 @@ async function submitClear(): Promise<void> {
 .spc__row:focus-visible { border-color: var(--l-primary); }
 .spc__row.on {
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-primary) 32%, transparent);
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 32%, transparent);
 }
 .spc__row.on::before {
   content: '';
@@ -857,7 +857,7 @@ async function submitClear(): Promise<void> {
 .spc__peer.on {
   border-color: var(--l-primary);
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
 }
 .spc__peer:focus-visible { border-color: var(--l-primary); }
 .spc__peer-check {

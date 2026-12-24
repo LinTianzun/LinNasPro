@@ -100,6 +100,50 @@ export function auditTargetFromBody(body: unknown): string {
   return ''
 }
 
+// ---- GET 短期缓存 + 并发合并 ----
+// 反复进出页面时,同一批只读接口(列表/统计/健康状态)会在短时间内被重复调用;
+// 1.2 秒内复用结果并合并同 URL 在飞请求,避免把服务端打满导致页面迟迟出不来。
+// 任何写请求都会立刻清空缓存并递增代数,保证删除/上传后立即可见;带 signal 的请求不缓存。
+const GET_CACHE_TTL_MS = 1200
+const GET_CACHE_MAX = 64
+interface GetCacheEntry {
+  at: number
+  data: unknown
+}
+const getCache = new Map<string, GetCacheEntry>()
+const inflightGet = new Map<string, Promise<unknown>>()
+let cacheGen = 0
+
+function cloneData<T>(v: T): T {
+  if (v === null || typeof v !== 'object') return v
+  try {
+    return typeof structuredClone === 'function' ? structuredClone(v) : (JSON.parse(JSON.stringify(v)) as T)
+  } catch {
+    return v
+  }
+}
+
+function setGetCache(key: string, data: unknown): void {
+  if (getCache.size >= GET_CACHE_MAX) {
+    const now = Date.now()
+    for (const [k, e] of getCache) {
+      if (now - e.at >= GET_CACHE_TTL_MS) getCache.delete(k)
+    }
+    if (getCache.size >= GET_CACHE_MAX) {
+      const oldest = getCache.keys().next().value
+      if (oldest !== undefined) getCache.delete(oldest)
+    }
+  }
+  getCache.set(key, { at: Date.now(), data: cloneData(data) })
+}
+
+/** 主动清空只读缓存(测试 / 手动刷新用)。 */
+export function clearApiCache(): void {
+  cacheGen++
+  getCache.clear()
+  inflightGet.clear()
+}
+
 export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
   // 鉴权头固定在最后展开,调用方 opts.headers 无法覆盖 X-Token / X-Device-*;
   // 非鉴权头按白名单过滤,防止误传头静默改身份或污染审计字段。
@@ -128,6 +172,47 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
     if (target) headers['X-Audit-Target'] = encodeURIComponent(target.slice(0, 512))
   }
 
+  const method = opts.method ?? 'GET'
+  // 写请求先失效缓存:避免刚删完文件又命中旧列表。
+  if (method !== 'GET') {
+    cacheGen++
+    getCache.clear()
+  }
+  const cacheable =
+    method === 'GET' && !opts.signal && reqBody === undefined && !path.startsWith('/api/health')
+  let cacheKey = ''
+  if (cacheable) {
+    const headerSig = Object.keys(headers).sort().map((k) => `${k}:${headers[k]}`).join('\n')
+    cacheKey = `${bridge.getToken() ?? ''}\n${headerSig}\n${path}`
+    const hit = getCache.get(cacheKey)
+    if (hit && Date.now() - hit.at < GET_CACHE_TTL_MS) return cloneData(hit.data as T)
+    const pending = inflightGet.get(cacheKey)
+    if (pending) return cloneData((await pending) as T)
+  }
+
+  const gen = cacheGen
+  const task = doApi<T>(path, method, headers, reqBody, opts)
+  if (!cacheable) return task
+
+  const shared = task.then((data) => {
+    if (gen === cacheGen) setGetCache(cacheKey, data)
+    return data
+  })
+  inflightGet.set(cacheKey, shared)
+  const done = shared.finally(() => {
+    if (inflightGet.get(cacheKey) === shared) inflightGet.delete(cacheKey)
+  })
+  void done.catch(() => {})
+  return cloneData(await done)
+}
+
+async function doApi<T>(
+  path: string,
+  method: NonNullable<ApiOptions['method']>,
+  headers: Record<string, string>,
+  reqBody: BodyInit | undefined,
+  opts: ApiOptions,
+): Promise<T> {
   let res: Response
   // 超时控制:默认 30s(覆盖 fetch + body 读取整段);rawBody(分块上传)默认不超时,
   // 由任务中心的取消按钮负责中断;调用方 signal 透传。
@@ -143,13 +228,17 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
         ctl.abort()
       }, timeoutMs)
     : null
+  let onExternalAbort: (() => void) | null = null
   if (ctl && opts.signal) {
     if (opts.signal.aborted) ctl.abort()
-    else opts.signal.addEventListener('abort', () => ctl.abort(), { once: true })
+    else {
+      onExternalAbort = () => ctl.abort()
+      opts.signal.addEventListener('abort', onExternalAbort, { once: true })
+    }
   }
   try {
     res = await fetch(path, {
-      method: opts.method ?? 'GET',
+      method,
       headers,
       body: reqBody,
       signal: ctl ? ctl.signal : opts.signal,
@@ -207,5 +296,6 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
     throw err
   } finally {
     if (timer) clearTimeout(timer)
+    if (onExternalAbort) opts.signal?.removeEventListener('abort', onExternalAbort)
   }
 }

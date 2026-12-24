@@ -1,0 +1,60 @@
+# 全项目核对报告（Web / 服务端 / Android）
+
+> 日期：2026-12-24 · 范围：`LinNasPro` 主仓（服务端 Go、Web Vue 3、Android Kotlin/Compose）
+> 方式：全仓静态核对 + 三端全量单测 / 构建 / Lint + 文档与阅读模块逐行复查。未进行真机手工回归，结论基于代码与自动化验证。
+
+## 1. 验证基线
+
+| 端 | 规模 | 核对结果 |
+|---|---|---|
+| 服务端 Go | 172 个业务 `.go`、223 个 `_test.go` | `go vet ./...` 通过；`go test -count=1 ./...` 全通过 |
+| Web Vue 3 | 136 个 `.vue`、134 个测试文件 | `npm run test` 1030 passed（0 failed）；`npm run build` / `build:embed` 通过；ESLint 0 errors / 5 warnings |
+| Android | 347 个主源码 `.kt`、220 个测试 `.kt` | 文档/小说测试及全量单测（含 I18n / ColorToken / Typography / LazyCompose / Sheet / TouchTarget 等守卫）通过；release 构建通过 |
+
+版本：服务端 2.0.61（仅重新嵌入 Web UI）、Web 2.5.120、Android 2.4.142（vc353）。
+
+## 2. 本轮修复的问题
+
+### Web 文档阅读器
+1. **书单详情移出错书（严重）**：侧边书单详情里每行的「移出」按钮只传了书单 `id`，`removeFromList` 内部使用当前打开文档的 `row.path`，导致点 A 书的 × 实际移出的是当前正在读的文档。已改为 `removeFromList(listId, path)`，详情行传入 `s.path`，管理弹窗仍默认当前文档。
+2. **续读位置不是最新**：`savedPageFor` 原为 `进度 || 书签 || 书单`，与注释「取较新的」不符，新书签会被旧进度覆盖。新增纯函数 `pickLatestSavedPage()` 按 `at` 时间戳选最新有效页码（旧数据无时间戳时保持原优先级），并补单测。
+3. **快速切文档丢进度**：阅读位置用 400ms 防抖落盘，切到另一篇文档时旧文档的待写进度可能来不及保存。已改为切换前清理定时器并立即按旧路径落盘进度、书签与书单同步。
+
+### Android 小说阅读空间
+1. **书签删除后被旧数据“复活”**：旧版单书签迁移成新书签后未清理旧存储；删空新书签后再次进入阅读器会把旧书签重新迁回来。迁移完成即清理旧记录，删除单条书签 / 从书架移除本书全部书签时同步清理旧记录。
+2. **重置进度无效**：`NovelLogic.books` 取 `max(meta.at, legacy.at)`，重置时 `meta.at = 0` 但旧 progress 时间戳仍保留，书会被顶回「继续阅读」。改为存在新 `meta` 时完全以 `meta` 为准，仅无 `meta` 的旧书回退 legacy。
+3. **「最近加入」排序漂移**：`addedAt` 取 `max(modTime, meta.at)`，阅读一次就会把书顶到「最近加入」最前。改为按文档入库时间 `modTime`。
+4. **书单「读全部」受搜索 / 全局筛选影响**：改用书单完整藏书 `listBooks` 选择续读目标；进入书单详情时清空书架旧搜索词，避免带着旧关键词看到“空书单”。
+5. **加载失败暴露原始异常**：阅读器加载文档异常改用 `ErrorText.reason(ctx, e)` 统一友好文案。
+6. **未闭环入口**：顶部胶囊原为「在其他设备上续读」，点击只弹“暂未接入”；改为真实状态「阅读进度已保存在本机」且不可误点；操作抽屉的跨设备同步按钮改为说明文案。
+7. **构建警告**：`MediaTabController` 使用已弃用的 `androidx.compose.ui.platform.LocalLifecycleOwner`，已改为 `androidx.lifecycle.compose.LocalLifecycleOwner` 并补充 `lifecycle-runtime-compose:2.8.4`。
+
+### 测试
+- Web `docBookLists.test.ts` 新增 `pickLatestSavedPage` 用例（总 1030 通过）。
+- Android `NovelLogicTest` 新增 `resetProgressIgnoresLegacyTimestampAndAddedSortUsesModTime`。
+
+## 3. 功能闭环核对结论
+
+核心链路均已入口 → 接口 → 状态持久化 → 失败提示闭环：
+- **服务端**：认证 / 远程访问、文件与存储、媒体（视频 / 图片 / 音频 / 文档）、保险箱（含异步导出、转码缓存）、分享（品牌 / 封面 / 统计）、收藏 / 合集 / 回收站、搜索、设备 / 操作日志 / 告警、设置等路由与测试完整；TXT 小说卷章解析（2.0.60）已覆盖《帝尊》与多来源样本。
+- **Web**：各管理页面路由、空态 / 错误态 / 确认弹窗、文档阅读（目录、滚动 / 分页、双页、书单、书签、搜索）、视频播放器、收藏 / 合集 / 分享 / 回收站 / 保险箱 / 收集箱 / 设置均可用；本轮修掉文档书单与续读问题。
+- **Android**：媒体库 / 播放器、文档阅读（2.4.140–141 小说阅读空间：书架、书单、三模式阅读、四主题、听书、六类抽屉）、文件浏览 / 搜索、收藏 / 合集、分享、回收站、保险箱、任务 / 收集箱、设备 / 日志 / 告警、个人中心 / 设置均已对齐 Web 核心能力。
+
+## 4. 仍可继续改善（按优先级）
+
+### P1（产品闭环，工作量中等）
+1. **跨设备阅读进度同步**：服务端目前没有用户级阅读进度接口，Web `localStorage` 与 Android `SharedPreferences` 各存各的。建议新增 `GET/PUT /api/doc/progress`（按用户 + `vpath` 存储 `chapter/para/page/pct/mode/at`，last-write-wins），双端打开阅读器时合并、退后台 / 定时回写；完成后可恢复真正的「续读胶囊」。当前 UI 已如实标注本机保存，不再误导。
+2. **Web 对齐 Android 小说阅读空间**：Web 已有「小说模式 + 单文档书签 + 书单」，但缺少 Android 的独立书架页、多书签（按页 / 段）、听书与自动滚动；同时 Android 有独立书架入口而 Web 只有阅读器内书单。建议复用 `docBookLists.ts` 在 Web 媒体文档页加「小说阅读空间」入口，并把 Web `bookmarks` 从“每文档一条”升级为多条（id + page/pct + 摘要），以支持多书签列表与跳转。
+
+### P2（体验 / 性能）— 2.4.144 已完成
+3. ~~**Android 阅读器细节**~~ ✅：横排分页已接入双页布局；听书接入 `onRangeStart` 按实际字符位置精确跳转（暂停续播 + ±15 秒跨段跨章）；分页长按按落点段落加书签；滚动模式章首新增「上一章」。
+4. ~~**大书分页性能**~~ ✅：Android 新增 `DocPageCache`（LRU 2 本）缓存章节 / 分页 / 页起始段落，键含 vpath、大小、修改时间、正文字数、章节数；Web 在 2.5.123 新增 `docPaging.ts` 纯函数与 `docPaging.worker.ts`，分章 / 分页 / 段落预计算移入 Web Worker（切文档 / 卸载终止旧任务，不支持或失败回退主线程同步分页，云端续读在分页就绪后恢复），补 `docPaging.test.ts` 6 例单测。
+5. ~~**Android 媒体页小说入口计数**~~ ✅：`allDocs()` 分页拉取全部文档（上限 5000），入口藏书数与书架列表不再受预加载条数 / 单页 500 限制。
+
+### P2.5（主题一致性）— 2.4.145 已完成
+- **Android 小说入口 / 书架主题联动** ✅：`novelColors()` 改由 `LocalLinNasColors` 派生，媒体文档页小说入口卡、书架页、书单与底部抽屉全部跟随 `ThemeStore` 十套深浅主题（背景 / 卡片 / 选中态 / 主色按钮 / 文字 / 描边）；书籍封面插画渐变保持固定，打开书籍后的阅读界面与阅读器抽屉继续用纸白 / 羊皮 / 护眼 / 夜间四套阅读主题。
+
+### P3（工程 / 质量）
+6. **截图基线**：✅ Windows 平台 Roborazzi 基线已重录 43 张（`app/src/test/snapshots`）并通过 `:app:verifyRoborazziDebug`；⚠️ Linux 基线（`snapshots-linux`）需在 Linux / CI 环境重录（Windows 本机无法生成 Linux 字体栅格基线）。
+7. ~~**Web Lint 警告**~~ ✅（2.5.122）：`StorageView.vue` console 改 warn、`useSpaceMentions.test.ts` 去除 `any`，lint 0 警告。
+8. ~~**提交与版本管理**~~ ✅（2.0.64 / 2.5.123 / 2.4.145）：长期未提交改动已按版本归档 commit 并打 tag；后续版本保持「验证 → 文档 → 发版 → commit / tag」节奏。

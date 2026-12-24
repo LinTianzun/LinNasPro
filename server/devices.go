@@ -566,7 +566,7 @@ var deviceGateExemptPatterns = []string{
 // 前缀就一起豁免设备门禁(防御纵深;旧实现也是显式排除这两个段的)。
 // inbox id 是 randHex(6) 的 12 位十六进制,不会撞这两个保留段。
 var deviceGateReservedSegments = map[string]map[string]bool{
-	"/api/inbox": {"archive": true, "discard": true},
+	"/api/inbox": {"archive": true, "discard": true, "update": true, "restore": true, "qr": true, "file": true},
 }
 
 // deviceGateExempt 报告该路径是否豁免「设备禁止」校验。

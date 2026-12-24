@@ -67,6 +67,7 @@ import com.linnaspro.app.domain.MediaMonthGrouping
 import com.linnaspro.app.domain.MediaMonthKey
 import kotlinx.coroutines.flow.collect
 import com.linnaspro.app.compose.LinNasType
+import com.linnaspro.app.ui.doc.NovelEntryCard
 
 /** 媒体页头部交互 —— 由 [MediaScreen] 抛给控制器,与 [MediaHeaderBar] 的五个回调一一对应。 */
 /**
@@ -101,7 +102,11 @@ fun MediaScreen(
     onBackPath: () -> Unit,
     onRemoveWatch: (MediaWatchRow) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenNovelShelf: (() -> Unit)? = null,
+    novelBookCount: Int = 0,
+    novelBooklistCount: Int = 0,
 ) {
+    val showNovelEntry = header.type == "doc" && header.mode == "flat" && onOpenNovelShelf != null
     val monthOf = remember(header.type) {
         if (header.type == "video" || header.type == "image") {
             { ts: Long -> MediaMonthGrouping.monthOfSeconds(ts) }
@@ -116,6 +121,7 @@ fun MediaScreen(
         header.viewMode,
         state.watch,
         monthOf,
+        showNovelEntry,
     ) {
         mediaGridItems(
             entries = state.entries,
@@ -124,6 +130,7 @@ fun MediaScreen(
             viewMode = header.viewMode,
             watch = if (header.mode == "folder") emptyList() else state.watch,
             monthOf = if (header.mode == "folder") null else monthOf,
+            showNovelEntry = showNovelEntry,
         )
     }
     Column(modifier = modifier.fillMaxSize()) {
@@ -135,6 +142,7 @@ fun MediaScreen(
             onMode = { onHeader(MediaHeaderAction.Mode(it)) },
             onLib = { onHeader(MediaHeaderAction.Lib(it)) },
             onViewMode = { onHeader(MediaHeaderAction.ViewMode(it)) },
+            onSort = { onHeader(MediaHeaderAction.Sort(it)) },
             onOpenOffline = { onHeader(MediaHeaderAction.OpenOffline) },
             collapsed = listTopGone,
         )
@@ -163,6 +171,9 @@ fun MediaScreen(
                     onLoadMore = onLoadMore,
                     onTopVisibility = { listTopGone = it },
                     onRemoveWatch = onRemoveWatch,
+                    novelBookCount = novelBookCount,
+                    novelBooklistCount = novelBooklistCount,
+                    onOpenNovelShelf = onOpenNovelShelf,
                 )
                 else -> GridContent(
                     items = items,
@@ -176,6 +187,9 @@ fun MediaScreen(
                     onLoadMore = onLoadMore,
                     onTopVisibility = { listTopGone = it },
                     onRemoveWatch = onRemoveWatch,
+                    novelBookCount = novelBookCount,
+                    novelBooklistCount = novelBooklistCount,
+                    onOpenNovelShelf = onOpenNovelShelf,
                 )
             }
         }
@@ -201,6 +215,9 @@ internal fun GridContent(
     onLoadMore: () -> Unit,
     onTopVisibility: (Boolean) -> Unit,
     onRemoveWatch: (MediaWatchRow) -> Unit,
+    novelBookCount: Int = 0,
+    novelBooklistCount: Int = 0,
+    onOpenNovelShelf: (() -> Unit)? = null,
 ) {
     // 切类型 / 切模式 / 换库 / 进出目录都换一个新的滚动状态 —— 等价于迁移前的
     // scrollToPosition(0),但不用命令式地拿到 RecyclerView。
@@ -226,6 +243,13 @@ internal fun GridContent(
                         rows = item.rows,
                         onOpen = { row -> onOpen(watchRowEntry(row)) },
                         onRemove = onRemoveWatch,
+                    )
+                }
+                is MediaGridItem.NovelEntry -> item(key = "novel-entry", span = { GridItemSpan(maxLineSpan) }) {
+                    NovelEntryCard(
+                        bookCount = novelBookCount,
+                        booklistCount = novelBooklistCount,
+                        onClick = { onOpenNovelShelf?.invoke() },
                     )
                 }
                 is MediaGridItem.MonthHeader -> item(
@@ -270,6 +294,9 @@ internal fun ListContent(
     onLoadMore: () -> Unit,
     onTopVisibility: (Boolean) -> Unit,
     onRemoveWatch: (MediaWatchRow) -> Unit,
+    novelBookCount: Int = 0,
+    novelBooklistCount: Int = 0,
+    onOpenNovelShelf: (() -> Unit)? = null,
 ) {
     val listState = remember(header.type, header.mode, header.lib, folderPath) { LazyListState() }
     LaunchedEffect(listState) {
@@ -289,6 +316,13 @@ internal fun ListContent(
                         rows = item.rows,
                         onOpen = { row -> onOpen(watchRowEntry(row)) },
                         onRemove = onRemoveWatch,
+                    )
+                }
+                is MediaGridItem.NovelEntry -> item(key = "novel-entry") {
+                    NovelEntryCard(
+                        bookCount = novelBookCount,
+                        booklistCount = novelBooklistCount,
+                        onClick = { onOpenNovelShelf?.invoke() },
                     )
                 }
                 is MediaGridItem.MonthHeader -> item(key = "month-${item.month.year}-${item.month.month}") {
@@ -386,8 +420,12 @@ internal fun MediaThumb(
 }
 
 /** 视频用胶片占位图,其余用图片占位图(迁移前适配器的口径)。 */
-internal fun placeholderOf(entry: Entry): Int =
-    if (FileKinds.extOf(entry.name) in FileKinds.VIDEO) R.drawable.ic_video else R.drawable.ic_image
+internal fun placeholderOf(entry: Entry): Int = when {
+    FileKinds.extOf(entry.name) in FileKinds.VIDEO -> R.drawable.ic_video
+    FileKinds.extOf(entry.name) in FileKinds.DOCUMENT -> R.drawable.ic_doc
+    FileKinds.extOf(entry.name) in FileKinds.AUDIO -> R.drawable.ic_music
+    else -> R.drawable.ic_image
+}
 
 /** 「继续观看」行 → 条目(打开时仍走 [MediaScreen] 的 onOpen,与网格项同一条路径)。 */
 internal fun watchRowEntry(row: MediaWatchRow): Entry = Entry(

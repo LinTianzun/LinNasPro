@@ -104,6 +104,11 @@ export function favFoldersRemove(id: string, vpaths: string[]): Promise<FavFolde
   return api('/api/favfolders/entries/remove', { method: 'POST', body: { id, vpaths } })
 }
 
+/** 把条目从当前收藏夹移入另一个收藏夹(服务端原子操作,目标满时整体拒绝)。 */
+export function favFoldersMove(fromId: string, toId: string, vpaths: string[]): Promise<{ from: FavFolder; to: FavFolder }> {
+  return api('/api/favfolders/entries/move', { method: 'POST', body: { fromId, toId, vpaths } })
+}
+
 export function favFoldersEntries(id: string): Promise<{ id: string; name: string; entries: FolderEntryMeta[] }> {
   return api(`/api/favfolders/entries?id=${encodeURIComponent(id)}`)
 }

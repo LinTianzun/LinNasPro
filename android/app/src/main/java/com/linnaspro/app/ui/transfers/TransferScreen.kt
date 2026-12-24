@@ -71,6 +71,9 @@ class TransferScreenState {
     /** 下载保存位置(空串 = 尚未取到)。 */
     var downloadDir by mutableStateOf("")
 
+    /** 是否已展开服务端任务里的已结束记录(用于切换「显示已完成 / 收起已结束」)。 */
+    var showFinished by mutableStateOf(false)
+
     /** 上传队列 / 离线缓存 / 下载 / 服务端任务四段的行模型。 */
     var uploads by mutableStateOf(listOf<TransferRowUi>())
     var offline by mutableStateOf(listOf<TransferRowUi>())
@@ -189,7 +192,9 @@ fun TransferScreen(
                 R.string.transfer_server_tasks,
                 state.serverTasks.size,
                 actionText = if (state.serverTasks.any { it.clear != null }) {
-                    stringResource(R.string.transfer_show_finished)
+                    stringResource(
+                        if (state.showFinished) R.string.transfer_hide_finished else R.string.transfer_show_finished,
+                    )
                 } else {
                     null
                 },

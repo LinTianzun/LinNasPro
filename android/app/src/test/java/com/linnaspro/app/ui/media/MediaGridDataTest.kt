@@ -24,6 +24,7 @@ class MediaGridDataTest {
             is MediaGridItem.MonthHeader -> "month:${it.month.year}-${it.month.month}"
             is MediaGridItem.SectionHeader -> if (it.folders) "folders:${it.count}" else "media:${it.count}"
             is MediaGridItem.Watch -> "watch:${it.rows.size}"
+            is MediaGridItem.NovelEntry -> "novel"
             is MediaGridItem.Folder -> "dir:${it.entry.name}"
             is MediaGridItem.Media -> "file:${it.entry.name}"
         }
@@ -114,6 +115,23 @@ class MediaGridDataTest {
         // 音频不给 monthOf(控制器口径),因此没有月份标题;续播卡也不传给音频。
         val audio = mediaGridItems(entries = listOf(file("a.mp3", 100L)), viewMode = "grid")
         assertEquals(listOf("file:a.mp3"), kinds(audio))
+    }
+
+    @Test
+    fun `novel entry leads flat doc grid and list, not folder mode`() {
+        val entries = listOf(file("a.txt"))
+        val grid = mediaGridItems(entries = entries, showNovelEntry = true)
+        assertEquals("novel", kinds(grid).first())
+        assertEquals(listOf("novel", "file:a.txt"), kinds(grid))
+
+        val list = mediaGridItems(entries = entries, viewMode = "list", showNovelEntry = true)
+        assertEquals(listOf("novel", "file:a.txt"), kinds(list))
+
+        // 书单书架即便为空也要显示入口卡(由入口进入书架查看空态)
+        assertEquals(listOf("novel"), kinds(mediaGridItems(emptyList(), showNovelEntry = true)))
+
+        val folder = mediaGridItems(entries = entries, mode = "folder", showNovelEntry = true)
+        assertEquals(listOf("media:1", "file:a.txt"), kinds(folder))
     }
 
     @Test

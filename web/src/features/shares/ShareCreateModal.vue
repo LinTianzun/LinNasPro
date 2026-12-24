@@ -246,7 +246,7 @@ const createdTags = computed(() => {
 .scm__okic {
   display: grid; place-items: center; flex: none; width: 32px; height: 32px;
   border-radius: var(--radius-md); background: var(--l-mint); color: var(--l-ink);
-  background: color-mix(in srgb, var(--l-mint) 55%, var(--l-surface));
+  background: var(--l-mint);  background: color-mix(in srgb, var(--l-mint) 55%, var(--l-surface));
   color: var(--l-primary);
 }
 .scm__oktext { display: flex; flex-direction: column; gap: 1px; min-width: 0; }

@@ -15,6 +15,8 @@ import LnModal from '@/components/ui/LnModal.vue'
 import LnField from '@/components/ui/LnField.vue'
 import { collectionAddEntries, collectionDelete, collectionEntries, collectionRename, collectionRemoveEntries } from '@/api/modules/collection'
 import ComboAddModal from './ComboAddModal.vue'
+import FavFolderPickModal from '@/features/favorites/FavFolderPickModal.vue'
+import { useComboFavMove } from './useComboFavMove'
 import ComboNoId from './ComboNoId.vue'
 import { comboStats, rankEntries, sortGrouped } from './comboOrder'
 import { useComboDrag } from './useComboDrag'
@@ -619,6 +621,11 @@ function clearSelection(): void {
   selected.value = new Set()
 }
 
+// 移入收藏夹:拆到 useComboFavMove,避免主文件行数回涨。
+const { moveOpen, moveVPaths, openMove, openMoveSelected, onMoved } = useComboFavMove({
+  kind, id, existingPaths, selected, load, invalidateFlat, changed: () => emit('changed'),
+})
+
 async function deleteCombo() {
   if (!(await askConfirm(`删除${kindLabel.value}「${name.value}」?(只删除分组,文件本身不受影响)`))) return
   try {
@@ -726,6 +733,7 @@ async function deleteCombo() {
             <template v-if="!inDir && selected.size">
               <span class="combo__sel combo__tbtn">已选 {{ selected.size }} 项</span>
               <LnBtn variant="ghost" size="sm" data-testid="combo-clear-selection" @click="clearSelection">取消选择</LnBtn>
+              <LnBtn v-if="kind === 'favfolder'" variant="tonal" size="sm" data-testid="combo-move" @click="openMoveSelected">移入收藏夹</LnBtn>
               <LnBtn variant="danger" size="sm" data-testid="combo-remove" @click="removeSelected">从{{ kindLabel }}移除</LnBtn>
             </template>
 
@@ -861,17 +869,17 @@ async function deleteCombo() {
       <LnErrorState v-else-if="error" :hint="error" :busy="loading" @retry="load" />
       <template v-else>
       <LnEmptyState
-        v-if="shown.length === 0"
+        v-if="shown.length === 0 && (!showFlat || kindFilter === 'dir' || shownFlat.length === 0)"
         :icon="kindFilter === 'all' ? 'film' : 'filter'"
         :title="filter ? '没有匹配的条目' : kindFilter !== 'all' ? '这个分类下没有内容' : `${kindLabel}还是空的`"
         :hint="filter ? '换个关键词试试' : '在文件浏览里勾选文件或文件夹,加入这个' + kindLabel"
       />
       <div v-else class="combo__sections" :class="{ 'combo__sections--unified': showFlat && kindFilter !== 'dir' && flatFilesView.length > 0 }">
-      <div v-if="showFlat && kindFilter !== 'dir' && flatFilesView.length > 0" class="combo__group-head" data-testid="combo-entry-group">
+      <div v-if="showFlat && kindFilter !== 'dir' && flatFilesView.length > 0 && shown.length > 0" class="combo__group-head" data-testid="combo-entry-group">
         <span class="combo__group-title">合集条目 <small>{{ shown.length }} 项</small></span>
         <span class="combo__group-hint">文件夹可继续下钻</span>
       </div>
-      <div class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-entry-body">
+      <div v-if="shown.length > 0" class="combo__body" :class="{ 'combo__body--grid': isGrid }" data-testid="combo-entry-body">
         <div
           v-for="(e, ei) in shown"
           :key="e.vpath"
@@ -908,6 +916,7 @@ async function deleteCombo() {
               <template v-else>{{ e.isDir ? '文件夹' : fmtSize(e.size) }} · {{ libName(e.lib) }}<template v-if="!e.isDir"> · {{ fmtTime(e.modTime) }}</template></template>
             </span>
           </button>
+          <LnBtn v-if="kind === 'favfolder'" class="crow__mv" size="sm" variant="ghost" :title="`把「${e.name}」移入其它收藏夹`" data-testid="combo-entry-move" @click.stop="openMove([e.vpath])">移入</LnBtn>
           <button
             class="crow__rm"
             type="button"
@@ -993,6 +1002,7 @@ async function deleteCombo() {
       :existing="existingPaths"
       @add="addEntries"
     />
+  <FavFolderPickModal v-if="kind === 'favfolder'" :open="moveOpen" :vpaths="moveVPaths" mode="move" :from-id="id" @update:open="moveOpen = $event" @done="onMoved" />
   </div>
 </template>
 

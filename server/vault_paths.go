@@ -169,6 +169,42 @@ func (s *Server) vaultUniqueDisplay(dirAbs string, mk []byte, display string) st
 	}
 }
 
+// reserveVaultDisplay 原子地「选一个不冲突的显示名 + 占住它的最终容器路径」。
+// 上传 / 导入在写盘前必须先预约:否则两个并发请求会各自算出同一个确定性 token 路径,
+// 后一个 O_TRUNC 会把前一个正在写的容器截断,或两者交错写坏同一份密文。
+// 写入结束后必须调用 release(无论成功还是失败),释放后文件已经落盘,
+// 后续请求会由 vaultNameTaken 看到真实文件并自动改用 "name (1)"。
+func (s *Server) reserveVaultDisplay(dirAbs string, mk []byte, display string) (string, string, func()) {
+	s.vaultNameMu.Lock()
+	defer s.vaultNameMu.Unlock()
+	if s.vaultReserved == nil {
+		s.vaultReserved = make(map[string]bool)
+	}
+	ext := filepath.Ext(display)
+	base := strings.TrimSuffix(display, ext)
+	for i := 0; ; i++ {
+		cand := display
+		if i > 0 {
+			cand = fmt.Sprintf("%s (%d)%s", base, i, ext)
+		}
+		dst := s.vaultFilePath(mk, dirAbs, cand)
+		key := strings.ToLower(filepath.Clean(dst))
+		if s.vaultReserved[key] || s.vaultNameTaken(dirAbs, mk, cand) {
+			continue
+		}
+		s.vaultReserved[key] = true
+		released := false
+		return cand, dst, func() {
+			s.vaultNameMu.Lock()
+			if !released {
+				delete(s.vaultReserved, key)
+				released = true
+			}
+			s.vaultNameMu.Unlock()
+		}
+	}
+}
+
 // vaultLookup 把「显示路径」(不含 .lvault 后缀)解析成磁盘真实路径。
 // 返回 encrypted 表示命中的文件是加密容器,display 是界面显示名。
 func (s *Server) vaultLookup(rel string, mk []byte) (abs string, encrypted bool, display string, err error) {
@@ -250,14 +286,39 @@ func (s *Server) vaultFindByDisplay(dirAbs string, mk []byte, display string) (s
 }
 
 // vaultEntry 描述目录里一个文件/文件夹的显示信息(列表与迁移共用)。
+// vaultHeaderIfContainer 只打开一次文件:判断是否容器并读取完整 header。
+// isContainer=false 表示文件开头不是容器 magic(旧版明文文件),
+// 此时 err 为 nil;容器但头部损坏时 isContainer=true 且 err 非 nil。
+func vaultHeaderIfContainer(abs string) (h lvaultHeader, isContainer bool, err error) {
+	f, oerr := os.Open(abs)
+	if oerr != nil {
+		return h, false, oerr
+	}
+	defer func() { _ = f.Close() }()
+	// 先按最短 8 字节判断 magic:短于 8 字节或 magic 不同的旧明文文件直接按普通文件处理,
+	// 不能把「读 16 字节头时遇到 EOF」误判成损坏容器(否则列表里旧明文会被标成加密)。
+	magic := make([]byte, len(lvaultMagic))
+	if _, rerr := io.ReadFull(f, magic); rerr != nil || string(magic) != lvaultMagic {
+		return h, false, nil
+	}
+	if _, serr := f.Seek(0, io.SeekStart); serr != nil {
+		return h, true, serr
+	}
+	h, _, err = readLvaultHeader(f)
+	if err != nil {
+		return h, true, err
+	}
+	return h, true, nil
+}
+
 func vaultEntryInfo(mk []byte, abs, diskName string, info os.FileInfo) (display string, size int64, encrypted bool) {
 	if info.IsDir() {
 		return diskName, 0, false
 	}
-	if !isEncryptedContainer(abs) {
+	h, isContainer, herr := vaultHeaderIfContainer(abs)
+	if !isContainer {
 		return diskName, info.Size(), false
 	}
-	h, herr := vaultContainerHeader(abs)
 	if herr != nil {
 		return vaultDisplayName(diskName), info.Size(), true
 	}

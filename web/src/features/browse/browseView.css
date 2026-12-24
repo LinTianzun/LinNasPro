@@ -162,7 +162,7 @@
 .conflict__mode.is-on {
   border-color: var(--l-primary);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 8%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 8%, transparent);
 }
 .conflict__mode-main {
   font-size: var(--fs-sm);
@@ -288,9 +288,9 @@
   border-radius: var(--radius-md);
   color: var(--l-danger);
   background: var(--l-danger); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-danger) 14%, transparent);
+  background: var(--l-danger);  background: color-mix(in srgb, var(--l-danger) 14%, transparent);
   border: 1px solid var(--l-danger); /* fallback: color-mix 不支持时 */
-  border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 32%, transparent);
+  border: var(--stroke);  border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 32%, transparent);
 }
 .browse__delhead-title {
   flex: 1 1 auto;
@@ -309,8 +309,8 @@
   border: var(--stroke) solid var(--l-outline); /* fallback: color-mix 不支持时 */
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
-  border-color: color-mix(in srgb, var(--l-primary) 32%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 32%, transparent);
 }
 /* 聚合行统计弹窗 */
 .browse__statrows { margin: 0; padding: 0 2px; }
@@ -359,7 +359,7 @@
   align-items: center;
   justify-content: center;
   background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 72%, transparent);
+  background: var(--l-ink);  background: color-mix(in srgb, var(--l-ink) 72%, transparent);
   pointer-events: none;
 }
 .dropmask__card {
@@ -434,7 +434,7 @@
   padding: var(--sp-2);
   border-right: var(--stroke) solid var(--l-outline);
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
+  background: var(--l-surface);  background: color-mix(in srgb, var(--l-surface) 96%, var(--l-ink));
 }
 .browse__foot {
   margin-top: auto;
@@ -515,7 +515,7 @@
     inset: 0;
     z-index: 639;
     background: rgb(15 23 42 / 32%);
-    background: color-mix(in srgb, var(--l-ink) 48%, transparent);
+    background: var(--l-ink);    background: color-mix(in srgb, var(--l-ink) 48%, transparent);
   }
   .browse__head, .browse__main { grid-column: 1; }
   .browse__railbtn { display: inline-flex; }
@@ -535,7 +535,7 @@
 .agg__head { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .agg__ic { width: 24px; height: 24px; border-radius: var(--radius-sm); display: grid; place-items: center;
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high)); color: var(--l-primary); }
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high)); color: var(--l-primary); }
 .agg__head b { font-weight: 600; }
 .agg__dot, .agg__sub { color: var(--l-text-dim); }
 .agg__count { margin-left: auto; font-size: var(--fs-caption); color: var(--l-text-dim); }
@@ -561,13 +561,13 @@
   display: flex; align-items: center; gap: 12px; padding: 10px 14px;
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
 }
 .favhint__ic {
   flex: none; display: grid; place-items: center; width: 30px; height: 30px;
   border-radius: var(--radius-pill);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); color: var(--l-primary);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); color: var(--l-primary);
 }
 .favhint__txt { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .favhint__txt b { font-size: var(--fs-sm); font-weight: 600; }

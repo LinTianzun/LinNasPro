@@ -595,7 +595,7 @@ function close() {
   border: var(--stroke) solid var(--l-danger);
   border-radius: var(--radius-md);
   background: rgb(220 38 38 / 0.08);
-  background: color-mix(in srgb, var(--l-danger) 8%, transparent);
+  background: var(--l-danger);  background: color-mix(in srgb, var(--l-danger) 8%, transparent);
 }
 .zp__retry-head {
   display: flex;

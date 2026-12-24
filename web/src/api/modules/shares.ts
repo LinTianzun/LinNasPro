@@ -91,6 +91,35 @@ export function sharesUpdate(id: string, code: string): Promise<{ id: string; co
   return api('/api/shares/update', { method: 'POST', body: { id, code } })
 }
 
+export interface ShareEditPatch {
+  expiresHours?: number
+  /** "" 取消密码(公开访问);非空设置新密码;不传保持原密码。 */
+  password?: string
+  allowDownload?: boolean
+  maxDownloads?: number
+  oneTime?: boolean
+  /** 自定义分享码;"" 恢复默认(使用 id);不传保持原值。 */
+  code?: string
+}
+
+export interface ShareEditResult {
+  id: string
+  code: string
+  url: string
+  hasPassword: boolean
+  expiresAt: number
+  allowDownload: boolean
+  maxDownloads: number
+  oneTime: boolean
+  disabled: boolean
+  disabledReason?: string
+}
+
+/** 编辑分享的访问策略:有效期 / 公开或密码 / 下载权限 / 次数上限 / 单次链接。 */
+export function sharesEdit(id: string, patch: ShareEditPatch): Promise<ShareEditResult> {
+  return api('/api/shares/update', { method: 'POST', body: { id, ...patch } })
+}
+
 /** 更新分享页品牌 / 封面(不传 code 时分享码保持不变)。 */
 export function sharesUpdateBrand(
   id: string,

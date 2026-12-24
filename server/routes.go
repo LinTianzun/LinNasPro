@@ -70,6 +70,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/favfolders/delete", accessUser, (*Server).handleFavFoldersDelete},
 	{http.MethodPost, "/api/favfolders/entries", accessUser, (*Server).handleFavFoldersEntriesAdd},
 	{http.MethodPost, "/api/favfolders/entries/remove", accessUser, (*Server).handleFavFoldersEntriesRemove},
+			{http.MethodPost, "/api/favfolders/entries/move", accessUser, (*Server).handleFavFoldersEntriesMove},
 	{http.MethodGet, "/api/favfolders/entries", accessUser, (*Server).handleFavFoldersEntriesGet},
 	{http.MethodPost, "/api/collections/entries", accessUser, (*Server).handleCollectionsEntriesAdd},
 	{http.MethodPost, "/api/collections/entries/remove", accessUser, (*Server).handleCollectionsEntriesRemove},
@@ -132,6 +133,10 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/content/status", accessUser, (*Server).handleContentStatus},
 	{http.MethodGet, "/api/media", accessUser, (*Server).handleMedia},
 	{http.MethodGet, "/api/media/stats", accessUser, (*Server).handleMediaStats},
+	{http.MethodGet, "/api/media/doc", accessUser, (*Server).handleDocRead},
+	// 文档 / 小说阅读进度跨设备同步(按账号隔离,last-write-wins by at)。
+	{http.MethodGet, "/api/doc/progress", accessUser, (*Server).handleDocProgressGet},
+	{http.MethodPost, "/api/doc/progress", accessUser, (*Server).handleDocProgressSet},
 	{http.MethodGet, "/api/index/status", accessUser, (*Server).handleIndexStatus},
 	// 重建 / 对账会触发全库磁盘遍历与索引写入,属于系统级维护,仅管理员可发起
 	{http.MethodPost, "/api/reindex", accessAdmin, (*Server).handleReindex},
@@ -209,6 +214,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/vault/series/reorder", accessUser, (*Server).handleVaultSeriesReorder},
 	{http.MethodGet, "/api/vault/dupes", accessUser, (*Server).handleVaultDupStatus},
 	{http.MethodPost, "/api/vault/dupes/scan", accessUser, (*Server).handleVaultDupScan},
+	{http.MethodGet, "/api/vault/integrity", accessUser, (*Server).handleVaultIntegrityStatus},
+	{http.MethodPost, "/api/vault/integrity/scan", accessUser, (*Server).handleVaultIntegrityScan},
 	{http.MethodPost, "/api/vault/import", accessUser, (*Server).handleVaultImport},
 	{http.MethodPost, "/api/vault/export", accessUser, (*Server).handleVaultExport},
 	{http.MethodGet, "/api/vault/tasks", accessUser, (*Server).handleVaultTaskList},
@@ -260,6 +267,10 @@ var apiRoutes = []apiRoute{
 	{http.MethodDelete, "/api/inbox", accessUser, (*Server).handleInboxDelete},
 	{http.MethodPost, "/api/inbox/archive", accessUser, (*Server).handleInboxArchive},
 	{http.MethodPost, "/api/inbox/discard", accessUser, (*Server).handleInboxDiscard},
+	{http.MethodPost, "/api/inbox/update", accessUser, (*Server).handleInboxUpdate},
+	{http.MethodPost, "/api/inbox/restore", accessUser, (*Server).handleInboxRestore},
+	{http.MethodGet, "/api/inbox/qr/view", accessUser, (*Server).handleInboxQR},
+	{http.MethodGet, "/api/inbox/file/download", accessUser, (*Server).handleInboxFile},
 
 	// 远程访问(Tailscale)与开机自启:读任意登录角色,写仅管理员
 	{http.MethodGet, "/api/remote", accessUser, (*Server).handleRemoteInfo},

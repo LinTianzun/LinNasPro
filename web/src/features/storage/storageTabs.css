@@ -1,0 +1,151 @@
+/* 存储页各子页签共用的视觉与手感增强(由各页签以 scoped src 引入,后加载覆盖各自的基础样式)。 */
+
+/* 统计卡片:左侧主题色竖条 + 柔和渐变底 + 悬停轻浮起 */
+.stv__stats {
+  gap: var(--sp-3);
+}
+.stv__stat {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--l-primary) 6%, var(--l-surface)) 0%,
+      var(--l-surface) 62%
+    );
+  border: var(--stroke) solid var(--l-outline);
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+.stv__stat::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--l-primary);
+  opacity: 0.75;
+}
+.stv__stat:hover {
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
+  transform: translateY(-1px);
+  box-shadow: var(--sh-ink-1);
+}
+.stv__stat strong {
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 卡片:统一圆角与悬停描边,不改变既有留白 */
+.stv__card {
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
+}
+.stv__card:hover {
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 30%, var(--l-outline));
+}
+.stv__card-title {
+  letter-spacing: 0.01em;
+}
+.stv__card-title::before {
+  background: var(--l-primary);  background: linear-gradient(180deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, var(--l-success)));
+}
+
+/* 工具栏:统一成一张轻量表面卡片 */
+.stv__filters,
+.stv__dup-head,
+.stv__patrol-head,
+.stv__org-head {
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--l-surface);
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-lg);
+}
+
+/* 表格:更柔和的表头、行悬停高亮 + 左侧主色指示 */
+.stv__table {
+  border-radius: var(--radius-lg);
+  border-color: var(--l-outline);
+}
+.stv__tr:not(.stv__tr--head) {
+  transition: background var(--dur-fast) var(--ease);
+}
+.stv__tr--head {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* 状态胶囊:半透明底色 + 细描边,比纯描边更有层次 */
+.stv__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.5;
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high);
+  white-space: nowrap;
+}
+.stv__pill--ok {
+  color: var(--l-success);
+  border-color: var(--l-success);  border-color: color-mix(in srgb, var(--l-success) 40%, var(--l-outline));
+  background: var(--l-success);  background: color-mix(in srgb, var(--l-success) 10%, transparent);
+}
+.stv__pill--warn {
+  color: var(--l-amber);
+  border-color: var(--l-amber);  border-color: color-mix(in srgb, var(--l-amber) 45%, var(--l-outline));
+  background: var(--l-amber);  background: color-mix(in srgb, var(--l-amber) 12%, transparent);
+}
+.stv__pill--bad {
+  color: var(--l-danger);
+  border-color: var(--l-danger);  border-color: color-mix(in srgb, var(--l-danger) 42%, var(--l-outline));
+  background: var(--l-danger);  background: color-mix(in srgb, var(--l-danger) 10%, transparent);
+}
+.stv__pill--idle {
+  color: var(--l-text-dim);
+}
+
+/* 操作区图标按钮:悬停更明确 */
+.stv__ops :deep(.ln-btn:hover),
+.stv__op:hover {
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface-high));
+  color: var(--l-primary);
+}
+
+/* 统一键盘焦点可见性 */
+.stv__filters :focus-visible,
+.stv__dup-head :focus-visible,
+.stv__patrol-head :focus-visible,
+.stv__org-head :focus-visible,
+.stv__check:focus-visible {
+  outline: 2px solid var(--l-primary);
+  outline-offset: 2px;
+}
+
+/* 骨架屏:统一动画与减弱动效 */
+.stv__skeleton {
+  border-radius: var(--radius-md);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stv__stat,
+  .stv__card,
+  .stv__tr,
+  .stv__skeleton {
+    transition: none;
+    animation: none;
+  }
+}
+@media (max-width: 720px) {
+  .stv__filters,
+  .stv__dup-head,
+  .stv__patrol-head,
+  .stv__org-head {
+    padding: var(--sp-2);
+  }
+}

@@ -157,7 +157,7 @@ watch(
   justify-content: center;
   padding: var(--sp-4);
   background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 72%, transparent);
+  background: var(--l-ink);  background: color-mix(in srgb, var(--l-ink) 72%, transparent);
   backdrop-filter: blur(2px);
 }
 .ln-modal__panel {

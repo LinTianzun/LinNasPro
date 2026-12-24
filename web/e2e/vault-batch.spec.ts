@@ -128,4 +128,36 @@ test.describe('保险箱:全量清单与批量操作', () => {
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('selbar')).toHaveCount(0)
   })
+
+  test('按大小排序 / 升降序切换 / 搜索清空后恢复全部条目', async ({ page, setupMock }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await setupMock(page, { scenario: 'normal-user' })
+    await mockFlat(page)
+    await page.goto('/')
+    await page.getByPlaceholder('输入用户名').fill('admin')
+    await page.getByPlaceholder('输入密码').fill('admin')
+    await page.getByRole('button', { name: /登\s*录/ }).click()
+    await page.goto('/#/vault')
+    await page.getByLabel('保险箱密码').fill('test-password-123')
+    await page.getByRole('button', { name: '解锁' }).click()
+    await page.getByTestId('vault-scope-all').click()
+    await expect(page.locator('.vrow')).toHaveCount(3)
+
+    // 工具栏在 1440 下收成图标 + 第二行也不遮挡面包屑
+    await page.getByTestId('vault-sort-btn').click()
+    await page.getByTestId('vault-sort-size').click()
+    await expect(page.locator('.vrow').nth(0)).toContainText('a.mp4')
+    await expect(page.locator('.vrow').nth(1)).toContainText('c.jpg')
+    await expect(page.locator('.vrow').nth(2)).toContainText('b.txt')
+
+    await page.getByTestId('vault-sort-btn').click()
+    await page.getByTestId('vault-sort-dir').click()
+    await expect(page.locator('.vrow').nth(0)).toContainText('b.txt')
+    await expect(page.locator('.vrow').nth(2)).toContainText('a.mp4')
+
+    await page.getByTestId('vault-search').fill('c.jpg')
+    await expect(page.locator('.vrow')).toHaveCount(1)
+    await page.locator('.vault__find-clear').click()
+    await expect(page.locator('.vrow')).toHaveCount(3)
+  })
 })

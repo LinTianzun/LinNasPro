@@ -44,8 +44,8 @@ android {
         applicationId = "com.linnaspro.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 334
-        versionName = "2.4.123"
+        versionCode = 356
+        versionName = "2.4.145"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只打包手机需要的 ABI,去掉 x86/x86_64 的 native 库,减小安装包体积。
         ndk {
@@ -153,6 +153,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.4")
     // Phase B:Jetpack Compose(BOM 统一版本;试点 WolActivity,新页面一律 Compose)
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))

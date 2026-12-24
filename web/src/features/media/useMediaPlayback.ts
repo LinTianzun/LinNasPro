@@ -21,6 +21,10 @@ export function useMediaPlayback(deps: {
   playInline: Ref<boolean>
   /** 音乐内联打开(音频分支;定义在父组件)。 */
   openMusicInline: (path: string) => void
+  /** 文档阅读态(文档分支;定义在父组件)。 */
+  docOpen?: Ref<boolean>
+  /** 打开文档阅读器(文档分支;定义在父组件)。 */
+  openDoc?: (row?: { path: string }) => void
 }) {
   function backToLibrary(): void {
     closePlayers(false)
@@ -80,7 +84,7 @@ export function useMediaPlayback(deps: {
    * 用于「切换类型」和深链切换;普通返回只关界面,保留当前类型的列表。
    */
   function closePlayers(clearLists: boolean): void {
-    const wasOpen = deps.player.vidOpen.value || deps.image.imgOpen.value || deps.playInline.value
+    const wasOpen = deps.player.vidOpen.value || deps.image.imgOpen.value || deps.playInline.value || !!deps.docOpen?.value
     deps.image.stopImgSlide()
     // 关闭前强制保存视频进度:此时 vpath() 仍指向当前片源,清零 vidCur 之后就读不到了。
     if (deps.player.vidOpen.value) deps.player.videoExtras.dispose(deps.player.vidCur.value, deps.player.vidDur.value)
@@ -89,6 +93,7 @@ export function useMediaPlayback(deps: {
     deps.player.vidOpen.value = false
     deps.image.imgOpen.value = false
     deps.playInline.value = false
+    if (deps.docOpen) deps.docOpen.value = false
     deps.player.vidMenu.value = null
     deps.player.vidCur.value = 0
     deps.player.vidDur.value = 0
@@ -126,6 +131,8 @@ export function useMediaPlayback(deps: {
       deps.openMusicInline(list[0]?.path ?? '')
     } else if (t === 'image') {
       deps.image.openImage(list, 0)
+    } else if (t === 'doc') {
+      deps.openDoc?.(list[0])
     } else {
       deps.player.openVideo(list, 0)
     }

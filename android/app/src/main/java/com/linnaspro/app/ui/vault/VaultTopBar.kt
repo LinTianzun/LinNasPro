@@ -89,6 +89,7 @@ internal fun VaultTopBar(
     canSelectSeries: Boolean = false,
     seriesSelecting: Boolean = false,
     onToggleSeriesSelect: () -> Unit = {},
+    onOpenScan: (Int) -> Unit = {},
 ) {
     val colors = LocalLinNasColors.current
     val view = LocalView.current
@@ -148,6 +149,14 @@ internal fun VaultTopBar(
                             menuOpen = false
                         onSeries()
                     }
+                        VaultMenuItem(R.drawable.ic_archive, stringResource(R.string.vault_scan_dupes), colors.text) {
+                            menuOpen = false
+                            onOpenScan(1)
+                        }
+                        VaultMenuItem(R.drawable.ic_sheet_check, stringResource(R.string.vault_scan_integrity), colors.text) {
+                            menuOpen = false
+                            onOpenScan(2)
+                        }
                         VaultMenuItem(R.drawable.ic_folder, stringResource(R.string.vault_new_folder), colors.text) {
                             menuOpen = false
                         onCreateFolder()

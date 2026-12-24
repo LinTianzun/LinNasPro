@@ -143,7 +143,7 @@ function hideBrokenImage(e: Event): void {
 }
 .favfoldercard:hover {
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 50%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 50%, var(--l-outline));
   box-shadow: var(--sh-2);
   transform: translateY(-2px);
 }
@@ -157,7 +157,7 @@ function hideBrokenImage(e: Event): void {
 .favfoldercard.is-drop {
   border-color: var(--l-primary);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
   outline: 2px dashed var(--l-primary);
   outline-offset: -2px;
 }
@@ -171,7 +171,7 @@ function hideBrokenImage(e: Event): void {
   place-items: center;
   overflow: hidden;
   background: var(--l-surface-high);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)), color-mix(in srgb, var(--l-primary) 4%, var(--l-surface)));
+  background: var(--l-primary);  background: linear-gradient(160deg, color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)), color-mix(in srgb, var(--l-primary) 4%, var(--l-surface)));
   color: var(--l-primary);
 }
 .favfoldercard__ficon { grid-area: 1 / 1; z-index: 0; opacity: 0.55; }
@@ -187,7 +187,7 @@ function hideBrokenImage(e: Event): void {
 .favfoldercard__veil {
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0) 48%, rgba(0, 0, 0, 0.42) 100%);
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 48%, color-mix(in srgb, #000 42%, transparent) 100%);
+  background: transparent;  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 48%, color-mix(in srgb, #000 42%, transparent) 100%);
   transition: opacity var(--dur-fast) var(--ease);
 }
 .favfoldercard__badge {
@@ -195,7 +195,7 @@ function hideBrokenImage(e: Event): void {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 8px; border-radius: var(--radius-pill);
   background: rgba(0, 0, 0, 0.46);
-  background: color-mix(in srgb, #000 46%, transparent);
+  background: transparent;  background: color-mix(in srgb, #000 46%, transparent);
   color: #fff; font-size: var(--fs-xs); line-height: 1.5; font-variant-numeric: tabular-nums;
 }
 .favfoldercard__open {
@@ -203,7 +203,7 @@ function hideBrokenImage(e: Event): void {
   display: inline-flex; align-items: center; gap: 1px;
   height: 26px; padding: 0 7px 0 10px; border: 0; border-radius: var(--radius-pill);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-surface) 94%, transparent);
+  background: var(--l-surface);  background: color-mix(in srgb, var(--l-surface) 94%, transparent);
   color: var(--l-primary);
   font-size: var(--fs-xs); font-weight: 600; cursor: pointer;
   box-shadow: var(--sh-ink-tight);
@@ -238,7 +238,7 @@ function hideBrokenImage(e: Event): void {
   outline: 0;
   box-shadow: none;
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
 }
 .favmain__grid.agg__grid--list .favfoldercard.is-drop { outline: 2px dashed var(--l-primary); outline-offset: -3px; }
 .favmain__grid.agg__grid--list .favfoldercard__thumb { aspect-ratio: auto; width: 34px; height: 34px; flex: none; border-radius: var(--radius-sm); }

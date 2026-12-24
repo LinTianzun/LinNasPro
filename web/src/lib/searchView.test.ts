@@ -6,6 +6,7 @@ import {
   parseRecentSearches,
   parseViewMode,
   pushRecentSearch,
+  splitSnippet,
 } from './searchView'
 
 describe('parseViewMode', () => {
@@ -52,6 +53,28 @@ describe('isPdfName', () => {
     expect(isPdfName('REPORT.PDF')).toBe(true)
     expect(isPdfName('pdf')).toBe(false)
     expect(isPdfName('a.pdf.txt')).toBe(false)
+  })
+})
+
+describe('splitSnippet', () => {
+  it('按服务端 start/len 拆分命中片段', () => {
+    expect(splitSnippet('这里是正文里命中的一行内容', 6, 2, '命中')).toEqual({
+      before: '这里是正文里',
+      hit: '命中',
+      after: '的一行内容',
+    })
+  })
+  it('缺 start/len 时回退关键词匹配,不区分大小写', () => {
+    expect(splitSnippet('Hello World', undefined, undefined, 'world')).toEqual({
+      before: 'Hello ',
+      hit: 'World',
+      after: '',
+    })
+  })
+  it('空文本或越界时安全返回整段', () => {
+    expect(splitSnippet('', 0, 3, 'x')).toEqual({ before: '', hit: '', after: '' })
+    expect(splitSnippet('abc', 9, 2, '')).toEqual({ before: 'abc', hit: '', after: '' })
+    expect(splitSnippet('abcdef', 4, 99, '')).toEqual({ before: 'abcd', hit: 'ef', after: '' })
   })
 })
 

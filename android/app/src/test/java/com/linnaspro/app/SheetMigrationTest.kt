@@ -235,7 +235,7 @@ class SheetMigrationTest {
         assertTrue("重复文件组应是列表弹层", storage.contains("ListSheet(") && storage.contains("ListSheetRow("))
         val audit = src("AuditActivity.kt")
         assertTrue("日志详情应是信息弹层", audit.contains("InfoSheet("))
-        assertTrue("日志筛选应是单选弹层", audit.contains("ChoiceSheet(") && audit.contains("ChoiceOption("))
+        assertTrue("日志筛选应为内联筛选胶囊与纯逻辑过滤", audit.contains("AuditFilterState") && audit.contains("StatusChipRow(") && audit.contains("FilterChip("))
     }
 
     @Test

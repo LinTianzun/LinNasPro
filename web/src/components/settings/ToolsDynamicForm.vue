@@ -672,7 +672,7 @@ function inputOf(id: string, mode: ActivationMode, cmd: ReturnType<typeof buildC
 .toolform__danger {
   padding: var(--sp-2) var(--sp-3);
   border: var(--stroke) solid var(--l-danger);
-  border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 40%, transparent);
+  border: var(--stroke);  border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 40%, transparent);
   border-radius: var(--radius-sm);
   color: var(--l-danger);
 }

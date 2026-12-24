@@ -292,9 +292,9 @@ function toggleDir() {
 .ftb__filters :deep(.ln-chip:hover) { color: var(--l-text); background: var(--l-surface-high); }
 .ftb__filters :deep(.ln-chip--active) {
   background: var(--l-primary); /* fallback */
-  background: color-mix(in srgb, var(--l-primary) 13%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 13%, transparent);
   border-color: var(--l-primary); /* fallback */
-  border-color: color-mix(in srgb, var(--l-primary) 28%, transparent);
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 28%, transparent);
   color: var(--l-primary);
   font-weight: 600;
 }
@@ -352,7 +352,7 @@ function toggleDir() {
   background: var(--l-surface);
   color: var(--l-primary);
   outline: var(--stroke) solid rgb(15 23 42 / 0.10);
-  outline: var(--stroke) solid color-mix(in srgb, var(--l-ink) 12%, transparent);
+  outline: var(--stroke);  outline: var(--stroke) solid color-mix(in srgb, var(--l-ink) 12%, transparent);
   outline-offset: -1px;
 }
 @media (max-width: 720px) {

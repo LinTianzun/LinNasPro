@@ -92,6 +92,7 @@ const ShareCodeModal = defineAsyncComponent(() => import('@/features/shares/Shar
 import ShareDailyChart from '@/features/shares/ShareDailyChart.vue'
 const ShareQrModal = defineAsyncComponent(() => import('@/features/shares/ShareQrModal.vue'))
 const ShareBrandModal = defineAsyncComponent(() => import('@/features/shares/ShareBrandModal.vue'))
+const ShareEditModal = defineAsyncComponent(() => import('@/features/shares/ShareEditModal.vue'))
 const ZipPreviewModal = defineAsyncComponent(() => import('./ZipPreviewModal.vue'))
 import type { KindHit, LsEntry } from '@/api/modules/files'
 import { fileKind, fmtDateTime, fmtSize } from '@/lib/format'
@@ -555,6 +556,9 @@ function openAggMedia(r: AggRow): boolean {
     .map((x) => ({ path: x.vpath || x.key, name: x.name }))
   const idx = Math.max(0, list.findIndex((x) => (x.path === (r.vpath || r.key))))
   if (!list.length) return false
+  // 播放/查看前收起右侧详情栏:关闭媒体后回到收藏页仍是播放前的整宽样式,不会因为选中态留下半屏分割。
+  clearDetail()
+  syncAggDetailQuery('')
   if (kind === 'image') viewer.show(list, idx)
   else player.play(list, idx, kind === 'audio' ? 'audio' : 'video')
   return true
@@ -856,12 +860,17 @@ function onComboPreview(p: { name: string; isDir: boolean; size: number; modTime
   detailEntry.value = { name: p.name, isDir: p.isDir, size: p.size, modTime: p.modTime }
   if (narrow.value) sheetOpen.value = true
 }
-/** 合集/收藏夹里双击媒体:切到媒体库,用 play/list 深链直接进页内播放/查看态。 */
+/** 合集/收藏夹里双击媒体:原地放大播放/查看,不跳转媒体库。
+ *  此前会 push /media?type=&play=&list=,返回时收藏页重新挂载、详情栏与目录状态全丢,
+ *  用户看到的就是「播完回来我的收藏样式变了」。改为与收藏散落条目一致的全屏浮层,
+ *  关闭后仍停留在当前收藏夹/合集与原来的筛选、滚动位置。 */
 function onComboOpenMedia(p: ComboMediaPayload): void {
-  void router.push({
-    path: '/media',
-    query: { type: p.kind, play: p.path, list: JSON.stringify(p.list) },
-  })
+  const list = p.list.length ? p.list : [{ path: p.path, name: p.name }]
+  const idx = Math.max(0, list.findIndex((x) => x.path === p.path))
+  clearDetail()
+  syncAggDetailQuery('')
+  if (p.kind === 'image') viewer.show(list, idx)
+  else player.play(list, idx, p.kind === 'audio' ? 'audio' : 'video')
 }
 /** AggScopeView / AggCard 的「更多」事件转发到既有的浮动菜单(不改菜单行为)。 */
 function onAggCardMore(payload: { row: AggRow; event: MouseEvent }): void {
@@ -941,7 +950,7 @@ function anyDialogOpen(): boolean {
     conflictOpen.value || recentOpen.value || collectOpen.value || vaultImportOpen.value ||
     pickMode.value !== null ||
     rowMenu.value !== null ||
-    shareOpen.value || zipOpen.value || restoreOpen.value || shareQrOpen.value
+    shareOpen.value || zipOpen.value || restoreOpen.value || shareQrOpen.value || shareEditOpen.value
   )
 }
 
@@ -1258,6 +1267,7 @@ const {
   restoreAggRow, openAggStats, onStatsDays,
   onShareBrandSaved,
   shareCodeOpen, shareBrandOpen, shareBrandTarget, shareCodeValue, shareCodeBusy, shareUrlPrefix,
+  shareEditOpen, shareEditTarget, onShareEdited,
   shareQrOpen, shareQrTarget, shareQrSrc, submitShareCode, onShareCreated, openShareLanding,
   runAggAction, runAggRowAction, emptyTrash,
   collRenameOpen, collRenameId, collRenameName, onCollRenamed,
@@ -1472,11 +1482,11 @@ const { onDropTo, onRailDrop, onDragEnter, onDragLeave, onDragOver, onDrop, isIn
 // Transition 负责,观感不变;flush:'sync' 保证首次打开当帧就能挂上,不会闪一下。
 const lazySeen = reactive(new Set<string>())
 const LAZY_MODALS = [
-  'favNew', 'conflict', 'shareCode', 'shareBrand', 'shareQr', 'info',
+  'favNew', 'conflict', 'shareCode', 'shareBrand', 'shareEdit', 'shareQr', 'info',
   'vaultImport', 'restore', 'collect', 'favPick', 'zip',
 ] as const
 watch(
-  [favNewOpen, conflictOpen, shareCodeOpen, shareBrandOpen, shareQrOpen, infoOpen, vaultImportOpen, restoreOpen, collectOpen, favPickOpen, zipOpen],
+  [favNewOpen, conflictOpen, shareCodeOpen, shareBrandOpen, shareEditOpen, shareQrOpen, infoOpen, vaultImportOpen, restoreOpen, collectOpen, favPickOpen, zipOpen],
   (flags) => {
     flags.forEach((open, i) => { if (open) lazySeen.add(LAZY_MODALS[i]) })
   },
@@ -2390,6 +2400,9 @@ const showLoadMore = computed(
     <!-- 加入合集 -->
     <CollectionPickModal v-if="lazySeen.has('collect')" v-model:open="collectOpen" :vpaths="collectVPaths" />
     <FavFolderPickModal v-if="lazySeen.has('favPick')" v-model:open="favPickOpen" :vpaths="favPickVPaths" />
+
+    <!-- 编辑分享:有效期 / 公开或密码 / 下载权限 / 次数上限 / 单次链接 / 分享码 -->
+    <ShareEditModal v-if="lazySeen.has('shareEdit')" v-model:open="shareEditOpen" :share="shareEditTarget" @saved="onShareEdited" />
 
     <!-- 改分享码(分享链接 /s/<code> 可自定义) -->
     <ShareCodeModal v-if="lazySeen.has('shareCode')" v-model:open="shareCodeOpen" v-model:value="shareCodeValue" :prefix="shareUrlPrefix" :busy="shareCodeBusy" @submit="submitShareCode" />

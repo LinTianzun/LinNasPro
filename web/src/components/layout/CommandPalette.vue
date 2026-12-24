@@ -284,7 +284,7 @@ onBeforeUnmount(() => { if (timer !== null) window.clearTimeout(timer) })
 }
 .cmdp__row--on {
   background: var(--l-primary);
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
   color: var(--l-primary);
 }
 .cmdp__ic {

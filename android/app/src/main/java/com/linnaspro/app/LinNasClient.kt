@@ -114,9 +114,14 @@ open class LinNasProClient {
         return this
     }
 
-    internal fun get(path: String, query: Map<String, String> = emptyMap()): String {
+    internal fun get(path: String, query: Map<String, String> = emptyMap(), readTimeoutSec: Int = 0): String {
         val req = Request.Builder().url(url(path, query)).withSession().build()
-        http.newCall(req).execute().use { resp ->
+        val client = if (readTimeoutSec > 0) {
+            http.newBuilder().readTimeout(readTimeoutSec.toLong(), TimeUnit.SECONDS).build()
+        } else {
+            http
+        }
+        client.newCall(req).execute().use { resp ->
             val body = resp.body?.string() ?: ""
             if (resp.code == 429) throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
             if (resp.code == 401) throw ApiException(

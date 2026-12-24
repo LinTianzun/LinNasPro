@@ -134,6 +134,7 @@ class SharesActivity : AppCompatActivity() {
                     append(if (s.expiresAt > 0) getString(R.string.share_act_expired_suffix_fmt, formatDate(s.expiresAt)) else getString(R.string.ui_forever))
                     if (s.hasPassword) append(getString(R.string.share_meta_pwd))
                     if (s.oneTime) append(getString(R.string.share_meta_onetime))
+                    else if (s.maxDownloads > 0) append(getString(R.string.share_meta_max_fmt, s.maxDownloads))
                     if (!s.allowDownload) append(getString(R.string.share_meta_nodl))
                     if (s.disabled) append(getString(R.string.share_meta_disabled))
                     append(getString(R.string.share_meta_counts_fmt, s.visits, s.downloads))
@@ -177,6 +178,10 @@ class SharesActivity : AppCompatActivity() {
                 state = ActionSheetState(
                     title = s.name.ifBlank { s.vpath },
                     items = listOf(
+                        ActionItem(getString(R.string.share_act_edit), iconRes = R.drawable.ic_edit) {
+                            sheets.dismiss()
+                            promptEditPolicy(s)
+                        },
                         ActionItem(getString(R.string.ui_copy_link), iconRes = R.drawable.ic_link) {
                             sheets.dismiss()
                             copyUrl(url)
@@ -186,7 +191,7 @@ class SharesActivity : AppCompatActivity() {
                             sheets.dismiss()
                             promptBrand(s)
                         },
-                        ActionItem(getString(R.string.share_act_stats), iconRes = R.drawable.ic_edit) {
+                        ActionItem(getString(R.string.share_act_stats), iconRes = R.drawable.ic_list) {
                             sheets.dismiss()
                             showStatsSheet(s)
                         },
@@ -263,6 +268,76 @@ class SharesActivity : AppCompatActivity() {
                 ),
                 onDismiss = { sheets.dismiss() },
             )
+        }
+    }
+
+    /** 编辑分享策略:有效期 / 访问密码 / 是否允许下载 / 下载次数上限与单次链接。 */
+    private fun promptEditPolicy(s: Share) {
+        val initialHours = sharePolicyInitialHours(s.expiresAt, System.currentTimeMillis() / 1000)
+        val initialMax = sharePolicyInitialMax(s)
+        val initialAllow = if (s.allowDownload) 1 else 0
+        sheets.show {
+            FormSheet(
+                state = FormSheetState(
+                    title = getString(R.string.share_policy_title),
+                    fields = listOf(
+                        FormField(getString(R.string.share_policy_hours_hint), initialHours.toString(), numeric = true),
+                        FormField(getString(R.string.share_policy_password_hint), password = true),
+                        FormField(getString(R.string.share_policy_max_hint), initialMax, numeric = true),
+                    ),
+                    segments = listOf(getString(R.string.ui_block_downloads), getString(R.string.ui_allow_downloads)),
+                    selectedSegment = initialAllow,
+                    actions = listOf(
+                        FormAction(getString(R.string.share_act_save), FormActionStyle.Primary) { values, segment ->
+                            submitPolicy(s, values[0], values[1], values[2], segment == 1, clear = false)
+                        },
+                        if (s.hasPassword) {
+                            FormAction(getString(R.string.share_policy_clear_pwd), FormActionStyle.Tonal) { values, segment ->
+                                submitPolicy(s, values[0], "", values[2], segment == 1, clear = true)
+                            }
+                        } else {
+                            null
+                        },
+                        FormAction(getString(R.string.share_act_cancel)) { _, _ -> sheets.dismiss() },
+                    ).filterNotNull(),
+                ),
+                onDismiss = { sheets.dismiss() },
+            )
+        }
+    }
+
+    private fun submitPolicy(
+        s: Share,
+        hoursText: String,
+        password: String,
+        maxText: String,
+        allowDownload: Boolean,
+        clear: Boolean,
+    ) {
+        val draft = when (val r = parseSharePolicy(hoursText, password, maxText, allowDownload, clear)) {
+            is SharePolicyResult.Err -> {
+                toast(
+                    getString(
+                        when (r.error) {
+                            SharePolicyError.ExpiresRange -> R.string.share_policy_hours_invalid
+                            SharePolicyError.MaxRange -> R.string.share_policy_max_invalid
+                            SharePolicyError.PasswordTooLong -> R.string.share_policy_password_long
+                        }
+                    )
+                )
+                return
+            }
+            is SharePolicyResult.Ok -> r.draft
+        }
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { client.updateSharePolicy(s.id, draft) }
+                toast(getString(if (clear) R.string.share_policy_pwd_cleared else R.string.share_policy_saved))
+                sheets.dismiss()
+                loadList()
+            } catch (e: Exception) {
+                toast(ErrorText.reason(applicationContext, e))
+            }
         }
     }
 
@@ -371,6 +446,16 @@ class SharesActivity : AppCompatActivity() {
                     info = listOf(
                         InfoRow(getString(R.string.share_act_pwd_label), if (s.hasPassword) getString(R.string.ui_set) else getString(R.string.share_act_none)),
                         InfoRow(getString(R.string.share_act_download_label), if (s.allowDownload) getString(R.string.ui_allow) else getString(R.string.ui_block)),
+                        InfoRow(getString(R.string.share_policy_expiry_label), if (s.expiresAt > 0) formatDate(s.expiresAt) else getString(R.string.ui_forever)),
+                        InfoRow(
+                            getString(R.string.share_policy_max_label),
+                            when {
+                                !s.allowDownload -> getString(R.string.ui_block)
+                                s.oneTime -> getString(R.string.share_policy_single)
+                                s.maxDownloads > 0 -> getString(R.string.share_policy_times_fmt, s.maxDownloads)
+                                else -> getString(R.string.share_policy_unlimited)
+                            },
+                        ),
                     ),
                     // 「复制链接」不关闭弹层,便于同时扫码;与旧版行为一致
                     actions = listOf(

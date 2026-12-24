@@ -21,6 +21,8 @@ import {
 } from '@/api/modules/tasks'
 
 export type TaskFilter = 'all' | TaskKind | 'local'
+/** 任务列表的状态筛选(与类型 Tab 叠加使用)。 */
+export type TaskStateFilter = 'all' | 'running' | 'paused' | 'done' | 'failed'
 
 /**
  * 本地上传执行器桥:上传的并发/分块/重试跑在浏览器内存的 UploadEngine 里,
@@ -38,6 +40,8 @@ export const useTaskStore = defineStore('tasks', () => {
   const tasks = ref<Task[]>([])
   const panelOpen = ref(false)
   const filter = ref<TaskFilter>('all')
+  const stateFilter = ref<TaskStateFilter>('all')
+  const searchQuery = ref('')
   const connected = ref(false)
   const loading = ref(false)
   /** 最近一次列表加载失败的原因;成功即清空。供页面区分「没有任务」与「没加载出来」。 */
@@ -107,16 +111,25 @@ export const useTaskStore = defineStore('tasks', () => {
     await withReload(() => cancelTask(id))
     driveLocalUploader(id, 'cancel')
   }
-  function remove(id: string) {
-    return withReload(() => removeTask(id))
+  async function remove(id: string) {
+    const res = await removeTask(id)
+    // 成功即从本地列表摘掉,再拉一次服务端快照;刷新失败也不会让已删行继续挂在界面上。
+    tasks.value = tasks.value.filter((t) => t.id !== id)
+    await load()
+    return res
   }
   async function pauseAll() {
     await Promise.all(tasks.value.filter((t) => t.state === 'running' || t.state === 'pending').map((t) => pause(t.id)))
   }
   async function clearFinished() {
     const done = tasks.value.filter((t) => isTerminal(t.state))
-    await Promise.all(done.map((t) => removeTask(t.id)))
+    // 单条失败(例如任务已被别处删掉)不能阻断其余清理,也不能跳过最后的列表刷新。
+    const results = await Promise.allSettled(done.map((t) => removeTask(t.id)))
+    const removed = new Set(done.filter((_, i) => results[i]?.status === 'fulfilled').map((t) => t.id))
+    if (removed.size > 0) tasks.value = tasks.value.filter((t) => !removed.has(t.id))
     await load()
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+    if (failed) throw failed.reason
   }
 
   /**
@@ -185,6 +198,14 @@ export const useTaskStore = defineStore('tasks', () => {
 
   function setFilter(f: TaskFilter) {
     filter.value = f
+  }
+  function setStateFilter(f: TaskStateFilter) {
+    stateFilter.value = f
+  }
+  function resetListFilters() {
+    filter.value = 'all'
+    stateFilter.value = 'all'
+    searchQuery.value = ''
   }
   function togglePanel() {
     panelOpen.value = !panelOpen.value
@@ -314,6 +335,8 @@ export const useTaskStore = defineStore('tasks', () => {
     tasks,
     panelOpen,
     filter,
+    stateFilter,
+    searchQuery,
     connected,
     loading,
     loadError,
@@ -331,6 +354,8 @@ export const useTaskStore = defineStore('tasks', () => {
     downloadRaw,
     downloadZip,
     setFilter,
+    setStateFilter,
+    resetListFilters,
     togglePanel,
     start,
     stopStream,

@@ -260,6 +260,93 @@ func (st *favFolderStore) removeEntries(user, id string, vpaths []string) (favFo
 	return favFolder{}, errNotFound("收藏夹不存在")
 }
 
+// moveEntries 把当前收藏夹里的若干条目原样移入另一个收藏夹(同账号原子操作:
+// 目标容量不足时整体报错,不改动任何一个收藏夹;目标已有同名条目不重复添加)。
+func (st *favFolderStore) moveEntries(user, fromID, toID string, vpaths []string) (favFolder, favFolder, error) {
+	fromID = strings.TrimSpace(fromID)
+	toID = strings.TrimSpace(toID)
+	if fromID == "" || toID == "" {
+		return favFolder{}, favFolder{}, errBadReq("缺少收藏夹 ID")
+	}
+	if fromID == toID {
+		return favFolder{}, favFolder{}, errBadReq("目标收藏夹不能与当前收藏夹相同")
+	}
+	want := make(map[string]bool, len(vpaths))
+	for _, vp := range vpaths {
+		if vp = strings.TrimSpace(vp); vp != "" {
+			want[vp] = true
+		}
+	}
+	if len(want) == 0 {
+		return favFolder{}, favFolder{}, errBadReq("请选择要移入的条目")
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	list := st.users[user]
+	fi, ti := -1, -1
+	for i := range list {
+		if list[i].ID == fromID {
+			fi = i
+		}
+		if list[i].ID == toID {
+			ti = i
+		}
+	}
+	if fi < 0 || ti < 0 {
+		return favFolder{}, favFolder{}, errNotFound("收藏夹不存在")
+	}
+	src, dst := list[fi], list[ti]
+	// 复制一份条目切片,避免切片底层数组共享导致失败前就地改动。
+	moved := make([]favFolderEntry, 0, len(src.Entries))
+	kept := make([]favFolderEntry, 0, len(src.Entries))
+	matched := 0
+	for _, e := range src.Entries {
+		if want[e.VPath] {
+			moved = append(moved, e)
+			matched++
+		} else {
+			kept = append(kept, e)
+		}
+	}
+	if matched == 0 {
+		return favFolder{}, favFolder{}, errBadReq("所选条目不在当前收藏夹中")
+	}
+	have := make(map[string]bool, len(dst.Entries))
+	for _, e := range dst.Entries {
+		have[e.VPath] = true
+	}
+	need := 0
+	for _, e := range moved {
+		if !have[e.VPath] {
+			need++
+		}
+	}
+	if len(dst.Entries)+need > favFolderMaxEntries {
+		return favFolder{}, favFolder{}, errBadReq("目标收藏夹条目已满,无法移入")
+	}
+	now := time.Now().Unix()
+	nextDst := make([]favFolderEntry, len(dst.Entries), len(dst.Entries)+need)
+	copy(nextDst, dst.Entries)
+	for _, e := range moved {
+		if have[e.VPath] {
+			continue
+		}
+		e.AddedAt = now
+		nextDst = append(nextDst, e)
+		have[e.VPath] = true
+	}
+	src.Entries = kept
+	src.UpdatedAt = now
+	dst.Entries = nextDst
+	dst.UpdatedAt = now
+	list[fi], list[ti] = src, dst
+	st.users[user] = list
+	if err := st.saveLocked(); err != nil {
+		return favFolder{}, favFolder{}, err
+	}
+	return src, dst, nil
+}
+
 // entryVPaths 返回收藏夹内的 vpath 列表(用于「打开收藏夹」)。
 func (st *favFolderStore) entryVPaths(user, id string) ([]string, bool) {
 	st.mu.Lock()
@@ -338,6 +425,25 @@ func (s *Server) handleFavFoldersDelete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// POST /api/favfolders/entries/move {fromId,toId,vpaths:[]} 把条目从当前收藏夹移入另一个收藏夹。
+func (s *Server) handleFavFoldersEntriesMove(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		FromID string   `json:"fromId"`
+		ToID   string   `json:"toId"`
+		VPaths []string `json:"vpaths"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, 400, "请求格式错误")
+		return
+	}
+	from, to, err := s.favFolders.moveEntries(favoriteUserKey(r), req.FromID, req.ToID, req.VPaths)
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"from": from, "to": to})
 }
 
 // POST /api/favfolders/entries {id, vpaths:[]} 向收藏夹追加条目。

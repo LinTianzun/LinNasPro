@@ -55,6 +55,8 @@ type Server struct {
 	organize *organizeManager
 	// playback 按账号保存跨设备播放进度(DataDir/playback.json)。
 	playback *playbackStore
+	// docProgress 按账号保存跨设备阅读进度(DataDir/doc_progress.json)。
+	docProgress *docProgressStore
 	// collections 按账号保存的媒体合集(DataDir/collections.json)。
 	collections *collectionStore
 	favorites   *favoriteStore
@@ -67,6 +69,10 @@ type Server struct {
 	vaultRoot string
 	// vaultTasks 保存保险箱导入/导出后台队列(DataDir/vault_tasks.json)。
 	vaultTasks *vaultTaskManager
+	// vaultNameMu / vaultReserved 防止并发上传、导入同名文件时落到同一个确定性
+	// token 路径互相截断;vaultReserved 的 key 是小写的最终容器绝对路径。
+	vaultNameMu   sync.Mutex
+	vaultReserved map[string]bool
 	// vaultEncryptCh / vaultEncryptOnce 驱动「导入后自动加密」的后台协程。
 	vaultEncryptCh   chan struct{}
 	vaultEncryptOnce sync.Once
@@ -147,6 +153,7 @@ func NewServer(cfg *Config) *Server {
 		content:        &contentIndexer{},
 		organize:       newOrganizeManager(cfg.DataDir),
 		playback:       newPlaybackStore(cfg.DataDir),
+		docProgress:    newDocProgressStore(cfg.DataDir),
 		collections:    newCollectionStore(cfg.DataDir),
 		vaultSeries:    newVaultSeriesStore(cfg.DataDir),
 		favorites:      newFavoriteStore(cfg.DataDir),
@@ -512,14 +519,14 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/pair/qr/connect": true,
 	"/api/files/by-kind":   true,
 	"/api/counts":          true,
-	"/api/content/status":  true, "/api/media": true, "/api/media/stats": true, "/api/index/status": true,
+	"/api/content/status":  true, "/api/media": true, "/api/media/stats": true, "/api/media/doc": true, "/api/doc/progress": true, "/api/index/status": true,
 	"/api/upload/status": true, "/api/settings": true,
 	"/api/devices": true, "/api/remote": true, "/api/autostart": true,
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
 	"/api/zip/list": true, "/api/zip/extract/status": true,
 	"/api/app/version": true, "/api/app/apk": true, "/api/wol": true,
 	"/api/hotspot": true, "/api/qr": true, "/api/shares": true, "/api/shares/qr": true, "/api/shares/access": true, "/api/shares/update": true,
-	"/api/inbox": true, "/api/tasks": true, "/api/favorites": true, "/api/favfolders": true,
+	"/api/inbox": true, "/api/inbox/qr/view": true, "/api/inbox/file/download": true, "/api/tasks": true, "/api/favorites": true, "/api/favfolders": true,
 	"/api/quality/profiles": true, "/api/quality/settings": true,
 	"/api/quality/available": true, "/api/quality/superres/status": true,
 	// 外置工具:可用性列表与激活(签发短时效票据)是前台功能,任何登录角色可用;
@@ -537,12 +544,13 @@ var nonAdminReadPrefixes = []string{
 
 var nonAdminWritePaths = map[string]bool{
 	"/api/favorites":  true,
-	"/api/favfolders": true,
-	"/api/mkdir":      true, "/api/rename": true, "/api/delete": true,
+	"/api/favfolders": true, "/api/doc/progress": true,
+	"/api/mkdir": true, "/api/rename": true, "/api/delete": true,
 	"/api/move": true, "/api/copy": true, "/api/hotspot": true,
 	"/api/shares": true, "/api/shares/update": true, "/api/users/password": true, "/api/alerts/ack": true,
 	"/api/notifications/ack": true,
 	"/api/inbox":             true, "/api/inbox/archive": true, "/api/inbox/discard": true,
+	"/api/inbox/update": true, "/api/inbox/restore": true,
 	"/api/zip/extract": true, "/api/zip/extract/cancel": true,
 	"/api/quality/activate": true, "/api/quality/filters/apply": true, "/api/quality/superres/generate": true,
 	"/api/tools/activate": true,
@@ -619,6 +627,10 @@ func (s *Server) authorize(sess *Session, r *http.Request) bool {
 	}
 	// 播放进度是每个账号自己的数据,任意登录角色(含 viewer)都可以读写。
 	if strings.HasPrefix(p, "/api/playback") {
+		return true
+	}
+	// 文档 / 小说阅读进度同样是账号私有数据,任意登录角色(含 viewer)都可以读写。
+	if p == "/api/doc/progress" {
 		return true
 	}
 	// 媒体合集是每个账号自己的数据,任意登录角色(含 viewer)都可以管理自己的合集。

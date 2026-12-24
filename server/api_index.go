@@ -340,6 +340,7 @@ func (s *Server) handleMedia(w http.ResponseWriter, r *http.Request) {
 		From:    from,
 		To:      to,
 		MinSize: int64(minSizeMB) * 1024 * 1024,
+		Ext:     strings.ToLower(strings.TrimPrefix(q.Get("ext"), ".")),
 		Offset:  offset,
 		Limit:   limit,
 		Hidden:  mediaHiddenPrefixes(s.cfg),

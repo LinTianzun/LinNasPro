@@ -70,7 +70,7 @@ withDefaults(defineProps<{ size?: number; variant?: 'ring' | 'dots' | 'orbit' | 
   border-radius: 50%;
   border: 1.5px solid var(--l-outline);
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 32%, transparent);
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 32%, transparent);
   animation: ln-rot 1.6s linear infinite;
 }
 .ln-spinner__orbit-dot {

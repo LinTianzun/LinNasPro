@@ -42,23 +42,23 @@ withDefaults(
 .aggstatus--ok {
   color: var(--l-success);
   border-color: var(--l-success);
-  border-color: color-mix(in srgb, var(--l-success) 34%, transparent);
+  border-color: var(--l-success);  border-color: color-mix(in srgb, var(--l-success) 34%, transparent);
 }
 .aggstatus--warn {
   color: var(--l-amber);
   border-color: var(--l-amber);
-  border-color: color-mix(in srgb, var(--l-amber) 40%, transparent);
+  border-color: var(--l-amber);  border-color: color-mix(in srgb, var(--l-amber) 40%, transparent);
 }
 .aggstatus--urgent,
 .aggstatus--expired {
   color: var(--l-danger);
   border-color: var(--l-danger);
-  border-color: color-mix(in srgb, var(--l-danger) 34%, transparent);
+  border-color: var(--l-danger);  border-color: color-mix(in srgb, var(--l-danger) 34%, transparent);
 }
 .aggstatus--info {
   color: var(--l-primary);
   border-color: var(--l-primary);
-  border-color: color-mix(in srgb, var(--l-primary) 32%, transparent);
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 32%, transparent);
 }
 .aggstatus--expired .aggstatus__label { text-decoration: line-through; }
 </style>

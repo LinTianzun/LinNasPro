@@ -89,7 +89,7 @@ const emit = defineEmits<{ click: [e: MouseEvent] }>()
 
 .ln-btn--primary {
   background: var(--l-primary);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--l-primary) 88%, white), var(--l-primary));
+  background: var(--l-primary);  background: linear-gradient(180deg, color-mix(in srgb, var(--l-primary) 88%, white), var(--l-primary));
   color: var(--l-on-primary);
   box-shadow: var(--sh-hl-strong);
 }

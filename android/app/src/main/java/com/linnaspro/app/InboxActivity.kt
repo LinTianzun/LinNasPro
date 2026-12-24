@@ -66,6 +66,14 @@ class InboxActivity : AppCompatActivity() {
                         onQr = { card -> showInboxQr(card.id, card.title) },
                         onPending = { card -> openPending(card.id) },
                         onDelete = { card -> confirmDeleteInbox(card.id, card.title) },
+                        onEdit = { card -> openEditInbox(card.id) },
+                        onFilter = { card -> ui.filterInboxId = if (ui.filterInboxId == card.id) "" else card.id },
+                        onArchiveRow = { row -> confirmArchiveRow(row) },
+                        onDiscardRow = { row -> confirmDiscardRow(row) },
+                        onRestoreRow = { row -> confirmRestoreRow(row) },
+                        onDetail = { row -> showInboxDetail(row) },
+                        onLocate = { row -> locateInboxRecord(row) },
+                        onArchiveAll = { inboxId -> confirmArchiveAll(inboxId) },
                     )
                 }
             }
@@ -108,10 +116,31 @@ class InboxActivity : AppCompatActivity() {
     internal fun applyItems(list: List<InboxItem>) {
         items = list
         val now = System.currentTimeMillis() / 1000L
+        ui.items = list
+        ui.nowSec = now
         ui.cards = list.map { it.toInboxCard(resources, now) }
+        if (list.none { it.id == ui.filterInboxId }) ui.filterInboxId = ""
         ui.empty = list.isEmpty()
         ui.loading = false
         ui.error = null
+    }
+
+    /** 静默重新拉取列表并刷新（不切加载态）；[keepPending] 时同步刷新已打开的待审核视图。 */
+    internal fun reload(keepPending: Boolean = false) {
+        val current = if (keepPending) ui.pendingInbox?.id else null
+        lifecycleScope.launch {
+            val list = try {
+                withContext(Dispatchers.IO) { client.inboxList() }
+            } catch (e: Exception) {
+                toast(getString(R.string.inbox_load_failed, ErrorText.reason(applicationContext, e)))
+                return@launch
+            }
+            applyItems(list)
+            if (keepPending) {
+                ui.pendingInbox = list.firstOrNull { it.id == current }
+                ui.pendingSelected = emptySet()
+            }
+        }
     }
 
     internal fun openPending(id: String) {

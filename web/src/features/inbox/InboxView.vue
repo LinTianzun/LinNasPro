@@ -1,212 +1,94 @@
 <script setup lang="ts">
-// 上传收集箱:创建只上传、不浏览的收集入口,审核待上传文件后归档到目标目录。
-import { computed, onMounted, ref } from 'vue'
+// 上传收集箱:管理端总览(统计 / 卡片网格 / 收件与审核 / 编辑 / 详情 / 二维码)。
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
-import LnChip from '@/components/ui/LnChip.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
-import LnField from '@/components/ui/LnField.vue'
-import LnIcon from '@/components/ui/LnIcon.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
-import LnInput from '@/components/ui/LnInput.vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
 import LnModal from '@/components/ui/LnModal.vue'
-import LnSelect from '@/components/ui/LnSelect.vue'
+import LnPageHead from '@/components/ui/LnPageHead.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import FolderPickModal from '@/features/browse/FolderPickModal.vue'
+import InboxCard from './InboxCard.vue'
+import InboxEditModal, { type InboxFormPayload } from './InboxEditModal.vue'
+import InboxReviewPanel from './InboxReviewPanel.vue'
+import InboxDetailModal from './InboxDetailModal.vue'
 import {
   archiveInbox,
   createInbox,
   deleteInbox,
   discardInbox,
+  inboxDownloadUrl,
+  inboxQrUrl,
   listInboxes,
+  restoreInbox,
+  updateInbox,
   type InboxItem,
+  type InboxUpdateInput,
 } from '@/api/modules/inbox'
-import { toast } from '@/stores/toast'
 import { useAppStore } from '@/stores/app'
-import LnPageHead from '@/components/ui/LnPageHead.vue'
-import { fmtSize, fmtTime } from '@/lib/format'
+import { toast } from '@/stores/toast'
 import { askConfirm } from '@/lib/confirm'
+import { fmtSize } from '@/lib/format'
+import { buildReviewRows, expiryText, isExpiredAt, type ReviewRow } from './inboxUi'
 
+const router = useRouter()
 const app = useAppStore()
 const items = ref<InboxItem[]>([])
 const loading = ref(false)
-/** 首屏读取失败:整块错误态(items 为空)或内联提示(已有数据),不再只 toast。 */
+const busy = ref(false)
 const loadError = ref('')
-const selected = ref<Record<string, string[]>>({})
-/** 两栏布局下右侧详情对应的收集箱。 */
-const activeId = ref('')
-const activeBox = computed(() => items.value.find((it) => it.id === activeId.value) ?? items.value[0])
-/** 收集码:把内部 id 前 4 位转成易念的短码(例如 LN-3F2A)。 */
-function codeOf(it: InboxItem): string {
-  return 'LN-' + it.id.replace(/-/g, '').slice(0, 4).toUpperCase()
-}
+const nowMs = ref(Date.now())
+let clock: number | undefined
 
-async function load() {
+const rows = computed(() => buildReviewRows(items.value))
+const totalPending = computed(() => rows.value.filter((r) => r.status === 'pending').length)
+const totalPendingBytes = computed(() =>
+  items.value.reduce((a, it) => a + (it.pendingBytes || 0), 0),
+)
+const archivedCount = computed(() => rows.value.filter((r) => r.status === 'archived').length)
+const rejectedCount = computed(() => rows.value.filter((r) => r.status === 'rejected').length)
+const activeCount = computed(() => items.value.filter((it) => !it.disabled && !isExpiredAt(it.expiresAt, nowMs.value)).length)
+const inactiveCount = computed(() => items.value.length - activeCount.value)
+const totalReceived = computed(() => items.value.reduce((a, it) => a + (it.received || 0), 0))
+
+const filterInboxId = ref('')
+const filterInbox = computed(() => items.value.find((it) => it.id === filterInboxId.value) ?? null)
+
+async function load(): Promise<void> {
   loading.value = true
   loadError.value = ''
   try {
     const r = await listInboxes()
     items.value = r.items ?? []
-    const next: Record<string, string[]> = {}
-    for (const it of items.value) {
-      const kept = (selected.value[it.id] ?? []).filter((n) => it.pending.some((p) => p.name === n))
-      if (kept.length) next[it.id] = kept
-    }
-    selected.value = next
-    if (!items.value.some((it) => it.id === activeId.value)) activeId.value = items.value[0]?.id ?? ''
+    if (filterInboxId.value && !items.value.some((it) => it.id === filterInboxId.value)) filterInboxId.value = ''
   } catch (e) {
     loadError.value = e instanceof Error ? e.message : '读取收集箱失败'
   } finally {
     loading.value = false
   }
 }
-onMounted(() => void load())
 
-const nowSec = () => Date.now() / 1000
-const isExpired = (it: InboxItem) => it.expiresAt > 0 && nowSec() > it.expiresAt
+onMounted(() => {
+  void load()
+  clock = window.setInterval(() => { nowMs.value = Date.now() }, 30000)
+})
+onBeforeUnmount(() => { if (clock) window.clearInterval(clock) })
 
 function fullUrl(it: InboxItem): string {
   return `${location.origin}/c/${it.id}`
 }
-async function copyLink(it: InboxItem) {
+async function copyText(text: string, okMsg: string): Promise<void> {
   try {
-    await navigator.clipboard.writeText(fullUrl(it))
-    toast('收集链接已复制', 'ok')
+    await navigator.clipboard.writeText(text)
+    toast(okMsg, 'ok')
   } catch {
-    toast(`复制失败,请手动复制:${fullUrl(it)}`, 'err')
+    toast(`复制失败，请手动复制：${text}`, 'err')
   }
 }
-
-function picked(it: InboxItem): string[] {
-  return selected.value[it.id] ?? []
-}
-function toggleFile(it: InboxItem, name: string) {
-  const cur = picked(it)
-  selected.value = {
-    ...selected.value,
-    [it.id]: cur.includes(name) ? cur.filter((n) => n !== name) : [...cur, name],
-  }
-}
-function toggleAll(it: InboxItem) {
-  const all = it.pending.map((p) => p.name)
-  selected.value = { ...selected.value, [it.id]: picked(it).length === all.length ? [] : all }
-}
-function clearSel(it: InboxItem) {
-  selected.value = { ...selected.value, [it.id]: [] }
-}
-
-async function doArchive(it: InboxItem, names: string[]) {
-  if (!names.length) {
-    toast('请先选择文件', 'err')
-    return
-  }
-  try {
-    const r = await archiveInbox(it.id, names)
-    if (r.errors?.length) toast(`已归档 ${r.moved} 个,${r.errors.length} 个失败`, 'err')
-    else toast(`已归档 ${r.moved} 个文件`, 'ok')
-    clearSel(it)
-    await load()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '归档失败', 'err')
-  }
-}
-
-async function doDiscard(it: InboxItem, names: string[]) {
-  if (!names.length) {
-    toast('请先选择文件', 'err')
-    return
-  }
-  if (!await askConfirm(`丢弃 ${names.length} 个待审核文件?此操作不可恢复。`)) return
-  try {
-    await discardInbox(it.id, names)
-    toast('已丢弃', 'ok')
-    clearSel(it)
-    await load()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '丢弃失败', 'err')
-  }
-}
-
-async function removeInbox(it: InboxItem) {
-  if (!await askConfirm(`删除收集箱「${it.name}」?待审核文件会一并删除,链接立即失效。`)) return
-  try {
-    await deleteInbox(it.id)
-    toast('收集箱已删除', 'ok')
-    await load()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '删除失败', 'err')
-  }
-}
-
-// ---------- 创建 ----------
-const createOpen = ref(false)
-const pickOpen = ref(false)
-const targetVpath = ref('')
-const name = ref('')
-const expiresHours = ref(72)
-const maxFiles = ref(50)
-const maxFileMb = ref(512)
-const exts = ref('')
-const password = ref('')
-const busy = ref(false)
-const createdUrl = ref('')
-
-const EXPIRES = [
-  { value: 24, label: '24 小时' },
-  { value: 72, label: '3 天' },
-  { value: 168, label: '7 天' },
-  { value: 720, label: '30 天' },
-]
-
-function beginCreate() {
-  targetVpath.value = ''
-  name.value = ''
-  expiresHours.value = 72
-  maxFiles.value = 50
-  maxFileMb.value = 512
-  exts.value = ''
-  password.value = ''
-  createdUrl.value = ''
-  pickOpen.value = true
-}
-function onPicked(dest: string) {
-  pickOpen.value = false
-  targetVpath.value = dest
-  createOpen.value = true
-}
-async function doCreate() {
-  if (!targetVpath.value || busy.value) return
-  busy.value = true
-  try {
-    const r = await createInbox({
-      name: name.value.trim() || undefined,
-      targetVpath: targetVpath.value,
-      expiresHours: Number(expiresHours.value) || undefined,
-      maxFiles: Number(maxFiles.value) || undefined,
-      maxFileMb: Number(maxFileMb.value) || undefined,
-      allowedExts: exts.value.split(/[,;，\s]+/).filter(Boolean),
-      password: password.value || undefined,
-    })
-    createdUrl.value = `${location.origin}${r.url}`
-    await load()
-  } catch (e) {
-    toast(e instanceof Error ? e.message : '创建失败', 'err')
-  } finally {
-    busy.value = false
-  }
-}
-async function copyCreated() {
-  try {
-    await navigator.clipboard.writeText(createdUrl.value)
-    toast('收集链接已复制', 'ok')
-  } catch {
-    toast('复制失败,请手动选择复制', 'err')
-  }
-}
-
-const totalPending = computed(() => items.value.reduce((a, it) => a + it.pending.length, 0))
-
-// 归档目标显示:把 /libX/... 里的库 id 换成库名(接口只回 lib id),否则界面上会出现 "lib3" 这种内部标识
-function targetLabel(it: { targetVpath?: string; targetName?: string }): string {
+function copyLink(it: InboxItem): void { void copyText(fullUrl(it), '收集链接已复制') }
+function targetLabelOf(it: { targetVpath?: string; targetName?: string }): string {
   const vp = it.targetVpath || ''
   const m = /^\/(lib\d+)(\/.*)?$/.exec(vp)
   if (!m) return it.targetName || vp || '—'
@@ -215,28 +97,257 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
   const rest = (m[2] || '').replace(/^\/+/, '')
   return rest ? `${name} / ${rest}` : name
 }
+
+// ---------- 创建 / 编辑 ----------
+const editOpen = ref(false)
+const editMode = ref<'create' | 'edit'>('create')
+const editItem = ref<InboxItem | null>(null)
+const pickOpen = ref(false)
+const pickFor = ref<'create' | 'edit'>('create')
+const targetVpath = ref('')
+const targetLabel = ref('')
+
+function beginCreate(): void {
+  editMode.value = 'create'
+  editItem.value = null
+  pickFor.value = 'create'
+  targetVpath.value = ''
+  targetLabel.value = ''
+  pickOpen.value = true
+}
+function beginEdit(it: InboxItem): void {
+  editMode.value = 'edit'
+  editItem.value = it
+  targetVpath.value = it.targetVpath
+  targetLabel.value = targetLabelOf(it)
+  editOpen.value = true
+}
+function pickTarget(): void {
+  pickFor.value = editMode.value === 'edit' ? 'edit' : 'create'
+  pickOpen.value = true
+}
+function onPicked(dest: string): void {
+  pickOpen.value = false
+  targetVpath.value = dest
+  targetLabel.value = targetLabelOf({ targetVpath: dest })
+  if (pickFor.value === 'create') {
+    editOpen.value = true
+  }
+}
+
+async function onSubmitForm(p: InboxFormPayload): Promise<void> {
+  if (busy.value) return
+  busy.value = true
+  try {
+    if (editMode.value === 'edit' && editItem.value) {
+      const payload: InboxUpdateInput = {
+        id: editItem.value.id,
+        name: p.name || undefined,
+        description: p.description,
+        targetVpath: p.targetVpath,
+        expiresHours: p.expiresHours,
+        maxFiles: p.maxFiles,
+        maxFileMb: p.maxFileMb,
+        allowedExts: p.allowedExts,
+        password: p.password || undefined,
+        clearPassword: p.clearPassword,
+        autoApprove: p.autoApprove,
+        disabled: p.disabled,
+      }
+      await updateInbox(payload)
+      toast('收集箱已更新', 'ok')
+      editOpen.value = false
+      await load()
+    } else {
+      const r = await createInbox({
+        name: p.name || undefined,
+        description: p.description || undefined,
+        targetVpath: p.targetVpath,
+        expiresHours: p.expiresHours,
+        maxFiles: p.maxFiles,
+        maxFileMb: p.maxFileMb,
+        allowedExts: p.allowedExts,
+        password: p.password || undefined,
+        autoApprove: p.autoApprove,
+      })
+      editOpen.value = false
+      await load()
+      const created = items.value.find((it) => it.id === r.id)
+      void copyText(`${location.origin}${r.url}`, '收集箱已创建，链接已复制')
+      if (created) openQr(created)
+    }
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '保存失败', 'err')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function removeInbox(it: InboxItem): Promise<void> {
+  if (!await askConfirm(`删除收集箱「${it.name}」？待审核文件会一并删除，链接立即失效。`)) return
+  busy.value = true
+  try {
+    await deleteInbox(it.id)
+    toast('收集箱已删除', 'ok')
+    if (filterInboxId.value === it.id) filterInboxId.value = ''
+    await load()
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '删除失败', 'err')
+  } finally {
+    busy.value = false
+  }
+}
+
+// ---------- 二维码 ----------
+const qrOpen = ref(false)
+const qrItem = ref<InboxItem | null>(null)
+function openQr(it: InboxItem): void {
+  qrItem.value = it
+  qrOpen.value = true
+}
+const qrUrl = computed(() => (qrItem.value ? inboxQrUrl(qrItem.value.id, 360) : ''))
+const qrLink = computed(() => (qrItem.value ? fullUrl(qrItem.value) : ''))
+function openQrPage(): void {
+  if (qrLink.value) window.open(qrLink.value, '_blank', 'noopener')
+}
+
+// ---------- 审核动作 ----------
+const detailOpen = ref(false)
+const detailRow = ref<ReviewRow | null>(null)
+function openDetail(r: ReviewRow): void {
+  detailRow.value = r
+  detailOpen.value = true
+}
+
+async function archiveRows(targets: ReviewRow[]): Promise<void> {
+  const pending = targets.filter((r) => r.status === 'pending')
+  if (!pending.length || busy.value) return
+  busy.value = true
+  let moved = 0
+  let failed = 0
+  try {
+    const byInbox = new Map<string, string[]>()
+    for (const r of pending) {
+      const list = byInbox.get(r.inboxId) ?? []
+      list.push(r.name)
+      byInbox.set(r.inboxId, list)
+    }
+    for (const [inboxId, names] of byInbox) {
+      try {
+        const res = await archiveInbox(inboxId, names)
+        moved += res.moved || 0
+        failed += res.errors?.length ?? 0
+      } catch (e) {
+        failed += names.length
+        toast(e instanceof Error ? e.message : '入库失败', 'err')
+      }
+    }
+    if (moved > 0) toast(`已入库 ${moved} 个文件${failed ? `，${failed} 个失败` : ''}`, failed ? 'err' : 'ok')
+    else if (failed > 0 && !byInbox.size) toast('入库失败', 'err')
+    await load()
+    if (detailOpen.value) refreshDetail()
+  } finally {
+    busy.value = false
+  }
+}
+
+async function discardRows(targets: ReviewRow[]): Promise<void> {
+  const pending = targets.filter((r) => r.status === 'pending')
+  if (!pending.length || busy.value) return
+  if (!await askConfirm(`拒绝 ${pending.length} 个文件？文件将从待审核区删除，此操作不可恢复。`)) return
+  busy.value = true
+  let removed = 0
+  try {
+    const byInbox = new Map<string, string[]>()
+    for (const r of pending) {
+      const list = byInbox.get(r.inboxId) ?? []
+      list.push(r.name)
+      byInbox.set(r.inboxId, list)
+    }
+    for (const [inboxId, names] of byInbox) {
+      try {
+        const res = await discardInbox(inboxId, names)
+        removed += res.removed || 0
+      } catch (e) {
+        toast(e instanceof Error ? e.message : '拒绝失败', 'err')
+      }
+    }
+    if (removed > 0) toast(`已拒绝 ${removed} 个文件`, 'ok')
+    await load()
+    if (detailOpen.value) refreshDetail()
+  } finally {
+    busy.value = false
+  }
+}
+
+async function restoreRow(r: ReviewRow): Promise<void> {
+  if (!r.recordId || busy.value) return
+  busy.value = true
+  try {
+    await restoreInbox(r.inboxId, r.recordId)
+    toast('已撤销入库，文件已回到待审核区', 'ok')
+    await load()
+    if (detailOpen.value) {
+      if (detailRow.value && detailRow.value.key === r.key) {
+        detailRow.value = rows.value.find((x) => x.inboxId === r.inboxId && x.name === r.name && x.status === 'pending') ?? null
+      }
+    }
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '撤销失败', 'err')
+  } finally {
+    busy.value = false
+  }
+}
+
+function refreshDetail(): void {
+  const cur = detailRow.value
+  if (!cur) return
+  if (cur.status === 'pending') {
+    const found = rows.value.find((x) => x.inboxId === cur.inboxId && x.name === cur.name && x.status === 'pending')
+    detailRow.value = found ?? null
+    if (!found) detailOpen.value = false
+  } else if (cur.recordId) {
+    detailRow.value = rows.value.find((x) => x.inboxId === cur.inboxId && x.recordId === cur.recordId) ?? cur
+  }
+}
+
+function downloadRow(r: ReviewRow): void {
+  const url = r.status === 'pending' || !r.recordId
+    ? inboxDownloadUrl(r.inboxId, { name: r.name })
+    : inboxDownloadUrl(r.inboxId, { record: r.recordId })
+  window.open(url, '_blank', 'noopener')
+}
+
+function locateRow(r: ReviewRow): void {
+  const vp = r.storedVpath || ''
+  const m = /^\/(lib\d+)(\/.*)?$/.exec(vp)
+  if (!m) {
+    toast('无法定位：缺少入库路径', 'err')
+    return
+  }
+  const rest = m[2] || ''
+  const idx = rest.lastIndexOf('/')
+  const dir = idx > 0 ? m[1] + rest.slice(0, idx) : '/' + m[1]
+  void router.push({ path: '/browse', query: { lib: m[1], path: dir } })
+}
+
+const filterTargetLabel = computed(() => (filterInbox.value ? targetLabelOf(filterInbox.value) : ''))
 </script>
 
 <template>
-  <div class="pg">
-    <LnPageHead
-      :crumb="[{ label: '安全' }, { label: '上传收集箱' }]"
-      title="上传收集箱"
-    >
+  <div class="pg ibpage">
+    <LnPageHead :crumb="[{ label: '安全' }, { label: '上传收集箱' }]" title="上传收集箱">
       <template #meta>
-        <div class="inbox__stat">
-          <span>共 <b>{{ items.length }}</b> 个收集箱</span>
-          <span v-if="totalPending > 0" class="inbox__statpend">待审核 {{ totalPending }}</span>
-        </div>
+        <span class="ibpage__sub">生成免登录上传链接，访客通过网页或 Android 提交文件，经审核后归档到指定目录</span>
       </template>
       <template #actions>
+        <LnBtn variant="tonal" size="sm" icon="refresh" :loading="loading" @click="load">刷新</LnBtn>
         <LnBtn variant="primary" size="sm" icon="plus" @click="beginCreate">新建收集箱</LnBtn>
       </template>
     </LnPageHead>
 
-    <div v-if="loading" class="inbox__loading"><LnSpinner /></div>
+    <div v-if="loading && items.length === 0" class="ibpage__loading"><LnSpinner /></div>
 
-    <!-- 首屏整块失败:错误态 + 重试,与「还没有上传收集箱」空态互斥 -->
     <LnErrorState
       v-else-if="loadError && items.length === 0"
       title="收集箱没加载出来"
@@ -246,342 +357,218 @@ function targetLabel(it: { targetVpath?: string; targetName?: string }): string 
       @retry="load"
     />
 
-    <div v-else-if="loadError && items.length > 0" class="inbox__inline-err" role="alert" data-testid="inbox-inline-error">
-      <LnIcon name="alert" :size="14" />
-      <span>{{ loadError }}</span>
-      <LnBtn size="sm" variant="ghost" @click="load">重试</LnBtn>
-    </div>
+    <template v-else>
+      <div v-if="loadError && items.length > 0" class="ibpage__inline-err" role="alert" data-testid="inbox-inline-error">
+        <LnIcon name="alert" :size="14" />
+        <span>{{ loadError }}</span>
+        <LnBtn size="sm" variant="ghost" @click="load">重试</LnBtn>
+      </div>
 
-    <div v-else-if="items.length === 0" class="pgcard">
-      <LnEmptyState
-        icon="upload"
-        title="还没有上传收集箱"
-        hint="创建一个只允许上传、不允许浏览的收集链接;对方上传后由你审核再归档到指定目录"
-      >
-        <LnBtn variant="primary" size="sm" icon="plus" data-testid="inbox-empty-create" @click="beginCreate">
-          新建收集箱
-        </LnBtn>
-      </LnEmptyState>
-    </div>
-
-    <div v-else class="inbox__cols">
-      <!-- 左:收集箱列表 -->
-      <aside class="ibox-list">
-        <div class="ibox-list__hd">
-          <span>收集箱</span>
-          <span class="ibox-list__n">{{ items.length }}</span>
+      <!-- 四个统计卡 -->
+      <div class="ibstats">
+        <div class="ibstat">
+          <span class="ibstat__ic ibstat__ic--p"><LnIcon name="upload" :size="17" /></span>
+          <div class="ibstat__tx">
+            <span class="ibstat__label">收集箱总数</span>
+            <b class="ibstat__num">{{ items.length }}</b>
+            <small class="ibstat__sub">正在收集 {{ activeCount }} 个</small>
+          </div>
         </div>
-        <button
+        <div class="ibstat">
+          <span class="ibstat__ic ibstat__ic--g"><LnIcon name="check" :size="17" /></span>
+          <div class="ibstat__tx">
+            <span class="ibstat__label">正在收集中</span>
+            <b class="ibstat__num">{{ activeCount }}</b>
+            <small class="ibstat__sub">{{ inactiveCount > 0 ? `已停用 / 过期 ${inactiveCount} 个` : '全部处于收集状态' }}</small>
+          </div>
+        </div>
+        <div class="ibstat" :class="{ hot: totalPending > 0 }">
+          <span class="ibstat__ic ibstat__ic--a"><LnIcon name="inbox" :size="17" /></span>
+          <div class="ibstat__tx">
+            <span class="ibstat__label">待审核文件</span>
+            <b class="ibstat__num">{{ totalPending }}</b>
+            <small class="ibstat__sub">共 {{ fmtSize(totalPendingBytes) }} · {{ totalPending > 0 ? '优先处理' : '暂无待审核' }}</small>
+          </div>
+        </div>
+        <div class="ibstat">
+          <span class="ibstat__ic ibstat__ic--b"><LnIcon name="archive" :size="17" /></span>
+          <div class="ibstat__tx">
+            <span class="ibstat__label">已入库</span>
+            <b class="ibstat__num">{{ archivedCount }}</b>
+            <small class="ibstat__sub">累计收件 {{ totalReceived }} 个{{ rejectedCount ? ` · 已拒绝 ${rejectedCount} 个` : '' }}</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- 空态 -->
+      <div v-if="items.length === 0" class="pgcard">
+        <LnEmptyState
+          icon="upload"
+          title="还没有上传收集箱"
+          hint="创建一个只允许上传、不允许浏览的收集链接；对方上传后由你审核再归档到指定目录。"
+        >
+          <LnBtn variant="primary" size="sm" icon="plus" data-testid="inbox-empty-create" @click="beginCreate">
+            新建收集箱
+          </LnBtn>
+        </LnEmptyState>
+      </div>
+
+      <!-- 卡片网格 + 新建卡片 -->
+      <div v-else class="ibgrid">
+        <InboxCard
           v-for="it in items"
           :key="it.id"
-          class="ibox-item"
-          :class="{ on: activeBox?.id === it.id, dead: isExpired(it) }"
-          type="button"
-          @click="activeId = it.id"
+          :item="it"
+          :target="targetLabelOf(it)"
+          :now-ms="nowMs"
+          :active="filterInboxId === it.id"
+          @filter="filterInboxId = filterInboxId === it.id ? '' : it.id"
+          @copy="copyLink(it)"
+          @edit="beginEdit(it)"
+          @qr="openQr(it)"
+          @remove="removeInbox(it)"
+        />
+        <div
+          class="ibadd"
+          role="button"
+          tabindex="0"
+          @click="beginCreate"
+          @keydown.enter.prevent="beginCreate"
         >
-          <span class="ibox-item__ic"><LnIcon name="upload" :size="16" /></span>
-          <span class="ibox-item__tx">
-            <b>{{ it.name }}</b>
-            <small>{{ codeOf(it) }} · 已收 {{ it.received }} 个</small>
-          </span>
-          <span class="ibox-item__state" :class="isExpired(it) ? 'bad' : 'ok'">
-            {{ isExpired(it) ? '已过期' : '进行中' }}
-          </span>
-        </button>
-      </aside>
-
-      <!-- 右:详情 + 提交记录 -->
-      <section v-if="activeBox" class="ibox-detail">
-        <header class="ibox-detail__hd">
-          <span class="ibox-detail__cover"><LnIcon name="upload" :size="20" /></span>
-          <div class="ibox-detail__titles">
-            <strong>{{ activeBox.name }}</strong>
-            <span :title="activeBox.targetVpath">归档到 {{ targetLabel(activeBox) }}</span>
-          </div>
-          <LnChip :active="!isExpired(activeBox)">{{ isExpired(activeBox) ? '已过期' : '进行中' }}</LnChip>
-          <div class="ibox-detail__acts">
-            <LnBtn variant="tonal" size="sm" icon="copy" @click="copyLink(activeBox)">复制链接</LnBtn>
-            <LnBtn variant="ghost" size="sm" icon="trash" @click="removeInbox(activeBox)">删除</LnBtn>
-          </div>
-        </header>
-
-        <div class="ibox-detail__grid">
-          <div class="ibox-detail__qr">
-            <span class="ibox-detail__qrhint">二维码</span>
-            <b>{{ codeOf(activeBox) }}</b>
-            <small>在手机 App「上传收集箱」里扫码或输入收集码</small>
-          </div>
-          <dl class="ibox-detail__kv">
-            <div><dt>收集码</dt><dd>{{ codeOf(activeBox) }}</dd></div>
-            <div><dt>有效期</dt><dd>{{ activeBox.expiresAt > 0 ? fmtTime(activeBox.expiresAt) + ' 到期' : '永久' }}</dd></div>
-            <div><dt>已收集</dt><dd>{{ activeBox.received }} 个</dd></div>
-            <div><dt>数量上限</dt><dd>最多 {{ activeBox.maxFiles }} 个 · 单文件 ≤ {{ activeBox.maxFileMb }} MB</dd></div>
-            <div><dt>类型限制</dt><dd>{{ activeBox.allowedExts.length ? activeBox.allowedExts.join(', ') : '不限' }}</dd></div>
-            <div><dt>访问密码</dt><dd>{{ activeBox.hasPassword ? '需要' : '不需要' }}</dd></div>
-          </dl>
+          <span class="ibadd__ic"><LnIcon name="plus" :size="20" /></span>
+          <b>新建收集箱</b>
+          <small>活动征集 · 作业提交 · 婚礼照片</small>
         </div>
+      </div>
 
-        <div class="ibox-detail__table">
-          <div class="ibox-detail__tr ibox-detail__tr--head">
-            <span class="ibox-detail__check">
-              <button class="ibox__checkbtn" type="button" title="全选" @click="toggleAll(activeBox)">
-                <LnIcon :name="picked(activeBox).length === activeBox.pending.length && activeBox.pending.length > 0 ? 'check' : 'square'" :size="16" />
-              </button>
-            </span>
-            <span>文件名</span>
-            <span>大小</span>
-            <span>操作</span>
-          </div>
-          <div v-for="f in activeBox.pending" :key="f.name" class="ibox-detail__tr">
-            <span class="ibox-detail__check">
-              <button class="ibox__checkbtn" type="button" @click="toggleFile(activeBox, f.name)">
-                <LnIcon :name="picked(activeBox).includes(f.name) ? 'check' : 'square'" :size="16" />
-              </button>
-            </span>
-            <span class="ibox__fname" :title="f.name">{{ f.name }}</span>
-            <span class="ibox__fsize">{{ fmtSize(f.size) }}</span>
-            <span class="ibox-detail__ops">
-              <LnBtn size="sm" @click="doArchive(activeBox, [f.name])">归档</LnBtn>
-              <LnBtn size="sm" variant="danger" @click="doDiscard(activeBox, [f.name])">丢弃</LnBtn>
-            </span>
-          </div>
-          <LnEmptyState
-            v-if="!activeBox.pending.length"
-            compact
-            icon="inbox"
-            title="暂无待审核文件"
-            hint="把收集链接发给对方,上传的文件会先出现在这里等你审核。"
-          />
-        </div>
+      <!-- 收件与审核 -->
+      <InboxReviewPanel
+        v-if="items.length > 0"
+        :rows="rows"
+        :filter-inbox-id="filterInboxId"
+        :filter-inbox-name="filterInbox?.name || ''"
+        :busy="busy"
+        @clear-filter="filterInboxId = ''"
+        @archive="archiveRows"
+        @discard="discardRows"
+        @archive-row="archiveRows([$event])"
+        @discard-row="discardRows([$event])"
+        @restore="restoreRow"
+        @preview="openDetail"
+        @locate="locateRow"
+      />
+      <p v-if="items.length > 0" class="ibpage__foot">
+        小提示：点击卡片可只看该收集箱的收件；图片 / 视频 / 音频可直接在详情里查看与下载。
+      </p>
+    </template>
 
-        <footer class="ibox-detail__ft">
-          <span class="inbox__dim">
-            已选 {{ picked(activeBox).length }} / {{ activeBox.pending.length }} 个 · 共 {{ fmtSize(activeBox.pendingBytes) }}
-          </span>
-          <div class="ibox-detail__bulk">
-            <LnBtn variant="primary" size="sm" icon="check" @click="doArchive(activeBox, picked(activeBox))">归档选中</LnBtn>
-            <LnBtn variant="tonal" size="sm" icon="archive" @click="doArchive(activeBox, activeBox.pending.map((p) => p.name))">全部归档</LnBtn>
-            <LnBtn variant="danger" size="sm" icon="trash" @click="doDiscard(activeBox, picked(activeBox))">丢弃选中</LnBtn>
-          </div>
-        </footer>
-      </section>
-    </div>
+    <InboxEditModal
+      v-model:open="editOpen"
+      :mode="editMode"
+      :item="editItem"
+      :target-vpath="targetVpath"
+      :target-label="targetLabel"
+      :busy="busy"
+      @pick-target="pickTarget"
+      @submit="onSubmitForm"
+    />
 
+    <!-- 必须渲染在编辑弹窗之后:两层 LnModal 同 z-index,后挂载的 Teleport 节点才能盖在编辑弹窗之上 -->
     <FolderPickModal :open="pickOpen" @update:open="pickOpen = $event" @confirm="onPicked" />
 
-    <LnModal v-model="createOpen" title="新建上传收集箱" width="460px">
-      <p v-if="createdUrl" class="ibox__created">
-        已创建,把下面的链接发给对方即可上传:<br>
-        <code class="ibox__url">{{ createdUrl }}</code>
-      </p>
-      <div v-else class="ibox__form">
-        <LnField label="归档目标目录(已选择)">
-          <span class="ibox__target">{{ targetVpath }}</span>
-        </LnField>
-        <LnField label="收集箱名称" hint="留空则使用默认名称">
-          <LnInput v-model="name" placeholder="例如:朋友照片收集" />
-        </LnField>
-        <LnField label="有效期">
-          <LnSelect v-model="expiresHours" :options="EXPIRES" full />
-        </LnField>
-        <LnField label="最多文件数" hint="达到上限后不再接收">
-          <LnInput v-model.number="maxFiles" placeholder="50" />
-        </LnField>
-        <LnField label="单文件大小上限 (MB)">
-          <LnInput v-model.number="maxFileMb" placeholder="512" />
-        </LnField>
-        <LnField label="允许的扩展名" hint="逗号分隔,留空表示不限,如 jpg,png,mp4">
-          <LnInput v-model="exts" placeholder="留空 = 不限" />
-        </LnField>
-        <LnField label="访问密码" hint="留空则拿到链接即可上传">
-          <LnInput v-model="password" type="password" placeholder="可选" />
-        </LnField>
+    <InboxDetailModal
+      v-model:open="detailOpen"
+      :row="detailRow"
+      :target-label="detailRow ? (detailRow.inboxTarget || filterTargetLabel) : ''"
+      :busy="busy"
+      @archive="archiveRows([$event])"
+      @discard="discardRows([$event])"
+      @restore="restoreRow"
+      @download="downloadRow"
+    />
+
+    <!-- 收集二维码 -->
+    <LnModal v-model="qrOpen" title="收集箱二维码" width="380px">
+      <div v-if="qrItem" class="ibqr">
+        <div class="ibqr__frame">
+          <img class="ibqr__img" :src="qrUrl" :alt="`${qrItem.name} 二维码`" loading="lazy" decoding="async">
+        </div>
+        <b class="ibqr__name">{{ qrItem.name }}</b>
+        <span class="ibqr__hint">扫码打开公开上传页 · {{ expiryText(qrItem.expiresAt, nowMs) }}</span>
+        <div class="ibqr__link" title="点击复制" @click="copyText(qrLink, '收集链接已复制')">
+          <LnIcon name="link" :size="13" />
+          <span class="ibqr__url">{{ qrLink }}</span>
+          <LnIcon name="copy" :size="13" />
+        </div>
       </div>
       <template #footer>
-        <template v-if="createdUrl">
-          <LnBtn variant="tonal" icon="copy" @click="copyCreated">复制链接</LnBtn>
-          <LnBtn variant="primary" @click="createOpen = false">完成</LnBtn>
-        </template>
-        <template v-else>
-          <LnBtn variant="ghost" @click="createOpen = false">取消</LnBtn>
-          <LnBtn variant="primary" :loading="busy" :disabled="!targetVpath" @click="doCreate">创建</LnBtn>
-        </template>
+        <LnBtn v-if="qrLink" size="sm" variant="tonal" icon="copy" @click="copyText(qrLink, '收集链接已复制')">复制链接</LnBtn>
+        <LnBtn v-if="qrLink" size="sm" variant="tonal" icon="external" @click="openQrPage">打开页面</LnBtn>
+        <LnBtn size="sm" variant="ghost" @click="qrOpen = false">关闭</LnBtn>
       </template>
     </LnModal>
   </div>
 </template>
 
 <style scoped>
-.inbox__loading { display: grid; place-items: center; min-height: 240px; }
-.inbox__inline-err {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border: var(--stroke) solid var(--l-danger);
-  border-radius: var(--radius-md);
-  color: var(--l-danger);
-  font-size: var(--fs-caption);
-}
-.inbox__inline-err span {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.inbox__cols {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  gap: var(--sp-4);
-  align-items: start;
-}
-.ibox-list {
-  display: flex; flex-direction: column; gap: 4px;
-  padding: var(--sp-2);
-  border: 1px solid var(--l-outline); border-radius: var(--radius-lg);
-  background: var(--l-surface); box-shadow: var(--card-shadow);
-}
-.ibox-list__hd {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 4px 6px 8px;
-  font-size: var(--fs-caption); font-weight: 600; color: var(--l-text-dim);
-}
-.ibox-list__n {
-  padding: 0 7px; border-radius: var(--radius-pill);
-  background: var(--l-surface-high); color: var(--l-text); font-size: var(--fs-xs);
-}
-.ibox-item {
-  display: flex; align-items: center; gap: 10px;
-  padding: 9px 10px; border-radius: var(--radius-md);
-  text-align: left; cursor: pointer;
-  transition: background var(--dur-fast) var(--ease);
-}
-.ibox-item:hover { background: var(--l-surface-high); }
-.ibox-item.on { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface)); }
-.ibox-item.dead { opacity: 0.66; }
-.ibox-item__ic {
-  display: grid; place-items: center; flex: none;
-  width: 30px; height: 30px; border-radius: var(--radius-sm);
-  background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary);
-}
-.ibox-item__tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.ibox-item__tx b { font-size: var(--fs-sm); font-weight: 600; color: var(--l-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ibox-item__tx small { font-size: var(--fs-xs); color: var(--l-text-dim); }
-.ibox-item__state { flex: none; font-size: var(--fs-xs); font-weight: 600; padding: 2px 7px; border-radius: var(--radius-pill); }
-.ibox-item__state.ok { background: rgb(22 163 74 / 0.16); background: color-mix(in srgb, var(--l-success) 16%, transparent); color: var(--l-success); }
-.ibox-item__state.bad { background: rgb(220 38 38 / 0.13); background: color-mix(in srgb, var(--l-danger) 13%, transparent); color: var(--l-danger); }
-.ibox-detail {
-  display: flex; flex-direction: column; gap: var(--sp-3);
-  padding: var(--sp-4);
-  border: 1px solid var(--l-outline); border-radius: var(--radius-lg);
-  background: var(--l-surface); box-shadow: var(--card-shadow);
-}
-.ibox-detail__hd { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-.ibox-detail__cover {
-  display: grid; place-items: center; flex: none;
-  width: 40px; height: 40px; border-radius: var(--radius-md);
-  background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent); color: var(--l-primary);
-}
-.ibox-detail__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.ibox-detail__titles strong { font-size: var(--fs-md); color: var(--l-text); }
-.ibox-detail__titles span { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ibox-detail__acts { display: flex; gap: var(--sp-2); }
-.ibox-detail__grid { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--sp-3); }
-.ibox-detail__qr {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  min-height: 148px; padding: var(--sp-3);
-  border: 1px solid var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  border: 1px dashed color-mix(in srgb, var(--l-text-dim) 34%, transparent);
-  border-radius: var(--radius-md);
-  background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface-high) 60%, var(--l-surface));
-  text-align: center;
-}
-.ibox-detail__qrhint { font-size: var(--fs-xs); color: var(--l-text-dim); letter-spacing: 0.12em; }
-.ibox-detail__qr b { font-size: var(--fs-lg); font-weight: 700; letter-spacing: 0.06em; }
-.ibox-detail__qr small { font-size: var(--fs-xs); color: var(--l-text-dim); line-height: 1.5; }
-.ibox-detail__kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px var(--sp-3); margin: 0; align-content: start; }
-.ibox-detail__kv > div { display: flex; flex-direction: column; gap: 2px; }
-.ibox-detail__kv dt { font-size: var(--fs-xs); color: var(--l-text-dim); }
-.ibox-detail__kv dd { margin: 0; font-size: var(--fs-caption); color: var(--l-text); }
-.ibox-detail__table {
-  display: flex; flex-direction: column;
-  border: 1px solid var(--l-outline); border-radius: var(--radius-md);
-  overflow: hidden;
-}
-.ibox-detail__tr {
-  display: grid; grid-template-columns: 40px minmax(0, 1fr) 90px 120px;
-  align-items: center; gap: var(--sp-2);
-  padding: 7px 12px;
-  font-size: var(--fs-sm);
-  border-bottom: var(--stroke) solid var(--l-outline);
-}
-.ibox-detail__tr:last-child { border-bottom: none; }
-.ibox-detail__tr:hover { background: var(--l-surface-high); }
-.ibox-detail__tr--head { font-size: var(--fs-caption); color: var(--l-text-dim); background: var(--l-surface-high); }
-.ibox-detail__check { display: flex; align-items: center; }
-.ibox-detail__ops { display: flex; gap: var(--sp-1); justify-content: flex-end; }
-.ibox-detail__empty { margin: 0; padding: var(--sp-4); text-align: center; font-size: var(--fs-sm); color: var(--l-text-dim); }
-.ibox-detail__ft { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding-top: var(--sp-2); border-top: var(--stroke) solid var(--l-outline); }
-.ibox-detail__bulk { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-@media (max-width: 900px) {
-  .inbox__cols { grid-template-columns: 1fr; }
-  .ibox-detail__grid { grid-template-columns: 1fr; }
-  .ibox-detail__kv { grid-template-columns: 1fr; }
-}
-.inbox__stat { display: flex; align-items: center; gap: var(--sp-3); margin-top: 8px; font-size: var(--fs-caption); color: var(--l-text-dim); }
-.inbox__stat b { color: var(--l-text); font-size: var(--fs-sm); }
-.inbox__statpend { color: var(--l-amber); font-weight: 600; }
-.inbox__list { display: flex; flex-direction: column; gap: var(--sp-3); }
+.ibpage { display: flex; flex-direction: column; gap: var(--sp-4); }
+.ibpage__sub { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.ibpage__loading { display: grid; place-items: center; min-height: 240px; }
+.ibpage__inline-err { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--l-danger); background: color-mix(in srgb, var(--l-danger) 10%, transparent); color: var(--l-danger); font-size: var(--fs-sm); }
+.ibpage__foot { margin: 0; font-size: var(--fs-caption); color: var(--l-text-dim); }
 
-.ibox {
-  border: var(--stroke) solid var(--l-outline);
-  border-radius: var(--radius-lg);
-  background: var(--l-surface);
-  padding: var(--sp-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
+.ibstats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); }
+.ibstat {
+  display: flex; align-items: center; gap: var(--sp-3); min-width: 0;
+  padding: var(--sp-4); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg);
+  background: var(--l-surface); transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
-.ibox--dead { opacity: 0.65; }
-.ibox__head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
-.ibox__cover {
-  width: 38px; height: 38px; border-radius: var(--radius-md);
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--l-surface-high); color: var(--l-primary); flex: none;
-}
-.ibox__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.ibox__titles strong { font-size: var(--fs-md); }
-.ibox__titles span {
-  font-size: var(--fs-xs); color: var(--l-text-dim);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.ibox__meta { font-size: var(--fs-caption); color: var(--l-text-dim); }
-.ibox__empty { font-size: var(--fs-sm); color: var(--l-text-dim); }
-.ibox__pending {
-  border-top: var(--stroke) solid var(--l-outline);
-  padding-top: var(--sp-2);
-  display: flex; flex-direction: column; gap: var(--sp-2);
-}
-.ibox__pending-head { display: flex; align-items: center; gap: var(--sp-3); }
-.ibox__checkbtn { display: inline-flex; align-items: center; gap: 6px; color: var(--l-text-dim); font-size: var(--fs-sm); }
-.ibox__files { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; }
-.ibox__file { display: flex; align-items: center; gap: var(--sp-2); padding: 4px 6px; border-radius: var(--radius-sm); }
-.ibox__file:hover { background: var(--l-surface-high); }
-.ibox__fname { flex: 1; min-width: 0; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ibox__fsize { font-size: var(--fs-xs); color: var(--l-text-dim); }
-.ibox__ops { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
-.ibox__foot { border-top: var(--stroke) solid var(--l-outline); padding-top: var(--sp-2); display: flex; justify-content: flex-end; }
+.ibstat:hover { border-color: var(--l-primary); border-color: color-mix(in srgb, var(--l-primary) 32%, var(--l-outline)); box-shadow: var(--sh-1); }
+.ibstat.hot { border-color: var(--l-amber); border-color: color-mix(in srgb, var(--l-amber) 42%, var(--l-outline)); background: var(--l-amber); background: color-mix(in srgb, var(--l-amber) 5%, var(--l-surface)); }
+.ibstat__ic { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--radius-md); }
+.ibstat__ic--p { background: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 12%, transparent); color: var(--l-primary); }
+.ibstat__ic--g { background: var(--l-success); background: color-mix(in srgb, var(--l-success) 13%, transparent); color: var(--l-success); }
+.ibstat__ic--a { background: var(--l-amber); background: color-mix(in srgb, var(--l-amber) 16%, transparent); color: var(--l-amber); }
+.ibstat__ic--b { background: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 10%, transparent); color: var(--l-primary); }
+.ibstat__tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ibstat__label { font-size: var(--fs-caption); color: var(--l-text-dim); }
+.ibstat__num { font-size: var(--fs-2xl); line-height: 1.2; font-weight: var(--fw-bold); color: var(--l-text); font-variant-numeric: tabular-nums; }
+.ibstat__sub { font-size: var(--fs-caption); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.ibox__form { display: flex; flex-direction: column; gap: var(--sp-3); }
-.ibox__target { font-size: var(--fs-sm); color: var(--l-text); word-break: break-all; }
-.ibox__created { font-size: var(--fs-sm); color: var(--l-text-dim); }
-.ibox__url {
-  display: block; margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3);
-  background: var(--l-surface-high); border-radius: var(--radius-sm);
-  font-size: var(--fs-sm); color: var(--l-primary); word-break: break-all; user-select: all;
+.ibgrid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--sp-4);
+  padding: 4px; margin: -4px;
+}
+.ibadd {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  min-height: 240px; padding: var(--sp-4);
+  border: var(--l-primary);  border: 1.5px dashed color-mix(in srgb, var(--l-primary) 35%, var(--l-outline));
+  border-radius: var(--radius-lg); background: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 3%, transparent);
+  color: var(--l-text-dim); cursor: pointer; text-align: center;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.ibadd:hover { border-color: var(--l-primary); background: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 7%, transparent); transform: translateY(-2px); }
+.ibadd:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
+.ibadd__ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-lg); background: var(--l-primary); background: color-mix(in srgb, var(--l-primary) 12%, transparent); color: var(--l-primary); margin-bottom: 4px; }
+.ibadd b { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--l-text); }
+.ibadd small { font-size: var(--fs-caption); color: var(--l-text-dim); }
+
+.ibqr { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); }
+.ibqr__frame { display: grid; place-items: center; padding: var(--sp-3); border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-lg); background: var(--l-surface); }
+.ibqr__img { display: block; width: 220px; height: 220px; border-radius: var(--radius-sm); }
+.ibqr__name { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--l-text); text-align: center; overflow-wrap: anywhere; }
+.ibqr__hint { font-size: var(--fs-caption); color: var(--l-text-dim); text-align: center; }
+.ibqr__link {
+  display: flex; align-items: center; gap: 6px; width: 100%; max-width: 100%; min-width: 0;
+  height: 34px; padding: 0 10px; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
+  background: var(--l-surface-high); color: var(--l-text-dim); font-size: var(--fs-caption); cursor: pointer;
+}
+.ibqr__link:hover { border-color: var(--l-primary); color: var(--l-primary); }
+.ibqr__url { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--l-text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+@media (max-width: 900px) { .ibstats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+  .ibgrid { grid-template-columns: 1fr; }
+  .ibstat__num { font-size: var(--fs-xl); }
 }
 </style>

@@ -48,3 +48,32 @@ export function pushRecentSearch(list: string[], q: string, max = RECENT_SEARCH_
 export function isPdfName(name: string): boolean {
   return /\.pdf$/i.test(name.trim())
 }
+
+/** 一段正文命中片段拆成「命中前 / 命中词 / 命中后」。
+ *  服务端给了 start/len 就按字符(码点)定位;缺失或越界时回退到关键词匹配。 */
+export function splitSnippet(
+  text: string,
+  start: number | undefined,
+  len: number | undefined,
+  keyword = '',
+): { before: string; hit: string; after: string } {
+  const chars = Array.from(text ?? '')
+  if (typeof start === 'number' && typeof len === 'number' && len > 0 && start >= 0 && start < chars.length) {
+    const from = Math.floor(start)
+    const to = Math.min(chars.length, from + Math.floor(len))
+    return {
+      before: chars.slice(0, from).join(''),
+      hit: chars.slice(from, to).join(''),
+      after: chars.slice(to).join(''),
+    }
+  }
+  const q = keyword.trim()
+  if (q) {
+    const idx = chars.join('').toLowerCase().indexOf(q.toLowerCase())
+    if (idx >= 0) {
+      const raw = chars.join('')
+      return { before: raw.slice(0, idx), hit: raw.slice(idx, idx + q.length), after: raw.slice(idx + q.length) }
+    }
+  }
+  return { before: chars.join(''), hit: '', after: '' }
+}

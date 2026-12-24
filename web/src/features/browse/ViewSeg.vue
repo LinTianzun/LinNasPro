@@ -110,7 +110,7 @@ const emit = defineEmits<{
 /* 选中段:浅主题色底 + 主题色图标,零投影(参考图高亮方块)。 */
 .vseg__btn.is-on {
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
   color: var(--l-primary);
 }
 .vseg :deep(.vseg__icon) {
@@ -134,7 +134,7 @@ const emit = defineEmits<{
 .vseg :deep(.vseg__icon::after) { display: none; }
 .vseg :deep(.vseg__icon.is-on) {
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
   color: var(--l-primary);
 }
 </style>

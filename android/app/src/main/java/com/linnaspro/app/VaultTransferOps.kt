@@ -210,7 +210,7 @@ import java.io.File
         }
     }
 
-    internal fun VaultActivity.confirmBatchDelete(token: String, rels: List<String>) {
+    internal fun VaultActivity.confirmBatchDelete(token: String, rels: List<String>, afterDelete: (() -> Unit)? = null) {
         sheets.show {
             ConfirmSheet(
                 state = ConfirmSheetState(
@@ -227,6 +227,7 @@ import java.io.File
                                 applyVaultSelectionBar()
                                 toast(getString(R.string.vault_deleted_count, rels.size))
                                 loadList()
+                                afterDelete?.invoke()
                             } catch (ex: kotlinx.coroutines.CancellationException) {
                 throw ex
             } catch (ex: Exception) { toast(getString(R.string.vault_delete_failed, ErrorText.reason(applicationContext, ex))) }

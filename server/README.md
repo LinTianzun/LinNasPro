@@ -254,6 +254,7 @@ WebDAV 不属于 `/api` 路由：使用 `http://服务器地址:52780/dav/<库ID
 - **自动化检查**:新增 Go 上传/索引/WebDAV 回归测试与 GitHub Actions 构建检查。
 
 ## v1.8.5 新增 — 跨设备播放进度与分享链接增强
+- **跨设备阅读进度同步**:`GET /api/doc/progress?vpath=`(返回 `{found,progress}`)、不带参数返回 `{items:[...]}` 全部进度、`POST /api/doc/progress`(body 为进度记录,返回 `{ok,accepted,progress}`),按账号保存到 `DataDir/doc_progress.json`(2 秒合并写盘 + 临时文件 rename、每账号上限 1000 条);按客户端 `at` 做 last-write-wins,旧写入被拒绝并返回较新记录;记录含 `platform`(`web`/`android`)与 `mode`,Web 页码与 Android 章内页号按 pct 换算续读;任意登录角色(含 viewer)可读写自己的阅读进度。Web 阅读器与 Android 小说阅读器在同一账号下互相续读,离线时仍以本机进度为准。
 - **跨设备播放进度**:`GET /api/playback?vpath=`、`POST /api/playback`、`GET /api/playback/recent`,按账号保存到 `DataDir/playback.json`(临时文件+rename 原子写、每账号上限 1000 条、进度 <3s 或距结尾 <3s 自动清除);Web 播放器与 Android 客户端在同一账号下互相续播,离线时仍以本地记录为准。
 - **分享链接增强**:创建时可设**下载次数上限**(`maxDownloads`,0=不限)与**单次链接**(`oneTime`,下载 1 次即失效);`dl=1` 下载前先校验并计数,耗尽后链接失效并返回 403(响应头 `X-Downloads-Remaining` 告知剩余);分享管理支持**勾选批量撤销**(`DELETE /api/shares?ids=a,b,c`)与**访问统计**(访问次数 / 最近访问 / IP / 下载次数与剩余),分享页显示剩余下载次数;新增 `share_enhance_test.go`。
 

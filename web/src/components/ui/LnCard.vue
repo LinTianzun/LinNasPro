@@ -69,7 +69,7 @@ withDefaults(
   transform: translateY(-2px);
   box-shadow: var(--sh-2);
   border-color: var(--l-primary);
-  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
 }
 .ln-card--interactive:active { transform: translateY(0); box-shadow: var(--sh-1); }
 @media (prefers-reduced-motion: reduce) {

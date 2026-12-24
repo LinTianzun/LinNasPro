@@ -56,6 +56,8 @@ export interface AggShareMeta {
   url: string
   isDir: boolean
   vpath: string
+  /** 自定义分享码(为空表示用 id)。 */
+  code?: string
   hasPassword: boolean
   allowDownload: boolean
   oneTime: boolean
@@ -146,7 +148,8 @@ export function aggActionList(scope: AggScope, row: AggRow): AggAction[] {
         ...(row.url ? [{ key: 'open', label: '打开分享页', icon: 'globe', group: '操作' }] : []),
         { key: 'copy', label: row.url ? '复制链接' : '复制名称', icon: 'copy', group: '操作' },
         { key: 'qr', label: '二维码', icon: 'grid', group: '操作' },
-        { key: 'editlink', label: '改分享码', icon: 'edit', group: '操作' },
+        { key: 'edit', label: '编辑分享', icon: 'edit', group: '操作' },
+        { key: 'editlink', label: '改分享码', icon: 'key', group: '操作' },
         { key: 'brand', label: '品牌与封面', icon: 'image', group: '操作' },
         { key: 'stats', label: '访问统计', icon: 'chart', group: '操作' },
         { key: 'revoke', label: '撤销分享', icon: 'x', danger: true, group: '危险' },

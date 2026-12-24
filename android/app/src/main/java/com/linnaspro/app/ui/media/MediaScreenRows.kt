@@ -151,12 +151,7 @@ internal fun MediaCell(
                 .background(colors.surfaceHigh),
         ) {
             if (vpath != null) {
-                MediaThumb(
-                    url = thumbUrlOf(vpath),
-                    contentDescription = entry.name,
-                    placeholderRes = placeholderOf(entry),
-                    modifier = Modifier.fillMaxSize(),
-                )
+                MediaCover(entry, thumbUrlOf, Modifier.fillMaxSize())
             }
             if (FileKinds.extOf(entry.name) in FileKinds.VIDEO) {
                 Icon(
@@ -224,12 +219,7 @@ internal fun MediaRow(
                 .background(colors.surfaceHigh),
         ) {
             if (vpath != null) {
-                MediaThumb(
-                    url = thumbUrlOf(vpath),
-                    contentDescription = entry.name,
-                    placeholderRes = placeholderOf(entry),
-                    modifier = Modifier.fillMaxSize(),
-                )
+                MediaCover(entry, thumbUrlOf, Modifier.fillMaxSize())
             }
         }
         Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {

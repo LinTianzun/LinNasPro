@@ -69,6 +69,9 @@ type lvaultHeader struct {
 // lvaultErrWrap 表示认证失败(密码错误 / 密文被篡改)。
 var lvaultErrWrap = errors.New("保险箱:密钥解包失败(密码错误或数据损坏)")
 
+// lvaultErrNotContainer 表示文件开头不是保险箱 magic(可能是旧版明文文件)。
+var lvaultErrNotContainer = errors.New("不是有效的保险箱容器")
+
 // lvaultErrBlock 表示某个数据块认证失败 / 损坏。
 var lvaultErrBlock = errors.New("保险箱:数据块校验失败")
 
@@ -191,7 +194,7 @@ func readLvaultHeader(r io.Reader) (lvaultHeader, int64, error) {
 		return h, 0, fmt.Errorf("读取容器头失败: %w", err)
 	}
 	if string(fixed[:len(lvaultMagic)]) != lvaultMagic {
-		return h, 0, errors.New("不是有效的保险箱容器(magic 不匹配)")
+		return h, 0, fmt.Errorf("%w(magic 不匹配)", lvaultErrNotContainer)
 	}
 	if v := int(fixed[8]); v != lvaultVersion && v != lvaultVersionLegacy {
 		return h, 0, fmt.Errorf("不支持的容器版本: %d", fixed[8])
@@ -213,27 +216,20 @@ func readLvaultHeader(r io.Reader) (lvaultHeader, int64, error) {
 	return h, int64(lvaultFixedHeader) + int64(headerLen), nil
 }
 
-// encryptBlock 用 CEK 加密第 index 块明文,返回 gcmNonce||ciphertext||tag。
-func encryptBlock(cek []byte, index uint64, plain []byte) ([]byte, error) {
-	gcm, err := newGCM(cek)
-	if err != nil {
-		return nil, err
-	}
+// encryptBlockWith 用已初始化的 GCM 加密第 index 块明文。
+// 调用方在批量加解密时复用同一个 AEAD 实例,避免每 64KB 都重新建 AES cipher。
+func encryptBlockWith(gcm cipher.AEAD, index uint64, plain []byte) []byte {
 	nonce := blockNonce(index)
 	out := make([]byte, 0, lvaultNonceSize+len(plain)+lvaultTagSize)
 	out = append(out, nonce...)
 	out = gcm.Seal(out, nonce, plain, blockAAD(index))
-	return out, nil
+	return out
 }
 
-// decryptBlock 用 CEK 解密一个已编码块,返回明文。认证失败返回 lvaultErrBlock。
-func decryptBlock(cek []byte, index uint64, encoded []byte) ([]byte, error) {
+// decryptBlockWith 用已初始化的 GCM 解密块,认证失败返回 lvaultErrBlock。
+func decryptBlockWith(gcm cipher.AEAD, index uint64, encoded []byte) ([]byte, error) {
 	if len(encoded) < lvaultNonceSize+lvaultTagSize {
 		return nil, lvaultErrBlock
-	}
-	gcm, err := newGCM(cek)
-	if err != nil {
-		return nil, err
 	}
 	nonce := encoded[:lvaultNonceSize]
 	ct := encoded[lvaultNonceSize:]
@@ -242,6 +238,24 @@ func decryptBlock(cek []byte, index uint64, encoded []byte) ([]byte, error) {
 		return nil, lvaultErrBlock
 	}
 	return plain, nil
+}
+
+// encryptBlock 用 CEK 加密第 index 块明文,返回 gcmNonce||ciphertext||tag。
+func encryptBlock(cek []byte, index uint64, plain []byte) ([]byte, error) {
+	gcm, err := newGCM(cek)
+	if err != nil {
+		return nil, err
+	}
+	return encryptBlockWith(gcm, index, plain), nil
+}
+
+// decryptBlock 用 CEK 解密一个已编码块,返回明文。认证失败返回 lvaultErrBlock。
+func decryptBlock(cek []byte, index uint64, encoded []byte) ([]byte, error) {
+	gcm, err := newGCM(cek)
+	if err != nil {
+		return nil, err
+	}
+	return decryptBlockWith(gcm, index, encoded)
 }
 
 // blockNonce 由块索引派生确定性 nonce(同文件内不重复;CEK 每文件唯一)。
@@ -271,14 +285,15 @@ func blockPlainLen(index uint64, plainSize int64, blockSize int) int64 {
 }
 
 // blockOffset 返回第 index 块在容器文件里的起始偏移。
-// 末块可为短块,其编码长度 = nonce+实际明文+tag 比满块短,
-// 因此必须累加前面各块的「实际」编码长度,不能用固定满块大小 × index。
-func blockOffset(dataStart int64, index uint64, plainSize int64, blockSize int) int64 {
-	off := dataStart
-	for i := uint64(0); i < index; i++ {
-		off += lvaultNonceSize + blockPlainLen(i, plainSize, blockSize) + lvaultTagSize
+// 只有最后一块可能短于 blockSize,而它前面所有块都是满块,所以第 index 块的
+// 起始偏移可以直接用固定编码块长 × index 计算(O(1));旧实现逐块累加会在
+// 大文件随机读 / 顺序解密时退化成 O(块数²),拖慢播放拖动与导出。
+func blockOffset(dataStart int64, index uint64, blockSize int) int64 {
+	if index == 0 {
+		return dataStart
 	}
-	return off
+	full := int64(lvaultNonceSize) + int64(blockSize) + int64(lvaultTagSize)
+	return dataStart + int64(index)*full
 }
 
 // ---- 文件名加密(v2) ----

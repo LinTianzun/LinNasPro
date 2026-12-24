@@ -287,6 +287,35 @@ func TestBackupCommandReturnsControl(t *testing.T) {
 	}
 }
 
+func TestBackupTaskTitleFollowsDeviceDisplayName(t *testing.T) {
+	s := taskTestServer(t)
+	s.devices.record("127.0.0.1", "LinNasPro/1.0", "RMX5010", "did-title")
+	s.devices.update(deviceRegistryID("did-title"), "我的主力机", false)
+	reportBackupDevice(t, s, "did-title", "RMX5010", `{"dir":"/lib1/备份","enabled":true,"state":"running","uploaded":2,"total":5,"ranAt":1}`)
+	list := decodeTaskList(t, doTaskReq(s, s.handleTaskList, "GET", "/api/tasks", "", nil))
+	if len(list) != 1 || list[0].Kind != TaskKindPhotoBackup {
+		t.Fatalf("应有一条备份任务: %+v", list)
+	}
+	if list[0].Title != "我的主力机" {
+		t.Fatalf("备份任务名应取设备管理别名,实际 %q", list[0].Title)
+	}
+	// 设备管理里改名后,不重新上报也应立即反映到任务列表。
+	s.devices.update(deviceRegistryID("did-title"), "客厅备用机", false)
+	list = decodeTaskList(t, doTaskReq(s, s.handleTaskList, "GET", "/api/tasks", "", nil))
+	if list[0].Title != "客厅备用机" {
+		t.Fatalf("改别名后任务列表应同步新名称,实际 %q", list[0].Title)
+	}
+}
+
+func TestBackupTaskTitleFallsBackToReportedName(t *testing.T) {
+	s := taskTestServer(t)
+	reportBackupDevice(t, s, "did-plain", "手机", `{"dir":"/lib1/备份","enabled":true,"state":"running","uploaded":1,"total":3,"ranAt":1}`)
+	list := decodeTaskList(t, doTaskReq(s, s.handleTaskList, "GET", "/api/tasks", "", nil))
+	if len(list) != 1 || list[0].Title != "手机" {
+		t.Fatalf("没有别名时应显示设备上报名,实际 %+v", list)
+	}
+}
+
 func TestBackupDevicesMergeAndAlias(t *testing.T) {
 	dir := t.TempDir()
 	s := &Server{backupPrefs: newBackupPrefsStore(dir), devices: newDeviceRegistry(dir)}

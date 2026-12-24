@@ -43,6 +43,36 @@ const patrolGroups = computed(() => {
   ].filter((g) => g.items.length > 0)
 })
 const patrolHasResult = computed(() => patrolGroups.value.length > 0)
+const patrolIssueCount = computed(() =>
+  patrolGroups.value.reduce((a, g) => a + g.items.length, 0)
+)
+async function copyPatrolList() {
+  const text = patrolGroups.value
+    .flatMap((g) => g.items.map((it) => `[${g.title}] ${it.path} — ${it.reason}`))
+    .join('\n')
+  if (!text) {
+    toast('没有可复制的异常条目', 'info')
+    return
+  }
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(ta)
+      if (!ok) throw new Error('copy failed')
+    }
+    toast(`已复制 ${patrolIssueCount.value} 条异常清单`, 'ok')
+  } catch {
+    toast('复制失败，请改用「导出 CSV」', 'err')
+  }
+}
 const patrolPct = computed(() => {
   const p = patrol.value
   if (!p || p.total <= 0) return 0
@@ -134,6 +164,7 @@ function fmtDuration(sec: number): string {
 }
 
 function exportCsv(): boolean {
+  if (!patrolHasResult.value) return false
   const rows = patrolGroups.value.flatMap((g) =>
     g.items.map((it) => [g.title, it.path, it.reason, it.size, fmtTime(it.modTime)])
   )
@@ -180,6 +211,14 @@ onMounted(() => emit('api-ready', { load, exportCsv }))
     </div>
   </div>
   <template v-else-if="patrolHasResult">
+    <div class="stv__patrol-actions">
+      <LnIcon name="alert" :size="16" />
+      <span class="stv__dim">
+        共发现 <b>{{ patrolIssueCount }}</b> 个异常条目（{{ patrolGroups.length }} 类），仅为报告，不会自动修改文件
+      </span>
+      <span class="stv__spacer" />
+      <LnBtn variant="ghost" size="sm" icon="copy" @click="copyPatrolList">复制清单</LnBtn>
+    </div>
     <LnCard v-for="group in patrolGroups" :key="group.title" class="stv__card">
       <h3 class="stv__card-title">
         {{ group.title }}({{ group.items.length }})
@@ -255,6 +294,23 @@ onMounted(() => emit('api-ready', { load, exportCsv }))
 </template>
 
 <style scoped>
+.stv__spacer {
+  flex: 1;
+}
+.stv__patrol-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-md);
+  border: var(--stroke);  border: var(--stroke) solid color-mix(in srgb, var(--l-amber) 45%, var(--l-outline));
+  background: var(--l-amber);  background: color-mix(in srgb, var(--l-amber) 8%, var(--l-surface));
+  color: var(--l-amber);
+}
+.stv__patrol-actions .stv__dim b {
+  color: var(--l-text);
+}
 .stv__card {
   padding: var(--sp-3);
 }
@@ -325,7 +381,7 @@ onMounted(() => emit('api-ready', { load, exportCsv }))
 }
 .stv__tr:not(.stv__tr--head):hover {
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
   box-shadow: inset 2px 0 0 var(--l-primary);
 }
 
@@ -486,3 +542,5 @@ onMounted(() => emit('api-ready', { load, exportCsv }))
   }
 }
 </style>
+
+<style scoped src="./storageTabs.css"></style>

@@ -79,6 +79,12 @@ class VaultActivity : AppCompatActivity() {
     internal val ui = VaultUiState()
     /** rel → 服务端条目:列表行回调里需要原始 VaultEntry 才能走打开 / 菜单。 */
     internal val vaultEntries = mutableMapOf<String, VaultEntry>()
+    /** 目录递归搜索的请求代号(丢弃过期响应)。 */
+    internal var vaultSearchSeq = 0
+    /** 保险箱体检轮询代号(关闭面板 / 重新扫描时作废旧循环)。 */
+    internal var vaultScanGen = 0
+    /** 体检任务列表最近一次同步时间戳(频繁切换目录时复用,避免每次都打接口)。 */
+    internal var vaultTasksSyncedAt = 0L
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val token = vt ?: return@registerForActivityResult
@@ -192,6 +198,10 @@ class VaultActivity : AppCompatActivity() {
                     onSeriesToggleSelect = { rel -> toggleVaultSelection(rel) },
                     onOpenRoot = { root -> openVaultRoot(root) },
                     onOverview = { goOverview() },
+                    onSearchQuery = { q -> searchVaultRecursive(q) },
+                    onOpenScan = { mode -> openVaultScan(mode) },
+                    onCloseScan = { closeVaultScan() },
+                    onScanDedupe = { paths -> vt?.let { confirmBatchDelete(it, paths) { if (ui.scanMode == 1) openVaultScan(1) } } },
                 )
             }
         }
@@ -212,6 +222,7 @@ class VaultActivity : AppCompatActivity() {
      */
     private fun vaultBack() {
         when {
+            ui.scanMode != 0 -> closeVaultScan()
             ui.seriesMode == 2 -> if (ui.seriesDrill.isNotBlank()) seriesDrillUp() else goSeriesList()
             ui.seriesMode == 1 -> goVaultRoot()
             // 总览是最外层:再返回就退出页面。

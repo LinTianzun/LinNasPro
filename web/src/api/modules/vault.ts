@@ -179,6 +179,8 @@ export function vaultLs(vt: string, path: string): Promise<VaultEntry[]> {
 /** 全量扁平清单的服务端查询:替代前端 walkVault 的 2000 项递归上限。 */
 export interface VaultFlatQuery {
   q?: string
+  /** 只递归遍历该目录(目录内搜索用);不传为整个保险箱。 */
+  path?: string
   kind?: string
   from?: number
   to?: number
@@ -208,7 +210,7 @@ export interface VaultFlatResult {
 /** 参数顺序固定,便于测试与缓存键比较;令牌只走请求头。 */
 export function vaultFlatQueryString(query: VaultFlatQuery = {}): string {
   const p = new URLSearchParams()
-  const keys = ['q', 'kind', 'from', 'to', 'min', 'max', 'sort', 'order', 'offset', 'limit'] as const
+  const keys = ['q', 'path', 'kind', 'from', 'to', 'min', 'max', 'sort', 'order', 'offset', 'limit'] as const
   for (const k of keys) {
     const v = query[k]
     if (v !== undefined && v !== null && v !== '') p.set(k, String(v))
@@ -558,4 +560,34 @@ export function vaultDupScan(vt: string): Promise<{ started: boolean }> {
 /** 查询扫描进度与结果。 */
 export function vaultDupStatus(vt: string): Promise<VaultDupStatus> {
   return api('/api/vault/dupes', vtOpts(vt))
+}
+
+// ---------------- 损坏文件扫描(保险箱内部) ----------------
+export interface VaultDamagedFile {
+  path: string
+  name: string
+  reason: string
+  size: number
+}
+export interface VaultIntegrityStatus {
+  running: boolean
+  done: boolean
+  scanned: number
+  total: number
+  current: string
+  files: number
+  damaged: VaultDamagedFile[]
+  startedAt: number
+  finishedAt: number
+  error: string
+}
+
+/** 启动后台损坏文件扫描(逐个容器/明文做结构与解密校验,一次只允许一个)。 */
+export function vaultIntegrityScan(vt: string): Promise<{ started: boolean }> {
+  return api('/api/vault/integrity/scan', vtOpts(vt, { method: 'POST' }))
+}
+
+/** 查询损坏文件扫描进度与结果。 */
+export function vaultIntegrityStatus(vt: string): Promise<VaultIntegrityStatus> {
+  return api('/api/vault/integrity', vtOpts(vt))
 }

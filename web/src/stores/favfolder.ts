@@ -47,6 +47,15 @@ export const useFavFolderStore = defineStore('favfolder', {
       this.items = this.items.map((x) => (x.id === id ? f : x))
       return f
     },
+    async moveEntries(fromId: string, toId: string, vpaths: string[]) {
+      const r = await favApi.favFoldersMove(fromId, toId, vpaths)
+      this.items = this.items.map((x) => {
+        if (x.id === fromId) return { ...r.from, count: r.from.entries?.length ?? 0 }
+        if (x.id === toId) return { ...r.to, count: r.to.entries?.length ?? 0 }
+        return x
+      })
+      return r
+    },
     /** 打开收藏夹:取条目元信息(不缓存,文件可能被移动)。 */
     entries(id: string): Promise<{ id: string; name: string; entries: FolderEntryMeta[] }> {
       return favApi.favFoldersEntries(id)

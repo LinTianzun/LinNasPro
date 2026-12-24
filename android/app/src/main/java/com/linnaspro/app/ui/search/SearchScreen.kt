@@ -62,6 +62,7 @@ import com.linnaspro.app.ui.a11y.asButton
 import com.linnaspro.app.Library
 import com.linnaspro.app.Haptics
 import com.linnaspro.app.R
+import com.linnaspro.app.ContentHit
 import com.linnaspro.app.SearchHit
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.ui.common.EmptyIllustration
@@ -83,11 +84,13 @@ internal const val SEARCH_TYPE_DIR = "dir"
 @Stable
 class SearchScreenState {
     var query by mutableStateOf("")
+    var scope by mutableStateOf(SearchScope.All)
     var type by mutableStateOf(SEARCH_TYPE_ALL) // all | file | dir
     var lib by mutableStateOf("") // 库 ID;空串 = 全部库
     var libs by mutableStateOf<List<Library>>(emptyList())
     var sort by mutableStateOf(SearchSort.Name)
     var results by mutableStateOf<List<SearchHit>>(emptyList())
+    var contentHits by mutableStateOf<List<ContentHit>>(emptyList())
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var history by mutableStateOf<List<String>>(emptyList())
@@ -103,15 +106,17 @@ internal fun searchGroupOf(kind: String): SearchGroup = when (kind) {
     else -> SearchGroup.Files
 }
 
-/** LazyColumn 的一行:分组标题(带计数)或一条命中。 */
+/** LazyColumn 的一行:分组标题(带计数)、文件名命中、正文分组标题或正文命中。 */
 internal sealed interface SearchListRow {
     data class Header(val group: SearchGroup, val count: Int) : SearchListRow
     data class Hit(val hit: SearchHit) : SearchListRow
+    data class ContentHeader(val count: Int) : SearchListRow
+    data class Content(val hit: ContentHit) : SearchListRow
 }
 
-/** 分组排序:文件 → 文件夹 → 媒体;组内保持服务端返回顺序,空组不产生标题。 */
-internal fun searchListRows(hits: List<SearchHit>): List<SearchListRow> =
-    SearchGroup.values().flatMap { group ->
+/** 分组排序:文件 → 文件夹 → 媒体;组内保持服务端返回顺序,空组不产生标题;正文命中排在文件名分组之后。 */
+internal fun searchListRows(hits: List<SearchHit>, contentHits: List<ContentHit> = emptyList()): List<SearchListRow> {
+    val nameRows = SearchGroup.values().flatMap { group ->
         val inGroup = hits.filter { searchGroupOf(it.kind) == group }
         if (inGroup.isEmpty()) {
             emptyList()
@@ -119,11 +124,20 @@ internal fun searchListRows(hits: List<SearchHit>): List<SearchListRow> =
             listOf<SearchListRow>(SearchListRow.Header(group, inGroup.size)) + inGroup.map { SearchListRow.Hit(it) }
         }
     }
+    val contentRows = if (contentHits.isEmpty()) {
+        emptyList()
+    } else {
+        listOf<SearchListRow>(SearchListRow.ContentHeader(contentHits.size)) + contentHits.map { SearchListRow.Content(it) }
+    }
+    return nameRows + contentRows
+}
 
-/** LazyColumn 的稳定 key(标题按组名,命中按虚拟路径)。 */
+/** LazyColumn 的稳定 key(标题按组名,命中按虚拟路径;正文命中另加前缀避免与同名文件冲突)。 */
 private fun SearchListRow.key(): String = when (this) {
     is SearchListRow.Header -> "group:" + group.name
     is SearchListRow.Hit -> hit.vpath
+    is SearchListRow.ContentHeader -> "group:content"
+    is SearchListRow.Content -> "content:" + hit.vpath
 }
 
 @StringRes
@@ -166,9 +180,11 @@ fun SearchScreen(
     onQuery: (String) -> Unit,
     onSubmit: (String) -> Unit,
     onSort: (SearchSort) -> Unit,
+    onScope: (SearchScope) -> Unit,
     onType: (String) -> Unit,
     onLib: (String) -> Unit,
     onOpen: (SearchHit) -> Unit,
+    onContentOpen: (ContentHit) -> Unit,
     onRowMore: (SearchHit) -> Unit,
     onClearHistory: () -> Unit,
     onDeleteHistory: (String) -> Unit,
@@ -241,35 +257,58 @@ fun SearchScreen(
             }
         }
 
-        // 第一行:类型(服务端支持的 all/file/dir)+ 排序;内容超宽时可横向滚动。
+        // 搜索范围:全部(文件名 + 正文) / 文件名 / 文件夹 / 内容。
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 3.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilterLabel(ctx.getString(R.string.search_filter_type))
-            FilterPill(ctx.getString(R.string.search_type_all), state.type == SEARCH_TYPE_ALL) {
-                onType(SEARCH_TYPE_ALL)
+            FilterLabel(ctx.getString(R.string.search_filter_scope))
+            listOf(
+                SearchScope.All to R.string.search_scope_all,
+                SearchScope.Name to R.string.search_scope_name,
+                SearchScope.Dir to R.string.search_scope_dir,
+                SearchScope.Content to R.string.search_scope_content,
+            ).forEachIndexed { i, (sc, labelRes) ->
+                if (i > 0) Spacer(Modifier.width(6.dp))
+                FilterPill(ctx.getString(labelRes), state.scope == sc) { onScope(sc) }
             }
-            Spacer(Modifier.width(6.dp))
-            FilterPill(ctx.getString(R.string.search_type_file), state.type == SEARCH_TYPE_FILE) {
-                onType(SEARCH_TYPE_FILE)
-            }
-            Spacer(Modifier.width(6.dp))
-            FilterPill(ctx.getString(R.string.search_type_dir), state.type == SEARCH_TYPE_DIR) {
-                onType(SEARCH_TYPE_DIR)
-            }
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.width(1.dp).height(13.dp).background(lin.outline))
-            Spacer(Modifier.width(10.dp))
-            SearchSort.values().forEach { s ->
-                val label = when (s) {
-                    SearchSort.Name -> ctx.getString(R.string.search_sort_name)
-                    SearchSort.Time -> ctx.getString(R.string.search_sort_time)
-                    SearchSort.Size -> ctx.getString(R.string.search_sort_size)
+        }
+
+        // 类型(服务端支持的 all/file/dir)+ 排序;正文范围下不适用,文件夹范围下类型固定不再显示。
+        if (state.scope != SearchScope.Content) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.scope != SearchScope.Dir) {
+                    FilterLabel(ctx.getString(R.string.search_filter_type))
+                    FilterPill(ctx.getString(R.string.search_type_all), state.type == SEARCH_TYPE_ALL) {
+                        onType(SEARCH_TYPE_ALL)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    FilterPill(ctx.getString(R.string.search_type_file), state.type == SEARCH_TYPE_FILE) {
+                        onType(SEARCH_TYPE_FILE)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    FilterPill(ctx.getString(R.string.search_type_dir), state.type == SEARCH_TYPE_DIR) {
+                        onType(SEARCH_TYPE_DIR)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.width(1.dp).height(13.dp).background(lin.outline))
+                    Spacer(Modifier.width(10.dp))
                 }
-                FilterPill(label, s == state.sort) { onSort(s) }
-                if (s != SearchSort.Size) Spacer(Modifier.width(6.dp))
+                FilterLabel(ctx.getString(R.string.search_filter_sort))
+                SearchSort.values().forEach { s ->
+                    val label = when (s) {
+                        SearchSort.Name -> ctx.getString(R.string.search_sort_name)
+                        SearchSort.Time -> ctx.getString(R.string.search_sort_time)
+                        SearchSort.Size -> ctx.getString(R.string.search_sort_size)
+                    }
+                    FilterPill(label, s == state.sort) { onSort(s) }
+                    if (s != SearchSort.Size) Spacer(Modifier.width(6.dp))
+                }
             }
         }
 
@@ -287,25 +326,34 @@ fun SearchScreen(
             }
         }
 
+        val hasAny = state.results.isNotEmpty() || state.contentHits.isNotEmpty()
         when {
             state.query.isBlank() -> HistoryPane(
                 history = state.history,
-                onPick = onQuery,
+                hotWords = remember { ctx.resources.getStringArray(R.array.search_hot_words).toList() },
+                onPick = onSubmit,
                 onClear = onClearHistory,
                 onDelete = onDeleteHistory,
             )
-            state.error != null -> ErrorPane(state.error!!) { onSubmit(state.query) }
-            state.loading && state.results.isEmpty() -> LoadingPane()
-            state.results.isEmpty() -> EmptyPane(
+            state.error != null && !hasAny -> ErrorPane(state.error!!) { onSubmit(state.query) }
+            state.loading && !hasAny -> LoadingPane()
+            !hasAny -> EmptyPane(
                 title = ctx.getString(R.string.search_empty, state.query),
                 hint = ctx.getString(R.string.search_hint_empty),
-                sub = ctx.getString(R.string.search_hint_empty_sub),
+                sub = if (state.scope == SearchScope.Content) {
+                    ctx.getString(R.string.search_content_empty_sub)
+                } else {
+                    ctx.getString(R.string.search_hint_empty_sub)
+                },
             )
             else -> SearchResultList(
-                rows = remember(state.results) { searchListRows(state.results) },
+                rows = remember(state.results, state.contentHits) { searchListRows(state.results, state.contentHits) },
                 query = state.query,
                 onOpen = onOpen,
+                onContentOpen = onContentOpen,
                 onRowMore = onRowMore,
+                error = state.error,
+                onRetry = { onSubmit(state.query) },
             )
         }
     }
@@ -344,17 +392,25 @@ private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 结果列表:按「文件 / 文件夹 / 媒体」分组,组标题带计数,行内保留 kind 徽标。 */
+/** 结果列表:文件名按「文件 / 文件夹 / 媒体」分组,正文命中单独成组并展示高亮片段。 */
 @Composable
 private fun SearchResultList(
     rows: List<SearchListRow>,
     query: String,
     onOpen: (SearchHit) -> Unit,
+    onContentOpen: (ContentHit) -> Unit,
     onRowMore: (SearchHit) -> Unit,
+    error: String?,
+    onRetry: () -> Unit,
 ) {
     val lin = LocalLinNasColors.current
     val ctx = LocalContext.current
-    val total = remember(rows) { rows.count { it is SearchListRow.Hit } }
+    val total = remember(rows) {
+        searchResultTotal(
+            rows.count { it is SearchListRow.Hit },
+            rows.count { it is SearchListRow.Content },
+        )
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -369,6 +425,30 @@ private fun SearchResultList(
                     onClick = { onOpen(row.hit) },
                     onLongClick = { onRowMore(row.hit) },
                 )
+                is SearchListRow.ContentHeader -> GroupHeader(ctx.getString(R.string.search_group_content), row.count)
+                is SearchListRow.Content -> ContentRow(
+                    hit = row.hit,
+                    query = query,
+                    onClick = { onContentOpen(row.hit) },
+                )
+            }
+        }
+        if (error != null) {
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        error,
+                        fontSize = LinNasType.CAPTION.sp,
+                        color = lin.textDim,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onRetry) {
+                        Text(ctx.getString(R.string.search_retry), fontSize = LinNasType.CAPTION.sp, color = lin.primary)
+                    }
+                }
             }
         }
         item {
@@ -378,6 +458,73 @@ private fun SearchResultList(
                 color = lin.textDim.copy(alpha = 0.8f),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+/** 正文命中行:文件名 + 最多两段关键词高亮片段 + 路径 / 大小。 */
+@Composable
+private fun ContentRow(
+    hit: ContentHit,
+    query: String,
+    onClick: () -> Unit,
+) {
+    val view = LocalView.current
+    val lin = LocalLinNasColors.current
+    val snippets = remember(hit) { searchSnippetLines(hit) }
+    val parent = remember(hit) { hit.vpath.substringBeforeLast('/', "") }
+    val tint = LinNasAccents.lilac
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(lin.surface)
+            .border(1.dp, lin.outline, RoundedCornerShape(14.dp))
+            .clickable { Haptics.tap(view); onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("TXT", fontSize = LinNasType.OVERLINE.sp, fontWeight = FontWeight.Bold, color = tint)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    highlight(hit.name, query, lin.primary),
+                    fontSize = LinNasType.BODY_SMALL.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = lin.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = listOfNotNull(parent.ifEmpty { null }, ShareIntake.humanSize(hit.size)).joinToString(" · ")
+                if (meta.isNotEmpty()) {
+                    Text(
+                        meta,
+                        fontSize = LinNasType.CAPTION.sp,
+                        color = lin.textDim.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(
+                painterResource(R.drawable.ic_chevron), null, tint = lin.textDim.copy(alpha = 0.5f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        snippets.forEach { s ->
+            Spacer(Modifier.height(5.dp))
+            Text(
+                highlight(s, query, lin.primary),
+                fontSize = LinNasType.CAPTION.sp,
+                color = lin.textDim,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -463,6 +610,7 @@ private fun SearchRow(
 @Composable
 private fun HistoryPane(
     history: List<String>,
+    hotWords: List<String>,
     onPick: (String) -> Unit,
     onClear: () -> Unit,
     onDelete: (String) -> Unit,
@@ -509,6 +657,20 @@ private fun HistoryPane(
                             modifier = Modifier.size(14.dp),
                         )
                     }
+                }
+            }
+        }
+        if (hotWords.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Text(ctx.getString(R.string.search_hot_title), fontSize = LinNasType.BODY_SMALL.sp, fontWeight = FontWeight.SemiBold, color = lin.text)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                hotWords.forEachIndexed { i, w ->
+                    if (i > 0) Spacer(Modifier.width(6.dp))
+                    FilterPill(w, selected = false) { onPick(w) }
                 }
             }
         }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
@@ -95,8 +96,15 @@ func rewriteVaultNameInPlace(mk []byte, abs, display string) (bool, error) {
 	if ferr := lvaultHeaderFits(h, dataStart); ferr != nil {
 		return false, nil
 	}
-	if _, werr := writeLvaultHeaderFixed(f, h, dataStart); werr != nil {
+	if n, werr := writeLvaultHeaderFixed(f, h, dataStart); werr != nil {
 		return true, werr
+	} else if n != dataStart {
+		return true, io.ErrShortWrite
+	}
+	// 新文件名已写进 header:落盘后再返回,避免断电/崩溃后磁盘仍是旧 header
+	// 而目录项已经改成新 token 名,重新扫描时显示名对不上路径。
+	if serr := f.Sync(); serr != nil {
+		return true, serr
 	}
 	return true, nil
 }
@@ -677,6 +685,14 @@ func (s *Server) handleVaultZip(w http.ResponseWriter, r *http.Request) {
 		used[uniq] = true
 		items = append(items, item{abs: abs, encrypted: encrypted, display: uniq})
 	}
+	// 发响应头之前先做低成本预检:容器头可解、文件长度与 PlainSize 推算的编码长度一致。
+	// 截断/损坏文件在这里直接返回 500,避免浏览器收到 HTTP 200 + 半截 zip 后才报损坏。
+	for _, it := range items {
+		if err := s.zipPreflight(vmk, it.abs, it.encrypted); err != nil {
+			writeErr(w, 500, "文件损坏,无法打包: "+it.display+" ("+err.Error()+")")
+			return
+		}
+	}
 
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+urlPathEscape(name))
@@ -687,15 +703,87 @@ func (s *Server) handleVaultZip(w http.ResponseWriter, r *http.Request) {
 	for _, it := range items {
 		info, err := os.Stat(it.abs)
 		if err != nil {
-			continue
+			_ = zw.Close()
+			return
 		}
 		if info.IsDir() {
-			_ = s.zipVaultDir(zw, vmk, it.abs, it.display)
+			if err := s.zipVaultDir(zw, vmk, it.abs, it.display); err != nil {
+				_ = zw.Close()
+				return
+			}
 			continue
 		}
-		_ = addVaultZipFile(zw, vmk, it.abs, it.encrypted, it.display)
+		if err := addVaultZipFile(zw, vmk, it.abs, it.encrypted, it.display); err != nil {
+			_ = zw.Close()
+			return
+		}
 	}
 	_ = zw.Close()
+}
+
+// zipPreflight 检查单个条目(目录递归)里的容器是否完整,不产生任何输出。
+func (s *Server) zipPreflight(mk []byte, abs string, encrypted bool) error {
+	info, err := os.Stat(abs)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		if !encrypted {
+			return nil
+		}
+		return validateVaultContainerLayout(abs, mk)
+	}
+	var firstErr error
+	_ = filepath.WalkDir(abs, func(p string, d fs.DirEntry, werr error) error {
+		if firstErr != nil {
+			return filepath.SkipAll
+		}
+		if werr != nil {
+			firstErr = werr
+			return filepath.SkipAll
+		}
+		if d.IsDir() {
+			return nil
+		}
+		// 跳过容器写入遗留的半成品。
+		name := strings.ToLower(d.Name())
+		if strings.HasSuffix(name, ".part") || strings.HasSuffix(name, ".tmp") {
+			return nil
+		}
+		if isEncryptedContainer(p) {
+			if verr := validateVaultContainerLayout(p, mk); verr != nil {
+				firstErr = verr
+				return filepath.SkipAll
+			}
+		}
+		return nil
+	})
+	return firstErr
+}
+
+// validateVaultContainerLayout 校验容器文件长度是否恰好等于 header+各编码块长度之和。
+// 能发现上传/拷贝中断留下的截断容器;密文块本身被改坏由解密时的 GCM 校验兜底。
+func validateVaultContainerLayout(abs string, mk []byte) error {
+	ef, err := openEncryptedFile(abs, mk)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = ef.Close() }()
+	info, err := os.Stat(abs)
+	if err != nil {
+		return err
+	}
+	expected := ef.dataStart
+	if ef.plainSize > 0 {
+		blocks := (ef.plainSize + int64(ef.blockSize) - 1) / int64(ef.blockSize)
+		lastIdx := blocks - 1
+		lastPlain := ef.plainSize - lastIdx*int64(ef.blockSize)
+		expected = blockOffset(ef.dataStart, uint64(lastIdx), ef.blockSize) + int64(lvaultNonceSize) + lastPlain + int64(lvaultTagSize)
+	}
+	if info.Size() != expected {
+		return fmt.Errorf("容器长度不符: 实际 %d 字节, 期望 %d 字节", info.Size(), expected)
+	}
+	return nil
 }
 
 // zipVaultDir 递归把保险箱目录解密加入 zip,目录显示名作为前缀。
@@ -738,7 +826,9 @@ func (s *Server) zipVaultDir(zw *zip.Writer, mk []byte, rootAbs, zipName string)
 				name = path.Join(zipName, zipSlash(filepath.Dir(rel)), disp)
 			}
 		}
-		_ = addVaultZipFile(zw, mk, p, encrypted, name)
+		if err := addVaultZipFile(zw, mk, p, encrypted, name); err != nil {
+			return err
+		}
 		return nil
 	})
 }

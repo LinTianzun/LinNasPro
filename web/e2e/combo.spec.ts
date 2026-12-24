@@ -186,19 +186,13 @@ test.describe('合集与收藏夹', () => {
     await expect(check).toBeChecked()
     await expect(page).toHaveURL(/#\/browse\?scope=collections/)
 
-    // 双击直接进媒体库页内播放器
+    // 双击直接在当前页弹出全屏播放器,不再跳转媒体库(返回收藏/合集时样式不丢)
     await row.locator('.crow__main').dblclick({ delay: 20 })
-    await expect(page).toHaveURL(/#\/media\?/)
-    const q = new URLSearchParams(new URL(page.url()).hash.replace(/^#\/?/, '').split('?')[1] || '')
-    expect(q.get('type')).toBe('video')
-    expect(q.get('play')).toBe(`${SEASON1}/第01集.mp4`)
-    const list = JSON.parse(q.get('list') || '[]') as { path: string; name: string }[]
-    // 播单顺序同样跟随合集手动顺序(第二季在前)。
-    expect(list.map((x) => x.name)).toEqual(['第11集.mp4', '第12集.mp4', '第01集.mp4', '第02集.mp4'])
-
-    await expect(page.getByTestId('media-player-inline-video')).toBeVisible()
-    await expect(page.getByTestId('media-playlist').locator('.med__listrow')).toHaveCount(4)
-    await expect(page.getByTestId('media-playlist').locator('.med__listrow.on')).toContainText('第01集.mp4')
+    await expect(page).toHaveURL(/#\/browse\?scope=collections/)
+    await expect(page.locator('.pl__wrap')).toBeVisible()
+    await expect(page.locator('.pl__title')).toContainText('第01集.mp4')
+    // 播单顺序同样跟随合集手动顺序(第二季在前),共 4 集。
+    await expect(page.locator('.pl__count')).toHaveText('3/4')
   })
 
   test('收藏夹打开页:可直接看到收藏的文件', async ({ page }) => {
@@ -454,6 +448,29 @@ test.describe('合集与收藏夹', () => {
     await page.getByTestId('favfolder-new-submit').click()
     await expect(page.locator('.ln-toast').first()).toContainText('新分组', { timeout: 4000 })
   })
+test('收藏夹内可把条目移入另一个收藏夹', async ({ page }) => {
+    const folders = [...FOLDERS, { id: 'ff2', name: '家庭影集', createdAt: 1, updatedAt: 2, entries: [] }]
+    let body: Record<string, unknown> | null = null
+    await page.route('**/api/favfolders', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: folders }) }),
+    )
+    await page.route('**/api/favfolders/entries/move', (route) => {
+      body = route.request().postDataJSON() as Record<string, unknown>
+      return route.fulfill({
+        json: {
+          from: { ...folders[0], entries: [] },
+          to: { ...folders[1], entries: [{ vpath: '/lib1/2024年春节.mp4', name: '2024年春节.mp4', isDir: false, addedAt: 3 }] },
+        },
+      })
+    })
+    await page.goto('/#/browse?scope=favorites')
+    await page.getByTestId('favfolder-ff1').dblclick()
+    await page.getByTestId('combo-entry-move').first().click()
+    await expect(page.getByTestId('favfolder-pick-ff1')).toHaveCount(0)
+    await page.getByTestId('favfolder-pick-ff2').click()
+    await expect(page.locator('.ln-toast').filter({ hasText: '已移入' })).toBeVisible()
+    expect(body).toMatchObject({ fromId: 'ff1', toId: 'ff2', vpaths: ['/lib1/2024年春节.mp4'] })
+  })
 })
 
 test.describe('音乐播放页', () => {
@@ -605,12 +622,13 @@ test.describe('音乐播放页', () => {
     await page.getByTestId('combo-kind-all').click()
     await expect(page.getByTestId('combo-dir-entry').first()).toContainText('第01集.mp4')
 
-    // 双击剧集:切到媒体库,直接进入页内播放器,右侧列表带同目录的两集
+    // 双击剧集:原地弹出全屏播放器,不跳媒体库;播单只带同目录的两集,目录路径保持不丢
     await page.getByTestId('combo-dir-entry').first().locator('.crow__main').dblclick()
-    await expect(page).toHaveURL(/#\/media\?/)
-    await expect(page.getByTestId('media-player-inline-video')).toBeVisible()
-    await expect(page.getByTestId('media-inline-video')).toBeVisible()
-    await expect(page.getByTestId('media-playlist')).toContainText('第02集.mp4')
+    await page.waitForTimeout(0)
+    await expect(page).toHaveURL(/#\/browse\?scope=collections/)
+    await expect(page.locator('.pl__wrap')).toBeVisible()
+    await expect(page.locator('.pl__title')).toContainText('第01集.mp4')
+    await expect(page.locator('.pl__count')).toContainText('/2')
   })
 
   test('收藏夹下钻:列表/网格切换作用于内部条目', async ({ page }) => {

@@ -2,8 +2,7 @@
 // 清晰度菜单(T04):列出服务端下发的可用档位,显示服务端 label / note;
 // 档位叫什么、为什么不可用都只来自服务端——这里不硬编码任何档位译名,
 // 服务端没给(列表未加载 / 加载失败 / 某档位缺文案)时回退档位 id 本身。
-// 切档只 emit 新 src,由 PlayerModal 替换 <video src> 并在 loadedmetadata 后 seek 回原位置。
-// 不在这里碰播放进度/历史记录,也不调用 persistProgress / shouldClear 一类逻辑。
+// 切档只 emit 新 src,由外层播放器替换 <video src> 并在 loadedmetadata 后 seek 回原位置。
 import { computed, onMounted, ref } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import { ApiError } from '@/api/client'
@@ -81,8 +80,7 @@ async function pick(p: PublicQualityProfile) {
 <template>
   <div class="pl__menu pl__menu--quality qm" data-testid="quality-menu" @click.stop>
     <div class="qm__head">
-      <span class="qm__title">清晰度</span>
-      <span class="qm__current">当前 · {{ quality.currentLabel }}</span>
+      <span class="qm__title">清晰度 <i>·</i> <em>当前 {{ quality.currentLabel }}</em></span>
     </div>
     <div v-if="props.switching" class="qm__hint">正在切换清晰度…</div>
     <div v-else-if="quality.loading && !quality.loaded" class="qm__hint">正在读取可用档位…</div>
@@ -90,16 +88,16 @@ async function pick(p: PublicQualityProfile) {
     <div v-else-if="quality.error && !quality.loaded" class="qm__hint">
       档位读取失败,当前按「{{ quality.currentLabel }}」播放
     </div>
-    <div v-else class="qm__grid" role="listbox" aria-label="清晰度档位">
+    <div v-else class="qm__list" role="listbox" aria-label="清晰度档位">
       <button
         v-for="p in entries"
         :key="p.id"
         type="button"
         role="option"
-        class="qm__card"
+        class="qm__row"
         :class="{
-          'qm__card--on': p.id === activeClarityId,
-          'qm__card--off': p.available === false,
+          'qm__row--on': p.id === activeClarityId,
+          'qm__row--off': p.available === false,
         }"
         :aria-selected="p.id === activeClarityId"
         :aria-disabled="p.available === false || busy || props.switching"
@@ -107,154 +105,176 @@ async function pick(p: PublicQualityProfile) {
         :data-testid="`quality-option-${p.id}`"
         @click="pick(p)"
       >
-        <span class="qm__card-top">
+        <span class="qm__badge">{{ labelText(p) }}</span>
+        <span class="qm__body">
           <span class="qm__label">{{ labelText(p) }}</span>
-          <span v-if="busy && pendingId === p.id" class="qm__state">切换中…</span>
-          <LnIcon v-else-if="p.id === activeClarityId" name="check" :size="15" class="qm__check" />
+          <span v-if="p.note" class="qm__tag">{{ p.note }}</span>
+          <span v-if="p.available === false && p.reason" class="qm__reason">{{ p.reason }}</span>
         </span>
-        <span v-if="p.note" class="qm__tag">{{ p.note }}</span>
-        <span v-if="p.available === false && p.reason" class="qm__reason">{{ p.reason }}</span>
+        <span class="qm__state-slot">
+          <span v-if="busy && pendingId === p.id" class="qm__state">切换中…</span>
+          <LnIcon v-else-if="p.id === activeClarityId" name="check" :size="16" class="qm__check" />
+        </span>
       </button>
     </div>
     <div v-if="quality.currentNote" class="qm__note" data-testid="quality-note">{{ quality.currentNote }}</div>
+    <div class="qm__foot">
+      <LnIcon name="settings" :size="13" />
+      <span>共 {{ entries.length }} 个清晰度档位</span>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .qm {
-  width: min(360px, 92vw);
-  max-width: 92vw;
-  padding: var(--sp-2);
-  background: linear-gradient(180deg, rgba(26, 31, 40, 0.98), rgba(15, 18, 24, 0.98));
-  border: 1px solid #2c3442;
-  box-shadow: var(--sh-3);
+  width: 100%;
+  min-width: 280px;
+  max-width: 100%;
+  padding: 14px 12px 10px;
+  background: var(--l-surface);
+  color: var(--l-text);
 }
 
 .qm__head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: 2px 4px 8px;
-  border-bottom: 1px solid #262e3b;
+  gap: 6px;
+  padding: 0 4px 10px;
+  border-bottom: var(--stroke) solid var(--l-outline);
 }
-
 .qm__title {
   font-size: var(--fs-sm);
-  font-weight: 700;
-  color: #f0f4fa;
-}
-
-.qm__current {
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: rgba(110, 168, 254, 0.16);
-  color: #9fc2fe;
-  font-size: var(--fs-xs);
-  max-width: 60%;
+  font-weight: var(--fw-semibold);
+  color: var(--l-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.qm__title i { font-style: normal; color: var(--l-text-dim); margin: 0 2px; }
+.qm__title em { font-style: normal; font-weight: 400; color: var(--l-text-dim); }
 
 .qm__hint {
-  padding: 10px 4px 4px;
-  font-size: var(--fs-xs);
-  color: #9aa4b2;
+  padding: 18px 6px 12px;
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
 }
 
-.qm__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  max-height: min(56vh, 380px);
-  overflow-y: auto;
-  padding: 10px 2px 4px;
-}
-
-.qm__card {
+.qm__list {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  min-width: 0;
-  min-height: 58px;
-  padding: 9px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid #2b3340;
-  background: rgba(255, 255, 255, 0.04);
-  color: #e6ebf2;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.12s ease, background 0.12s ease;
+  gap: 4px;
+  max-height: min(46dvh, 360px);
+  overflow-y: auto;
+  padding: 10px 0 6px;
+  scrollbar-width: thin;
 }
 
-.qm__card:hover:not(:disabled) {
-  border-color: #45546a;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.qm__card:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.qm__card--on {
-  border-color: #6ea8fe;
-  background: rgba(110, 168, 254, 0.14);
-  box-shadow: var(--sh-ring-primary);
-}
-
-.qm__card-top {
+.qm__row {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 12px;
   width: 100%;
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid transparent;
+  background: transparent;
+  color: var(--l-text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.qm__row:hover:not(:disabled) { background: var(--l-surface-high); }
+.qm__row:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 1px; }
+.qm__row:disabled { opacity: 0.45; cursor: not-allowed; }
+.qm__row--on {
+  border-color: var(--l-primary);
+  background: var(--l-surface-high);
+  background: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
 }
 
+.qm__badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  border: var(--stroke) solid var(--l-outline);
+  color: var(--l-text-dim);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+  line-height: 1.15;
+  text-align: center;
+  overflow: hidden;
+  word-break: break-all;
+}
+.qm__row--on .qm__badge {
+  border-color: var(--l-primary);
+  color: var(--l-primary);
+  background: var(--l-surface);
+  background: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface));
+}
+
+.qm__body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
 .qm__label {
   font-size: var(--fs-sm);
-  font-weight: 600;
-  line-height: 1.3;
+  font-weight: var(--fw-semibold);
+  line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.qm__card--on .qm__label { color: #cfe0ff; }
-
-.qm__check { flex: none; color: #6ea8fe; }
-
-.qm__state {
-  flex: none;
-  font-size: var(--fs-xs);
-  color: #9aa4b2;
-}
-
+.qm__row--on .qm__label { color: var(--l-primary); }
 .qm__tag {
   font-size: var(--fs-xs);
   line-height: 1.4;
-  color: #8b95a5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  color: var(--l-text-dim);
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+.qm__reason { font-size: var(--fs-xs); color: var(--l-danger); }
 
-.qm__reason {
-  font-size: var(--fs-xs);
-  color: #d98282;
+.qm__state-slot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 20px;
 }
+.qm__check { color: var(--l-primary); }
+.qm__state { font-size: var(--fs-caption); color: var(--l-text-dim); }
 
 .qm__note {
-  margin-top: 4px;
-  padding: 8px 4px 2px;
-  border-top: 1px solid #262e3b;
+  margin-top: 2px;
+  padding: 9px 4px 2px;
+  border-top: var(--stroke) solid var(--l-outline);
   font-size: var(--fs-xs);
-  line-height: 1.5;
-  color: #9aa4b2;
+  line-height: 1.55;
+  color: var(--l-text-dim);
   white-space: normal;
 }
 
-@media (max-width: 720px) {
-  .qm__grid { grid-template-columns: 1fr; }
+.qm__foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px 10px 2px;
+  border-top: var(--stroke) solid var(--l-outline);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
 }
 </style>

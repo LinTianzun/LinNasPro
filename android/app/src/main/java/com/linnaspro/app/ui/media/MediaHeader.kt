@@ -50,6 +50,13 @@ import com.linnaspro.app.compose.LocalLinNasColors
  * 行为与旧 XML 一致:切类型回根目录、切模式只换列表适配器。
  */
 
+/** 媒体库排序口径(对齐 Web:最新 / 名称 / 大小)。 */
+enum class MediaSort(val param: String) {
+    Taken("taken"),
+    Name("name"),
+    Size("size"),
+}
+
 /** 媒体头部的可观察状态。 */
 @Stable
 class MediaHeaderState {
@@ -70,6 +77,8 @@ class MediaHeaderState {
     var libEmpty by mutableStateOf(emptySet<String>())
     /** v6.1:平铺模式的展示形态 grid(网格)/ list(列表)。 */
     var viewMode by mutableStateOf("grid")
+    /** 媒体排序:默认最新(taken,按拍摄/修改时间倒序)。 */
+    var sort by mutableStateOf(MediaSort.Taken)
 }
 
 /** 媒体库 chips 的一行数据(id 对应服务端 Library.id)。 */
@@ -89,6 +98,7 @@ fun MediaHeaderBar(
     onMode: (String) -> Unit,
     onLib: (String) -> Unit,
     onViewMode: (String) -> Unit,
+    onSort: (MediaSort) -> Unit,
     onOpenOffline: () -> Unit,
     modifier: Modifier = Modifier,
     collapsed: Boolean = false,
@@ -158,6 +168,7 @@ fun MediaHeaderBar(
                 "video" to stringResource(R.string.media_video),
                 "image" to stringResource(R.string.media_image),
                 "audio" to stringResource(R.string.media_music),
+                "doc" to stringResource(R.string.media_doc),
             ),
             selected = state.type,
             onSelect = onType,
@@ -216,6 +227,30 @@ fun MediaHeaderBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        // 排序:与 Web 一致的最新 / 名称 / 大小;紧凑分段条放在浏览模式行下方。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.media_sort_label),
+                color = colors.textDim,
+                fontSize = LinNasType.OVERLINE.sp,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+            SegmentRow(
+                labels = listOf(
+                    MediaSort.Taken.param to stringResource(R.string.media_sort_taken),
+                    MediaSort.Name.param to stringResource(R.string.media_sort_name),
+                    MediaSort.Size.param to stringResource(R.string.media_sort_size),
+                ),
+                selected = state.sort.param,
+                onSelect = { key -> MediaSort.values().firstOrNull { it.param == key }?.let(onSort) },
+                compact = true,
             )
         }
     }

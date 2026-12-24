@@ -17,6 +17,9 @@ export function useVaultFlat(deps: {
   const vaultQuery = ref('')
 
   const flat = ref<VaultEntry[]>([])
+  /** 目录浏览下的递归搜索结果(服务端带 path 作用域遍历当前目录的整棵子树)。 */
+  const dirSearch = ref<VaultEntry[]>([])
+  const dirSearchLoading = ref(false)
   const serverFlat = ref<VaultEntry[]>([])
   const flatLoading = ref(false)
   const flatLoadingMore = ref(false)
@@ -132,6 +135,36 @@ export function useVaultFlat(deps: {
     }
   }
 
+  /** 当前目录递归搜索:不再只筛当前层 entries,而是让服务端遍历当前目录下的所有子目录。 */
+  let dirSearchSeq = 0
+  async function loadDirSearch(dirPath: string, rawQuery: string) {
+    if (!vault.unlocked || !vault.vt) return
+    const seq = ++dirSearchSeq
+    const q = rawQuery.trim()
+    if (!q) {
+      dirSearchLoading.value = false
+      if (seq === dirSearchSeq) dirSearch.value = []
+      return
+    }
+    dirSearchLoading.value = true
+    try {
+      const r = await vaultFlat(vault.vt, {
+        q,
+        path: dirPath,
+        limit: 500,
+        sort: 'name',
+        order: 'asc'
+      })
+      if (seq !== dirSearchSeq) return
+      dirSearch.value = r.items
+    } catch {
+      if (seq !== dirSearchSeq) return
+      dirSearch.value = []
+    } finally {
+      if (seq === dirSearchSeq) dirSearchLoading.value = false
+    }
+  }
+
   /** 内容区触底加载:只有服务端 flat 模式且有下一页才拉。 */
   function onFlatScroll(ev: Event) {
     if (scope.value === 'dir' || inSeries.value || !flatCounts.value) return
@@ -174,6 +207,9 @@ export function useVaultFlat(deps: {
     relDir,
     onFlatScroll,
     loadFlat,
+    dirSearch,
+    dirSearchLoading,
+    loadDirSearch,
     walkVault,
     inSeries,
     vaultQuery,

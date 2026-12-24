@@ -196,6 +196,33 @@ test.describe('聚合范围', () => {
     expect(body).toMatchObject({ id: 's1', code: 'spring-2024' })
   })
 
+  test('分享可编辑有效期 / 公开或密码 / 下载与单次链接', async ({ page }) => {
+    let body: Record<string, unknown> | null = null
+    await page.route('**/api/shares/update', (route) => {
+      body = route.request().postDataJSON() as Record<string, unknown>
+      return route.fulfill({
+        json: {
+          id: 's1', code: '', url: '/s/abc123', hasPassword: true, expiresAt: 0,
+          allowDownload: true, maxDownloads: 0, oneTime: true, disabled: false,
+        },
+      })
+    })
+    await page.goto('/#/browse?scope=shares')
+    await page.getByTestId('share-card-fulledit').first().click()
+    await expect(page.getByTestId('share-edit-modal')).toBeVisible()
+    // 关闭公开访问后必须填写访问密码
+    await page.getByTestId('share-edit-public').click()
+    await expect(page.getByTestId('share-edit-save')).toBeDisabled()
+    await page.getByTestId('share-edit-pw').locator('input').fill('pw-2026')
+    await page.getByText('单次链接').click()
+    await expect(page.getByTestId('share-edit-save')).toBeEnabled()
+    await page.getByTestId('share-edit-save').click()
+    await expect(page.locator('.ln-toast').filter({ hasText: '分享设置已保存' })).toBeVisible()
+    expect(body).toMatchObject({
+      id: 's1', expiresHours: 0, password: 'pw-2026', allowDownload: true, maxDownloads: 0, oneTime: true,
+    })
+  })
+
   test('聚合范围不显示「继续加载」分页条', async ({ page }) => {
     for (const scope of ['favorites', 'collections', 'shares', 'trash']) {
       await page.goto(`/#/browse?scope=${scope}`)

@@ -311,6 +311,22 @@ internal fun LinNasProClient.updateShareBrand(id: String, brandTitle: String, br
         .toString())
 }
 
+/**
+ * POST /api/shares/update → 更新分享策略(有效期 / 密码 / 下载权限 / 次数上限 / 单次链接)。
+ * 不传品牌与分享码字段，原有品牌与自定义分享码保持不变。
+ */
+internal fun LinNasProClient.updateSharePolicy(id: String, draft: SharePolicyDraft) {
+    val body = JSONObject()
+        .put("id", id)
+        .put("expiresHours", draft.expiresHours)
+        .put("allowDownload", draft.allowDownload)
+        .put("maxDownloads", draft.maxDownloads)
+        .put("oneTime", draft.oneTime)
+    if (draft.clearPassword) body.put("password", "")
+    else if (draft.password != null) body.put("password", draft.password)
+    post("/api/shares/update", body.toString())
+}
+
 /** GET /api/shares/access?id=&days= → 分享每日统计序列(近 7/14/30 天)。 */
 internal fun LinNasProClient.shareAccess(id: String, days: Int = 14): ShareAccess {
     val o = JSONObject(get("/api/shares/access", mapOf("id" to id, "days" to days.toString())))

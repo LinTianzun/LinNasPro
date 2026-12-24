@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import com.linnaspro.app.ui.doc.NovelBookMeta
+import com.linnaspro.app.ui.doc.NovelReadMode
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,6 +41,83 @@ internal fun LinNasProClient.playbackRemove(vpath: String) {
     }
 }
 
+// ---------- 文档 / 小说阅读进度跨设备同步(/api/doc/progress) ----------
+
+/** 服务端保存的阅读进度;platform=web 的 page 是全文页码,Android 应以 pct 换算恢复。 */
+data class DocRemoteProgress(
+    val vpath: String,
+    val chapter: Int = 0,
+    val para: Int = 0,
+    val page: Int = 0,
+    val pct: Int = 0,
+    val chapterTitle: String = "",
+    val mode: String = "",
+    val platform: String = "",
+    val words: Int = 0,
+    val chapterCount: Int = 0,
+    val at: Long = 0L,
+)
+
+private fun JSONObject.toDocRemoteProgress(): DocRemoteProgress? {
+    val vp = optString("vpath")
+    if (vp.isBlank()) return null
+    return DocRemoteProgress(
+        vpath = vp,
+        chapter = optInt("chapter", 0).coerceAtLeast(0),
+        para = optInt("para", 0).coerceAtLeast(0),
+        page = optInt("page", 0).coerceAtLeast(0),
+        pct = optInt("pct", 0).coerceIn(0, 100),
+        chapterTitle = optString("chapterTitle"),
+        mode = optString("mode"),
+        platform = optString("platform"),
+        words = optInt("words", 0).coerceAtLeast(0),
+        chapterCount = optInt("chapterCount", 0).coerceAtLeast(0),
+        at = optLong("at", 0L),
+    )
+}
+
+/** 单本阅读进度;没有记录 / 离线 / 旧服务端时返回 null。 */
+internal fun LinNasProClient.docProgressGet(vpath: String): DocRemoteProgress? = try {
+    val o = JSONObject(get("/api/doc/progress", mapOf("vpath" to vpath), readTimeoutSec = 10))
+    if (!o.optBoolean("found")) null else o.optJSONObject("progress")?.toDocRemoteProgress()
+} catch (_: Exception) {
+    null
+}
+
+/** 当前账号全部阅读进度;失败返回空列表,调用方保持本机进度。 */
+internal fun LinNasProClient.docProgressList(): List<DocRemoteProgress> = try {
+    val o = JSONObject(get("/api/doc/progress", readTimeoutSec = 10))
+    val arr = o.optJSONArray("items") ?: return emptyList()
+    (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.toDocRemoteProgress() }
+} catch (_: Exception) {
+    emptyList()
+}
+
+/** 上传本机阅读进度;mode="Pct" 是从 Web 换算来的临时恢复位置,不回写覆盖远端。 */
+internal fun LinNasProClient.putDocProgress(vpath: String, meta: NovelBookMeta): Boolean {
+    if (vpath.isBlank() || meta.mode == "Pct") return false
+    return try {
+        val paged = meta.mode == NovelReadMode.Horizontal.name || meta.mode == NovelReadMode.Vertical.name
+        val body = JSONObject()
+            .put("vpath", vpath)
+            .put("chapter", meta.chapter.coerceAtLeast(0))
+            .put("para", meta.para.coerceAtLeast(0))
+            .put("page", if (paged) meta.para.coerceAtLeast(0) else 0)
+            .put("pct", meta.pct.coerceIn(0, 100))
+            .put("chapterTitle", meta.chapterTitle)
+            .put("mode", meta.mode)
+            .put("platform", "android")
+            .put("words", meta.words.coerceAtLeast(0))
+            .put("chapterCount", meta.chapterCount.coerceAtLeast(0))
+            .put("at", meta.at.coerceAtLeast(0L))
+            .toString()
+        post("/api/doc/progress", body)
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
 // ---- 相册备份偏好(服务端按账号保存,重装 App 后可恢复) ----
 
 data class BackupPrefs(val dir: String, val keys: List<String>, val lastTs: Long)
@@ -59,16 +138,37 @@ internal fun LinNasProClient.playbackRecent(limit: Int = 20): List<PlaybackRecen
 }
 
 /** 媒体库列表(media3 索引):type = video/image/audio。 */
+/**
+ * 分页拉取全部文档(最多 [max] 本):用于小说书架与媒体入口藏书数,避免只显示前 500 本。
+ * 单页拉取失败会向上抛出,由调用方决定提示或降级。
+ */
+internal fun LinNasProClient.allDocs(max: Int = 5000, lib: String? = null): List<Entry> {
+    val pageSize = 500
+    val out = ArrayList<Entry>()
+    var offset = 0
+    while (out.size < max) {
+        val batch = media("doc", offset, pageSize, lib)
+        if (batch.isEmpty()) break
+        out += batch
+        if (batch.size < pageSize) break
+        offset += batch.size
+    }
+    return if (out.size > max) out.subList(0, max) else out
+}
+
 internal fun LinNasProClient.media(
     type: String,
     offset: Int = 0,
     limit: Int = 200,
     lib: String? = null,
+    sort: String = "",
 ): List<Entry> {
     val params = mutableMapOf(
         "type" to type, "offset" to offset.toString(), "limit" to limit.toString())
     // v6 #3:按库筛选(/api/media 的 lib 参数);空串/ null 表示全部库。
     if (!lib.isNullOrEmpty()) params["lib"] = lib
+    // 排序口径对齐 Web:最新(taken)/名称(name)/大小(size),空串沿用服务端默认。
+    if (sort.isNotEmpty()) params["sort"] = sort
     val text = get("/api/media", params)
     val arr = JSONArray(text)
     return (0 until arr.length()).mapNotNull { i ->
@@ -81,6 +181,96 @@ internal fun LinNasProClient.media(
             vpath = o.optString("path"),
         )
     }
+}
+
+/** 文档章节/卷:2.0.60 起服务端附带结构化字段,旧服务端缺省时保持向后兼容。 */
+data class DocChapterData(
+    val title: String,
+    val text: String,
+    val level: Int = 0,
+    val kind: String = "",
+    val volume: String = "",
+    val volumeIndex: Int = 0,
+    val number: Int = 0,
+    val startLine: Int = 0,
+    val endLine: Int = 0,
+    val confidence: Float = 0f,
+    val anomalies: List<String> = emptyList(),
+)
+
+/** 服务端 TXT 目录解析告警(低置信度 / 序号异常等),用于阅读器提示,不阻塞阅读。 */
+data class DocParseWarning(
+    val code: String = "",
+    val message: String = "",
+    val chapter: String = "",
+    val line: Int = 0,
+)
+
+data class DocReadData(
+    val name: String,
+    val format: String,
+    val size: Long,
+    val modTime: Long,
+    val supported: Boolean,
+    val reason: String,
+    val text: String,
+    val chapters: List<DocChapterData>,
+    val words: Int,
+    val warnings: List<DocParseWarning> = emptyList(),
+)
+
+private fun JSONObject.stringList(name: String): List<String> {
+    val arr = optJSONArray(name) ?: return emptyList()
+    return (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }
+}
+
+/** 读取一份文档的正文与章节(EPUB 按 spine 拆章,其余复用服务端内容抽取)。 */
+internal fun LinNasProClient.docRead(vpath: String): DocReadData {
+    // 大长篇 TXT / EPUB 的 chapters 可能有几十 MB,读超时放宽到 180 秒,避免慢速 Wi-Fi 下误报超时。
+    val o = JSONObject(get("/api/media/doc", mapOf("vpath" to vpath), readTimeoutSec = 180))
+    val chs = mutableListOf<DocChapterData>()
+    o.optJSONArray("chapters")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val c = arr.optJSONObject(i) ?: continue
+            chs += DocChapterData(
+                title = c.optString("title"),
+                text = c.optString("text"),
+                level = c.optInt("level", 0),
+                kind = c.optString("kind"),
+                volume = c.optString("volume"),
+                volumeIndex = c.optInt("volumeIndex", 0),
+                number = c.optInt("number", 0),
+                startLine = c.optInt("startLine", 0),
+                endLine = c.optInt("endLine", 0),
+                confidence = c.optDouble("confidence", 0.0).toFloat(),
+                anomalies = c.stringList("anomalies"),
+            )
+        }
+    }
+    val warns = mutableListOf<DocParseWarning>()
+    o.optJSONArray("warnings")?.let { arr ->
+        for (i in 0 until arr.length()) {
+            val w = arr.optJSONObject(i) ?: continue
+            warns += DocParseWarning(
+                code = w.optString("code"),
+                message = w.optString("message"),
+                chapter = w.optString("chapter"),
+                line = w.optInt("line", 0),
+            )
+        }
+    }
+    return DocReadData(
+        name = o.optString("name"),
+        format = o.optString("format"),
+        size = o.optLong("size"),
+        modTime = o.optLong("modTime"),
+        supported = o.optBoolean("supported"),
+        reason = o.optString("reason"),
+        text = o.optString("text"),
+        chapters = chs,
+        words = o.optInt("words"),
+        warnings = warns,
+    )
 }
 
 /** 全库文件名搜索。 */

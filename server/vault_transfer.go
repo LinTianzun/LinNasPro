@@ -38,8 +38,8 @@ func (s *Server) vaultImportOne(vmk []byte, srcAbs, destDirAbs string) (string, 
 		}
 		return dstDir, nil
 	}
-	display := s.vaultUniqueDisplay(destDirAbs, vmk, base)
-	dst := s.vaultFilePath(vmk, destDirAbs, display)
+	display, dst, release := s.reserveVaultDisplay(destDirAbs, vmk, base)
+	defer release()
 	in, oerr := os.Open(srcAbs)
 	if oerr != nil {
 		return "", oerr

@@ -48,7 +48,60 @@ export interface SubTrack {
   url: string
 }
 
-export type MediaType = 'video' | 'image' | 'audio'
+export type MediaType = 'video' | 'image' | 'audio' | 'doc'
+
+/** 文档正文读取结果(/api/media/doc?vpath=)。 */
+export interface DocChapter {
+  title: string
+  text: string
+  /** 1=卷/部标题,2=章节标题,缺失视为未分类。 */
+  level?: number
+}
+export interface DocRead {
+  name: string
+  format: string
+  size: number
+  modTime: number
+  supported: boolean
+  reason?: string
+  truncated?: boolean
+  text: string
+  chapters?: DocChapter[]
+  words: number
+}
+
+export function mediaDoc(vpath: string): Promise<DocRead> {
+  return api(`/api/media/doc?vpath=${encodeURIComponent(vpath)}`)
+}
+
+/** 文档 / 小说阅读进度(跨设备同步,按账号隔离,at 为客户端毫秒时间戳)。 */
+export interface DocProgress {
+  vpath: string
+  chapter: number
+  para: number
+  page: number
+  pct: number
+  chapterTitle?: string
+  mode?: string
+  /** 最后写入端:web 的 page 为全文页码;android 的 page/para 为章内位置,跨端按 pct 换算。 */
+  platform?: 'web' | 'android' | ''
+  words?: number
+  chapterCount?: number
+  at: number
+  updated?: number
+}
+
+export function docProgressGet(vpath: string): Promise<{ found: boolean; progress?: DocProgress }> {
+  return api(`/api/doc/progress?vpath=${encodeURIComponent(vpath)}`, { timeoutMs: 8000 })
+}
+
+export function docProgressList(): Promise<{ items: DocProgress[] }> {
+  return api('/api/doc/progress', { timeoutMs: 8000 })
+}
+
+export function docProgressSet(progress: DocProgress): Promise<{ ok: boolean; accepted: boolean; progress: DocProgress }> {
+  return api('/api/doc/progress', { method: 'POST', body: progress, timeoutMs: 8000 })
+}
 
 export interface MediaListOptions {
   lib?: string
@@ -61,6 +114,8 @@ export interface MediaListOptions {
   /** taken_time <= to(unix 秒)。 */
   to?: number
   minSizeMB?: number
+  /** 扩展名精确筛选(如 pdf / epub / md,文档库格式筛选)。 */
+  ext?: string
   offset?: number
   limit?: number
 }
@@ -101,6 +156,7 @@ export function mediaList(type: MediaType, opts: MediaListOptions = {}): Promise
   if (opts.from) p.set('from', String(opts.from))
   if (opts.to) p.set('to', String(opts.to))
   if (opts.minSizeMB) p.set('minSizeMB', String(opts.minSizeMB))
+  if (opts.ext) p.set('ext', opts.ext)
   if (opts.offset !== undefined) p.set('offset', String(opts.offset))
   if (opts.limit !== undefined) p.set('limit', String(opts.limit))
   return api(`/api/media?${p.toString()}`)
@@ -123,21 +179,21 @@ export function search(
   lib = '',
   type: SearchType = 'file',
   limit = 200,
-  opts: { sort?: SearchSort; order?: SearchOrder } = {},
+  opts: { sort?: SearchSort; order?: SearchOrder; signal?: AbortSignal } = {},
 ): Promise<IndexHit[]> {
   const p = new URLSearchParams({ q, type })
   if (lib) p.set('lib', lib)
   if (limit) p.set('limit', String(limit))
   if (opts.sort) p.set('sort', opts.sort)
   if (opts.order) p.set('order', opts.order)
-  return api(`/api/search?${p.toString()}`)
+  return api(`/api/search?${p.toString()}`, { signal: opts.signal })
 }
 
-export function searchContent(q: string, lib = '', limit = 50): Promise<ContentSearchResp> {
+export function searchContent(q: string, lib = '', limit = 50, signal?: AbortSignal): Promise<ContentSearchResp> {
   const p = new URLSearchParams({ q })
   if (lib) p.set('lib', lib)
   if (limit) p.set('limit', String(limit))
-  return api(`/api/search/content?${p.toString()}`)
+  return api(`/api/search/content?${p.toString()}`, { signal })
 }
 
 export function playbackGet(vpath: string): Promise<PlaybackInfo> {

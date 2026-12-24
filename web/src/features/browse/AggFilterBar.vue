@@ -175,7 +175,7 @@ function pickKind(k: AggFilterKind): void {
 .agfilter__kind.on {
   color: var(--l-primary);
   background: var(--l-primary); /* fallback */
-  background: color-mix(in srgb, var(--l-primary) 13%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 13%, transparent);
   font-weight: 600;
 }
 .agfilter__search { flex: 0 1 200px; width: 200px; min-width: 120px; }
@@ -217,7 +217,7 @@ function pickKind(k: AggFilterKind): void {
   color: var(--l-primary);
   background: var(--l-surface);
   outline: var(--stroke) solid rgb(15 23 42 / 0.10);
-  outline: var(--stroke) solid color-mix(in srgb, var(--l-ink) 12%, transparent);
+  outline: var(--stroke);  outline: var(--stroke) solid color-mix(in srgb, var(--l-ink) 12%, transparent);
   outline-offset: -1px;
 }
 @media (max-width: 720px) {

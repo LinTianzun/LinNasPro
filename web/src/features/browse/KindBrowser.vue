@@ -124,7 +124,7 @@ const thumbW = computed(() => (props.mode === 'grid' ? 320 : 96))
   display: flex; align-items: center; justify-content: center;
   width: 34px; height: 34px; border-radius: var(--radius-sm);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
   color: var(--l-primary);
 }
 .tvrow__thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -155,15 +155,15 @@ const thumbW = computed(() => (props.mode === 'grid' ? 320 : 96))
 .tv__list--grid .tvrow:last-child { border-bottom: var(--stroke) solid var(--l-outline); }
 .tv__list--grid .tvrow:hover {
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
   box-shadow: var(--sh-ink-wide);
   transform: translateY(-1px);
 }
 .tv__list--grid .tvrow.is-cur {
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 58%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 58%, var(--l-outline));
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
 }
 .tv__list--grid .tvrow__thumb {
   width: 100%; height: auto; aspect-ratio: 16 / 10; border-radius: 0;

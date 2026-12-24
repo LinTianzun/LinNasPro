@@ -164,7 +164,7 @@ const whereText = computed(() => props.dir || '—')
   border-radius: var(--radius-md);
   color: var(--l-primary);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
 }
 .vrd__icon--primary { color: var(--l-text-dim); background: var(--l-surface-high); }
 .vrd__hero-main { flex: 1; min-width: 0; }

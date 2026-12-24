@@ -337,7 +337,7 @@ defineExpose({ reload: load })
   height: 26px;
   border-radius: var(--radius-sm);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
   color: var(--l-primary);
 }
 .librule__name {
@@ -427,7 +427,7 @@ defineExpose({ reload: load })
 }
 .librule__chip-x:hover {
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-text) 8%, transparent);
+  background: var(--l-text);  background: color-mix(in srgb, var(--l-text) 8%, transparent);
   color: var(--l-text);
 }
 .librule__empty {

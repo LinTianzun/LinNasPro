@@ -97,6 +97,8 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
 
     internal fun VaultActivity.loadList() {
         val token = vt ?: return
+        vaultSearchSeq++
+        ui.searching = false
         // 根层总览:不拉目录条目,改拉存储库卡片。
         if (ui.overview) {
             loadRoots(token)
@@ -180,6 +182,8 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
                     thumbUrl = thumb,
                     // 只在合并根层展示库名小标签,进入某库内部后不再重复。
                     libName = if (vaultPath.isBlank() && e.libName.isNotBlank()) e.libName else null,
+                    modTime = e.modTime,
+                    size = e.size,
                 )
             }
             val isEmpty = entries.isEmpty() && vaultPath.isBlank()
@@ -236,6 +240,10 @@ internal fun vaultEntryRel(dir: String, e: VaultEntry): String = when {
     }
 
     internal fun VaultActivity.syncActiveVaultTasks(token: String) {
+        // 频繁切换目录时 5 秒内复用上次结果,避免每个目录都额外打一次任务接口。
+        val now = System.currentTimeMillis()
+        if (now - vaultTasksSyncedAt in 0 until 5000) return
+        vaultTasksSyncedAt = now
         lifecycleScope.launch {
             val resp = try {
                 withContext(Dispatchers.IO) { client.vaultTasks(token) }

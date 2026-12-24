@@ -369,7 +369,7 @@ async function save() {
   display: grid;
   place-items: center;
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface) 70%, transparent);
+  background: var(--l-surface);  background: color-mix(in srgb, var(--l-surface) 70%, transparent);
 }
 .cm__meta {
   flex: 1;
@@ -435,7 +435,7 @@ async function save() {
 /* 被拖起的行:虚描边 + 轻微抬起(其它行的让位由 FLIP 动画负责)。 */
 .cm__row--drag {
   border-color: var(--l-primary);
-  border-color: color-mix(in srgb, var(--l-primary) 70%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 70%, var(--l-outline));
   background: var(--l-surface-high);
   outline: 1px dashed var(--l-primary);
   outline-offset: -1px;

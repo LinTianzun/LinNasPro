@@ -249,7 +249,7 @@
 .combo__cat.on {
   color: var(--l-primary);
   background: var(--l-primary); /* fallback */
-  background: color-mix(in srgb, var(--l-primary) 13%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 13%, transparent);
   font-weight: 600;
 }
 /* 输入框与按钮同高,避免一条工具条里出现 44px 与 32px 两种控件。 */
@@ -290,7 +290,7 @@
   display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
   padding: 6px var(--sp-3);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
   border-bottom: var(--stroke) solid var(--l-outline);
 }
 .combo__group-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--l-text); white-space: nowrap; }
@@ -304,7 +304,7 @@
 .combo__sections--unified > .combo__flat > .combo__flat-head {
   padding: 6px var(--sp-3);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
   border-bottom: var(--stroke) solid var(--l-outline);
 }
 .combo__sections--unified > .combo__flat > .combo__body { border: 0; border-radius: 0; background: transparent; }
@@ -346,9 +346,9 @@
 /* 选中:12% 主色底 + 1px 主色内描边 + 左侧 3px 主色条,松手后仍然显眼。 */
 .crow--sel {
   background: var(--l-surface-high); /* fallback */
-  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
   box-shadow: inset 3px 0 0 var(--l-primary);
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 75%, transparent);
+  box-shadow: none; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 75%, transparent);
 }
 .crow--sel .crow__nm { color: var(--l-primary); font-weight: var(--fw-semibold); }
 /* 被拖起的源卡片:轻微放大 + 抬升阴影 + 半透明 + 虚描边,和「让位中的其它条目」区分开。
@@ -361,7 +361,7 @@
   outline: 1px dashed var(--l-primary);
   outline-offset: -1px;
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
   box-shadow: var(--sh-ink-3);
   transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease),
     box-shadow var(--dur) var(--ease);
@@ -371,9 +371,9 @@
 /* 当前在媒体库播放/查看的条目:左侧主色竖条 + 名称着色,扁平无阴影。 */
 .crow--current {
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
   box-shadow: inset 3px 0 0 var(--l-primary);
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 80%, transparent);
+  box-shadow: none; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 80%, transparent);
 }
 .crow--current .crow__nm { color: var(--l-primary); font-weight: var(--fw-semibold); }
 .combo__body--grid .crow--current { box-shadow: inset 0 3px 0 var(--l-primary); box-shadow: inset 0 3px 0 color-mix(in srgb, var(--l-primary) 80%, transparent); }
@@ -399,7 +399,7 @@
 .combo__body--grid .crow__meta { width: 100%; }
 .combo__body--grid .crow:not(.crow--sel):not(.crow--current):hover {
   border-color: var(--l-primary);
-  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
   box-shadow: var(--sh-2);
   transform: translateY(-1px);
 }
@@ -411,7 +411,7 @@
   outline: 2px solid var(--l-primary);
   outline-offset: -2px;
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
 }
 .combo__body--grid .crow--sel .crow__nm { color: var(--l-primary); font-weight: var(--fw-semibold); }
 .combo__body--grid .crow__ic { width: 36px; height: 36px; }
@@ -427,11 +427,31 @@
 .combo__body--grid .crow:hover .crow__check,
 .combo__body--grid .crow:focus-within .crow__check,
 .combo__body--grid .crow--sel .crow__check { opacity: 1; visibility: visible; }
-.combo__body--grid .crow__rm {
-  position: absolute; top: 10px; left: 10px; right: auto; bottom: auto; z-index: 2; height: 26px; padding: 0 10px;
+.combo__body--grid .crow__mv {
+  position: absolute; top: 10px; left: 10px; z-index: 2; height: 26px; padding: 0 8px;
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
   background: var(--l-surface); font-size: var(--fs-xs);
 }
+.combo__body--grid .crow__rm {
+  position: absolute; top: 10px; left: 62px; right: auto; bottom: auto; z-index: 2; height: 26px; padding: 0 10px;
+  border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-pill);
+  background: var(--l-surface); font-size: var(--fs-xs);
+}
+.crow__mv {
+  flex: none;
+  height: 28px;
+  min-height: 0;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--l-primary);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.crow:hover .crow__mv,
+.crow__mv:focus-visible { opacity: 1; }
+@media (hover: none) { .crow__mv { opacity: 1; } }
 .crow__check {
   display: inline-flex;
   flex: none;
@@ -485,7 +505,7 @@
 .crow__rm:hover {
   color: var(--l-danger);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-danger) 10%, var(--l-surface));
+  background: var(--l-danger);  background: color-mix(in srgb, var(--l-danger) 10%, var(--l-surface));
 }
 /* embedded 页内目录:返回上级 / 返回合集 + 当前路径,扁平无阴影 */
 .combo__dirhead {

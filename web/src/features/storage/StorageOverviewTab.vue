@@ -22,7 +22,7 @@ import {
 import { useAppStore } from '@/stores/app'
 import { toast } from '@/stores/toast'
 import { fmtSize, fmtTime, fmtInt } from '@/lib/format'
-import { fmtSpeed } from '@/lib/speedmeter'
+import StorageHeroCharts from './StorageHeroCharts.vue'
 import { formatAgo, libHealth } from '@/lib/storageHealth'
 import { buildStorageActions } from '@/lib/storageActions'
 import type { StorageAction } from '@/lib/storageActions'
@@ -59,6 +59,29 @@ const dups = ref<st.DupStatus | null>(null)
 // ---- 概览 / 存储库管理 ----
 const libOverview = ref<st.OverviewResp | null>(null)
 const libsLoading = ref(false)
+/** 概览最近一次采样时间,给驾驶舱顶栏显示「实时」状态。 */
+const heroUpdated = ref('')
+const refreshingIndex = ref(false)
+let indexPollTimer: number | undefined
+function stampHero() {
+  heroUpdated.value = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+}
+async function refreshIndex() {
+  if (refreshingIndex.value) return
+  refreshingIndex.value = true
+  try {
+    await st.indexRefresh()
+    toast('已提交索引刷新任务', 'ok')
+    if (indexPollTimer !== undefined) window.clearTimeout(indexPollTimer)
+    indexPollTimer = window.setTimeout(() => {
+      indexPollTimer = undefined
+      void load()
+    }, 1500)
+  } catch (e) {
+    refreshingIndex.value = false
+    toast(e instanceof Error ? e.message : '刷新索引失败', 'err')
+  }
+}
 /** 概览整块读取失败的原因:一条数据都没读到时给整块错误态,刷新失败时给内联提示(N-19)。 */
 const loadError = ref('')
 
@@ -117,6 +140,8 @@ async function load() {
   loadError.value = ''
   try {
     libOverview.value = await st.overview()
+    refreshingIndex.value = false
+    stampHero()
     stvSample()
     if (app.libs.length === 0) await app.refreshLibs()
     try {
@@ -476,43 +501,11 @@ async function poll() {
   if (!active.value || document.visibilityState !== 'visible') return
   try {
     libOverview.value = await st.overview()
+    stampHero()
     stvSample(true)
   } catch {
     /* 单次采样失败忽略,下一次继续 */
   }
-}
-
-/** SVG viewBox — 折线图 100×40 网格, preserveAspectRatio none 撑满容器 */
-const sparkViewBox = '0 0 100 40'
-
-/** 折线 path — 把 0..max 映射到 0-40(Y 轴翻转,上方=高值) */
-function sparkLine(arr: number[], max = 100): string {
-  if (arr.length < 2) return ''
-  const w = 100
-  const h = 40
-  const step = w / (arr.length - 1)
-  const top = Math.max(1, max)
-  return arr
-    .map(
-      (v, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)},${(h - (v / top) * h).toFixed(1)}`
-    )
-    .join(' ')
-}
-
-/** 面积 path — 折线 + 下底线闭合 */
-function sparkArea(arr: number[], max = 100): string {
-  if (arr.length < 2) return ''
-  const w = 100
-  const h = 40
-  const step = w / (arr.length - 1)
-  const top = Math.max(1, max)
-  let d = arr
-    .map(
-      (v, i) => `${i === 0 ? 'M' : 'L'}${(i * step).toFixed(1)},${(h - (v / top) * h).toFixed(1)}`
-    )
-    .join(' ')
-  d += ` L${w},${h} L0,${h} Z`
-  return d
 }
 
 /** 网络折线的动态上限:至少 1 KB/s,跟随窗口内峰值,避免小流量被压成直线。 */
@@ -541,12 +534,33 @@ async function reloadStale() {
 
 onBeforeUnmount(() => {
   /* 轮询定时器由主视图统一管理 */
+  if (indexPollTimer !== undefined) {
+    window.clearTimeout(indexPollTimer)
+    indexPollTimer = undefined
+  }
 })
 onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
 </script>
 
 <template>
   <section class="stv__hero" data-testid="storage-hero">
+    <!-- 驾驶舱顶栏:实时状态 + 快速跳转 -->
+    <div class="stv__hero-top">
+      <div class="stv__hero-heading">
+        <span class="stv__hero-live"><i />存储驾驶舱</span>
+        <span class="stv__hero-updated"
+          >实时采样 · 最近更新 {{ heroUpdated || '刚刚' }}</span
+        >
+      </div>
+      <div class="stv__hero-links">
+        <LnBtn variant="ghost" size="sm" icon="chart" @click="emit('switch-tab', '趋势')"
+          >容量趋势</LnBtn
+        >
+        <LnBtn variant="ghost" size="sm" icon="refresh" :loading="libsLoading" @click="load"
+          >刷新</LnBtn
+        >
+      </div>
+    </div>
     <!-- 3 张实时指标卡:环形仪表 + 明细行 -->
     <div class="stv__hero-cards">
       <!-- CPU -->
@@ -612,7 +626,15 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
         </div>
       </div>
       <!-- 存储空间 -->
-      <div class="stv__hero-card">
+      <div
+        class="stv__hero-card stv__hero-card--link"
+        role="button"
+        tabindex="0"
+        title="查看容量趋势"
+        @click="emit('switch-tab', '趋势')"
+        @keydown.enter="emit('switch-tab', '趋势')"
+        @keydown.space.prevent="emit('switch-tab', '趋势')"
+      >
         <div class="stv__hero-ring" :style="ringColor('net', overviewUsedPct)">
           <span class="stv__hero-ring-inner">{{ overviewUsedPct }}%</span>
         </div>
@@ -639,122 +661,50 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
       </div>
     </div>
 
-    <!-- 3 张趋势卡:当前值 + 实时折线;采样不足 3 点时改显示「采样中」占位,避免纯空框 -->
-    <div class="stv__hero-charts">
-      <div class="stv__hero-spark">
-        <div class="stv__hero-spark-title">
-          <span>进程 CPU · 最近 {{ stvCpuHist.length }} 次采样</span>
-          <span class="stv__chart-val"
-            ><i class="stv__chart-dot" style="background: #3b82f6" />{{
-              (libOverview?.system?.cpuPct ?? 0).toFixed(1)
-            }}%</span
-          >
-        </div>
-        <div v-if="!stvChartsReady" class="stv__chart-wait" data-testid="chart-placeholder">
-          <span class="stv__skeleton stv__chart-wait-bar" />
-          <span class="stv__skeleton stv__chart-wait-bar stv__chart-wait-bar--short" />
-          <span class="stv__chart-wait-tip">采样中，约 10 秒后出图</span>
-        </div>
-        <svg v-else :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
-          <defs>
-            <linearGradient id="sparkCpu" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.35" />
-              <stop offset="100%" stop-color="#3b82f6" stop-opacity="0" />
-            </linearGradient>
-          </defs>
-          <path :d="sparkArea(stvCpuHist)" fill="url(#sparkCpu)" />
-          <path
-            :d="sparkLine(stvCpuHist)"
-            fill="none"
-            stroke="#3b82f6"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </div>
-      <div class="stv__hero-spark">
-        <div class="stv__hero-spark-title">
-          <span>进程堆占用 · 最近 {{ stvMemHist.length }} 次采样</span>
-          <span class="stv__chart-val"
-            ><i class="stv__chart-dot" style="background: #a78bfa" />{{
-              (libOverview?.system?.memPct ?? 0).toFixed(1)
-            }}%</span
-          >
-        </div>
-        <div v-if="!stvChartsReady" class="stv__chart-wait" data-testid="chart-placeholder">
-          <span class="stv__skeleton stv__chart-wait-bar" />
-          <span class="stv__skeleton stv__chart-wait-bar stv__chart-wait-bar--short" />
-          <span class="stv__chart-wait-tip">采样中，约 10 秒后出图</span>
-        </div>
-        <svg v-else :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
-          <defs>
-            <linearGradient id="sparkMem" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.35" />
-              <stop offset="100%" stop-color="#a78bfa" stop-opacity="0" />
-            </linearGradient>
-          </defs>
-          <path :d="sparkArea(stvMemHist)" fill="url(#sparkMem)" />
-          <path
-            :d="sparkLine(stvMemHist)"
-            fill="none"
-            stroke="#a78bfa"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </div>
-      <div class="stv__hero-spark">
-        <div class="stv__hero-spark-title">
-          <span>网络传输 · 最近 {{ stvUpHist.length }} 次采样</span>
-          <span class="stv__legend">
-            <span><i style="background: #22c55e" />上 {{ fmtSpeed(stvUpBps) }}</span>
-            <span><i style="background: #f97316" />下 {{ fmtSpeed(stvDownBps) }}</span>
-          </span>
-        </div>
-        <div v-if="!stvChartsReady" class="stv__chart-wait" data-testid="chart-placeholder">
-          <span class="stv__skeleton stv__chart-wait-bar" />
-          <span class="stv__skeleton stv__chart-wait-bar stv__chart-wait-bar--short" />
-          <span class="stv__chart-wait-tip">采样中，约 10 秒后出图</span>
-        </div>
-        <svg v-else :viewBox="sparkViewBox" preserveAspectRatio="none" class="stv__hero-spark-svg">
-          <path :d="sparkArea(stvUpHist, stvNetMax)" fill="#22c55e" fill-opacity="0.18" />
-          <path
-            :d="sparkLine(stvUpHist, stvNetMax)"
-            fill="none"
-            stroke="#22c55e"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-          <path :d="sparkArea(stvDnHist, stvNetMax)" fill="#f97316" fill-opacity="0.18" />
-          <path
-            :d="sparkLine(stvDnHist, stvNetMax)"
-            fill="none"
-            stroke="#f97316"
-            stroke-width="1.6"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      </div>
-    </div>
+    <!-- 3 张趋势卡:当前值 + 实时折线 -->
+    <StorageHeroCharts
+      :cpu="stvCpuHist"
+      :mem="stvMemHist"
+      :up="stvUpHist"
+      :dn="stvDnHist"
+      :cpu-pct="libOverview?.system?.cpuPct ?? 0"
+      :mem-pct="libOverview?.system?.memPct ?? 0"
+      :up-bps="stvUpBps"
+      :down-bps="stvDownBps"
+      :net-max="stvNetMax"
+      :ready="stvChartsReady"
+    />
   </section>
 
   <!-- hero 下方的管理面汇总:容量明细(已用/总容量/可用/文件数)已在上方面板内,这里只放不重复的指标 -->
   <div v-if="libOverview" class="stv__stats">
     <div class="stv__stat" data-testid="storage-stat">
-      <span>存储库</span><strong>{{ libCards.length }} 个</strong>
+      <span class="stv__stat-ic"><LnIcon name="server" :size="16" /></span>
+      <div class="stv__stat-tx"><span>存储库</span><strong>{{ libCards.length }} 个</strong></div>
     </div>
     <div class="stv__stat">
-      <span>最近扫描</span><strong>{{ indexScanLabel }}</strong>
+      <span class="stv__stat-ic stv__stat-ic--mint"
+        ><LnIcon name="refresh" :size="16"
+      /></span>
+      <div class="stv__stat-tx">
+        <span>最近扫描</span><strong>{{ indexScanLabel }}</strong>
+      </div>
     </div>
     <div class="stv__stat">
-      <span>分享链接</span><strong>{{ libOverview?.shares?.count ?? 0 }} 条</strong>
+      <span class="stv__stat-ic stv__stat-ic--amber"
+        ><LnIcon name="link" :size="16"
+      /></span>
+      <div class="stv__stat-tx">
+        <span>分享链接</span><strong>{{ libOverview?.shares?.count ?? 0 }} 条</strong>
+      </div>
     </div>
     <div class="stv__stat">
-      <span>已登记设备</span><strong>{{ libOverview?.devices?.count ?? 0 }} 台</strong>
+      <span class="stv__stat-ic stv__stat-ic--violet"
+        ><LnIcon name="smartphone" :size="16"
+      /></span>
+      <div class="stv__stat-tx">
+        <span>已登记设备</span><strong>{{ libOverview?.devices?.count ?? 0 }} 台</strong>
+      </div>
     </div>
   </div>
 
@@ -780,6 +730,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
           <strong>{{ a.title }}</strong>
           <small>{{ a.hint }}</small>
         </span>
+        <LnIcon name="chevron-right" :size="15" class="stv__action-arrow" />
       </button>
     </div>
     <div v-else class="stv__good">
@@ -807,7 +758,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
     </div>
     <div v-else-if="staleItems.length" class="stv__stale">
       <button
-        v-for="it in staleItems.slice(0, 6)"
+        v-for="it in staleItems.slice(0, 12)"
         :key="it.path"
         class="stv__stalecard"
         type="button"
@@ -862,48 +813,65 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
     <LnBtn variant="primary" icon="plus" @click="openAddLib">添加存储库</LnBtn>
   </LnEmptyState>
   <div v-else class="stv__libgrid">
-    <LnCard v-for="l in libCards" :key="l.id" class="stv__libcard" interactive>
+    <LnCard
+      v-for="l in libCards"
+      :key="l.id"
+      class="stv__libcard"
+      :class="{ 'stv__libcard--off': l.offline }"
+      interactive
+    >
       <div class="stv__libcard-top">
         <span class="stv__libcover"><LnIcon name="drive" :size="22" /></span>
         <div class="stv__libtitles">
-          <strong>{{ l.name }}</strong>
+          <div class="stv__libname-row">
+            <strong :title="l.name">{{ l.name }}</strong>
+            <span
+              class="stv__pill"
+              :class="`stv__pill--${l.health.level}`"
+              :title="l.health.reasons.join(' · ') || '运行正常'"
+              >{{ l.health.label }}</span
+            >
+            <span class="stv__pill" :class="l.enabled ? 'stv__pill--ok' : 'stv__pill--idle'">{{
+              l.enabled ? '运行中' : '已停用'
+            }}</span>
+          </div>
           <span :title="l.path">{{ l.path }}</span>
         </div>
-        <span
-          class="stv__pill"
-          :class="`stv__pill--${l.health.level}`"
-          :title="l.health.reasons.join(' · ') || '运行正常'"
-          >{{ l.health.label }}</span
-        >
-        <span class="stv__pill" :class="l.enabled ? 'stv__pill--ok' : 'stv__pill--idle'">{{
-          l.enabled ? '运行中' : '已停用'
-        }}</span>
       </div>
-      <div class="stv__libbar">
-        <div
-          class="stv__libfill"
-          :class="{ 'stv__libfill--warn': l.usedPct >= 90, 'stv__libfill--off': l.offline }"
-          :style="{ width: `${l.offline ? 100 : l.usedPct}%` }"
-        />
+      <div class="stv__libusage">
+        <div class="stv__libbar">
+          <div
+            class="stv__libfill"
+            :class="{ 'stv__libfill--warn': l.usedPct >= 90, 'stv__libfill--off': l.offline }"
+            :style="{ width: `${l.offline ? 100 : l.usedPct}%` }"
+          />
+        </div>
+        <div class="stv__libmeta">
+          <span v-if="l.offline" class="stv__liboffline">路径不可访问</span>
+          <template v-else>
+            <span>已用 <b>{{ l.usedPct }}%</b></span>
+            <span
+              >{{ fmtSize(libTotalBytes(l) - libFreeBytes(l)) }} /
+              {{ fmtSize(libTotalBytes(l)) }}</span
+            >
+          </template>
+        </div>
       </div>
-      <div class="stv__libmeta">
-        <span v-if="l.offline">路径不可访问</span>
-        <template v-else>
-          <span>已用 {{ l.usedPct }}%</span>
-          <span
-            >{{ fmtSize(libTotalBytes(l) - libFreeBytes(l)) }} /
-            {{ fmtSize(libTotalBytes(l)) }}</span
-          >
-        </template>
+      <div class="stv__libfacts">
+        <div class="stv__libfact">
+          <span>{{ l.offline ? '索引记录' : '剩余空间' }}</span>
+          <b :class="{ 'stv__libfact--low': !l.offline && l.freePct <= 10 }">{{
+            fmtSize(l.offline ? l.bytes : l.freeBytes)
+          }}</b>
+          <small>{{ l.offline ? `${fmtInt(l.files)} 个文件` : `可用 ${l.freePct}%` }}</small>
+        </div>
+        <div class="stv__libfact">
+          <span>文件占用</span>
+          <b>{{ fmtSize(l.bytes) }}</b>
+          <small>{{ fmtInt(l.files) }} 个文件</small>
+        </div>
       </div>
-      <p class="stv__libfiles">
-        <template v-if="l.offline"
-          >索引记录 {{ fmtInt(l.files) }} 文件 · {{ fmtSize(l.bytes) }}</template
-        >
-        <template v-else
-          >剩余 {{ fmtSize(l.freeBytes) }} ({{ l.freePct }}%) · {{ fmtInt(l.files) }} 文件 ·
-          {{ fmtSize(l.bytes) }}</template
-        >
+      <div class="stv__libtags">
         <span v-if="l.mediaType" class="stv__pill stv__pill--idle">{{ l.mediaType }}</span>
         <span v-if="l.offline" class="stv__pill stv__pill--bad">离线</span>
         <span v-if="l.readOnly" class="stv__pill stv__pill--idle">只读</span>
@@ -913,22 +881,24 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
           :title="`可用空间低于 ${l.warnPct}% 告警、低于 ${l.criticalPct}% 严重`"
           >阈值 {{ l.warnPct }}% / {{ l.criticalPct }}%</span
         >
-      </p>
-      <p class="stv__libscan">索引扫描:{{ indexScanAgo }}</p>
-      <div class="stv__libops">
-        <LnBtn variant="tonal" size="sm" icon="folder" @click="router.push(`/browse?lib=${l.id}`)"
-          >浏览</LnBtn
-        >
-        <LnMenu
-          :open="libMenuId === l.id"
-          :items="libMenuItems()"
-          @update:open="libMenuId = $event ? l.id : ''"
-          @select="onLibMenu(l, $event)"
-        >
-          <button class="stv__op" type="button" title="更多操作">
-            <LnIcon name="more" :size="16" />
-          </button>
-        </LnMenu>
+      </div>
+      <div class="stv__libfoot">
+        <span class="stv__libscan"><i class="stv__libscan-dot" />索引扫描:{{ indexScanAgo }}</span>
+        <div class="stv__libops">
+          <LnBtn variant="tonal" size="sm" icon="folder" @click="router.push(`/browse?lib=${l.id}`)"
+            >浏览</LnBtn
+          >
+          <LnMenu
+            :open="libMenuId === l.id"
+            :items="libMenuItems()"
+            @update:open="libMenuId = $event ? l.id : ''"
+            @select="onLibMenu(l, $event)"
+          >
+            <button class="stv__op" type="button" title="更多操作">
+              <LnIcon name="more" :size="16" />
+            </button>
+          </LnMenu>
+        </div>
       </div>
     </LnCard>
     <button class="stv__libadd" type="button" @click="openAddLib">
@@ -973,6 +943,13 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
             >按类型</LnChip
           >
         </div>
+      </div>
+      <div v-if="breakRows.length" class="stv__brk-bar" aria-hidden="true">
+        <i
+          v-for="k in breakRows.filter((r) => r.depth === 0)"
+          :key="`bar-${k.key}`"
+          :style="{ width: `${Math.max(2, k.pct)}%`, background: k.color }"
+        />
       </div>
       <div v-if="breakdownLoading || (libsLoading && !breakdown)" class="stv__skeleton-list">
         <span v-for="n in 4" :key="n" class="stv__skeleton stv__skeleton--row" />
@@ -1028,6 +1005,16 @@ onMounted(() => emit('api-ready', { load, onFilterChange, reloadStale, poll }))
           >最近扫描 {{ fmtTime(overviewIndex.lastScan) }}</template
         >
         <template v-else>尚未完成扫描</template>
+        <LnBtn
+          v-if="overviewIndex && !overviewIndex.scanning"
+          size="sm"
+          variant="ghost"
+          class="stv__idx-btn"
+          :loading="refreshingIndex"
+          data-testid="storage-index-refresh"
+          @click="refreshIndex"
+          >立即扫描</LnBtn
+        >
       </p>
     </LnCard>
 

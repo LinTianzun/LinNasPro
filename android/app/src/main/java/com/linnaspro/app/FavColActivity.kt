@@ -640,6 +640,14 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
             )
             return
         }
+        if (items.isEmpty()) {
+            EmptyStateCard(
+                EmptyKind.Files,
+                stringResource(R.string.favcol_no_match),
+                stringResource(R.string.favcol_no_match_hint),
+            )
+            return
+        }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
@@ -649,7 +657,8 @@ class FavColActivity : androidx.appcompat.app.AppCompatActivity() {
                 FavoriteRow(
                     FavoritesStore.Ref(item.vpath, item.name, item.isDir),
                     onClick = { openFavoriteItem(item) },
-                    onLong = { removeFromFolder(f, item) },
+                    // 长按与行尾「⋯」一致先出动作单,避免误触直接把条目移出收藏夹。
+                    onLong = { folderItemActions(f, item) },
                     onMore = { folderItemActions(f, item) },
                 )
             }

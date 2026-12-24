@@ -44,7 +44,7 @@ defineEmits<{ retry: [] }>()
   border-radius: var(--radius-md);
   color: var(--l-danger);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-danger) 12%, transparent);
+  background: var(--l-danger);  background: color-mix(in srgb, var(--l-danger) 12%, transparent);
 }
 .errstate__title {
   font-size: var(--fs-md);

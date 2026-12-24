@@ -250,6 +250,27 @@ func (m *vaultTaskManager) get(id string) *vaultTask {
 	return nil
 }
 
+// remove 删除一条已经结束(完成/失败)的保险箱任务记录并落盘。
+// 进行中/暂停的任务不允许删除,避免后台协程继续持有已被删掉的条目。
+func (m *vaultTaskManager) remove(id string) bool {
+	m.mu.Lock()
+	idx := -1
+	for i, t := range m.tasks {
+		if t.ID == id && (t.State == vaultTaskDone || t.State == vaultTaskFailed) {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		m.mu.Unlock()
+		return false
+	}
+	m.tasks = append(m.tasks[:idx], m.tasks[idx+1:]...)
+	m.saveLocked(true)
+	m.mu.Unlock()
+	return true
+}
+
 // vaultTaskAsUnifiedTask 把保险箱任务映射成统一任务中心的 Task 结构,
 // 让 /api/tasks/get?id=vt… 也能被任务中心展示(前端无需知道保险箱令牌)。
 func vaultTaskAsUnifiedTask(t *vaultTask) *Task {

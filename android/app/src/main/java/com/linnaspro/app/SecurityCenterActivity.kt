@@ -53,7 +53,6 @@ class SecurityCenterActivity : ComponentActivity() {
         val admin = ServerConfig.sessionRole == "admin"
         val rows = securityRows(admin)
         val subtitle = getString(R.string.security_sub)
-        load()
         setContent {
             LinNasTheme {
                 val lin = LocalLinNasColors.current
@@ -81,6 +80,12 @@ class SecurityCenterActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** 每次回到安全中心都刷新摘要:从会话 / 设备 / 告警页返回后计数与未读数不再过期。 */
+    override fun onResume() {
+        super.onResume()
+        load()
     }
 
     /**

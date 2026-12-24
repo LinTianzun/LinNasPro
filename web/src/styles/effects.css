@@ -24,7 +24,7 @@ input[type='checkbox']:not([data-native]) {
 }
 input[type='checkbox']:not([data-native]):hover {
   border-color: var(--l-primary);
-  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
 }
 input[type='checkbox']:not([data-native])::after {
   content: '';

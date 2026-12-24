@@ -458,6 +458,23 @@ func (m *taskManager) resetSpeedLocked(id string) {
 	delete(m.speed, id)
 }
 
+// setTitle 更新任务标题(如设备改名后同步备份任务名),仅标题变化时落盘。
+func (m *taskManager) setTitle(owner, id, title string) {
+	if title == "" {
+		return
+	}
+	m.mu.Lock()
+	t, ok := m.tasks[id]
+	if !ok || t.Owner != owner || t.Title == title {
+		m.mu.Unlock()
+		return
+	}
+	t.Title = title
+	t.UpdatedAt = time.Now().Unix()
+	m.saveLocked(true)
+	m.mu.Unlock()
+}
+
 // setMeta 更新任务 meta(如 zip 完成后回填下载 url)并强制落盘广播。
 func (m *taskManager) setMeta(owner, id string, meta json.RawMessage) {
 	m.mu.Lock()
@@ -567,6 +584,11 @@ func (s *Server) handleTaskList(w http.ResponseWriter, r *http.Request) {
 	owner := playbackUserKey(r)
 	kind := TaskKind(r.URL.Query().Get("kind"))
 	tasks := s.tasks.snapshot(owner, kind)
+	for _, t := range tasks {
+		if t.Kind == TaskKindPhotoBackup {
+			t.Title = s.backupDisplayName(t.Owner, t.DeviceID, t.Title)
+		}
+	}
 	out := s.filterOutHiddenTasks(tasks)
 	// 保险箱导入/导出不在统一任务表里:投影一份,手机端传输中心与首页才看得到
 	// Web 端「移入保险箱」的进度。
@@ -585,6 +607,9 @@ func (s *Server) handleTaskGet(w http.ResponseWriter, r *http.Request) {
 	owner := playbackUserKey(r)
 	id := r.URL.Query().Get("id")
 	t := s.tasks.get(owner, id)
+	if t != nil && t.Kind == TaskKindPhotoBackup {
+		t.Title = s.backupDisplayName(t.Owner, t.DeviceID, t.Title)
+	}
 	if t == nil && strings.HasPrefix(id, "vt") {
 		// 保险箱导入/导出任务不在统一任务表里:从保险箱任务管理器映射出来,
 		// 让任务中心也能展示 Web 端「移入保险箱」的进度。
@@ -610,6 +635,21 @@ func (s *Server) handleTaskPause(w http.ResponseWriter, r *http.Request) {
 	owner := playbackUserKey(r)
 	t, ok := s.taskOwned(owner, r.URL.Query().Get("id"))
 	if !ok {
+		id := r.URL.Query().Get("id")
+		if strings.HasPrefix(id, "vt") && s.vaultTasks != nil {
+			if vt := s.vaultTasks.get(id); vt != nil {
+				if vt.State != vaultTaskRunning && vt.State != vaultTaskPending {
+					writeErr(w, http.StatusConflict, "当前状态不可暂停: "+vt.State)
+					return
+				}
+				if s.vaultTasks.pause(id) {
+					writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+					return
+				}
+				writeErr(w, http.StatusConflict, "无法暂停该任务")
+				return
+			}
+		}
 		writeErr(w, http.StatusNotFound, "任务不存在")
 		return
 	}
@@ -630,6 +670,21 @@ func (s *Server) handleTaskResume(w http.ResponseWriter, r *http.Request) {
 	owner := playbackUserKey(r)
 	t, ok := s.taskOwned(owner, r.URL.Query().Get("id"))
 	if !ok {
+		id := r.URL.Query().Get("id")
+		if strings.HasPrefix(id, "vt") && s.vaultTasks != nil {
+			if vt := s.vaultTasks.get(id); vt != nil {
+				if vt.State == vaultTaskFailed {
+					writeErr(w, http.StatusConflict, "保险箱任务失败后不支持直接重试，请重新发起")
+					return
+				}
+				if s.vaultTasks.resume(id) {
+					writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+					return
+				}
+				writeErr(w, http.StatusConflict, "当前状态不可恢复: "+vt.State)
+				return
+			}
+		}
 		writeErr(w, http.StatusNotFound, "任务不存在")
 		return
 	}
@@ -650,6 +705,17 @@ func (s *Server) handleTaskCancel(w http.ResponseWriter, r *http.Request) {
 	owner := playbackUserKey(r)
 	t, ok := s.taskOwned(owner, r.URL.Query().Get("id"))
 	if !ok {
+		id := r.URL.Query().Get("id")
+		if strings.HasPrefix(id, "vt") && s.vaultTasks != nil {
+			if vt := s.vaultTasks.get(id); vt != nil {
+				if TaskState(vt.State).terminal() {
+					writeJSON(w, http.StatusOK, map[string]bool{"ok": true}) // 幂等
+					return
+				}
+				writeErr(w, http.StatusConflict, "保险箱任务暂不支持取消，可先暂停")
+				return
+			}
+		}
 		writeErr(w, http.StatusNotFound, "任务不存在")
 		return
 	}
@@ -667,6 +733,25 @@ func (s *Server) handleTaskRemove(w http.ResponseWriter, r *http.Request) {
 	owner := playbackUserKey(r)
 	id := r.URL.Query().Get("id")
 	t := s.tasks.get(owner, id)
+	if t == nil && s.vaultTasks != nil && strings.HasPrefix(id, "vt") {
+		// 保险箱任务投影也展示在任务中心,完成/失败后允许从列表移除(同时删掉 vault_tasks.json 里的记录)。
+		vt := s.vaultTasks.get(id)
+		if vt == nil {
+			writeErr(w, http.StatusNotFound, "任务不存在")
+			return
+		}
+		if vt.State != vaultTaskDone && vt.State != vaultTaskFailed {
+			writeErr(w, http.StatusConflict, "请等待任务结束再移除")
+			return
+		}
+		if !s.vaultTasks.remove(id) {
+			writeErr(w, http.StatusNotFound, "任务不存在")
+			return
+		}
+		s.tasks.broker.publishAll("remove", id, nil)
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+		return
+	}
 	if t == nil {
 		writeErr(w, http.StatusNotFound, "任务不存在")
 		return

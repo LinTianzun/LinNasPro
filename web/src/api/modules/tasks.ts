@@ -3,7 +3,7 @@
 // 不自行维护与后端并行的任务队列。
 import { api, ApiError, authHeaders } from '@/api/client'
 
-export type TaskKind = 'upload' | 'download' | 'photo_backup'
+export type TaskKind = 'upload' | 'download' | 'photo_backup' | 'vault'
 export type TaskState = 'pending' | 'running' | 'paused' | 'done' | 'failed' | 'canceled'
 
 export interface Task {

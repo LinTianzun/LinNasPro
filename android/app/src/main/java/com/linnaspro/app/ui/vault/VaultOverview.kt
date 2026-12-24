@@ -123,8 +123,9 @@ internal fun VaultRootCard(root: VaultRoot, onClick: () -> Unit) {
         .fillMaxWidth()
         .clip(RoundedCornerShape(16.dp))
         .background(linCardBackground())
-        .then(if (root.available) Modifier else Modifier.alpha(0.5f))
-        .clickableNoRipple(onClick)
+        .then(if (root.available) Modifier else Modifier.alpha(0.55f))
+        // 不可用根的「查看」只是摆设,点击不应再发一次注定失败的 ls 请求。
+        .clickableNoRipple { if (root.available) onClick() }
     Column(
         cardModifier.padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -159,15 +160,28 @@ internal fun VaultRootCard(root: VaultRoot, onClick: () -> Unit) {
                 modifier = Modifier.size(16.dp),
             )
         }
-        Text(
-            text = stringResource(
-                R.string.vault_used_of_total,
-                FileFormat.size(root.usedBytes),
-                FileFormat.size(root.totalBytes),
-            ),
-            color = colors.textDim,
-            fontSize = LinNasType.CAPTION.sp,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(
+                    R.string.vault_used_of_total,
+                    FileFormat.size(root.usedBytes),
+                    FileFormat.size(root.totalBytes),
+                ),
+                color = colors.textDim,
+                fontSize = LinNasType.CAPTION.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (root.available && root.totalBytes > 0) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.vault_root_pct, (root.usedFraction() * 100).toInt()),
+                    color = colors.textDim,
+                    fontSize = LinNasType.CAPTION.sp,
+                )
+            }
+        }
         // 已用进度条(自绘,避免 M3 LinearProgressIndicator 默认色与主题不符)。
         Box(
             Modifier
@@ -189,13 +203,15 @@ internal fun VaultRootCard(root: VaultRoot, onClick: () -> Unit) {
                 color = colors.textDim,
                 fontSize = LinNasType.CAPTION.sp,
             )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = stringResource(R.string.vault_open_store),
-                color = colors.primary,
-                fontSize = LinNasType.CAPTION.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            if (root.available) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = stringResource(R.string.vault_open_store),
+                    color = colors.primary,
+                    fontSize = LinNasType.CAPTION.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }

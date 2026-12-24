@@ -90,7 +90,7 @@ const options = computed<ComboNoIdOption[]>(() =>
   height: 52px;
   border-radius: var(--radius-md);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
   color: var(--l-primary);
 }
 .noid__title { margin: 0; font-size: var(--fs-lg); font-weight: 700; color: var(--l-text); }

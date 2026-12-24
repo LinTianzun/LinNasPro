@@ -346,7 +346,7 @@ internal class StoragePage(
         }
     }
 
-    /** 近 30 天体积趋势(v6「近 30 天增长」):取最近 14 个采样画柱状图。 */
+    /** 近 30 天趋势:按存储库拆分多序列平滑面积图(与 Web「容量趋势」对齐)。 */
     @Composable
     private fun TrendCard(trend: JSONObject?) {
         val colors = LocalLinNasColors.current
@@ -366,43 +366,17 @@ internal class StoragePage(
                 }
                 Text(
                     text = (if (delta >= 0) "+" else "-") + FileFormat.size(kotlin.math.abs(delta)),
-                    fontSize = 13.sp, fontWeight = FontWeight.Bold, color = colors.primary,
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    color = if (delta >= 0) colors.primary else colors.danger,
                 )
             }
-            val points = totalObj?.optJSONArray("points")
-            if (points == null || points.length() < 2) {
+            val series = parseTrendSeries(trend, LinNasAccents.palette)
+            if (series.isEmpty()) {
                 SubNote(stringResource(R.string.storage_trend_empty))
                 return@SubCard
             }
-            val values = ArrayList<Long>(points.length())
-            for (i in 0 until points.length()) {
-                values.add(points.optJSONObject(i)?.optLong("bytes") ?: 0L)
-            }
-            val tail = values.takeLast(14).map { it.coerceAtLeast(0L) }
-            val max = (tail.maxOrNull() ?: 0L).coerceAtLeast(1L)
-            val min = tail.minOrNull() ?: 0L
-            val span = (max - min).coerceAtLeast(1L)
-            Spacer(Modifier.height(14.dp))
-            Row(
-                Modifier.fillMaxWidth().height(76.dp),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                tail.forEach { v ->
-                    val frac = (((v - min).toFloat() / span) * 0.78f + 0.22f).coerceIn(0.15f, 1f)
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight(frac)
-                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(colors.primary, colors.primary.copy(alpha = 0.32f)),
-                                ),
-                            ),
-                    )
-                }
-            }
+            if (series.size > 1) TrendLegend(series)
+            TrendChartBody(series)
             Text(
                 stringResource(R.string.storage_trend_axis),
                 fontSize = 12.sp, color = colors.textDim, modifier = Modifier.padding(top = 8.dp),
@@ -410,66 +384,13 @@ internal class StoragePage(
         }
     }
 
-    /** 按类型占比(v6「按类型」):视频 / 图片 / 音频 / 其他,体积来自 /api/storage/breakdown。 */
+    /** 按类型占比:顶部多色堆叠比例条 + 每类独立配色的进度行。 */
     @Composable
     private fun KindCard(kinds: JSONObject?) {
-        val colors = LocalLinNasColors.current
         val items = kinds?.optJSONArray("items") ?: JSONArray()
         if (items.length() == 0) return
         SubSection(stringResource(R.string.storage_kind_section))
-        SubCard {
-            val totalBytes = kinds?.optLong("totalBytes") ?: 0L
-            for (i in 0 until items.length()) {
-                val item = items.optJSONObject(i) ?: continue
-                val key = item.optString("key")
-                val name = item.optString("name").ifBlank { key }
-                val bytes = item.optLong("bytes")
-                val pct = if (totalBytes > 0) (bytes * 100.0 / totalBytes).toInt().coerceIn(0, 100) else 0
-                val tint = when (key) {
-                    "video" -> colors.primary
-                    "image" -> LinNasAccents.green
-                    "audio" -> LinNasAccents.lilac
-                    else -> LinNasAccents.amber
-                }
-                val icon = when (key) {
-                    "video" -> R.drawable.ic_video
-                    "image" -> R.drawable.ic_image
-                    "audio" -> R.drawable.ic_music
-                    else -> R.drawable.ic_file
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier.size(28.dp).clip(RoundedCornerShape(10.dp)).background(tint.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
-                    }
-                    Spacer(Modifier.width(9.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(name, fontSize = 13.sp, color = colors.text, modifier = Modifier.weight(1f))
-                            Text(
-                                stringResource(R.string.storage_kind_value, FileFormat.size(bytes), pct),
-                                fontSize = 12.sp, color = colors.textDim,
-                            )
-                        }
-                        Spacer(Modifier.height(5.dp))
-                        Box(
-                            Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(999.dp))
-                                .background(colors.text.copy(alpha = 0.08f)),
-                        ) {
-                            Box(
-                                Modifier.fillMaxWidth(pct / 100f).fillMaxHeight()
-                                    .clip(RoundedCornerShape(999.dp)).background(tint),
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        SubCard { KindBreakdownBody(kinds) }
     }
 
     /** 可清理(v6):重复文件 / 大文件 Top / 回收站 三个快捷入口。 */

@@ -137,7 +137,7 @@ internal fun InboxActivity.doArchive(id: String, names: List<String>) {
         } else {
             toast(getString(R.string.inbox_action_failed, result.errors.firstOrNull().orEmpty()))
         }
-        refreshPending()
+        reload(keepPending = true)
     }
 }
 
@@ -178,6 +178,6 @@ internal fun InboxActivity.doDiscard(id: String, names: List<String>) {
         } else {
             toast(getString(R.string.inbox_action_failed, result.errors.firstOrNull().orEmpty()))
         }
-        refreshPending()
+        reload(keepPending = true)
     }
 }

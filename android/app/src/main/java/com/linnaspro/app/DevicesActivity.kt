@@ -1,14 +1,34 @@
 package com.linnaspro.app
 
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LocalLinNasColors
+import com.linnaspro.app.ui.common.SubAction
 import com.linnaspro.app.ui.common.SubColumn
 import com.linnaspro.app.ui.common.EmptyKind
 import com.linnaspro.app.ui.common.SubEmpty
 import com.linnaspro.app.ui.common.SubLoading
+import com.linnaspro.app.ui.common.SubNote
 import com.linnaspro.app.ui.common.SubRow
 import com.linnaspro.app.ui.common.SubSection
 import com.linnaspro.app.ui.common.SubStats
@@ -39,6 +59,9 @@ class DevicesActivity : ScreenScaffold() {
     private val myIpState = mutableStateOf<String?>(null)
     private val loadingState = mutableStateOf(true)
     private val errorState = mutableStateOf<String?>(null)
+    private val filterState = mutableStateOf(DevFilter.All)
+
+    private enum class DevFilter { All, Online, Offline, Blocked }
 
     private val canManage: Boolean
         get() = SettingsState.canAdmin(ServerConfig.multiUser, ServerConfig.sessionRole)
@@ -85,24 +108,58 @@ class DevicesActivity : ScreenScaffold() {
         val myIp = myIpState.value
         val loading = loadingState.value
         val error = errorState.value
+        val filter = filterState.value
+        val sorted = devices.sortedWith(
+            compareByDescending<Device> { it.online && !it.blocked }
+                .thenByDescending { it.last },
+        )
+        val visible = when (filter) {
+            DevFilter.All -> sorted
+            DevFilter.Online -> sorted.filter { it.online && !it.blocked }
+            DevFilter.Offline -> sorted.filter { !it.online && !it.blocked }
+            DevFilter.Blocked -> sorted.filter { it.blocked }
+        }
         SubColumn {
             when {
                 loading && devices.isEmpty() -> SubLoading()
-                error != null -> SubEmpty(getString(R.string.read_failed_title), error)
+                error != null && devices.isEmpty() -> {
+                    SubEmpty(getString(R.string.read_failed_title), error)
+                    SubAction(getString(R.string.action_retry), primary = true) { load() }
+                }
                 else -> {
+                    if (error != null) SubNote(error)
                     SubSection(getString(R.string.label_overview))
                     SubStats(
                         listOf(
                             devices.size.toString() to getString(R.string.devices_list),
-                            devices.count { it.online }.toString() to getString(R.string.devices_online),
-                            unread.toString() to getString(R.string.devices_alerts_center),
+                            devices.count { it.online && !it.blocked }.toString() to getString(R.string.devices_stat_online),
+                            devices.count { it.blocked }.toString() to getString(R.string.devices_stat_blocked),
                         ),
                     )
-                    SubSection(getString(R.string.devices_section_connected))
-                    if (devices.isEmpty()) {
-                        SubEmpty(getString(R.string.devices_empty), getString(R.string.devices_empty_hint), EmptyKind.Transfers)
-                    } else {
-                        for (d in devices) {
+                    if (unread > 0) {
+                        SubRow(
+                            iconRes = R.drawable.ic_info,
+                            title = getString(R.string.devices_unread_count, unread),
+                            subtitle = getString(R.string.devices_alerts_center),
+                            tint = LocalLinNasColors.current.danger,
+                            onClick = { startActivity(Intent(this@DevicesActivity, AlertsActivity::class.java)) },
+                        )
+                    }
+                    if (devices.isNotEmpty()) {
+                        DevFilterRow(devices, filter) { filterState.value = it }
+                    }
+                    SubSection(getString(R.string.devices_section_connected) + " · " + visible.size)
+                    when {
+                        devices.isEmpty() -> SubEmpty(
+                            getString(R.string.devices_empty),
+                            getString(R.string.devices_empty_hint),
+                            EmptyKind.Transfers,
+                        )
+                        visible.isEmpty() -> SubEmpty(
+                            getString(R.string.devices_filter_empty),
+                            getString(R.string.devices_filter_empty_hint),
+                        )
+                        else -> for (d in visible) {
                             val isMe = !myIp.isNullOrBlank() && d.ip == myIp
                             val (icon, platform) = devicePlatform(d.ua)
                             val title = deviceLabel(d) + if (isMe) getString(R.string.devices_this_device) else ""
@@ -110,10 +167,10 @@ class DevicesActivity : ScreenScaffold() {
                                 append(platform)
                                 if (d.ip.isNotBlank()) append(" · ").append(d.ip)
                             }
-                            val value = buildString {
-                                if (d.blocked) append(getString(R.string.devices_blocked))
-                                else if (d.online) append(getString(R.string.devices_online))
-                                else append(getString(R.string.devices_last_seen, formatTs(d.last)))
+                            val value = when {
+                                d.blocked -> getString(R.string.devices_blocked)
+                                d.online -> getString(R.string.devices_state_online)
+                                else -> getString(R.string.devices_last_seen, formatTs(d.last))
                             }
                             val lin = LocalLinNasColors.current
                             val tint = when {
@@ -121,8 +178,7 @@ class DevicesActivity : ScreenScaffold() {
                                 d.online -> lin.success
                                 else -> lin.textDim
                             }
-                            // 在线设备:标题旁加实心绿点(1.9.71 反讽「在线点是灰色的不明显」),
-                            // blocked 用红点;离线不加点。
+                            // 在线设备:标题旁加实心绿点; blocked 用红点; 离线不加点。
                             val dotColor = when {
                                 d.blocked -> lin.danger
                                 d.online -> lin.success
@@ -142,6 +198,54 @@ class DevicesActivity : ScreenScaffold() {
                 }
             }
         }
+    }
+
+    /** 筛选胶囊:选中浅主题底 + 主题色加粗,与回收站/媒体库筛选同一套语言。 */
+    @Composable
+    private fun DevFilterRow(devices: List<Device>, selected: DevFilter, onSelect: (DevFilter) -> Unit) {
+        val lin = LocalLinNasColors.current
+        val view = LocalView.current
+        val options = listOf(
+            DevFilter.All to devices.size,
+            DevFilter.Online to devices.count { it.online && !it.blocked },
+            DevFilter.Offline to devices.count { !it.online && !it.blocked },
+            DevFilter.Blocked to devices.count { it.blocked },
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            options.forEach { (id, count) ->
+                val active = id == selected
+                val label = stringResource(R.string.devices_filter_count, filterTitle(id), count)
+                Text(
+                    text = label,
+                    color = if (active) lin.primary else lin.textDim,
+                    fontSize = LinNasType.CAPTION.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (active) lin.primary.copy(alpha = 0.12f) else Color.Transparent)
+                        .clickable {
+                            Haptics.selection(view)
+                            onSelect(id)
+                        }
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun filterTitle(id: DevFilter): String = when (id) {
+        DevFilter.Online -> stringResource(R.string.devices_filter_online)
+        DevFilter.Offline -> stringResource(R.string.devices_filter_offline)
+        DevFilter.Blocked -> stringResource(R.string.devices_filter_blocked)
+        DevFilter.All -> stringResource(R.string.audit_filter_all)
     }
 
     /** 设备展示名:别名 > 客户端上报名称 > IP。 */

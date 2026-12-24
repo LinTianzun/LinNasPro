@@ -379,7 +379,7 @@ function onProfile() {
 .theme-opt:hover { background: var(--l-surface-high); }
 .theme-opt.is-on {
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
   color: var(--l-primary);
   font-weight: 600;
 }

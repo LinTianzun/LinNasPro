@@ -285,6 +285,12 @@ func main() {
 			_ = srv.playback.flush()
 		}
 	}()
+	// 阅读进度同样按 2 秒合并落盘,退出前强制 flush。
+	defer func() {
+		if srv.docProgress != nil {
+			_ = srv.docProgress.flush()
+		}
+	}()
 	// 分享访问 / 下载计数同样按 2 秒合并落盘,退出前强制 flush。
 	defer func() {
 		if srv.shares != nil {

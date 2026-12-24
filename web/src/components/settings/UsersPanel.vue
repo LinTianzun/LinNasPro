@@ -243,7 +243,7 @@ async function doReset() {
   font-weight: 600;
   color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 .urow__who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .urow__seen { font-size: var(--fs-sm); color: var(--l-text-dim); }
@@ -257,12 +257,12 @@ async function doReset() {
 .urow__state--ok {
   color: var(--l-success);
   background: var(--l-success); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-success) 14%, transparent);
+  background: var(--l-success);  background: color-mix(in srgb, var(--l-success) 14%, transparent);
 }
 .urow__state--off {
   color: var(--l-danger);
   background: var(--l-danger); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-danger) 12%, transparent);
+  background: var(--l-danger);  background: color-mix(in srgb, var(--l-danger) 12%, transparent);
 }
 .urow__name { font-size: var(--fs-md); display: flex; align-items: center; gap: var(--sp-2); }
 .urow__badge {

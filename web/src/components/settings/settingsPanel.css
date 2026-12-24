@@ -195,7 +195,7 @@
 }
 .set__kv + .set__kv {
   border-top: var(--stroke) solid var(--l-outline);
-  border-top: var(--stroke) solid color-mix(in srgb, var(--l-outline) 45%, transparent);
+  border-top: var(--stroke);  border-top: var(--stroke) solid color-mix(in srgb, var(--l-outline) 45%, transparent);
 }
 .set__kv > span:first-child {
   flex: none;
@@ -308,7 +308,7 @@
 /* 只有上下叠放的字段之间才加分隔线;网格里的并排字段不加 */
 .set__panel :deep(.set__sec-body > .ln-field + .ln-field) {
   border-top: var(--stroke) solid var(--l-outline);
-  border-top: var(--stroke) solid color-mix(in srgb, var(--l-outline) 45%, transparent);
+  border-top: var(--stroke);  border-top: var(--stroke) solid color-mix(in srgb, var(--l-outline) 45%, transparent);
 }
 .set__panel :deep(.ln-field__label) {
   order: 0;

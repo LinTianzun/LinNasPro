@@ -19,8 +19,7 @@ import {
   type MediaType,
 } from '@/api/modules/media'
 import { collectionAddEntries, collectionCreate } from '@/api/modules/collection'
-import { rawDownloadUrl, thumbUrl } from '@/api/modules/files'
-import { overview } from '@/api/modules/storage'
+import { counts as kindCounts, rawDownloadUrl, thumbUrl } from '@/api/modules/files'
 import { useAppStore } from '@/stores/app'
 import { useTaskStore } from '@/stores/tasks'
 import { toast } from '@/stores/toast'
@@ -35,9 +34,11 @@ import { useMediaFilters, type MediaViewMode } from './useMediaFilters'
 import MediaQualityControl from './MediaQualityControl.vue'
 import { useMediaQuality } from './useMediaQuality'
 import MediaPlaceholder from './MediaPlaceholder.vue'
+import MediaCard from './MediaCard.vue'
+import DocReader from './DocReader.vue'
+import DocShelfModal from './DocShelfModal.vue'
 import { useMediaGroups, type MediaGroup } from './useMediaGroups'
 import { useMediaDeepLink } from './useMediaDeepLink'
-
 const router = useRouter()
 const route = useRoute()
 /** 音乐播放界面内联在媒体库里展示(不跳转),选中「播放」或点音频时打开。 */
@@ -85,6 +86,8 @@ const {
 } = image
 /** 播放/查看列表的搜索词(与目录 chip 叠加)与深链起始位置。 */
 const playerFilter = ref('')
+/** 视频播放器右侧播放列表:默认展开,可收起让舞台铺满。 */
+const vidQueueOpen = ref(true)
 const playStart = ref('')
 /** 播放/查看列表的行结构(三种类型共用)。 */
 type PlayerRow = { path: string; name: string; size: number; modTime: number }
@@ -95,24 +98,29 @@ type PlayerRow = { path: string; name: string; size: number; modTime: number }
 const autoPlayType = ref<MediaType | null>(null)
 const app = useAppStore()
 const tasks = useTaskStore()
-
 const TYPES: { key: MediaType; label: string; icon: string }[] = [
   { key: 'video', label: '视频', icon: 'video' },
   { key: 'image', label: '图片', icon: 'image' },
-  { key: 'audio', label: '音频', icon: 'music' },
+  { key: 'audio', label: '音乐', icon: 'music' },
+  { key: 'doc', label: '文档', icon: 'file' },
 ]
 const type = ref<MediaType>('image')
-/** 三类媒体的总量(来自 /api/overview 的 kinds),只用于页头副标题。 */
-const counts = ref({ video: 0, image: 0, audio: 0 })
-function visibilityRules() {
-  toast('Exclude 完全隐藏并跳过索引；MediaHide 仍索引、可在文件浏览与搜索访问，只是不出现在媒体库', 'ok')
-}
+/** 四类媒体的总量(来自 /api/counts 的 kinds),只用于页头副标题。 */
+const counts = ref({ video: 0, image: 0, audio: 0, doc: 0 })
+const visOpen = ref(false)
+function visibilityRules() { visOpen.value = true }
 const lib = ref('')
 const sort = ref<'taken' | 'name' | 'size'>('taken')
 const view = ref<MediaViewMode>('folder')
 const year = ref('')
 const month = ref('')
 const minSizeMB = ref(0)
+const docExt = ref('')
+const docExtOptions = [
+  { value: '', label: '全部格式' }, { value: 'pdf', label: 'PDF' }, { value: 'epub', label: 'EPUB' },
+  { value: 'docx', label: 'DOCX' }, { value: 'doc', label: 'DOC' }, { value: 'xlsx', label: 'XLSX' },
+  { value: 'xls', label: 'XLS' }, { value: 'pptx', label: 'PPTX' }, { value: 'md', label: 'MD' }, { value: 'txt', label: 'TXT' },
+]
 const albumPrefix = ref('')
 const albumName = ref('')
 const hits = ref<IndexHit[]>([])
@@ -124,23 +132,19 @@ const offset = ref(0)
 // 图片缩略图需要现生成,首批少拉一点,滚动时再补,首屏更快。
 const pageSize = () => (type.value === 'image' ? 60 : 100)
 const exhausted = ref(false)
-const thumbFailed = ref(new Set<string>())
 const collapsed = ref(new Set<string>())
 /** 用户手动「收起」的分组:后续继续加载新数据时不再自动展开,尊重用户的意图。 */
 const userCollapsed = ref(new Set<string>())
 const stats = ref<MediaStats | null>(null)
 /** 文件夹视图的容器:用于实测每行能放几张卡片(宽度随窗口 / 侧栏变化)。 */
 const groupsWrap = ref<HTMLElement | null>(null)
-
 function timeRange(): { from?: number; to?: number } {
   if (!year.value) return {}
   const r = monthRange(Number(year.value), month.value ? Number(month.value) : undefined)
   return { from: r.from, to: r.to }
 }
-
 /** 请求序号:筛选条件快速切换时,只采纳最后一次请求的响应。 */
 let loadSeq = 0
-
 async function load(reset = true) {
   if (loading.value && !reset) return
   const seq = ++loadSeq
@@ -166,6 +170,7 @@ async function load(reset = true) {
       from: range.from,
       to: range.to,
       minSizeMB: minSizeMB.value || undefined,
+      ext: type.value === 'doc' ? docExt.value || undefined : undefined,
       offset: offset.value,
       limit: pageSize(),
     })
@@ -197,10 +202,21 @@ async function load(reset = true) {
       autoPlayType.value = null
     }
   } finally {
-    if (seq === loadSeq) loading.value = false
+    if (seq === loadSeq) {
+      loading.value = false
+      void nextTick(() => maybeAutoFill())
+    }
   }
 }
-
+/** 首屏 / 继续加载后若哨兵仍在可视区附近,主动再拉一页填满视口(无需用户点「加载更多」)。 */
+function maybeAutoFill() {
+  if (loading.value || exhausted.value || loadingMore) return
+  const el = sentinel.value
+  if (!el) return
+  const host = document.querySelector<HTMLElement>('.shell__main')
+  const bottom = host ? host.getBoundingClientRect().bottom : window.innerHeight
+  if (el.getBoundingClientRect().top < bottom + 400) loadMore()
+}
 async function loadStats() {
   if (type.value !== 'image') {
     stats.value = null
@@ -212,7 +228,6 @@ async function loadStats() {
     stats.value = null
   }
 }
-
 // 切 type/lib 会同时重置 albumPrefix / year / month。若这些依赖各自挂 watch,
 // 一次切换会连发多次 load + 多次 loadStats。用一个标志把「批量重置」塌缩成一次刷新。
 let resetting = false
@@ -232,7 +247,7 @@ watch([type, lib], () => {
 watch(albumPrefix, () => {
   if (!resetting) void loadStats()
 })
-watch([sort, year, month, minSizeMB, albumPrefix], () => {
+watch([sort, year, month, minSizeMB, albumPrefix, docExt], () => {
   if (resetting) return
   // 年份变化后月份可能已不在新列表里:先清空月份,让这次 watcher 再跑一遍;
   // 这样「清月份」和「年份变化」只产生一次 load,不会连发两次请求。
@@ -242,7 +257,6 @@ watch([sort, year, month, minSizeMB, albumPrefix], () => {
   }
   void load(true)
 })
-
 // ---- 自动加载更多(列表底部哨兵) ----
 const sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
@@ -253,11 +267,11 @@ watch(sentinel, (el) => {
     (entries) => {
       if (entries.some((e) => e.isIntersecting)) loadMore()
     },
-    { rootMargin: '400px' },
+    { rootMargin: '500px' },
   )
   observer.observe(el)
+  void nextTick(() => maybeAutoFill())
 })
-
 // loadMore 的在飞守卫:IntersectionObserver 回调可能因 rootMargin 重叠连发,
 // 只靠 loading.value 不够(load 内部置位前就有窗口),这里显式挡住第二次进入。
 let loadingMore = false
@@ -266,25 +280,21 @@ function loadMore() {
   loadingMore = true
   void load(false).finally(() => { loadingMore = false })
 }
-
 // 重复照片 / 媒体信息弹窗的状态与请求已抽到 useMediaDupInfo(第4批);解构回顶层模板照常绑定。
 const {
   dupOpen, dupBusy, dup, dupGroups, dupPct, dupWaste,
   openDuplicates, infoOpen, infoBusy, infoData, showInfo, disposeDupInfo,
 } = useMediaDupInfo({ lib })
-
 /** 合集/收藏夹双击深链 /media?type=video&play=<vpath>&list=<json> 与深链切类型已抽到 useMediaDeepLink(第5批)。 */
-
 onMounted(() => {
-  void overview()
+  void kindCounts()
     .then((r) => {
-      counts.value = { video: r.kinds.video, image: r.kinds.image, audio: r.kinds.audio }
+      counts.value = { video: r.kinds.video ?? 0, image: r.kinds.image ?? 0, audio: r.kinds.audio ?? 0, doc: r.kinds.doc ?? 0 }
     })
     .catch(() => {})
-
-  // 支持 /media?type=audio 这类深链(旧「音乐」入口重定向到这里,音乐长期并入媒体库)
+  // 支持 /media?type=audio / video / image / doc 这类深链(旧「音乐」入口重定向到这里)。
   const q = route.query.type
-  if (q === 'audio' || q === 'video' || q === 'image') type.value = q
+  if (q === 'audio' || q === 'video' || q === 'image' || q === 'doc') type.value = q
   openDeepLink()
   void loadStats()
   void load(true)
@@ -312,19 +322,15 @@ onUnmounted(() => {
   imageStage.unbindTouch()
   stopImgSlide()
 })
-
-function thumbFailedOnce(p: string) {
-  thumbFailed.value.add(p)
-}
-const isThumbable = (h: IndexHit) => (type.value === 'image' || type.value === 'video') && !thumbFailed.value.has(h.path)
-
-
 /** 播放界面的「返回媒体库」:三类统一走同一退出逻辑。 */
 /* ---------- 播放界面快捷键(输入框内不拦截) ---------- */
 function onPlayKey(e: KeyboardEvent): void {
   const t = e.target as HTMLElement | null
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+  if (docOpen.value) return // 文档阅读器的翻页 / Esc 由 DocReader 自己处理
   if (vidOpen.value) {
+    // 清晰度 / 滤镜浮层打开时,键盘事件交给浮层自己处理(如 Esc 只关浮层、不退出播放界面)。
+    if (document.querySelector('[data-testid="media-quality-pop"]')) return
     const v = vidEl.value
     if (e.key === ' ' || e.key === 'k') {
       e.preventDefault()
@@ -369,7 +375,8 @@ function onPlayKey(e: KeyboardEvent): void {
     } else if (e.key === 'f' || e.key === 'F') {
       void vidFull()
     } else if (e.key === 'Escape') {
-      backToLibrary()
+      if (vidPipOn.value) vidPip()
+      else backToLibrary()
     }
     return
   }
@@ -407,12 +414,13 @@ function onPlayKey(e: KeyboardEvent): void {
     }
   }
 }
-
 watch(vidOpen, (open) => {
   if (open) {
     rememberPlayerScroll()
     pushPlayerHistory()
     playerFilter.value = ''
+    vidQueueOpen.value = true
+    vidPipOn.value = false
     // 首次打开时 vidIndex 仍是 0、watch(vidIndex) 不会触发,这里加载首片源的字幕/进度。
     videoExtras.onSourceChange()
     void nextTick(() => {
@@ -423,6 +431,7 @@ watch(vidOpen, (open) => {
     })
   } else {
     vidMenu.value = null
+    vidPipOn.value = false
   }
 })
 watch(vidIndex, () => {
@@ -475,6 +484,41 @@ watch(imgIndex, () => {
 /** 打开播放/查看界面后把键盘焦点落到舞台;胶片条容器走函数 ref 绑定(follow 自动滚动要用)。 */
 function focusStage(el: HTMLElement | null): void { el?.focus({ preventScroll: true }) }
 function bindThumbStrip(el: unknown): void { thumbStrip.value = el instanceof HTMLElement ? el : null }
+const docOpen = ref(false)
+const docShelfOpen = ref(false)
+const docRows = ref<PlayerRow[]>([])
+const docIndex = ref(0)
+function openDoc(r?: { path: string; name?: string; size?: number; modTime?: number }) {
+  if (type.value !== 'doc') return
+  const fresh = hits.value.map((h) => ({ path: h.path, name: h.name, size: h.size, modTime: h.modTime }))
+  let list = fresh
+  let idx = r ? fresh.findIndex((x) => x.path === r.path) : 0
+  // 过滤 / 换库后旧 docRows 可能已不包含当前条目:先按当前列表查,再回退旧列表 / 书单传入的单条记录。
+  if (r && idx < 0 && docRows.value.length) {
+    const old = docRows.value.findIndex((x) => x.path === r.path)
+    if (old >= 0) {
+      idx = old
+      list = docRows.value
+    }
+  }
+  if (r && idx < 0) {
+    list = [{ path: r.path, name: r.name || r.path.split('/').pop() || r.path, size: r.size || 0, modTime: r.modTime || 0 }]
+    idx = 0
+  }
+  if (idx < 0 || !list[idx]) return
+  if (!playInline.value && !vidOpen.value && !imgOpen.value && !docOpen.value) {
+    rememberPlayerScroll()
+    pushPlayerHistory()
+  }
+  vidOpen.value = false
+  imgOpen.value = false
+  stopImgSlide()
+  docRows.value = list
+  docIndex.value = idx
+  docOpen.value = true
+  void nextTick(resetPlayerScroll)
+}
+function pickDoc(i: number) { docIndex.value = Math.min(Math.max(0, i), docRows.value.length - 1) }
 function openIn(list: PlayerRow[], i: number, opts?: { preserveOrder?: boolean }) {
   if (i < 0) return
   // 点卡片打开另一条内容时,先关掉其它两类的播放态,但不能拿它们的列表充数。
@@ -485,11 +529,12 @@ function openIn(list: PlayerRow[], i: number, opts?: { preserveOrder?: boolean }
   } else if (type.value === 'audio') {
     // 音乐在当前页展开播放界面(不跳转)。
     openMusicInline(list[i]?.path)
+  } else if (type.value === 'doc') {
+    openDoc(list[i])
   } else {
     openVideo(list, i, opts)
   }
 }
-
 /**
  * 选择类型:任何情况下都先完整关闭并清空三类播放态,再切 type。
  * 若原本正在播放(或点播放时数据尚未到位),在「新类型自己的」列表加载完成后
@@ -516,18 +561,19 @@ function pickView(v: MediaViewMode) {
   if (playingNow.value) closePlayers(false)
   view.value = v
 }
-
 /** 当前类型是否正处于页内播放/查看界面(「播放」按钮的选中态)。 */
 const playingNow = computed(
-  () => (type.value === 'audio' && playInline.value) || (type.value === 'image' && imgOpen.value) || (type.value === 'video' && vidOpen.value),
+  () =>
+    (type.value === 'audio' && playInline.value) ||
+    (type.value === 'image' && imgOpen.value) ||
+    (type.value === 'video' && vidOpen.value) ||
+    (type.value === 'doc' && docOpen.value),
 )
-
 /** 播放器右侧列表:当前激活列表(视频 / 图片)。 */
 const activePlayerList = computed<PlayerRow[]>(() =>
   type.value === 'image' ? imgList.value : type.value === 'video' ? vidList.value : [],
 )
 const currentImg = computed(() => imgList.value[imgIndex.value] ?? null)
-
 /** 列表筛选 chip(「全部」+ 各条目父目录名)。 */
 const listChip = ref('')
 /** 选集升/降序:只影响列表展示,不改 vidIndex/imgIndex 指向的原始列表。 */
@@ -540,7 +586,6 @@ const imgFit = ref<'contain' | 'width'>('contain')
 function toggleImgFit(): void {
   imgFit.value = imgFit.value === 'contain' ? 'width' : 'contain'
 }
-
 /** 图片查看增强:滚轮/双指缩放(指针锚点)、拖拽平移、双击放大、相邻预取、加载淡入。 */
 // 模板需要自动解包的引用。
 const { loaded: imgLoaded, transformStyle: imgTransformStyle } = imageStage
@@ -597,7 +642,6 @@ async function createPlayerList() {
     toast(e instanceof Error ? e.message : '创建播单失败', 'err')
   }
 }
-
 /**
  * 「播放」不是与类型互斥的第四个选项,而是**当前类型的播放动作**:
  * 视频 → 播放器页面;图片 → 图片查看器;音乐 → 当前页的音乐播放界面。
@@ -625,36 +669,34 @@ function playCurrent() {
   }
   startTypePlayer(type.value, list)
 }
-
 /** 「播放」按钮的提示文案:播放态下变成「退出播放」,与按钮的开关语义保持一致。 */
 const playBtnTitle = computed(() => {
-  if (playingNow.value) return '退出播放,回到媒体库'
-  return type.value === 'audio' ? '在当前页打开音乐播放界面' : type.value === 'image' ? '打开图片查看器' : '打开播放器'
+  if (playingNow.value) return `退出${type.value === 'image' ? '查看' : '播放'}，回到媒体库`
+  return type.value === 'audio' ? '在当前页打开音乐播放界面' : type.value === 'image' ? '打开图片查看器' : type.value === 'doc' ? '打开文档阅读器' : '打开播放器'
 })
-
 /** 在当前页展开播放界面;path 指定时从这首开始播。 */
 function openMusicInline(path?: string) {
-  // 音频与视频/图片查看互斥,状态不共用。
-  if (!playInline.value && !vidOpen.value && !imgOpen.value) {
+  // 音频与视频/图片/文档查看互斥,状态不共用。
+  if (!playInline.value && !vidOpen.value && !imgOpen.value && !docOpen.value) {
     rememberPlayerScroll()
     pushPlayerHistory()
   }
   vidOpen.value = false
   imgOpen.value = false
+  docOpen.value = false
   stopImgSlide()
   playStart.value = path || ''
   playInline.value = true
   // 内联播放器同样替换浏览区,显式归位避免滚动位置被钳制跳动。
   void nextTick(resetPlayerScroll)
 }
-
 // 播放态生命周期(滚动记忆/历史记录/closePlayers/startTypePlayer)已抽到
 // useMediaPlayback;player 与 image 是上面两个组合式的解构结果。
 // 滚动还原(restorePlayerScroll)统一由 closePlayers 内部触发,这里不再单独解构。
 const {
   backToLibrary, rememberPlayerScroll, resetPlayerScroll,
   pushPlayerHistory, onPlayerPopState, closePlayers, startTypePlayer,
-} = useMediaPlayback({ player, image, playingNow, listChip, playerFilter, playStart, playInline, openMusicInline })
+} = useMediaPlayback({ player, image, playingNow, listChip, playerFilter, playStart, playInline, openMusicInline, docOpen, openDoc })
 // 深链(play/list 直开 + 切类型退出播放)已抽到 useMediaDeepLink。
 const { openDeepLink } = useMediaDeepLink({
   route, type, autoPlayType, openIn, applyDeepLinkProfile, closePlayers,
@@ -672,20 +714,17 @@ function playGroup(g: MediaGroup) {
   const list = g.items.map((it) => ({ path: it.h.path, name: it.h.name }))
   if (list.length) openMusicInline(list[0]?.path)
 }
-
 /** 音频:当前筛选结果全量播放。 */
 function playAllAudio() {
   const list = hits.value.map((h) => ({ path: h.path, name: h.name }))
   if (list.length) openMusicInline(list[0]?.path)
 }
-
 function openGroup(g: MediaGroup, path: string) {
   openIn(
     g.items.map((x) => ({ path: x.h.path, name: x.h.name, size: x.h.size, modTime: x.h.modTime })),
     g.items.findIndex((x) => x.h.path === path),
   )
 }
-
 /** 卡片 hover:打开所在文件夹(跳转浏览页并定位父目录)。 */
 function openFolder(h: { libId?: string; path: string }) {
   const idx = h.path.lastIndexOf('/')
@@ -693,16 +732,12 @@ function openFolder(h: { libId?: string; path: string }) {
   const libId = h.libId || h.path.split('/')[1] || ''
   router.push({ path: '/browse', query: { lib: libId, path: parent } })
 }
-
-
 const libName = (id: string) => app.libs.find((l) => l.id === id)?.name ?? id
 function download(h: { name: string; path: string }) {
   toast(`已开始下载:${h.name}`, 'info')
   void tasks.downloadRaw(h.path, h.name, rawDownloadUrl(h.path))
 }
-
 // 文件夹分组 / 时间轴 / 相册 / 分帧渲染已抽到 useMediaGroups(第5批);解构回顶层模板照常绑定。
-
 const {
   gridCols, groupCollapsible,
   visibleHits, denseGrid, resetRender, continueRender,
@@ -712,14 +747,12 @@ const {
   hits, groupsWrap, collapsed, userCollapsed, stats,
   albumPrefix, albumName, year, month, view, libName,
 })
-
 // 筛选/视图选项(W-06)抽到 useMediaFilters;type/stats/year/app 以引用传入。
 const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOptions } = useMediaFilters({ type, year, stats, app })
 </script>
-
 <template>
-  <div class="media">
-    <div class="med__head">
+  <div class="media" :class="{ 'media--immersive': playingNow }">
+    <div v-if="!playingNow" class="med__head">
       <div class="med__hd-main">
         <div class="med__crumb">
           <b>媒体</b>
@@ -728,14 +761,13 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
         </div>
         <h1 class="med__h1">媒体库</h1>
         <p class="med__sub">
-          视频 {{ counts.video }} · 图片 {{ counts.image }} · 音乐 {{ counts.audio }} · MediaHide 的内容不出现在媒体库，但仍可搜索
+          视频 {{ counts.video }} · 图片 {{ counts.image }} · 音乐 {{ counts.audio }} · 文档 {{ counts.doc }} · MediaHide 的内容不出现在媒体库，但仍可搜索
         </p>
       </div>
       <div class="med__acts">
         <LnBtn variant="ghost" size="sm" icon="shield" @click="visibilityRules">可见性规则</LnBtn>
       </div>
     </div>
-
     <div class="med__bar">
       <span class="med__axis">类型</span>
       <div class="med__seg">
@@ -758,8 +790,8 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
           :aria-pressed="playingNow"
           @click="playCurrent"
         >
-          <LnIcon name="play" :size="12" />
-          播放
+          <LnIcon :name="type === 'doc' ? 'file' : type === 'image' ? 'eye' : 'play'" :size="12" />
+          {{ type === 'doc' ? '阅读' : type === 'image' ? '查看' : '播放' }}
         </button>
       </div>
       <template v-if="!playingNow">
@@ -787,6 +819,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
           title="按月份筛选"
         />
         <LnSelect v-if="view !== 'albums'" v-model="minSizeMB" class="media__select" :options="sizeOptions" title="按大小筛选" />
+        <LnSelect v-if="type === 'doc'" v-model="docExt" class="media__select" :options="docExtOptions" title="按文档格式筛选" />
         <LnSelect v-if="view !== 'albums'" v-model="sort" class="media__select" :options="sortOptions" title="排序" />
         <LnBtn
           v-if="type === 'audio' && !playingNow"
@@ -799,38 +832,54 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
           播放全部 · {{ hits.length }} 首
         </LnBtn>
         <LnBtn v-if="type === 'image'" variant="tonal" size="sm" icon="copy" @click="openDuplicates">重复照片</LnBtn>
+        <LnBtn v-if="type === 'doc'" variant="primary" size="sm" icon="library" data-testid="media-doc-shelf" @click="docShelfOpen = true">小说阅读空间</LnBtn>
       </div>
     </div>
-
     <div v-if="playInline" class="med__player" data-testid="media-player-inline">
       <div class="med__player-bar">
         <button class="media__back" type="button" @click="backToLibrary">
           <LnIcon name="chevron-left" :size="15" /> 返回媒体库
         </button>
-        <span class="med__player-hint">音乐播放界面 · {{ lib ? lib : '全部存储库' }}</span>
+        <span class="med__player-hint">音乐播放界面 · {{ lib ? libName(lib) : '全部存储库' }}</span>
       </div>
       <MusicView embedded :init-lib="lib" :init-path="playStart" />
     </div>
-
-    <!-- 页内视频播放器:顶部返回条 + 左观看卡 + 右播放列表卡(与音乐播放器同构) -->
-    <div v-if="vidOpen" class="med__play" data-testid="media-player-inline-video">
-      <div class="med__player-bar">
+<!-- 页内视频播放器:顶栏 + 影院舞台 + 底部控制台 + 可收起播放列表 -->
+    <div
+      v-if="vidOpen"
+      class="med__play med__play--video"
+      :class="{ 'med__play--queue': vidQueueOpen, 'med__play--pip': vidPipOn }"
+      data-testid="media-player-inline-video"
+    >
+      <div class="med__player-bar med__player-bar--video">
         <button class="media__back" type="button" @click="backToLibrary">
-          <LnIcon name="chevron-left" :size="15" /> 返回媒体库
+          <LnIcon name="chevron-left" :size="15" /><span>返回媒体库</span>
         </button>
-        <span class="med__player-hint">视频播放 · {{ lib ? libName(lib) : '全部存储库' }}</span>
-        <span class="med__player-count">{{ vidIndex + 1 }} / {{ vidList.length }}</span>
-        <span class="med__barspacer" />
-        <button v-if="currentVid" class="med__barop" type="button" title="下载" @click="download(currentVid)">
-          <LnIcon name="download" :size="15" /><span>下载</span>
-        </button>
-        <button v-if="currentVid" class="med__barop" type="button" title="打开所在文件夹" @click="openFolder(currentVid)">
-          <LnIcon name="folder" :size="15" /><span>所在文件夹</span>
-        </button>
+        <div class="med__player-title">
+          <strong :title="currentVid?.name">{{ currentVid?.name ?? '视频播放' }}</strong>
+          <small>{{ lib ? libName(lib) : '全部存储库' }} / 视频 · {{ vidIndex + 1 }} / {{ Math.max(vidList.length, 1) }}</small>
+        </div>
+        <div class="med__player-ops">
+          <button v-if="currentVid" class="med__barop med__barop--icon" type="button" title="下载" @click="download(currentVid)">
+            <LnIcon name="download" :size="15" />
+          </button>
+          <button v-if="currentVid" class="med__barop med__barop--icon" type="button" title="打开所在文件夹" @click="openFolder(currentVid)">
+            <LnIcon name="folder" :size="15" />
+          </button>
+          <button
+            class="med__barop med__barop--icon"
+            :class="{ on: vidQueueOpen }"
+            type="button"
+            :title="vidQueueOpen ? '收起播放列表' : '展开播放列表'"
+            data-testid="media-vid-queue-top"
+            @click="vidQueueOpen = !vidQueueOpen"
+          >
+            <LnIcon name="list" :size="15" />
+          </button>
+        </div>
       </div>
-
-      <div class="med__hero">
-        <div ref="vidHost" class="med__player-card" @click="vidMenu = null">
+      <div class="med__hero med__hero--video">
+        <div ref="vidHost" class="med__player-card med__player-card--video" @click="vidMenu = null">
           <div class="med__glow" aria-hidden="true"></div>
           <div ref="vidStage" class="med__stage med__stage--video" tabindex="0" aria-label="视频播放区,空格播放/暂停,方向键快进快退" data-testid="media-video-stage">
             <video
@@ -864,6 +913,18 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
               >
             </video>
             <div v-else class="med__stage-empty">没有可播放的视频</div>
+            <div v-if="currentVid" class="med__stage-head">
+              <span class="med__tags med__tags--overlay">
+                <span class="med__tag">本地媒体</span>
+                <span v-if="vidDur" class="med__tag">{{ fmtClock(vidDur) }}</span>
+                <span class="med__tag">{{ vidRate }}×</span>
+                <span v-if="vidLoop" class="med__tag">循环</span>
+                <span v-if="vidPipOn" class="med__tag">画中画</span>
+                <span v-if="vidFullOn" class="med__tag">全屏</span>
+              </span>
+              <strong class="med__name" :title="currentVid.name">{{ currentVid.name }}</strong>
+              <span class="med__meta">{{ lib ? libName(lib) : '全部存储库' }} / {{ currentVid.path.split('/').slice(0, -1).pop() || '视频' }} · {{ fmtSize(currentVid.size) }} · {{ fmtTime(currentVid.modTime) }}</span>
+            </div>
             <div v-if="currentVid && vignetteOpacity > 0" class="med__vignette" :style="{ opacity: vignetteOpacity }" aria-hidden="true" data-testid="media-vignette"></div>
             <div v-if="vidLoading && !vidError && currentVid" class="med__stagebusy" data-testid="media-video-loading">
               <LnSpinner />
@@ -872,7 +933,17 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
               <span>{{ vidError }}</span>
               <LnBtn variant="tonal" size="sm" @click="onQRetry">重新加载</LnBtn>
             </div>
-            <!-- 悬停简易控制条:不用离开画面即可快退/播放/快进/全屏。 -->
+            <LnBtn
+              v-if="currentVid && !vidLoading && !vidError"
+              variant="primary"
+              class="med__bigplay"
+              :class="{ 'is-playing': vidPlaying }"
+              :icon="vidPlaying ? 'pause' : 'play'"
+              :aria-label="vidPlaying ? '暂停' : '播放'"
+              :title="vidPlaying ? '暂停 (空格)' : '播放 (空格)'"
+              data-testid="media-big-play"
+              @click.stop="vidToggle"
+            />
             <div v-if="currentVid" class="med__hoverctl" data-testid="media-hover-controls">
               <button type="button" title="后退 10 秒" @click.stop="vidSkip(-10)"><LnIcon name="prev" :size="14" />10s</button>
               <button type="button" :title="vidPlaying ? '暂停' : '播放'" @click.stop="vidToggle">
@@ -881,159 +952,140 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
               <button type="button" title="前进 10 秒" @click.stop="vidSkip(10)">10s<LnIcon name="next" :size="14" /></button>
               <button type="button" title="全屏 (F)" @click.stop="vidFull"><LnIcon name="maximize" :size="14" /></button>
             </div>
-          </div>
-
-          <div class="med__track">
-            <span class="med__eyebrow">正在播放 · NOW PLAYING</span>
-            <span class="med__name" :title="currentVid?.name">{{ currentVid?.name ?? '未选择视频' }}</span>
-            <span class="med__meta">{{ currentVid ? `${fmtSize(currentVid.size)} · ${currentVid.path.split('/').slice(0, -1).pop()} · ${fmtTime(currentVid.modTime)}` : '' }}</span>
-            <div class="med__tags">
-              <span class="med__tag">{{ extOf(currentVid?.name).toUpperCase() }}</span>
-              <span v-if="vidDur" class="med__tag">{{ fmtClock(vidDur) }}</span>
-              <span class="med__tag">{{ vidRate }}×</span>
-              <span v-if="vidLoop" class="med__tag">循环</span>
-              <span v-if="vidPipOn" class="med__tag">画中画</span>
-              <span v-if="vidFullOn" class="med__tag">全屏</span>
+            <div v-if="currentVid && vidPipOn" class="med__pipbar" @click.stop>
+              <button type="button" class="med__pipbtn med__pipbtn--main" :title="vidPlaying ? '暂停' : '播放'" @click="vidToggle">
+                <LnIcon :name="vidPlaying ? 'pause' : 'play'" :size="16" />
+              </button>
+              <button type="button" class="med__pipbtn" title="上一个 (P)" :disabled="vidIndex === 0" @click="vidPrev"><LnIcon name="prev" :size="14" /></button>
+              <button type="button" class="med__pipbtn" title="下一个 (N)" :disabled="vidIndex >= vidList.length - 1" @click="vidPlayNext"><LnIcon name="next" :size="14" /></button>
+              <input class="med__pip-seek" type="range" min="0" :max="vidDur || 0" step="0.1" :value="vidSeek" aria-label="画中画进度" @input="vidSeekInput">
+              <span class="med__pip-time">{{ fmtClock(vidCur) }}</span>
+              <button type="button" class="med__pipbtn" title="全屏 (F)" @click="vidFull"><LnIcon name="maximize" :size="14" /></button>
+              <button type="button" class="med__pipbtn" title="退出画中画" @click="vidPip"><LnIcon name="x" :size="14" /></button>
             </div>
           </div>
-
-          <div class="med__progress">
-            <span class="med__time">{{ fmtClock(vidCur) }}</span>
-            <div class="med__seek-wrap">
-              <input
-                class="med__seek"
-                type="range"
-                min="0"
-                :max="vidDur || 0"
-                step="0.1"
-                :value="vidSeek"
-                data-testid="media-seek"
-                aria-label="播放进度,左右方向键快退快进"
-                :aria-valuetext="`${fmtClock(vidCur)} / ${fmtClock(vidDur)}`"
-                @input="vidSeekInput"
-                @keydown="vidSeekKey"
-                @mousemove="vidOnSeekHover($event, vidDur)"
-                @mouseleave="vidClearSeekPreview"
-              />
-              <!-- 悬停预览:默认只显示时间文字;截图成功才叠加画面,失败静默降级。 -->
-              <div
-                v-if="vidSeekHover"
-                class="med__preview"
-                :style="{ left: vidPreviewLeft }"
-                data-testid="media-seek-preview"
-              >
-                <img v-if="vidPreviewImg" class="med__preview-img" :src="vidPreviewImg" alt="" loading="lazy" decoding="async">
-                <span class="med__preview-time">{{ fmtClock(vidPreviewTime) }}</span>
+          <div class="med__deck">
+            <div class="med__progress">
+              <div class="med__seek-wrap">
+                <input
+                  class="med__seek"
+                  type="range"
+                  min="0"
+                  :max="vidDur || 0"
+                  step="0.1"
+                  :value="vidSeek"
+                  data-testid="media-seek"
+                  aria-label="播放进度,左右方向键快退快进"
+                  :aria-valuetext="`${fmtClock(vidCur)} / ${fmtClock(vidDur)}`"
+                  @input="vidSeekInput"
+                  @keydown="vidSeekKey"
+                  @mousemove="vidOnSeekHover($event, vidDur)"
+                  @mouseleave="vidClearSeekPreview"
+                >
+                <div v-if="vidSeekHover" class="med__preview" :style="{ left: vidPreviewLeft }" data-testid="media-seek-preview">
+                  <img v-if="vidPreviewImg" class="med__preview-img" :src="vidPreviewImg" alt="" loading="lazy" decoding="async">
+                  <span class="med__preview-time">{{ fmtClock(vidPreviewTime) }}</span>
+                </div>
               </div>
+              <span class="med__time">{{ fmtClock(vidCur) }} / {{ fmtClock(vidDur) }}</span>
             </div>
-            <span class="med__time">{{ fmtClock(vidDur) }}</span>
-          </div>
-
-          <div v-if="vidNextHint" class="med__nexthint" data-testid="media-next-hint">
-            <span>本集已结束,即将播放下一集</span>
-            <LnBtn variant="primary" size="sm" @click="vidPlayNext">立即播放</LnBtn>
-            <LnBtn variant="ghost" size="sm" @click="cancelVidNextHint">取消</LnBtn>
-          </div>
-
-          <!-- 单行控制条:进度条在上,循环/上一个/播放/下一个/倍速/音量/画中画/全屏同排;
-               窄屏允许 flex-wrap,宽屏必须一行。原两行分开的 .med__controls / .med__volume 已合并。 -->
-          <div class="med__controls" data-testid="media-video-controls">
-            <button class="med__ctl" :class="{ on: vidLoop }" type="button" title="循环播放" @click="vidCycleLoop">
-              <LnIcon name="repeat" :size="18" />
-            </button>
-            <button class="med__ctl" type="button" data-testid="media-vid-prev" :disabled="vidIndex === 0" title="上一个 (P)" @click="vidPrev">
-              <LnIcon name="prev" :size="20" />
-            </button>
-            <button class="med__ctl med__ctl--main" type="button" :title="vidPlaying ? '暂停 (空格)' : '播放 (空格)'" @click="vidToggle">
-              <LnIcon :name="vidPlaying ? 'pause' : 'play'" :size="26" />
-            </button>
-            <button class="med__ctl" type="button" data-testid="media-vid-next" :disabled="vidIndex >= vidList.length - 1" title="下一个 (N)" @click="vidPlayNext">
-              <LnIcon name="next" :size="20" />
-            </button>
-            <MediaQualityControl :vpath="currentVid?.path || ''" :switching="switchingQuality" @pick="onQualityPick" />
-            <div class="med__rate">
-              <button class="med__ctl med__ctl--text" type="button" title="倍速" @click.stop="vidMenu = vidMenu ? null : 'rate'">{{ vidRate }}×</button>
-              <div v-if="vidMenu === 'rate'" class="med__rate-menu" @click.stop>
-                <button v-for="r in RATES" :key="r" type="button" :class="{ on: r === vidRate }" @click="vidSetRate(r)">{{ r }}×</button>
+            <div v-if="vidNextHint" class="med__nexthint" data-testid="media-next-hint">
+              <span>本集已结束,即将播放下一集</span>
+              <LnBtn variant="primary" size="sm" @click="vidPlayNext">立即播放</LnBtn>
+              <LnBtn variant="ghost" size="sm" @click="cancelVidNextHint">取消</LnBtn>
+            </div>
+            <div class="med__controls" data-testid="media-video-controls">
+              <button class="med__ctl" type="button" data-testid="media-vid-prev" :disabled="vidIndex === 0" title="上一个 (P)" @click="vidPrev">
+                <LnIcon name="prev" :size="20" />
+              </button>
+              <LnBtn variant="ghost" size="sm" class="med__skip" icon="rotate" title="后退 10 秒" aria-label="后退 10 秒" @click="vidSkip(-10)" />
+              <button class="med__ctl med__ctl--main" type="button" :title="vidPlaying ? '暂停 (空格)' : '播放 (空格)'" @click="vidToggle">
+                <LnIcon :name="vidPlaying ? 'pause' : 'play'" :size="24" />
+              </button>
+              <LnBtn variant="ghost" size="sm" class="med__skip med__skip--fwd" icon="rotate" title="前进 10 秒" aria-label="前进 10 秒" @click="vidSkip(10)" />
+              <button class="med__ctl" type="button" data-testid="media-vid-next" :disabled="vidIndex >= vidList.length - 1" title="下一个 (N)" @click="vidPlayNext">
+                <LnIcon name="next" :size="20" />
+              </button>
+              <button class="med__ctl" :class="{ on: vidLoop }" type="button" title="循环播放" @click="vidCycleLoop">
+                <LnIcon name="repeat" :size="18" />
+              </button>
+              <span class="med__ctl-sep" aria-hidden="true"></span>
+              <div class="med__rate">
+                <button class="med__ctl med__ctl--text" type="button" title="倍速" @click.stop="vidMenu = vidMenu ? null : 'rate'">{{ vidRate }}×</button>
+                <div v-if="vidMenu === 'rate'" class="med__rate-menu" @click.stop>
+                  <button v-for="r in RATES" :key="r" type="button" :class="{ on: r === vidRate }" @click="vidSetRate(r)">{{ r }}×</button>
+                </div>
               </div>
-            </div>
-            <div class="med__rate" data-testid="media-vid-sub">
-              <button
-              class="med__ctl"
-              :class="{ on: vidActiveTrack >= 0 }"
-              type="button"
-              :disabled="!vidTracks.length"
-              title="字幕 (B)"
-              @click.stop="vidMenu = vidMenu ? null : 'sub'"
-            >
-              <LnIcon name="cc" :size="17" />
-            </button>
-              <div v-if="vidMenu === 'sub'" class="med__rate-menu med__sub-menu" @click.stop>
-                <button type="button" :class="{ on: vidActiveTrack < 0 }" @click="vidPickTrack(-1); vidMenu = null">关闭字幕</button>
+              <MediaQualityControl :vpath="currentVid?.path || ''" :switching="switchingQuality" @pick="onQualityPick" />
+              <div class="med__rate" data-testid="media-vid-sub">
                 <button
-                  v-for="(tr, i) in vidTracks"
-                  :key="tr.url"
+                  class="med__ctl"
+                  :class="{ on: vidActiveTrack >= 0 }"
                   type="button"
-                  :class="{ on: vidActiveTrack === i }"
-                  @click="vidPickTrack(i); vidMenu = null"
-                >{{ tr.label || `轨道 ${i + 1}` }}</button>
-                <div class="med__sub-delay">
-                  <span class="med__sub-delay-label">时间偏移 <b>{{ vidDelayLabel }}</b></span>
-                  <div class="med__sub-delay-btns">
-                    <button type="button" data-testid="media-vid-sub-delay-minus" title="字幕提前 0.5 秒 ([)" @click="vidAdjustDelay(-0.5)">−0.5s</button>
-                    <button type="button" data-testid="media-vid-sub-delay-reset" title="复位字幕偏移" @click="vidResetDelay">复位</button>
-                    <button type="button" data-testid="media-vid-sub-delay-plus" title="字幕延后 0.5 秒 (])" @click="vidAdjustDelay(0.5)">+0.5s</button>
+                  :disabled="!vidTracks.length"
+                  title="字幕 (B)"
+                  @click.stop="vidMenu = vidMenu ? null : 'sub'"
+                >
+                  <LnIcon name="cc" :size="17" />
+                </button>
+                <div v-if="vidMenu === 'sub'" class="med__rate-menu med__sub-menu" @click.stop>
+                  <button type="button" :class="{ on: vidActiveTrack < 0 }" @click="vidPickTrack(-1); vidMenu = null">关闭字幕</button>
+                  <button
+                    v-for="(tr, i) in vidTracks"
+                    :key="tr.url"
+                    type="button"
+                    :class="{ on: vidActiveTrack === i }"
+                    @click="vidPickTrack(i); vidMenu = null"
+                  >{{ tr.label || `轨道 ${i + 1}` }}</button>
+                  <div class="med__sub-delay">
+                    <span class="med__sub-delay-label">时间偏移 <b>{{ vidDelayLabel }}</b></span>
+                    <div class="med__sub-delay-btns">
+                      <button type="button" data-testid="media-vid-sub-delay-minus" title="字幕提前 0.5 秒 ([)" @click="vidAdjustDelay(-0.5)">−0.5s</button>
+                      <button type="button" data-testid="media-vid-sub-delay-reset" title="复位字幕偏移" @click="vidResetDelay">复位</button>
+                      <button type="button" data-testid="media-vid-sub-delay-plus" title="字幕延后 0.5 秒 (])" @click="vidAdjustDelay(0.5)">+0.5s</button>
+                    </div>
                   </div>
                 </div>
               </div>
+              <span class="med__ctl-sep" aria-hidden="true"></span>
+              <button class="med__ctl" type="button" :title="vidMuted ? '取消静音 (M)' : '静音 (M)'" data-testid="media-vid-mute" @click="vidToggleMute">
+                <LnIcon :name="vidMuted || vidVol === 0 ? 'volume-off' : 'volume'" :size="18" />
+              </button>
+              <input
+                class="med__vol med__ctl-range"
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                :value="vidMuted ? 0 : vidVol"
+                aria-label="音量"
+                @input="vidVolume"
+              >
+              <span class="med__vol-pct">{{ Math.round((vidMuted ? 0 : vidVol) * 100) }}%</span>
+              <span class="med__ctl-sep" aria-hidden="true"></span>
+              <button class="med__ctl" :class="{ on: vidPipOn }" type="button" :title="vidPipOn ? '退出画中画' : '画中画'" data-testid="media-vid-pip" @click="vidPip">
+                <LnIcon name="pip" :size="17" />
+              </button>
+              <button class="med__ctl" :class="{ on: vidFullOn }" type="button" :title="vidFullOn ? '退出全屏 (F)' : '全屏 (F)'" data-testid="media-vid-full" @click="vidFull">
+                <LnIcon :name="vidFullOn ? 'fit' : 'maximize'" :size="17" />
+              </button>
+              <LnBtn
+                variant="ghost"
+                size="sm"
+                class="med__queuebtn"
+                :class="{ on: vidQueueOpen }"
+                icon="list"
+                title="播放列表"
+                aria-label="播放列表"
+                data-testid="media-vid-queue"
+                @click="vidQueueOpen = !vidQueueOpen"
+              />
             </div>
-            <span class="med__ctl-sep" aria-hidden="true"></span>
-            <button
-              class="med__ctl"
-              type="button"
-              :title="vidMuted ? '取消静音 (M)' : '静音 (M)'"
-              data-testid="media-vid-mute"
-              @click="vidToggleMute"
-            >
-              <LnIcon :name="vidMuted || vidVol === 0 ? 'volume-off' : 'volume'" :size="18" />
-            </button>
-            <input
-              class="med__vol med__ctl-range"
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              :value="vidMuted ? 0 : vidVol"
-              aria-label="音量"
-              @input="vidVolume"
-            />
-            <span class="med__vol-pct">{{ Math.round((vidMuted ? 0 : vidVol) * 100) }}%</span>
-            <button
-              class="med__ctl"
-              :class="{ on: vidPipOn }"
-              type="button"
-              :title="vidPipOn ? '退出画中画' : '画中画'"
-              data-testid="media-vid-pip"
-              @click="vidPip"
-            >
-              <LnIcon name="pip" :size="17" />
-            </button>
-            <button
-              class="med__ctl"
-              :class="{ on: vidFullOn }"
-              type="button"
-              :title="vidFullOn ? '退出全屏 (F)' : '全屏 (F)'"
-              data-testid="media-vid-full"
-              @click="vidFull"
-            >
-              <LnIcon :name="vidFullOn ? 'fit' : 'maximize'" :size="17" />
-            </button>
           </div>
         </div>
-
-        <aside class="med__side">
+        <aside v-if="vidQueueOpen" class="med__side med__side--queue">
           <div class="med__side-head">
-            <span class="med__side-title">播放列表 <small>{{ filteredPlayerList.length }} 项</small></span>
+            <span class="med__side-title">播放列表 <small>队列 {{ filteredPlayerList.length }} 项</small></span>
             <span class="med__side-headops">
               <button
                 type="button"
@@ -1047,7 +1099,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
                 {{ listOrder === 'asc' ? '正序' : '反序' }}
               </button>
               <button type="button" class="med__listnew" @click="plNewOpen = true">
-                <LnIcon name="plus" :size="13" /> 新建播单
+                <LnIcon name="plus" :size="13" /> 播单
               </button>
             </span>
           </div>
@@ -1086,7 +1138,6 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
         </aside>
       </div>
     </div>
-
     <!-- 页内图片查看器:顶部返回条 + 左查看卡 + 右信息/同批列表卡 -->
     <div v-if="imgOpen" class="med__play" data-testid="media-viewer-inline">
       <div class="med__player-bar">
@@ -1103,7 +1154,6 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
           <LnIcon name="maximize" :size="15" /><span>原图</span>
         </button>
       </div>
-
       <div class="med__hero med__hero--img">
         <div class="med__player-card med__player-card--img">
           <div class="med__glow" aria-hidden="true"></div>
@@ -1129,7 +1179,6 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
               <LnIcon :name="imgSlide ? 'pause' : 'play'" :size="16" />
             </button>
           </div>
-
           <div
             ref="imgStage"
             class="med__stage med__stage--img"
@@ -1158,7 +1207,6 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
             </div>
             <div v-else class="med__stage-empty">没有可查看的图片</div>
           </div>
-
           <div v-if="imgList.length" :ref="bindThumbStrip" class="med__thumbstrip">
             <button
               v-for="(row, i) in imgList"
@@ -1172,7 +1220,6 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
               <img :src="thumbUrl(row.path, 120)" loading="lazy" decoding="async" alt="" />
             </button>
           </div>
-
           <div class="med__track">
             <span class="med__name" :title="currentImg?.name">{{ currentImg?.name ?? '未选择图片' }}</span>
             <span class="med__meta">{{ currentImg ? `${fmtSize(currentImg.size)} · ${currentImg.path.split('/').slice(0, -1).pop()} · ${fmtTime(currentImg.modTime)}` : '' }}</span>
@@ -1182,7 +1229,6 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
               <span v-if="imgSlide" class="med__tag">幻灯片 3s</span>
             </div>
           </div>
-
           <div class="med__controls">
             <button type="button" class="med__ctl" data-testid="media-img-prev" :disabled="imgIndex === 0" title="上一张 (← / P)" @click="imgStep(-1)">
               <LnIcon name="prev" :size="20" />
@@ -1195,7 +1241,6 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
             </button>
           </div>
         </div>
-
         <aside class="med__side">
           <div class="med__side-head">
             <span class="med__side-title">图片信息</span>
@@ -1271,8 +1316,20 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
         </aside>
       </div>
     </div>
-
-<!-- 新建播单(合集):把当前列表一并加入 -->
+<DocShelfModal v-if="type === 'doc'" v-model="docShelfOpen" :rows="hits" @open="openDoc" />
+<!-- 页内文档阅读器(竖屏滚动 / 小说 / 分页 + 信息 / 同批文档) -->
+    <DocReader
+      v-if="docOpen && type === 'doc'"
+      :rows="docRows"
+      :index="docIndex"
+      :lib-label="lib ? libName(lib) : '全部存储库'"
+      @back="backToLibrary"
+      @pick="pickDoc"
+      @open="openDoc"
+      @folder="openFolder"
+      @download="download"
+    />
+    <!-- 新建播单(合集):把当前列表一并加入 -->
     <LnModal v-model="plNewOpen" title="新建播单" width="380px">
       <input v-model="plNewName" class="media__input" placeholder="播单名称" @keyup.enter="createPlayerList" />
       <template #footer>
@@ -1280,14 +1337,12 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
         <LnBtn variant="primary" :disabled="!plNewName.trim()" @click="createPlayerList">创建</LnBtn>
       </template>
     </LnModal>
-
     <div v-if="albumPrefix" class="media__crumb">
       <button type="button" class="media__back" @click="exitAlbum">
         <LnIcon name="chevron-left" :size="15" /> 返回相册
       </button>
       <span class="media__crumbname">{{ albumName }} · {{ albumPrefix }}</span>
     </div>
-
     <!-- 首屏 / 整页列表加载失败:整块错误态 + 重试(和「没有数据」的空态区分开) -->
     <LnErrorState
       v-if="error"
@@ -1297,7 +1352,6 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
       data-testid="media-error"
       @retry="load(true)"
     />
-
     <!-- 相册分类:相册数据来自独立的 stats 接口,首屏列表失败也不该把已拿到的相册藏起来;
          但空态要让位给错误态(没有数据 ≠ 没加载出来)。 -->
     <div v-if="!playingNow && view === 'albums'">
@@ -1310,7 +1364,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
       <div v-else class="albums">
         <button v-for="a in albums" :key="a.path" type="button" class="album" @click="openAlbum(a)">
           <div class="album__cover">
-            <img v-if="a.cover" :src="thumbUrl(a.cover, 320)" loading="lazy" decoding="async" fetchpriority="high" alt="" @error="thumbFailedOnce(a.cover || '')">
+            <img v-if="a.cover" :src="thumbUrl(a.cover, 320)" loading="lazy" decoding="async" fetchpriority="high" alt="">
             <MediaPlaceholder v-else type="image" name="" />
           </div>
           <div class="album__label">
@@ -1320,11 +1374,9 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
         </button>
       </div>
     </div>
-
     <template v-else-if="!playingNow && !error">
-      <LnEmptyState v-if="!loading && hits.length === 0" data-testid="media-empty" icon="film" title="还没有媒体" hint="索引完成后这里会出现视频 / 图片 / 音频" />
+      <LnEmptyState v-if="!loading && hits.length === 0" data-testid="media-empty" icon="film" title="还没有媒体" hint="索引完成后这里会出现视频 / 图片 / 音乐 / 文档" />
       <LnSpinner v-else-if="loading && hits.length === 0" class="media__loading" />
-
       <!-- 时间轴 -->
       <div v-else-if="view === 'timeline'" class="timeline">
         <section v-for="m in timeline" :key="m.key" class="tmonth">
@@ -1335,54 +1387,19 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
           <div v-for="d in m.days" :key="d.key" class="tday">
             <div class="tday__label">{{ d.label }}</div>
             <div class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
-              <div v-for="h in d.items" :key="h.path" class="mcard" @click="openItem(h)">
-                <div class="mcard__thumb">
-                  <img decoding="async" v-if="isThumbable(h)" :src="thumbUrl(h.path, 240)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
-                  <MediaPlaceholder v-else :type="type" :name="h.name" />
-                  <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(h)">
-                    <LnIcon name="info" :size="15" />
-                  </button>
-                  <button class="mcard__folder" type="button" title="打开所在文件夹" @click.stop="openFolder(h)">
-                    <LnIcon name="folder" :size="15" />
-                  </button>
-                  <button class="mcard__dl" type="button" title="下载" @click.stop="download(h)">
-                    <LnIcon name="download" :size="15" />
-                  </button>
-                </div>
-                <div class="mcard__label">
-                  <span class="mcard__name" :title="h.name">{{ h.name }}</span>
-                  <span class="mcard__meta">{{ fmtSize(h.size) }} · {{ fmtTime(h.takenTime || h.modTime) }}</span>
-                </div>
+              <div v-for="h in d.items" :key="h.path" class="mcard mcard--wrap">
+                <MediaCard :hit="h" :type="type" @open="openItem" @info="showInfo" @folder="openFolder" @download="download" />
               </div>
             </div>
           </div>
         </section>
       </div>
-
       <!-- 普通网格 -->
       <div v-else-if="view === 'grid'" class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
-        <div v-for="h in visibleHits" :key="h.path" class="mcard" @click="openItem(h)">
-          <div class="mcard__thumb">
-            <img decoding="async" v-if="isThumbable(h)" :src="thumbUrl(h.path, 240)" loading="lazy" alt="" @error="thumbFailedOnce(h.path)">
-            <MediaPlaceholder v-else :type="type" :name="h.name" />
-            <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
-            <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(h)">
-              <LnIcon name="info" :size="15" />
-            </button>
-            <button class="mcard__folder" type="button" title="打开所在文件夹" @click.stop="openFolder(h)">
-              <LnIcon name="folder" :size="15" />
-            </button>
-            <button class="mcard__dl" type="button" title="下载" @click.stop="download(h)">
-              <LnIcon name="download" :size="15" />
-            </button>
-          </div>
-          <div class="mcard__label">
-            <span class="mcard__name" :title="h.name">{{ h.name }}</span>
-            <span class="mcard__meta">{{ libName(h.libId) }} · {{ fmtSize(h.size) }} · {{ fmtTime(h.takenTime || h.modTime) }}</span>
-          </div>
+        <div v-for="h in visibleHits" :key="h.path" class="mcard mcard--wrap" data-testid="media-card">
+          <MediaCard :hit="h" :type="type" @open="openItem" @info="showInfo" @folder="openFolder" @download="download" />
         </div>
       </div>
-
       <!-- 按文件夹分组 -->
       <div v-else ref="groupsWrap" class="media__groups">
         <div v-for="g in groups" :key="g.key" class="mgroup" data-testid="media-folder-group">
@@ -1390,7 +1407,7 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
             <span class="mgroup__icon"><LnIcon name="folder" :size="14" /></span>
             <span class="mgroup__title">
               <span class="mgroup__name">{{ g.name }}</span>
-              <span class="mgroup__count">{{ g.items.length }} 个{{ type === 'video' ? '视频' : type === 'image' ? '图片' : '音乐' }}</span>
+              <span class="mgroup__count">{{ g.items.length }} 个{{ type === 'video' ? '视频' : type === 'image' ? '图片' : type === 'doc' ? '文档' : '音乐' }}</span>
             </span>
             <button
               v-if="type === 'audio'"
@@ -1415,55 +1432,37 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
           </div>
           <!-- 收起:保留一行文件预览,最后一格是展开按钮 -->
           <div v-if="groupCollapsible(g) && collapsed.has(g.key)" class="media__row" data-testid="media-folder-row">
-            <div v-for="it in g.items.slice(0, gridCols)" :key="it.h.path" class="mcard" data-testid="media-folder-card" @click="openGroup(g, it.h.path)">
-              <div class="mcard__thumb">
-                <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" :loading="it.i < 12 ? 'eager' : 'lazy'" :fetchpriority="it.i < 8 ? 'high' : 'low'" alt="" @error="thumbFailedOnce(it.h.path)">
-                <MediaPlaceholder v-else :type="type" :name="it.h.name" />
-                <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
-              </div>
-              <div class="mcard__label">
-                <span class="mcard__name" :title="it.h.name">{{ it.h.name }}</span>
-              </div>
+            <div v-for="it in g.items.slice(0, gridCols)" :key="it.h.path" class="mcard mcard--wrap" data-testid="media-folder-card">
+              <MediaCard :hit="it.h" :type="type" :eager="it.i < 12" @open="(h) => openGroup(g, h.path)" @info="showInfo" @folder="openFolder" @download="download" />
             </div>
           </div>
           <div v-else class="media__grid" :class="{ 'media__grid--virtual': denseGrid }">
-            <div v-for="it in g.items" :key="it.h.path" class="mcard" data-testid="media-folder-card" @click="openGroup(g, it.h.path)">
-              <div class="mcard__thumb">
-                <img decoding="async" v-if="isThumbable(it.h)" :src="thumbUrl(it.h.path, 240)" :loading="it.i < 12 ? 'eager' : 'lazy'" :fetchpriority="it.i < 8 ? 'high' : 'low'" alt="" @error="thumbFailedOnce(it.h.path)">
-                <MediaPlaceholder v-else :type="type" :name="it.h.name" />
-                <span v-if="type !== 'image'" class="mcard__play"><LnIcon name="play" :size="22" /></span>
-                <button class="mcard__info" type="button" title="媒体信息" @click.stop="showInfo(it.h)">
-                  <LnIcon name="info" :size="15" />
-                </button>
-                <button class="mcard__folder" type="button" title="打开所在文件夹" @click.stop="openFolder(it.h)">
-                  <LnIcon name="folder" :size="15" />
-                </button>
-                <button class="mcard__dl" type="button" title="下载" @click.stop="download(it.h)">
-                  <LnIcon name="download" :size="15" />
-                </button>
-              </div>
-              <div class="mcard__label">
-                <span class="mcard__name" :title="it.h.name">{{ it.h.name }}</span>
-                <span class="mcard__meta">{{ fmtSize(it.h.size) }} · {{ fmtTime(it.h.takenTime || it.h.modTime) }}</span>
-              </div>
+            <div v-for="it in g.items" :key="it.h.path" class="mcard mcard--wrap" data-testid="media-folder-card">
+              <MediaCard :hit="it.h" :type="type" :eager="it.i < 12" @open="(h) => openGroup(g, h.path)" @info="showInfo" @folder="openFolder" @download="download" />
             </div>
           </div>
         </div>
       </div>
-
       <!-- 「加载更多」失败:已经有数据了,保留列表,只给一条内联提示 + 重试 -->
       <div v-if="loadMoreError" class="media__more-error" role="alert" data-testid="media-more-error">
         <LnIcon name="alert" :size="14" />
         <span>{{ loadMoreError }}</span>
         <LnBtn size="sm" variant="ghost" data-testid="media-more-error-retry" @click="loadMore">重试</LnBtn>
       </div>
-
-      <div v-if="hits.length > 0" ref="sentinel" class="media__more">
-        <LnBtn v-if="!exhausted" variant="tonal" size="sm" :loading="loading" @click="loadMore">加载更多</LnBtn>
+      <div v-if="hits.length > 0" ref="sentinel" class="media__more" data-testid="media-more-sentinel">
+        <template v-if="!exhausted"><LnSpinner /> <span>继续下滑自动加载更多…</span></template>
         <span v-else class="media__end">已全部加载</span>
       </div>
     </template>
-
+    <!-- 媒体库可见性规则 -->
+    <LnModal v-model="visOpen" title="媒体库可见性规则" width="460px">
+      <div class="vis__body">
+        <p><b>MediaHide（不在媒体库展示）</b>：文件仍然建立索引，在「我的文件」、搜索与分享中可见，只是不出现在媒体库默认视图。</p>
+        <p><b>Exclude（排除目录）</b>：完全跳过扫描与索引，不出现在媒体库、文件浏览和搜索中。</p>
+        <p>可在「我的文件」中对目录或文件设置 MediaHide；在「设置 → 存储库」中配置排除目录。当前媒体库已自动隐藏全部 MediaHide 项。</p>
+      </div>
+      <template #footer><LnBtn variant="primary" @click="visOpen = false">知道了</LnBtn></template>
+    </LnModal>
     <!-- 媒体信息 -->
     <LnModal v-model="infoOpen" title="媒体信息" width="440px">
       <div v-if="infoBusy" class="minfo__loading"><LnSpinner /></div>
@@ -1486,7 +1485,6 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
         </div>
       </div>
     </LnModal>
-
     <!-- 重复照片 -->
     <LnModal v-model="dupOpen" title="重复照片" width="760px">
       <p class="dup__hint">按文件大小与抽样内容识别重复照片;清理请在文件浏览中人工确认后删除(会进回收站)。</p>
@@ -1514,5 +1512,4 @@ const { visibleViews, libOptions, yearOptions, monthOptions, sortOptions, sizeOp
     </LnModal>
   </div>
 </template>
-
 <style scoped src="./mediaView.css"></style>

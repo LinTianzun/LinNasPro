@@ -341,7 +341,7 @@ function onAddLib() {
   align-items: center;
   justify-content: center;
   background: var(--l-primary);
-  background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, var(--l-ink)));
+  background: var(--l-primary);  background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, var(--l-ink)));
   color: var(--l-on-primary);
   box-shadow: var(--sh-hl-top);
   font-size: var(--fs-sm);
@@ -397,7 +397,7 @@ function onAddLib() {
 .sidenav__item--active {
   position: relative;
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
   color: var(--l-primary);
   font-weight: var(--fw-semibold);
 }
@@ -465,13 +465,13 @@ function onAddLib() {
 .sidenav--collapsed .sidenav__item:hover,
 .sidenav--collapsed .sidenav__add:hover {
   background: var(--l-surface-high); /* fallback */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
   color: var(--l-primary);
   transform: translateY(-1px);
 }
 .sidenav--collapsed .sidenav__item--active {
   background: var(--l-surface-high); /* fallback */
-  background: color-mix(in srgb, var(--l-primary) 18%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 18%, transparent);
 }
 .sidenav--collapsed .sidenav__item--active::before { display: none; }
 /* 折叠态:JS 驱动的即时悬浮提示(侧栏 overflow:hidden,不能靠 ::after 溢出)。
@@ -564,12 +564,12 @@ function onAddLib() {
   border-radius: var(--radius-xs);
   overflow: hidden;
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-text-dim) 18%, transparent);
+  background: var(--l-text-dim);  background: color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .sidenav__bar-seg { display: block; height: 100%; background: var(--l-primary); }
 .sidenav__bar-seg--1 {
   background: var(--l-primary);
-  background: color-mix(in srgb, var(--l-primary) 55%, var(--l-ink));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 55%, var(--l-ink));
 }
 </style>
 

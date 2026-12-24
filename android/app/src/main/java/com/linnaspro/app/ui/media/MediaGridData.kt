@@ -27,6 +27,9 @@ sealed interface MediaGridItem {
     /** 顶部的「继续观看」卡。 */
     data class Watch(val rows: List<MediaWatchRow>) : MediaGridItem
 
+    /** 文档类型平铺时的「小说阅读空间」入口卡。 */
+    data object NovelEntry : MediaGridItem
+
     /** 文件夹模式的一行子目录。 */
     data class Folder(val entry: MediaFolderEntry) : MediaGridItem
 
@@ -51,6 +54,7 @@ sealed interface MediaGridItem {
  * @param viewMode grid=网格 / list=列表
  * @param watch 「继续观看」卡数据(仅视频且平铺时调用方才会给非空值)
  * @param monthOf 时间戳 → 年月;null 表示不分组
+ * @param showNovelEntry 文档类型且平铺时,在内容最前面插入「小说阅读空间」入口卡
  */
 fun mediaGridItems(
     entries: List<Entry>,
@@ -59,6 +63,7 @@ fun mediaGridItems(
     viewMode: String = "grid",
     watch: List<MediaWatchRow> = emptyList(),
     monthOf: ((Long) -> MediaMonthKey)? = null,
+    showNovelEntry: Boolean = false,
 ): List<MediaGridItem> {
     val out = ArrayList<MediaGridItem>(entries.size + folders.size + 4)
     if (mode == "folder") {
@@ -73,6 +78,7 @@ fun mediaGridItems(
         return out
     }
     if (watch.isNotEmpty()) out += MediaGridItem.Watch(watch)
+    if (showNovelEntry) out += MediaGridItem.NovelEntry
     if (viewMode == "list" || monthOf == null || entries.isEmpty()) {
         entries.mapTo(out) { MediaGridItem.Media(it) }
         return out

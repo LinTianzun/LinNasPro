@@ -3,8 +3,9 @@
 //
 // 一项一页,所以导航是「视图列表」而不是「目录」:点哪一项,右侧就只显示那一页,
 // 激活项用左侧色条 + 主色文字标记,视觉上和正文标题一一对应。
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
 import { searchSettingsNav, visibleSettingsNav, type SettingsNavItem } from './settingsNav'
 
 const props = withDefaults(defineProps<{ isAdmin?: boolean; active?: string; query: string }>(), {
@@ -32,6 +33,65 @@ const emit = defineEmits<{
 
 const hits = computed(() => searchSettingsNav(props.query, props.isAdmin))
 const searching = computed(() => props.query.trim().length > 0)
+const searchEl = ref<HTMLInputElement | null>(null)
+const asideEl = ref<HTMLElement | null>(null)
+
+function isTyping(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null
+  if (!el) return false
+  const tag = el.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable
+}
+
+/** 全局按「/」聚焦搜索框；搜索框里按 Esc 清空。 */
+function onWindowKeydown(e: KeyboardEvent) {
+  if (e.key === '/' && !isTyping(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault()
+    searchEl.value?.focus()
+  }
+}
+
+/** 导航内 ↑↓ 在可见设置项之间移动焦点（兼容搜索后只剩少数项）。 */
+function onNavKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    if (props.query) {
+      e.preventDefault()
+      emit('update:query', '')
+    }
+    return
+  }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+  if (!asideEl.value) return
+  const active = document.activeElement
+  // 只在搜索框或导航内部接管方向键，避免干扰右侧表单里的光标移动。
+  if (!(active === searchEl.value || asideEl.value.contains(active))) return
+  const els = Array.from(asideEl.value.querySelectorAll<HTMLButtonElement>('.settings-nav__item'))
+  if (els.length === 0) return
+  e.preventDefault()
+  const idx = els.indexOf(active as HTMLButtonElement)
+  const next = e.key === 'ArrowDown'
+    ? (idx < 0 ? 0 : (idx + 1) % els.length)
+    : (idx < 0 ? els.length - 1 : (idx - 1 + els.length) % els.length)
+  els[next]?.focus()
+  els[next]?.scrollIntoView({ block: 'nearest' })
+}
+
+function clearQuery() {
+  emit('update:query', '')
+  searchEl.value?.focus()
+}
+
+onMounted(() => window.addEventListener('keydown', onWindowKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
+
+// 激活项变化后把它滚进导航视口（导航很长时不用手动找当前页）。
+watch(
+  () => props.active,
+  async () => {
+    await nextTick()
+    asideEl.value?.querySelector('.settings-nav__item--on')?.scrollIntoView({ block: 'nearest' })
+  },
+)
 /** 搜索时按分组展示命中的项(空分组自动隐藏)。 */
 const groups = computed(() =>
   visibleSettingsNav(props.isAdmin)
@@ -41,17 +101,28 @@ const groups = computed(() =>
 </script>
 
 <template>
-  <aside class="settings-nav" data-testid="settings-nav" aria-label="设置分组">
+  <aside ref="asideEl" class="settings-nav" data-testid="settings-nav" aria-label="设置分组" @keydown="onNavKeydown">
     <div class="settings-nav__search">
       <LnIcon name="search" :size="14" class="settings-nav__search-ic" />
       <input
+        ref="searchEl"
         :value="query"
         class="settings-nav__input"
         type="search"
-        placeholder="搜索设置…"
+        placeholder="搜索设置…（按 / 聚焦）"
         aria-label="搜索设置"
         data-testid="settings-search"
         @input="emit('update:query', ($event.target as HTMLInputElement).value)"
+      />
+      <LnBtn
+        v-if="query"
+        variant="ghost"
+        size="sm"
+        icon="x"
+        class="settings-nav__clear"
+        title="清空搜索"
+        aria-label="清空搜索"
+        @click="clearQuery"
       />
     </div>
 
@@ -79,7 +150,7 @@ const groups = computed(() =>
     <!-- 窄屏默认收起;搜索时强制展开,否则结果与空态都被藏起来 -->
     <div class="settings-nav__list" :class="{ 'settings-nav__list--open': openMobile || searching }">
       <template v-for="g in groups" :key="g.title">
-        <p class="settings-nav__group">{{ g.title }}</p>
+        <p class="settings-nav__group"><span>{{ g.title }}</span><span class="settings-nav__gcount">{{ g.items.length }}</span></p>
         <button
           v-for="it in g.items"
           :key="it.key"
@@ -98,6 +169,9 @@ const groups = computed(() =>
 
       <p v-if="groups.length === 0" class="settings-nav__empty" data-testid="settings-search-empty">
         没有匹配的设置项,换个词试试(例如「转码」「回收站」「唤醒」)。
+      </p>
+      <p v-if="!searching && groups.length > 0" class="settings-nav__tip">
+        按 <kbd>/</kbd> 搜索 · <kbd>↑</kbd><kbd>↓</kbd> 切换
       </p>
     </div>
   </aside>
@@ -136,7 +210,7 @@ const groups = computed(() =>
 .settings-nav__input {
   width: 100%;
   height: 34px;
-  padding: 0 var(--sp-2) 0 28px;
+  padding: 0 30px 0 28px;
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-sm);
   background: var(--l-surface-high);
@@ -145,6 +219,21 @@ const groups = computed(() =>
   font-size: var(--fs-caption);
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
 }
+.settings-nav__input::-webkit-search-cancel-button { display: none; }
+.settings-nav__clear {
+  position: absolute; right: 3px; width: 26px; height: 26px; min-height: 26px; padding: 0;
+  border-radius: var(--radius-sm); color: var(--l-text-dim);
+}
+.settings-nav__clear:hover { color: var(--l-text); }
+.settings-nav__tip {
+  margin: var(--sp-3) 0 2px; padding: 0 10px; font-size: var(--fs-xs); color: var(--l-text-dim);
+  display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+}
+.settings-nav__tip kbd {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px;
+  border-radius: var(--radius-xs); border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high); font-family: inherit; font-size: var(--fs-xs); line-height: 1;
+}
 .settings-nav__input:focus {
   outline: none;
   border-color: var(--l-primary);
@@ -152,6 +241,7 @@ const groups = computed(() =>
 }
 /* 分组标题:11px / 字距 0.08em 的小号大写风格,只做节奏不抢内容 */
 .settings-nav__group {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2);
   margin: var(--sp-3) 0 4px;
   padding: 0 10px;
   font-size: var(--fs-xs);
@@ -159,6 +249,11 @@ const groups = computed(() =>
   color: var(--l-text-dim);
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+.settings-nav__gcount {
+  font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0;
+  padding: 0 6px; border-radius: var(--radius-pill); background: var(--l-surface-high);
+  color: var(--l-text-dim); line-height: 1.6;
 }
 .settings-nav__group:first-of-type { margin-top: 0; }
 .settings-nav__item {
@@ -177,6 +272,8 @@ const groups = computed(() =>
   transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .settings-nav__item:hover { background: var(--l-surface-high); }
+.settings-nav__item:hover .settings-nav__ic { color: var(--l-primary); }
+.settings-nav__item:focus-visible { outline: 2px solid var(--l-primary); outline-offset: -2px; }
 .settings-nav__ic { flex: none; color: var(--l-text-dim); transition: color var(--dur-fast) var(--ease); }
 .settings-nav__label {
   min-width: 0;
@@ -222,7 +319,7 @@ const groups = computed(() =>
     margin-bottom: 6px;
     padding: 0 var(--sp-3);
     border: var(--stroke) solid var(--l-outline);
-    border: var(--stroke) solid color-mix(in srgb, var(--l-text) 20%, transparent);
+    border: var(--stroke);    border: var(--stroke) solid color-mix(in srgb, var(--l-text) 20%, transparent);
     border-radius: var(--radius-sm);
     background: var(--l-surface);
     color: var(--l-text);

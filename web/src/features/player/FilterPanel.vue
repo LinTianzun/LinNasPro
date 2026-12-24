@@ -13,6 +13,7 @@ import {
   FILTER_WHITELIST,
   buildStreamSrc,
   clampFilterParams,
+  paramsToCss,
   paramsToFilterSpecs,
   type FilterKind,
   type FilterPreset,
@@ -38,6 +39,12 @@ const displayPresets = computed<readonly FilterPreset[]>(() => {
   if (!remote.length) return FILTER_PRESETS
   return [FILTER_PRESETS[0], ...remote.filter((p) => p.id !== FILTER_PRESETS[0].id)]
 })
+
+/** 系统内置 / 我的预设数量(仅用于面板头部的统计文案)。 */
+const systemCount = computed(() =>
+  displayPresets.value.filter((p) => FILTER_PRESETS.some((x) => x.id === p.id)).length,
+)
+const myCount = computed(() => displayPresets.value.length - systemCount.value)
 
 /** 当前正在播放的档位是否带烧录滤镜;带滤镜时提供「恢复原画」出口,避免只能去清晰度菜单里绕。 */
 const filterApplied = computed(() => {
@@ -82,9 +89,15 @@ function matchesPreset(preset: FilterPreset): boolean {
   return FILTER_WHITELIST.every((r) => quality.previewFilters[r.kind] === want[r.kind])
 }
 
+const activePresetLabel = computed(() => displayPresets.value.find((p) => matchesPreset(p))?.label || '自定义')
+
 function applyPreset(preset: FilterPreset) {
   quality.resetPreviewFilters()
   quality.setPreviewParams(preset.params)
+}
+
+function presetCss(preset: FilterPreset): string {
+  return paramsToCss(preset.params)
 }
 
 async function applyBurn() {
@@ -139,30 +152,28 @@ async function applyBurn() {
 <template>
   <div class="pl__menu pl__menu--filter fp" data-testid="filter-panel" @click.stop>
     <div class="fp__head">
-      <span class="fp__title">画面滤镜</span>
-      <span v-if="quality.hasPreview" class="fp__badge">预览中</span>
-      <div class="fp__head-actions">
-        <LnBtn
-          variant="ghost"
-          size="sm"
-          class="fp__reset"
-          :disabled="!quality.hasPreview"
-          data-testid="filter-reset"
-          @click="reset"
-        >
-          重置
-        </LnBtn>
-        <LnBtn
-          variant="ghost"
-          size="sm"
-          class="fp__close"
-          icon="x"
-          aria-label="关闭滤镜"
-          title="关闭"
-          data-testid="filter-close"
-          @click="emit('close')"
-        />
+      <div class="fp__heading">
+        <span class="fp__title">画面滤镜</span>
+        <span v-if="quality.hasPreview" class="fp__badge">预览中</span>
       </div>
+      <LnBtn
+        variant="ghost"
+        size="sm"
+        class="fp__close"
+        icon="x"
+        aria-label="关闭滤镜"
+        title="关闭"
+        data-testid="filter-close"
+        @click="emit('close')"
+      />
+    </div>
+    <p class="fp__sub">与画质预设独立 · 仅改变渲染，不改动源文件</p>
+
+    <div class="fp__stats">
+      <span>系统 {{ systemCount }} 个</span>
+      <i>·</i>
+      <span>我的 {{ myCount }} 个</span>
+      <b>当前：{{ activePresetLabel }}</b>
     </div>
 
     <div class="fp__presets" role="group" aria-label="滤镜预设">
@@ -177,52 +188,47 @@ async function applyBurn() {
         :data-testid="`filter-preset-${p.id}`"
         @click="applyPreset(p)"
       >
-        {{ p.label }}
+        <span class="fp__thumb" aria-hidden="true"><i :style="presetCss(p) ? { filter: presetCss(p) } : undefined" /></span>
+        <span class="fp__preset-name">{{ p.label }}</span>
       </LnBtn>
     </div>
 
-    <div class="fp__hint fp__hint--warn" data-testid="filter-honest-note">
-      滑块只在本网页预览;点「应用到播放」后由服务端 ffmpeg 烧录成真实流,Web / Android / 外部播放器 / 下载一致;
-      效果接近预览、非像素级一致,首次转码稍慢。
+    <div class="fp__sliders">
+      <div v-for="rule in panelRules" :key="rule.kind" class="fp__row">
+        <div class="fp__row-head">
+          <span class="fp__label">{{ rule.label }}</span>
+          <span class="fp__value">{{ display(rule.kind) }}</span>
+        </div>
+        <input
+          class="fp__slider"
+          type="range"
+          :min="rule.min"
+          :max="rule.max"
+          :step="rule.step"
+          :value="quality.previewFilters[rule.kind]"
+          :aria-label="`${rule.label}预览`"
+          :data-testid="`filter-${rule.kind}`"
+          @input="onInput(rule.kind, $event)"
+        />
+      </div>
     </div>
 
-    <div v-for="rule in panelRules" :key="rule.kind" class="fp__row">
-      <div class="fp__row-head">
-        <span class="fp__label">{{ rule.label }}</span>
-        <span class="fp__value">{{ display(rule.kind) }}</span>
-      </div>
-      <input
-        class="fp__slider"
-        type="range"
-        :min="rule.min"
-        :max="rule.max"
-        :step="rule.step"
-        :value="quality.previewFilters[rule.kind]"
-        :aria-label="`${rule.label}预览`"
-        :data-testid="`filter-${rule.kind}`"
-        @input="onInput(rule.kind, $event)"
-      />
-    </div>
-    <div v-if="hasSharpen" class="fp__hint">
-      锐化没有 CSS 等价,仅在本网页外(转码烧录)生效;暗角在预览时由遮罩层叠加,烧录后写入成片。
+    <div class="fp__hint fp__hint--warn" data-testid="filter-honest-note">
+      滑块为网页实时预览；应用后由服务端烧录成真实流，Web / Android / 下载一致，首次稍慢。
+      <template v-if="hasSharpen">锐化与暗角在烧录后生效。</template>
     </div>
 
     <div class="fp__actions">
-      <LnBtn
-        variant="ghost"
-        size="sm"
-        class="fp__clear"
-        data-testid="filter-clear"
-        :disabled="busy || props.switching || !filterApplied"
-        @click="clearFilter"
-      >
+      <LnBtn variant="ghost" size="sm" class="fp__clear" data-testid="filter-clear" :disabled="busy || props.switching || !filterApplied" @click="clearFilter">
         恢复原画
+      </LnBtn>
+      <LnBtn variant="ghost" size="sm" class="fp__reset" :disabled="!quality.hasPreview" data-testid="filter-reset" @click="reset">
+        重置
       </LnBtn>
       <LnBtn
         variant="primary"
         size="sm"
-        block
-        icon="film"
+        icon="check"
         class="fp__apply"
         data-testid="filter-apply"
         :loading="busy"
@@ -237,179 +243,234 @@ async function applyBurn() {
 
 <style scoped>
 .fp {
-  width: min(320px, 92vw);
-  min-width: 260px;
-  max-width: 92vw;
-  max-height: min(68vh, 520px);
-  overflow-y: auto;
-  padding: var(--sp-2);
-  gap: 0;
-  background: linear-gradient(180deg, rgba(26, 31, 40, 0.98), rgba(15, 18, 24, 0.98));
-  border: 1px solid #2c3442;
-  box-shadow: var(--sh-3);
+  position: relative;
+  width: 100%;
+  min-width: 280px;
+  max-width: 100%;
+  padding: 14px 12px 12px;
+  background: var(--l-surface);
+  color: var(--l-text);
 }
 
 .fp__head {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: 2px 2px 8px;
-  border-bottom: 1px solid #262e3b;
-  font-size: var(--fs-xs);
-  color: #9aa4b2;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 30px 0 2px;
 }
-
-.fp__title {
-  font-size: var(--fs-sm);
-  font-weight: 700;
-  color: #f0f4fa;
-}
-
+.fp__heading { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.fp__title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--l-text); }
 .fp__badge {
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background: rgba(110, 168, 254, 0.18);
-  color: #9fc2fe;
-  font-size: var(--fs-xs);
+  background: var(--l-surface-high);
+  background: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 14%, var(--l-surface-high));
+  color: var(--l-primary);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
 }
-
-.fp__head-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-}
-
-.fp .fp__reset.ln-btn,
-.fp .fp__close.ln-btn {
+.fp__close.ln-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 28px;
   min-height: var(--icon-hit-sm);
-  padding: 0 var(--sp-2);
-  color: #9aa4b2;
-  font-size: var(--fs-xs);
+  padding: 0;
+  border-radius: var(--radius-pill);
+  color: var(--l-text-dim);
 }
-
-.fp .fp__close.ln-btn {
-  padding: 0 var(--sp-1);
-}
-
-.fp .fp__reset.ln-btn:hover:not(:disabled),
-.fp .fp__close.ln-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
-  color: #ddd;
+.fp__close.ln-btn::after { display: none; }
+.fp__close.ln-btn:hover:not(:disabled) {
+  background: var(--l-surface-high);
+  color: var(--l-text);
   transform: none;
   box-shadow: none;
-  filter: none;
 }
 
-.fp .fp__reset.ln-btn::after,
-.fp .fp__close.ln-btn::after {
-  display: none;
+.fp__sub {
+  margin: 2px 0 8px;
+  padding: 0 2px;
+  font-size: var(--fs-caption);
+  line-height: 1.45;
+  color: var(--l-text-dim);
+}
+
+.fp__stats {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 2px 8px;
+  border-top: var(--stroke) solid var(--l-outline);
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.fp__stats i { font-style: normal; opacity: 0.6; }
+.fp__stats b {
+  margin-left: auto;
+  font-weight: var(--fw-medium);
+  color: var(--l-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fp__presets {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  padding: 10px 0 6px;
+  gap: 8px 6px;
+  padding: 4px 0 10px;
 }
 
 .fp .fp__preset.ln-btn {
-  min-height: var(--icon-hit-sm);
-  height: var(--icon-hit-sm);
-  padding: 0 4px;
-  border-color: #2b3340;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.04);
-  color: #cfd8e3;
-  font-size: var(--fs-xs);
-  transition: none;
+  flex-direction: column;
+  gap: 4px;
+  height: auto;
+  min-height: 0;
+  padding: 4px 3px 5px;
+  border-color: transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--l-text-dim);
+  overflow: visible;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
-
-.fp .fp__preset.ln-btn::after {
-  display: none;
-}
-
+.fp .fp__preset.ln-btn::after { display: none; }
 .fp .fp__preset.ln-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--l-surface-high);
+  border-color: transparent;
+  color: var(--l-text);
   transform: none;
   box-shadow: none;
   filter: none;
 }
-
 .fp .fp__preset--on.ln-btn {
-  background: rgba(110, 168, 254, 0.18);
-  border-color: rgba(110, 168, 254, 0.45);
-  color: #9fc2fe;
+  background: var(--l-surface-high);
+  background: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 10%, var(--l-surface));
+  border-color: var(--l-primary);
+  color: var(--l-primary);
 }
-
-.fp__hint {
-  padding: 4px 2px;
-  font-size: var(--fs-xs);
-  line-height: 1.5;
-  color: #9aa4b2;
-  white-space: normal;
-}
-
-.fp__hint--warn {
-  margin: 2px 0 6px;
-  padding: 6px var(--sp-2);
+.fp__thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
   border-radius: var(--radius-sm);
-  background: rgba(110, 168, 254, 0.12);
-  color: #b9c6d8;
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface-high);
+}
+.fp__preset--on .fp__thumb { border-color: var(--l-primary); }
+.fp__thumb img, .fp__thumb i {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.fp__thumb i {
+  --sw-a: #f2b077;
+  --sw-b: #c56a52;
+  --sw-c: #5c3c60;
+  background: linear-gradient(160deg, var(--sw-a), var(--sw-b) 52%, var(--sw-c));
+}
+.fp__preset-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-caption);
+  line-height: 1.25;
 }
 
-.fp__row {
-  padding: 6px 2px 8px;
+.fp__sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+  padding: 8px 0 4px;
+  border-top: var(--stroke) solid var(--l-outline);
 }
-
+.fp__row { padding: 4px 2px 6px; }
 .fp__row-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 4px;
-  font-size: var(--fs-sm);
-  color: #ddd;
+  margin-bottom: 2px;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
 }
-
 .fp__value {
-  font-size: var(--fs-xs);
-  color: #9aa4b2;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  color: var(--l-primary);
   font-variant-numeric: tabular-nums;
 }
-
 .fp__slider {
   display: block;
   width: 100%;
+  height: 18px;
   margin: 0;
-  accent-color: #6ea8fe;
+  accent-color: var(--l-primary);
   cursor: pointer;
+}
+
+.fp__hint {
+  padding: 2px 2px 6px;
+  font-size: var(--fs-caption);
+  line-height: 1.45;
+  color: var(--l-text-dim);
+  white-space: normal;
+}
+.fp__hint--warn {
+  margin: 2px 0 8px;
+  padding: 7px 9px;
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+  background: var(--l-primary);
+  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface-high));
+  color: var(--l-text-dim);
 }
 
 .fp__actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: var(--stroke) solid #2a323e;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: var(--stroke) solid var(--l-outline);
 }
-
-.fp .fp__clear.ln-btn {
+.fp .fp__clear.ln-btn,
+.fp .fp__reset.ln-btn {
   flex: none;
   min-height: var(--icon-hit-sm);
-  padding: 0 var(--sp-2);
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  color: var(--l-text-dim);
   font-size: var(--fs-xs);
 }
-
+.fp .fp__clear.ln-btn::after,
+.fp .fp__reset.ln-btn::after { display: none; }
+.fp .fp__clear.ln-btn:hover:not(:disabled),
+.fp .fp__reset.ln-btn:hover:not(:disabled) {
+  background: var(--l-surface-high);
+  color: var(--l-text);
+  transform: none;
+  box-shadow: none;
+  filter: none;
+}
 .fp .fp__apply.ln-btn {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   min-height: var(--icon-hit-sm);
+  padding: 0 10px;
+  border-radius: var(--radius-md);
   font-size: var(--fs-sm);
 }
-
 .fp .fp__apply.ln-btn:hover:not(:disabled) {
   transform: none;
   box-shadow: none;
+}
+
+@media (max-width: 720px) {
+  .fp__presets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fp__sliders { gap: 2px 10px; }
 }
 </style>

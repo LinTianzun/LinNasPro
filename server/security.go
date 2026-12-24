@@ -746,11 +746,16 @@ func (s *Server) handleShareCover(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSharesUpdate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		ID           string  `json:"id"`
-		Code         *string `json:"code"`
-		BrandTitle   *string `json:"brandTitle"`
-		BrandTagline *string `json:"brandTagline"`
-		CoverVPath   *string `json:"coverVPath"`
+		ID            string  `json:"id"`
+		Code          *string `json:"code"`
+		BrandTitle    *string `json:"brandTitle"`
+		BrandTagline  *string `json:"brandTagline"`
+		CoverVPath    *string `json:"coverVPath"`
+		ExpiresHours  *int    `json:"expiresHours"`
+		Password      *string `json:"password"`
+		AllowDownload *bool   `json:"allowDownload"`
+		MaxDownloads  *int64  `json:"maxDownloads"`
+		OneTime       *bool   `json:"oneTime"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -817,10 +822,33 @@ func (s *Server) handleSharesUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	final := sh
+	policyChanged := req.ExpiresHours != nil || req.Password != nil || req.AllowDownload != nil || req.MaxDownloads != nil || req.OneTime != nil
+	if policyChanged {
+		updated, err := s.shares.SetPolicy(sh.ID, sharePolicyPatch{
+			ExpiresHours:  req.ExpiresHours,
+			Password:      req.Password,
+			AllowDownload: req.AllowDownload,
+			MaxDownloads:  req.MaxDownloads,
+			OneTime:       req.OneTime,
+		})
+		if err != nil {
+			writeStoreErr(w, err)
+			return
+		}
+		final = updated
+	}
+	respCode, respTitle, respTagline, respCover := newCode, newTitle, newTagline, newCover
+	if policyChanged {
+		respCode, respTitle, respTagline, respCover = final.Code, final.BrandTitle, final.BrandTagline, final.CoverVPath
+	}
 	writeJSON(w, 200, map[string]any{
-		"id": sh.ID, "code": newCode, "url": "/s/" + firstNonEmpty(newCode, sh.ID),
-		"brandTitle": newTitle, "brandTagline": newTagline, "coverVPath": newCover,
-		"hasCover": newCover != "",
+		"id": final.ID, "code": respCode, "url": "/s/" + firstNonEmpty(respCode, final.ID),
+		"brandTitle": respTitle, "brandTagline": respTagline, "coverVPath": respCover,
+		"hasCover": respCover != "", "hasPassword": final.PasswordHash != "",
+		"expiresAt": final.ExpiresAt, "allowDownload": final.AllowDownload,
+		"maxDownloads": final.MaxDownloads, "oneTime": final.OneTime,
+		"disabled": final.Disabled, "disabledReason": final.DisabledReason,
 	})
 }
 

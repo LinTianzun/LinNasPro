@@ -129,9 +129,9 @@ const emit = defineEmits<{
 .trash__row:hover { background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 4%, transparent); }
 .trash__row.is-sel {
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 9%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 9%, transparent);
   outline: var(--stroke) solid var(--l-primary);
-  outline: 1px solid color-mix(in srgb, var(--l-primary) 45%, transparent);
+  outline: var(--l-primary);  outline: 1px solid color-mix(in srgb, var(--l-primary) 45%, transparent);
   outline-offset: -1px;
 }
 .trash__row.is-sel .trash__nm { color: var(--l-primary); font-weight: 600; }
@@ -152,9 +152,9 @@ const emit = defineEmits<{
   width: 30px; height: 30px; flex: none;
   border-radius: var(--radius-md);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--ic) 12%, var(--l-surface-high));
+  background: var(--ic);  background: color-mix(in srgb, var(--ic) 12%, var(--l-surface-high));
   border: var(--stroke) solid var(--l-primary);
-  border: var(--stroke) solid color-mix(in srgb, var(--ic) 24%, transparent);
+  border: var(--stroke);  border: var(--stroke) solid color-mix(in srgb, var(--ic) 24%, transparent);
   color: var(--ic);
   transition: background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
@@ -183,19 +183,19 @@ const emit = defineEmits<{
 .trash__restore {
   color: var(--l-primary);
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 34%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 34%, var(--l-outline));
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface-high));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface-high));
 }
 .trash__restore:not(:disabled):hover {
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 16%, var(--l-surface-high));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 16%, var(--l-surface-high));
 }
 .trash__purge {
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-danger) 42%, transparent);
+  border-color: var(--l-danger);  border-color: color-mix(in srgb, var(--l-danger) 42%, transparent);
   color: var(--l-danger);
-  color: color-mix(in srgb, var(--l-danger) 86%, var(--l-text));
+  color: var(--l-danger);  color: color-mix(in srgb, var(--l-danger) 86%, var(--l-text));
 }
 /* 网格模式:结构化卡片(与原表格行同一份内容/事件,只换排布)。 */
 .trash__row--grid {
@@ -219,16 +219,16 @@ const emit = defineEmits<{
 }
 .trash__row--grid:hover {
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 4%, var(--l-surface));
   transform: translateY(-1px);
 }
 .trash__row--grid.is-sel {
   border-color: var(--l-primary);
-  border-color: color-mix(in srgb, var(--l-primary) 60%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 60%, var(--l-outline));
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
   outline: 1px solid var(--l-primary);
   outline-offset: 0;
 }

@@ -137,7 +137,7 @@ const sumBytes = computed(() => props.summary?.bytes ?? 0)
   border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 3%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 3%, var(--l-surface));
   color: var(--l-text-dim);
 }
 .vdpanel__prev img { width: 100%; height: 100%; object-fit: cover; display: block; }

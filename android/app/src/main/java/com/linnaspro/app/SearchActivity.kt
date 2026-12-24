@@ -14,12 +14,16 @@ import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.search.SearchHistory
+import com.linnaspro.app.ui.search.SearchScope
 import com.linnaspro.app.ui.search.SearchScreen
 import com.linnaspro.app.ui.search.SearchScreenState
 import com.linnaspro.app.ui.search.SearchSort
+import com.linnaspro.app.ui.search.searchSpecFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -112,10 +116,15 @@ class SearchActivity : ComponentActivity() {
                         state.type = t
                         if (state.query.isNotBlank()) runSearch(state.query, debounce = false)
                     },
+                    onScope = { sc ->
+                        state.scope = sc
+                        if (state.query.isNotBlank()) runSearch(state.query, debounce = false)
+                    },
                     onLib = { id ->
                         state.lib = id
                         if (state.query.isNotBlank()) runSearch(state.query, debounce = false)
                     },
+                    onContentOpen = { hit -> openHit(hit.vpath, hit.name, hit.size, isDir = false) },
                     onOpen = { hit -> openHit(hit.vpath, hit.name, hit.size, hit.isDir) },
                     onRowMore = { hit -> showHitActions(hit) },
                     onClearHistory = {
@@ -153,35 +162,70 @@ class SearchActivity : ComponentActivity() {
         job?.cancel()
         if (q.isBlank()) {
             state.results = emptyList()
+            state.contentHits = emptyList()
             state.loading = false
             return
         }
         // 防抖期间就进入加载态,避免首字符输入后闪一下「无结果」空态。
         val token = ++searchToken
         state.loading = true
+        val scope = state.scope
+        val type = state.type
+        val lib = state.lib
+        val sort = when (state.sort) {
+            SearchSort.Name -> "name"
+            SearchSort.Time -> "mtime"
+            SearchSort.Size -> "size"
+        }
         job = lifecycleScope.launch {
             if (debounce) delay(300)
+            if (token == searchToken) {
+                // 真正发起检索前清掉上一次的结果,避免新关键词下短暂展示旧命中。
+                state.results = emptyList()
+                state.contentHits = emptyList()
+            }
             try {
-                val sort = when (state.sort) {
-                    SearchSort.Name -> "name"
-                    SearchSort.Time -> "mtime"
-                    SearchSort.Size -> "size"
+                val spec = searchSpecFor(scope, type)
+                val (nameRes, contentRes) = withContext(Dispatchers.IO) {
+                    coroutineScope {
+                        val nameJob = spec.nameType?.let { t ->
+                            async { safeCall { client.searchHits(q.trim(), limit = 200, type = t, lib = lib, sort = sort) } }
+                        }
+                        val contentJob = if (spec.wantsContent) {
+                            async { safeCall { client.searchContent(q.trim(), limit = 50, lib = lib) } }
+                        } else {
+                            null
+                        }
+                        (nameJob?.await()) to (contentJob?.await())
+                    }
                 }
-                val hits = withContext(Dispatchers.IO) {
-                    client.searchHits(q.trim(), limit = 200, type = state.type, lib = state.lib, sort = sort)
+                if (token == searchToken) {
+                    state.results = nameRes?.getOrDefault(emptyList()).orEmpty()
+                    state.contentHits = contentRes?.getOrDefault(emptyList()).orEmpty()
+                    val err = nameRes?.exceptionOrNull() ?: contentRes?.exceptionOrNull()
+                    state.error = err?.let { ErrorText.friendlyText(applicationContext, it, R.string.search_failed) }
                 }
-                if (token == searchToken) state.results = hits
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (token == searchToken) {
                     state.results = emptyList()
+                    state.contentHits = emptyList()
                     state.error = ErrorText.friendlyText(applicationContext, e, R.string.search_failed)
                 }
             } finally {
                 if (token == searchToken) state.loading = false
             }
         }
+    }
+
+    /** 并行请求里单独捕获单项失败(如正文索引未启用),另一项结果照常展示。 */
+    private suspend fun <T> safeCall(block: suspend () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     private fun openHit(vpath: String, name: String, size: Long, isDir: Boolean) {

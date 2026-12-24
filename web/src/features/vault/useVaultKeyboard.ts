@@ -49,7 +49,6 @@ interface VaultKeyboardDeps {
 export function useVaultKeyboard(deps: VaultKeyboardDeps) {
   const {
     scope,
-    entries,
     displayEntries,
     vault,
     loading,
@@ -89,9 +88,8 @@ export function useVaultKeyboard(deps: VaultKeyboardDeps) {
     selectRoot,
   } = deps
 
-  /** 键盘导航的作用集合:目录浏览用 entries,其它范围用 displayEntries。
-   *  注意:开关判定也必须看 navEntries,否则在「全部文件 / 系列 / 按类型」下会整页失灵。 */
-  const navEntries = computed(() => (scope.value === 'dir' ? entries.value : displayEntries.value))
+  /** 键盘导航的作用集合:始终跟随当前可见列表,搜索过滤后的隐藏项不能被方向键/回车选中。 */
+  const navEntries = computed(() => displayEntries.value)
 
   const vaultNavEnabled = computed(
     () =>

@@ -96,9 +96,9 @@ onMounted(() => {
 }
 .set__sec--danger .set__sec-badge {
   border-color: var(--l-danger, #e5534b);
-  border-color: color-mix(in srgb, var(--l-danger, #e5534b) 42%, transparent);
+  border-color: transparent;  border-color: color-mix(in srgb, var(--l-danger, #e5534b) 42%, transparent);
   background: rgb(229 83 75 / 12%);
-  background: color-mix(in srgb, var(--l-danger, #e5534b) 12%, transparent);
+  background: transparent;  background: color-mix(in srgb, var(--l-danger, #e5534b) 12%, transparent);
   color: var(--l-danger, #e5534b);
 }
 .set__sec-chev {

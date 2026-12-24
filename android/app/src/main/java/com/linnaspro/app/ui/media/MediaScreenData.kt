@@ -71,6 +71,7 @@ sealed interface MediaHeaderAction {
     data class Mode(val mode: String) : MediaHeaderAction
     data class Lib(val lib: String) : MediaHeaderAction
     data class ViewMode(val viewMode: String) : MediaHeaderAction
+    data class Sort(val sort: MediaSort) : MediaHeaderAction
     data object OpenOffline : MediaHeaderAction
 }
 

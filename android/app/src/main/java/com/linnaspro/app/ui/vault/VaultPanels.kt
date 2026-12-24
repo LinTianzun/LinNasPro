@@ -6,8 +6,11 @@ import com.linnaspro.app.Haptics
 import androidx.compose.ui.res.stringResource
 import android.widget.ImageView
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -78,28 +81,64 @@ import com.linnaspro.app.beginSeriesAddContent
 @Composable
 internal fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalLinNasColors.current
-    Column(
+    val mint = lerp(colors.primary, colors.success, 0.55f)
+    Box(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        lerp(colors.primary, colors.ink, 0.84f),
+                        colors.ink,
+                        lerp(mint, colors.ink, 0.86f),
+                    ),
+                ),
+            ),
     ) {
+        // 点阵网格 + 右侧光环:与 Web 解锁页同一套语言,避免解锁背景只剩一条平渐变。
+        Canvas(Modifier.fillMaxSize()) {
+            val gap = 26.dp.toPx()
+            val dot = colors.primary.copy(alpha = 0.16f)
+            var y = gap / 2
+            while (y < size.height) {
+                var x = gap / 2
+                while (x < size.width) {
+                    drawCircle(dot, radius = 1.1.dp.toPx(), center = Offset(x, y))
+                    x += gap
+                }
+                y += gap
+            }
+            val cx = size.width * 0.88f
+            val cy = size.height * 0.14f
+            val ring = size.minDimension * 0.55f
+            drawCircle(colors.primary.copy(alpha = 0.16f), radius = ring, center = Offset(cx, cy), style = Stroke(1.2.dp.toPx()))
+            drawCircle(colors.primary.copy(alpha = 0.08f), radius = ring * 0.72f, center = Offset(cx, cy), style = Stroke(1.dp.toPx()))
+            drawCircle(mint.copy(alpha = 0.07f), radius = ring * 1.35f, center = Offset(size.width * 0.06f, size.height * 0.95f))
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
         // 品牌化锁形徽章:主色渐变圆角砖 + 内高光,比灰图标更有存在感
         Box(
             Modifier
-                .size(92.dp)
+                .size(96.dp)
+                .border(1.dp, colors.primary.copy(alpha = 0.22f), RoundedCornerShape(32.dp))
+                .padding(7.dp)
                 .clip(RoundedCornerShape(26.dp))
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            lerp(colors.primary, Color.White, 0.16f),
+                            lerp(colors.primary, Color.White, 0.22f),
                             colors.primary,
-                            lerp(colors.primary, colors.ink, 0.22f),
+                            lerp(mint, colors.ink, 0.18f),
                         ),
                     ),
                 )
-                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(26.dp)),
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(26.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -136,6 +175,7 @@ internal fun LockedPanel(onUnlock: () -> Unit, modifier: Modifier = Modifier) {
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
         ) {
             Text(stringResource(R.string.vault_unlock), fontSize = LinNasType.BODY.sp, fontWeight = FontWeight.SemiBold)
+        }
         }
     }
 }

@@ -189,7 +189,7 @@ async function add(p: ToolPreset) {
 /* 悬停只做「描边 + 底色」,不加 box-shadow(仓库扁平约束) */
 .toolpresets__card:hover {
   border-color: var(--l-primary);
-  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 42%, var(--l-outline));
   background: var(--l-surface-high);
 }
 .toolpresets__head {

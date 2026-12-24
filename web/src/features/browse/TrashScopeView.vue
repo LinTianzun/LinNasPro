@@ -399,9 +399,9 @@ function sortBy(key: AggSortKey): void {
   border-radius: var(--radius-lg);
   color: var(--l-primary);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
   border: var(--stroke) solid var(--l-primary);
-  border: var(--stroke) solid color-mix(in srgb, var(--l-primary) 22%, transparent);
+  border: var(--stroke);  border: var(--stroke) solid color-mix(in srgb, var(--l-primary) 22%, transparent);
 }
 .trash__hero-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .trash__hero-line { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; min-height: 24px; }
@@ -416,9 +416,9 @@ function sortBy(key: AggSortKey): void {
 }
 .trash__policy-link:hover {
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 10%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 10%, transparent);
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 24%, transparent);
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 24%, transparent);
 }
 .trash__hero-stats {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
@@ -428,7 +428,7 @@ function sortBy(key: AggSortKey): void {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 8px; border-radius: var(--radius-pill);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-text) 5%, transparent);
+  background: var(--l-text);  background: color-mix(in srgb, var(--l-text) 5%, transparent);
   white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 .trash__stat--warn { color: var(--l-amber); background: var(--l-surface); background: color-mix(in srgb, var(--l-amber) 12%, transparent); }
@@ -451,7 +451,7 @@ function sortBy(key: AggSortKey): void {
   padding: 10px var(--sp-3);
   border-bottom: var(--stroke) solid var(--l-outline);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-surface-high) 32%, transparent);
+  background: var(--l-surface-high);  background: color-mix(in srgb, var(--l-surface-high) 32%, transparent);
 }
 .trash__filters-lead {
   display: inline-flex; align-items: center; gap: 5px;

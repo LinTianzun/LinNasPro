@@ -42,7 +42,7 @@ withDefaults(
   margin-bottom: var(--sp-2);
   border-radius: 50%;
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface-high));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface-high));
 }
 .ln-empty__ring {
   position: absolute;

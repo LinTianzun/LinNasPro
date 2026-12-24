@@ -4,8 +4,9 @@
 import { computed, onMounted, ref } from 'vue'
 import LnCard from '@/components/ui/LnCard.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
-import { fmtInt, fmtSize } from '@/lib/format'
-import { multiAreaChart } from '@/lib/charts'
+import { fmtInt, fmtSize, fmtTime } from '@/lib/format'
+import { toCsv, downloadCsv } from '@/lib/csv'
+import TrendChart from './TrendChart.vue'
 import { forecastCapacity, forecastHeadline } from '@/lib/storageForecast'
 import * as st from '@/api/modules/storage'
 import type { StorageTabApi, StorageTotals } from './storageShared'
@@ -29,12 +30,16 @@ const TREND_COLORS = [
   '#14B8A6'
 ]
 const trendResp = ref<st.TrendResp | null>(null)
-const trendSvg = ref('')
 const trendLoading = ref(false)
-const trendLegend = computed(() =>
+/** 各存储库的曲线序列:交给 TrendChart 按实际像素宽度绘制。 */
+const trendSeries = computed(() =>
   (trendResp.value?.libs ?? []).map((l, i) => ({
     name: l.name || l.id,
-    color: TREND_COLORS[i % TREND_COLORS.length]
+    color: TREND_COLORS[i % TREND_COLORS.length],
+    points: l.points.map((p) => ({
+      t: p.t,
+      v: props.trendMetric === 'bytes' ? p.bytes : p.files
+    }))
   }))
 )
 const trendHasData = computed(() => (trendResp.value?.libs ?? []).some((l) => l.points.length > 0))
@@ -99,27 +104,37 @@ const forecast = computed(() =>
   )
 )
 const forecastText = computed(() => forecastHeadline(forecast.value))
+const usedPct = computed(() => {
+  const t = props.overviewStats
+  return t.total > 0 ? Math.min(100, Math.max(0, Math.round((t.used / t.total) * 100))) : 0
+})
 
 async function load() {
   trendLoading.value = true
   try {
-    const r = await st.storageTrend(props.trendDays, props.libFilter)
-    trendResp.value = r
-    const series = r.libs.map((l, i) => ({
-      name: l.name || l.id,
-      color: TREND_COLORS[i % TREND_COLORS.length],
-      points: l.points.map((p) => ({
-        t: p.t,
-        v: props.trendMetric === 'bytes' ? p.bytes : p.files
-      }))
-    }))
-    trendSvg.value = multiAreaChart(series, { unit: props.trendMetric })
+    trendResp.value = await st.storageTrend(props.trendDays, props.libFilter)
   } finally {
     trendLoading.value = false
   }
 }
 
-onMounted(() => emit('api-ready', { load }))
+/** 导出趋势快照:时间 / 存储库 / 容量(字节) / 文件数。 */
+function exportCsv(): boolean {
+  const rows: (string | number)[][] = []
+  for (const l of trendResp.value?.libs ?? []) {
+    for (const p of l.points) {
+      rows.push([l.name || l.id, fmtTime(p.t), p.bytes, p.files])
+    }
+  }
+  if (!rows.length) return false
+  downloadCsv(
+    '存储趋势.csv',
+    toCsv(['存储库', '时间', '容量(字节)', '文件数'], rows)
+  )
+  return true
+}
+
+onMounted(() => emit('api-ready', { load, exportCsv }))
 </script>
 
 <template>
@@ -151,27 +166,41 @@ onMounted(() => emit('api-ready', { load }))
       <template v-if="forecast.windowDays"> · 近 {{ forecast.windowDays }} 天</template>
       · 剩余 {{ fmtSize(forecast.remainingBytes) }}
     </p>
+    <div
+      v-if="overviewStats.total > 0"
+      class="stv__fc-bar"
+      role="progressbar"
+      :aria-valuenow="usedPct"
+      aria-valuemin="0"
+      aria-valuemax="100"
+    >
+      <i :class="{ 'stv__fc-bar--risk': forecast.status === 'risk' }" :style="{ width: `${usedPct}%` }" />
+    </div>
+    <div v-if="overviewStats.total > 0" class="stv__fc-meta">
+      <span>已用 {{ fmtSize(overviewStats.used) }} ({{ usedPct }}%)</span>
+      <span>可用 {{ fmtSize(overviewStats.free) }} / 共 {{ fmtSize(overviewStats.total) }}</span>
+    </div>
   </LnCard>
   <LnCard class="stv__card">
     <div class="stv__trend-head">
       <div class="stv__trend-sum">
-        <strong>{{ trendDeltaLabel }}</strong>
+        <h3 class="stv__card-title">容量趋势</h3>
         <span class="stv__dim"
           >{{ trendMetric === 'bytes' ? '按容量统计' : '按文件数统计' }} · 近
-          {{ trendDays }} 天</span
+          {{ trendDays }} 天 · 共 {{ trendPointCount }} 个快照</span
         >
       </div>
-      <div class="stv__legend">
-        <span v-for="lg in trendLegend" :key="lg.name" class="stv__legend-item">
-          <i :style="{ background: lg.color }" />{{ lg.name }}
-        </span>
+      <div class="stv__trend-kpi">
+        <span class="stv__dim">区间变化</span>
+        <strong>{{ trendDeltaLabel }}</strong>
       </div>
     </div>
-    <!-- eslint-disable-next-line vue/no-v-html -->
     <div v-if="trendLoading && !trendResp" class="stv__skeleton-list">
       <span v-for="n in 6" :key="n" class="stv__skeleton stv__skeleton--row" />
     </div>
-    <div v-else-if="trendHasData" class="stv__chart" v-html="trendSvg" />
+    <div v-else-if="trendHasData" class="stv__chart">
+      <TrendChart :series="trendSeries" :unit="trendMetric" />
+    </div>
     <LnEmptyState
       v-else
       icon="info"
@@ -306,53 +335,27 @@ onMounted(() => emit('api-ready', { load }))
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
-.stv__trend-sum strong {
-  font-size: var(--fs-md);
+.stv__trend-sum .stv__card-title {
+  margin-bottom: 0;
 }
-.stv__legend {
+.stv__trend-kpi {
   display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-  font-size: var(--fs-caption);
-  color: var(--l-text-dim);
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
 }
-.stv__legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.stv__legend-item i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.stv__trend-kpi strong {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--l-text);
+  font-variant-numeric: tabular-nums;
 }
 .stv__chart {
+  margin-top: var(--sp-3);
   min-height: 200px;
-}
-.stv__chart :deep(svg) {
-  width: 100%;
-  height: auto;
-  min-height: 220px;
-  display: block;
-  overflow: visible;
-}
-.stv__chart :deep(.chart-grid) {
-  stroke: var(--l-outline);
-  stroke-width: 1;
-}
-.stv__chart :deep(.chart-tick) {
-  fill: var(--l-text-dim);
-  font-size: var(--fs-xs);
-}
-.stv__chart :deep(.chart-hover):hover {
-  fill: rgb(40 91 200 / 0.2);
-  fill: color-mix(in srgb, var(--l-primary) 20%, transparent);
-}
-.stv__chart :deep(.chart-empty) {
-  fill: var(--l-text-dim);
-  font-size: var(--fs-sm);
 }
 .stv__table {
   display: flex;
@@ -377,7 +380,7 @@ onMounted(() => emit('api-ready', { load }))
 }
 .stv__tr:not(.stv__tr--head):hover {
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
   box-shadow: inset 2px 0 0 var(--l-primary);
 }
 
@@ -418,6 +421,33 @@ onMounted(() => emit('api-ready', { load }))
 }
 .stv__down {
   color: var(--l-success);
+}
+.stv__fc-bar {
+  height: 7px;
+  margin-top: var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  overflow: hidden;
+}
+.stv__fc-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--l-primary), var(--l-success));
+  transition: width var(--dur) var(--ease);
+}
+.stv__fc-bar i.stv__fc-bar--risk {
+  background: linear-gradient(90deg, var(--l-amber), var(--l-danger));
+}
+.stv__fc-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+  font-variant-numeric: tabular-nums;
 }
 .stv__forecast-main {
   font-size: var(--fs-xl);
@@ -477,3 +507,5 @@ onMounted(() => emit('api-ready', { load }))
   }
 }
 </style>
+
+<style scoped src="./storageTabs.css"></style>

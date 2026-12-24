@@ -2,6 +2,8 @@ package com.linnaspro.app.ui.vault
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsDisplayed
 import com.linnaspro.app.ui.testkit.setContentThemed
 import org.junit.Rule
@@ -23,7 +25,7 @@ class VaultScreenUiTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun render(ui: VaultUiState) {
+    private fun render(ui: VaultUiState, path: String = "") {
         compose.setContentThemed {
             VaultScreen(
                 ui = ui,
@@ -41,6 +43,7 @@ class VaultScreenUiTest {
                 onToggle = {},
                 onCancelSelection = {},
                 onBatchActions = {},
+                path = path,
             )
         }
     }
@@ -64,5 +67,21 @@ class VaultScreenUiTest {
         compose.onNodeWithText("上传").assertIsDisplayed()
         compose.onNodeWithText("导入").assertIsDisplayed()
         compose.onNodeWithText("导出").assertIsDisplayed()
+    }
+
+    @Test
+    fun `子目录搜索无结果时保留返回上级并显示空结果提示`() {
+        val ui = VaultUiState().apply {
+            unlocked = true
+            items = listOf(
+                VaultItem(rel = "..", name = "..", meta = "", isDir = true, up = true),
+                VaultItem(rel = "docs", name = "docs", meta = "", isDir = true),
+            )
+        }
+        render(ui, path = "docs")
+        compose.onNodeWithTag("vault-search-input").performTextInput("zzz")
+        compose.onNodeWithText("没有匹配的文件").assertIsDisplayed()
+        // 「.. 返回上级」行必须仍在,不能被空结果提示顶掉。
+        compose.onNodeWithText("..").assertIsDisplayed()
     }
 }

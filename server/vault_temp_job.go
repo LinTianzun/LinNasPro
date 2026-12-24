@@ -414,6 +414,21 @@ func (j *vaultTempJobStore) prune(now time.Time) {
 	}
 }
 
+// cancelOwner 取消并移除某个登录态的全部导出任务(锁定保险箱时调用)。
+func (j *vaultTempJobStore) cancelOwner(owner string) {
+	j.mu.Lock()
+	for id, job := range j.jobs {
+		if job.owner != owner {
+			continue
+		}
+		if job.cancel != nil {
+			job.cancel()
+		}
+		delete(j.jobs, id)
+	}
+	j.mu.Unlock()
+}
+
 // cancelAll 取消并清空所有任务(关机 / 测试清理)。
 func (j *vaultTempJobStore) cancelAll() {
 	j.mu.Lock()

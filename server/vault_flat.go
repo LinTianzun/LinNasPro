@@ -79,7 +79,10 @@ func (s *Server) handleVaultFlat(w http.ResponseWriter, r *http.Request) {
 	user := currentUserName(r)
 	counts := vaultFlatCounts{Kinds: map[string]int{}}
 	all := make([]vaultEntry, 0, vaultFlatLimit)
-	queue := []string{""}
+	// path 可选:只递归遍历该目录(及其子目录),用于目录内递归搜索;
+	// 不传时保持旧行为——从根遍历整个保险箱。
+	startPath := strings.Trim(strings.TrimSpace(r.URL.Query().Get("path")), "/")
+	queue := []string{startPath}
 	visited := map[string]bool{}
 	for len(queue) > 0 && len(all) < vaultFlatMaxEntries {
 		rel := queue[0]

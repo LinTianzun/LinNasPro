@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -307,6 +308,28 @@ func (t *transcodeTempStore) release(tok string) {
 	_ = os.Remove(e.path)
 }
 
+// purgeOwner 取消该登录态的导出任务并删除它的临时明文(锁定保险箱时调用)。
+// 只清理自己的条目,不影响其他已解锁账号正在进行的转码播放。
+func (t *transcodeTempStore) purgeOwner(owner string) {
+	vaultTempJobs.cancelOwner(owner)
+	var paths []string
+	t.mu.Lock()
+	for tok, e := range t.entries {
+		if e.owner == owner {
+			paths = append(paths, e.path)
+			delete(t.entries, tok)
+		}
+	}
+	t.mu.Unlock()
+	for _, p := range paths {
+		if f, err := os.OpenFile(p, os.O_RDWR, 0o600); err == nil {
+			_ = f.Truncate(0)
+			_ = f.Close()
+		}
+		_ = os.Remove(p)
+	}
+}
+
 // purgeAll 删除所有登记项与目录里未登记的残片(启动 / 关机时调用)。
 func (t *transcodeTempStore) purgeAll() {
 	// 先取消所有后台导出任务,避免关机 / 测试清理后协程还在往临时目录写明文。
@@ -385,7 +408,9 @@ func (s *Server) handleVaultTemp(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 429, "导出请求过于频繁,请稍后再试")
 		return
 	}
-	key := owner + "\x00" + path
+	// 缓存键必须带上解析后的磁盘路径与文件大小/mtime:用户删除后重新上传同名文件、
+// 或覆盖了内容时,不能继续复用之前导出的旧明文(否则会播到已删除的旧内容)。
+	key := fmt.Sprintf("%s\x00%s\x00%s\x00%d\x00%d", owner, path, abs, st.Size(), st.ModTime().UnixNano())
 	// 异步模式(async=1):立即返回任务快照,客户端轮询进度并可取消。
 	if wantAsyncVaultTemp(r) {
 		s.startVaultTempJob(w, r, vmk, abs, encrypted, st.Size(), owner, key)

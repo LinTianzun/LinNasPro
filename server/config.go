@@ -7,7 +7,7 @@ import (
 )
 
 // Version of LinNasPro server.
-const Version = "2.0.38"
+const Version = "2.0.64"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //
@@ -21,17 +21,17 @@ type Config struct {
 	// TLSEnabled 是否额外开启 HTTPS 监听(与 HTTP 并存,老客户端不受影响)。
 	TLSEnabled bool `json:"tlsEnabled"`
 	// TLSPort HTTPS 端口,默认 DefaultTLSPort(52782),与 HTTP / UDP 发现 / 上游全部错开。
-	TLSPort   int       `json:"tlsPort,omitempty"`
-	Host      string    // listen address, "" = all interfaces
-	Token     string    // shared access token; empty = no auth (LAN only)
+	TLSPort int    `json:"tlsPort,omitempty"`
+	Host    string // listen address, "" = all interfaces
+	Token   string // shared access token; empty = no auth (LAN only)
 	// TokenSetAt 是全局访问口令最后一次被设置的时刻(Unix 秒)。
 	// 它给「一把永远不过期的万能钥匙」加了绝对寿命:口令设置超过
 	// globalTokenMaxAge 后就不再被接受,管理员必须重新设置一次。
 	// 0 = 未知(老配置没有这个键),按「不追溯判死」处理,见 LoadConfig。
-	TokenSetAt int64 `json:"tokenSetAt,omitempty"`
-	DataDir   string    // where LinNasPro keeps its own data (config etc.)
-	VaultDir  string    // 隐私保险箱目录(默认放在第一个可写存储库里,如 H:\NAS\.linNasVault)
-	Libraries []Library // registered storage libraries
+	TokenSetAt int64     `json:"tokenSetAt,omitempty"`
+	DataDir    string    // where LinNasPro keeps its own data (config etc.)
+	VaultDir   string    // 隐私保险箱目录(默认放在第一个可写存储库里,如 H:\NAS\.linNasVault)
+	Libraries  []Library // registered storage libraries
 	// LibSeq 是存储库 ID 的单调序号(只增不减),保证删除库后 ID 永不被复用,
 	// 否则依赖 "lib:<id>" 前缀的保险箱令牌会跨库串台。
 	LibSeq int `json:"libSeq,omitempty"`

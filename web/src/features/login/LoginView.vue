@@ -136,7 +136,7 @@ async function submit() {
   background: var(--l-surface);
   border: var(--stroke) solid var(--l-outline);
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 30%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 30%, var(--l-outline));
   border-radius: var(--radius-xl);
   padding: var(--sp-6);
   display: flex;
@@ -169,9 +169,9 @@ async function submit() {
   font-size: var(--fs-sm);
   color: var(--l-amber);
   background: var(--l-amber); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-amber) 12%, transparent);
+  background: var(--l-amber);  background: color-mix(in srgb, var(--l-amber) 12%, transparent);
   border: 1px solid var(--l-amber); /* fallback: color-mix 不支持时 */
-  border: var(--stroke) solid color-mix(in srgb, var(--l-amber) 45%, transparent);
+  border: var(--stroke);  border: var(--stroke) solid color-mix(in srgb, var(--l-amber) 45%, transparent);
   border-radius: var(--radius-md);
   padding: var(--sp-2) var(--sp-3);
 }

@@ -418,6 +418,9 @@ func (s *Server) handleVaultLock(w http.ResponseWriter, r *http.Request) {
 	}
 	dropVaultSession(tok)
 	resetVaultThumbCache() // 锁定后不再保留解密缩略图
+	// 锁定后立即撤销该登录态的转码临时明文与导出任务,避免旧的 /api/temp 地址
+	// 在 TTL 内仍能读到已锁定保险箱的解密内容。
+	transcodeTemps.purgeOwner(transcodeTempOwner(r))
 	s.vaultAudit(r, "lock", "ok", "")
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
@@ -654,8 +657,8 @@ func (s *Server) handleVaultUpload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "创建目录失败")
 		return
 	}
-	display := s.vaultUniqueDisplay(dirAbs, vmk, name)
-	dst := s.vaultFilePath(vmk, dirAbs, display)
+	display, dst, release := s.reserveVaultDisplay(dirAbs, vmk, name)
+	defer release()
 	n, cerr := writeEncryptedStreamNamed(dst, r.Body, vmk, display)
 	if cerr != nil {
 		_ = os.Remove(dst)
@@ -744,6 +747,10 @@ func (s *Server) handleVaultDelete(w http.ResponseWriter, r *http.Request) {
 			purgeVaultThumbFor(abs)
 			count++
 		}
+	}
+	if count > 0 {
+		invalidateVaultDupScan()
+		invalidateVaultIntegrityScan()
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "count": count})
 }

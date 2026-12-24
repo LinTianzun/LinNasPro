@@ -284,9 +284,9 @@ async function submitRename(): Promise<void> {
 .libcard--tone-teal { --lib-tone: #0d9488; }
 .libcard:not(.libcard--on):not(.libcard--menu-open):hover {
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--lib-tone) 55%, var(--l-outline));
+  border-color: var(--lib-tone);  border-color: color-mix(in srgb, var(--lib-tone) 55%, var(--l-outline));
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--lib-tone) 4%, var(--l-surface));
+  background: var(--lib-tone);  background: color-mix(in srgb, var(--lib-tone) 4%, var(--l-surface));
   box-shadow: var(--sh-2);
   transform: translateY(-1px);
 }
@@ -298,7 +298,7 @@ async function submitRename(): Promise<void> {
   outline: 2px solid var(--lib-tone);
   outline-offset: -2px;
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--lib-tone) 8%, var(--l-surface));
+  background: var(--lib-tone);  background: color-mix(in srgb, var(--lib-tone) 8%, var(--l-surface));
 }
 .libcard--off { opacity: 0.68; }
 
@@ -334,7 +334,7 @@ async function submitRename(): Promise<void> {
   height: 52px;
   border-radius: var(--radius-md);
   background: var(--lib-tone);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--lib-tone) 72%, #fff), var(--lib-tone));
+  background: var(--lib-tone);  background: linear-gradient(135deg, color-mix(in srgb, var(--lib-tone) 72%, #fff), var(--lib-tone));
   color: #fff;
   font-size: var(--fs-xl);
   font-weight: 700;
@@ -368,7 +368,7 @@ async function submitRename(): Promise<void> {
   overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--lib-tone) 10%, var(--l-surface-high));
+  background: var(--lib-tone);  background: color-mix(in srgb, var(--lib-tone) 10%, var(--l-surface-high));
 }
 .libcard__bar > i,
 .librow__bar > i {
@@ -376,7 +376,7 @@ async function submitRename(): Promise<void> {
   height: 100%;
   border-radius: inherit;
   background: var(--lib-level);
-  background: linear-gradient(90deg, var(--lib-level), color-mix(in srgb, var(--lib-level) 72%, #fff));
+  background: var(--lib-level);  background: linear-gradient(90deg, var(--lib-level), color-mix(in srgb, var(--lib-level) 72%, #fff));
   transition: width var(--dur) var(--ease);
 }
 .libcard__foot { display: flex; justify-content: space-between; gap: var(--sp-2); margin-top: 2px; }
@@ -399,7 +399,7 @@ async function submitRename(): Promise<void> {
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-sm);
   background: var(--l-surface); /* fallback */
-  background: color-mix(in srgb, var(--l-surface) 90%, transparent);
+  background: var(--l-surface);  background: color-mix(in srgb, var(--l-surface) 90%, transparent);
   color: var(--l-text-dim);
   cursor: pointer;
   opacity: 0;
@@ -456,9 +456,9 @@ async function submitRename(): Promise<void> {
 }
 .libcard--list.libcard--on {
   border-color: var(--lib-tone); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--lib-tone) 45%, transparent);
+  border-color: var(--lib-tone);  border-color: color-mix(in srgb, var(--lib-tone) 45%, transparent);
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--lib-tone) 10%, var(--l-surface));
+  background: var(--lib-tone);  background: color-mix(in srgb, var(--lib-tone) 10%, var(--l-surface));
   outline: none;
 }
 .libcard--list .libcard__menu {
@@ -473,7 +473,7 @@ async function submitRename(): Promise<void> {
   height: 40px;
   border-radius: var(--radius-md);
   background: var(--lib-tone);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--lib-tone) 72%, #fff), var(--lib-tone));
+  background: var(--lib-tone);  background: linear-gradient(135deg, color-mix(in srgb, var(--lib-tone) 72%, #fff), var(--lib-tone));
   color: #fff;
   font-size: var(--fs-md);
   font-weight: 700;
@@ -514,7 +514,7 @@ async function submitRename(): Promise<void> {
   overflow: hidden;
   border-radius: var(--radius-pill);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--lib-tone) 10%, var(--l-surface-high));
+  background: var(--lib-tone);  background: color-mix(in srgb, var(--lib-tone) 10%, var(--l-surface-high));
 }
 .librow__used {
   overflow: hidden;

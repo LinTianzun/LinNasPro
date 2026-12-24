@@ -333,6 +333,7 @@ export function useAggScope(input: AggScopeLoadInput): AggScopeApi {
             url: sh.url || '',
             isDir: sh.isDir,
             vpath: sh.vpath,
+            code: sh.code || '',
             hasPassword: sh.hasPassword,
             allowDownload: sh.allowDownload,
             oneTime: sh.oneTime,

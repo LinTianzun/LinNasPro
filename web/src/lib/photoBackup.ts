@@ -37,5 +37,6 @@ export const photoBackupHealthLabel: Record<PhotoBackupHealth, string> = {
 export function photoBackupSummary(
   d: Pick<PhotoBackupDevice, 'uploaded' | 'skipped' | 'failed' | 'keys'>,
 ): string {
-  return `上传 ${d.uploaded} · 跳过 ${d.skipped} · 失败 ${d.failed} · 已记录 ${d.keys}`
+  // 旧版服务端 / 未跑完一轮的状态可能缺字段，缺省按 0 展示，避免出现 "undefined"。
+  return `上传 ${d.uploaded ?? 0} · 跳过 ${d.skipped ?? 0} · 失败 ${d.failed ?? 0} · 已记录 ${d.keys ?? 0}`
 }

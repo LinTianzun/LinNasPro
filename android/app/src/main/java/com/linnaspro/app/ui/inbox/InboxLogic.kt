@@ -88,6 +88,40 @@ internal fun inboxValidateCreate(expiresHours: Int?, maxFiles: Int?, maxFileMb: 
     return InboxCreateError.None
 }
 
+/** 扩展名归类(用于文件图标与配色)。 */
+internal fun inboxKindOf(ext: String): String {
+    return when (ext.lowercase().trimStart('.')) {
+        "jpg", "jpeg", "png", "gif", "webp", "bmp", "svg", "heic", "avif", "tif", "tiff" -> "image"
+        "mp4", "mov", "mkv", "avi", "webm", "m4v", "flv", "wmv", "ts", "3gp" -> "video"
+        "mp3", "wav", "flac", "aac", "m4a", "ogg", "opus", "wma" -> "audio"
+        "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "rtf", "epub", "odt" -> "doc"
+        "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso" -> "archive"
+        else -> "other"
+    }
+}
+
+/** 收件时间展示:今天 / 昨天 / MM-DD HH:mm / YYYY-MM-DD。 */
+internal fun inboxReviewTime(tsSec: Long, nowSec: Long, res: Resources): String {
+    if (tsSec <= 0L) return "—"
+    val d = java.util.Date(tsSec * 1000L)
+    val now = java.util.Date(nowSec * 1000L)
+    val cal = java.util.Calendar.getInstance()
+    cal.time = now
+    cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+    cal.set(java.util.Calendar.MINUTE, 0)
+    cal.set(java.util.Calendar.SECOND, 0)
+    cal.set(java.util.Calendar.MILLISECOND, 0)
+    val dayStart = cal.timeInMillis / 1000L
+    return when {
+        tsSec >= dayStart -> res.getString(R.string.inbox_time_today, inboxClock(d))
+        tsSec >= dayStart - 86400L -> res.getString(R.string.inbox_time_yesterday, inboxClock(d))
+        else -> java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()).format(d)
+    }
+}
+
+private fun inboxClock(d: java.util.Date): String =
+    java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(d)
+
 /** 全选仅作用于可见行:可见行已全选则从选中集移除这些行,否则把这些行加入选中集。 */
 internal fun inboxToggleAllVisible(visible: List<String>, selected: Set<String>): Set<String> {
     if (visible.isEmpty()) return selected

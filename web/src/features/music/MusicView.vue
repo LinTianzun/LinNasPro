@@ -590,8 +590,9 @@ const currentSize = computed(() => {
   gap: var(--sp-3);
   padding: var(--sp-6) var(--sp-5);
   border-radius: var(--radius-xl);
+  border: var(--stroke) solid var(--l-outline);
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: linear-gradient(165deg, color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)), var(--l-surface) 58%);
+  background: var(--l-primary);  background: linear-gradient(165deg, color-mix(in srgb, var(--l-primary) 9%, var(--l-surface)), var(--l-surface) 58%);
 }
 .player-card__glow {
   position: absolute;
@@ -602,7 +603,7 @@ const currentSize = computed(() => {
   transform: translateX(-50%);
   border-radius: 50%;
   background: radial-gradient(circle, rgb(40 91 200 / 0.30), transparent 70%);
-  background: radial-gradient(circle, color-mix(in srgb, var(--l-primary) 30%, transparent), transparent 70%);
+  background: var(--l-primary);  background: radial-gradient(circle, color-mix(in srgb, var(--l-primary) 30%, transparent), transparent 70%);
   filter: blur(8px);
   pointer-events: none;
   /* 与媒体库播放卡同款极缓呼吸,三态质感统一;reduced-motion 全局兜底。 */
@@ -643,7 +644,7 @@ const currentSize = computed(() => {
   display: grid;
   place-items: center;
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 52%, #fff));
+  background: var(--l-primary);  background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 52%, #fff));
   color: var(--l-on-primary);
   box-shadow: var(--sh-glow-spot);
 }
@@ -670,7 +671,7 @@ const currentSize = computed(() => {
   width: 62px;
   height: 62px;
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: linear-gradient(145deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #000));
+  background: var(--l-primary);  background: linear-gradient(145deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 68%, #000));
   color: var(--l-on-primary);
   box-shadow: var(--sh-glow-strong);
 }
@@ -692,6 +693,7 @@ const currentSize = computed(() => {
   padding: var(--sp-4);
   min-width: 0;
   border-radius: var(--radius-xl);
+  border: var(--stroke) solid var(--l-outline);
   background:
     radial-gradient(120% 120% at 100% 0%, color-mix(in srgb, var(--l-primary) 8%, transparent) 0%, transparent 52%),
     var(--l-surface);
@@ -717,7 +719,7 @@ const currentSize = computed(() => {
   padding: var(--sp-1);
   border-radius: var(--radius-md);
   background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 38%, transparent);
+  background: var(--l-ink);  background: color-mix(in srgb, var(--l-ink) 38%, transparent);
 }
 .trow { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--touch-target); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-md); border-left: 2px solid transparent; cursor: pointer; }
 .trow:hover { background: var(--l-surface-high); }
@@ -763,8 +765,12 @@ const currentSize = computed(() => {
 .pl-pick__empty { padding: var(--sp-3) 0; font-size: var(--fs-sm); color: var(--l-text-dim); }
 
 /* 嵌进媒体库时:撑满内容区、不再拉满视口高度(外层已有滚动) */
-.music--embedded { min-height: 0; height: 100%; padding-bottom: 0; }
-.music--embedded .music-hero { min-height: 0; }
+.music--embedded { flex: 1 1 0; min-height: 0; height: auto; padding-bottom: 0; overflow: hidden; gap: var(--sp-2); }
+.music--embedded .music-hero { flex: 1 1 0; min-height: 0; }
+.music--embedded .player-card,
+.music--embedded .playlist-card { min-height: 0; overflow: hidden; }
+.music--embedded .playlist-card__list { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; }
+.music--embedded .vinyl-wrap { max-height: 100%; }
 
 /* 窄屏主标题降到 20px(与 LnPageHead / 我的文件一致,避免每页各写一套) */
 @media (max-width: 720px) {

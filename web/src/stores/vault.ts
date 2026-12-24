@@ -45,15 +45,23 @@ export const useVaultStore = defineStore('vault', {
     importTask: null as null | { id: string; label: string; total: number; done: number; state: string; error: string[] },
     // 轮询定时器:接续挂载时复用,避免多个定时器叠加
     importTimer: null as null | ReturnType<typeof setTimeout>,
+    /**
+     * 接续检查的延迟定时器(与 importTimer 区分:只用于页面重新挂载后的 400ms 探测)。
+     */
+    attachTimer: null as null | ReturnType<typeof setTimeout>,
+    /** 最近一次 refreshStatus 成功时间(毫秒),快速切页时复用,避免重复打接口。 */
+    lastStatusAt: 0,
   }),
   getters: {
     unlocked: (s) => s.vt !== '' && !tokenExpired(),
   },
   actions: {
-    async refreshStatus() {
+    async refreshStatus(force = false) {
       this.checkExpiry()
+      if (!force && this.probed && this.lastStatusAt && Date.now() - this.lastStatusAt < 1500) return
       try {
         const st = await vaultApi.vaultStatus(this.vt)
+        this.lastStatusAt = Date.now()
         this.exists = st.exists
         this.probed = true
         // 服务端返回 expires 说明令牌有效且已滑动续期,同步到本地。
@@ -74,6 +82,7 @@ export const useVaultStore = defineStore('vault', {
     async unlock(password: string): Promise<void> {
       const r = await vaultApi.vaultUnlock(password)
       this.vt = r.token
+      this.lastStatusAt = 0
       localStorage.setItem(LS_VT, r.token)
       localStorage.setItem(LS_EXPIRES, String(r.expires))
       this.expiresAt = r.expires
@@ -87,6 +96,7 @@ export const useVaultStore = defineStore('vault', {
       this.vt = ''
       this.expiresAt = 0
       this.legacyFiles = 0
+      this.lastStatusAt = 0
       localStorage.removeItem(LS_VT)
       localStorage.removeItem(LS_EXPIRES)
     },
@@ -95,6 +105,7 @@ export const useVaultStore = defineStore('vault', {
       this.vt = ''
       this.expiresAt = 0
       this.legacyFiles = 0
+      this.lastStatusAt = 0
       localStorage.removeItem(LS_VT)
       localStorage.removeItem(LS_EXPIRES)
     },
@@ -147,10 +158,10 @@ export const useVaultStore = defineStore('vault', {
     /** 接续:页面(重新)打开时从服务端拉任务列表,挂上最近一个未结束的保险箱任务并继续轮询。
      *  服务端任务本来就落盘,进程重启后 running 已恢复为 pending 自动续跑。 */
     attachImportTask() {
-      if (this.importTask || !this.vt || this.importTimer) return
+      if (this.importTask || !this.vt || this.importTimer || this.attachTimer) return
       const vt = this.vt
-      this.importTimer = setTimeout(async () => {
-        this.importTimer = null
+      this.attachTimer = setTimeout(async () => {
+        this.attachTimer = null
         try {
           const r = await vaultApi.vaultTasksList(vt)
           const t = (r.tasks ?? []).find(
@@ -162,6 +173,11 @@ export const useVaultStore = defineStore('vault', {
           /* 令牌失效等:不挂 */
         }
       }, 400)
+    },
+    /** 组件卸载时取消尚未触发的接续探测,避免频繁切页叠加请求。 */
+    detachImportTask() {
+      if (this.attachTimer) clearTimeout(this.attachTimer)
+      this.attachTimer = null
     },
     /** 暂停任务:乐观更新状态,轮询继续(服务端条目边界停下)。 */
     async pauseImport() {

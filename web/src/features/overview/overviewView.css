@@ -42,9 +42,9 @@
 .ov__refresh:hover {
   color: var(--l-primary);
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
 }
 .ov__refresh:disabled { opacity: 0.55; cursor: default; }
 
@@ -85,7 +85,7 @@
   position: absolute;
   inset: 0;
   background: radial-gradient(circle at 80% 28%, rgb(110 168 254 / 0.42), transparent 56%);
-  background: radial-gradient(circle at 80% 28%, color-mix(in srgb, var(--l-primary) 42%, transparent), transparent 56%);
+  background: var(--l-primary);  background: radial-gradient(circle at 80% 28%, color-mix(in srgb, var(--l-primary) 42%, transparent), transparent 56%);
   pointer-events: none;
 }
 .ovhero__main {
@@ -101,7 +101,7 @@
   font-size: var(--fs-xs);
   letter-spacing: 0.02em;
   color: var(--l-text);
-  color: color-mix(in srgb, var(--l-text) 72%, transparent);
+  color: var(--l-text);  color: color-mix(in srgb, var(--l-text) 72%, transparent);
 }
 .ovhero__dot {
   width: 7px;
@@ -121,7 +121,7 @@
   margin: 0;
   font-size: var(--fs-sm);
   color: var(--l-text-dim);
-  color: color-mix(in srgb, var(--l-text) 66%, transparent);
+  color: var(--l-text);  color: color-mix(in srgb, var(--l-text) 66%, transparent);
 }
 .ovhero__verline,
 .ovhero__chips {
@@ -136,11 +136,11 @@
   border-radius: var(--radius-pill);
   font-size: var(--fs-xs);
   color: var(--l-text);
-  color: color-mix(in srgb, var(--l-text) 78%, transparent);
+  color: var(--l-text);  color: color-mix(in srgb, var(--l-text) 78%, transparent);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-text) 8%, transparent);
+  background: var(--l-text);  background: color-mix(in srgb, var(--l-text) 8%, transparent);
   border: 1px solid var(--l-outline);
-  border: 1px solid color-mix(in srgb, var(--l-text) 12%, transparent);
+  border: var(--l-text);  border: 1px solid color-mix(in srgb, var(--l-text) 12%, transparent);
 }
 .ovhero__verlink {
   padding: 3px 4px;
@@ -155,9 +155,9 @@
   border-radius: var(--radius-pill);
   font-size: var(--fs-xs);
   color: var(--l-text);
-  color: color-mix(in srgb, var(--l-text) 86%, transparent);
+  color: var(--l-text);  color: color-mix(in srgb, var(--l-text) 86%, transparent);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-text) 10%, transparent);
+  background: var(--l-text);  background: color-mix(in srgb, var(--l-text) 10%, transparent);
 }
 .ovhero__ring {
   position: relative;
@@ -177,7 +177,7 @@
 .ovring__track {
   fill: none;
   stroke: var(--l-outline);
-  stroke: color-mix(in srgb, var(--l-text) 14%, transparent);
+  stroke: var(--l-text);  stroke: color-mix(in srgb, var(--l-text) 14%, transparent);
   stroke-width: 10;
 }
 .ovring__val {
@@ -200,7 +200,7 @@
   font-size: var(--fs-xs);
   letter-spacing: 0.04em;
   color: var(--l-text-dim);
-  color: color-mix(in srgb, var(--l-text) 58%, transparent);
+  color: var(--l-text);  color: color-mix(in srgb, var(--l-text) 58%, transparent);
 }
 .ovring__c b {
   font-size: var(--fs-2xl);
@@ -216,9 +216,9 @@
   padding: 9px var(--sp-4);
   border-radius: var(--radius-md);
   border: 1px solid var(--l-outline);
-  border: 1px solid color-mix(in srgb, #f59e0b 40%, var(--l-outline));
+  border: var(--l-outline);  border: 1px solid color-mix(in srgb, #f59e0b 40%, var(--l-outline));
   background: var(--l-surface);
-  background: color-mix(in srgb, #f59e0b 10%, var(--l-surface));
+  background: var(--l-surface);  background: color-mix(in srgb, #f59e0b 10%, var(--l-surface));
   color: var(--l-text);
   font-size: var(--fs-caption);
 }
@@ -245,7 +245,7 @@
 /* 卡片悬停统一:描边变主色 + 底色轻微提亮 + 上浮 2px(不加发光阴影,见 AGENTS 悬停约定) */
 .ovk:hover {
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
   transform: translateY(-2px);
 }
 .ovk__hd {
@@ -288,7 +288,7 @@
   height: 6px;
   border-radius: var(--radius-pill);
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
+  background: var(--l-text-dim);  background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
   overflow: hidden;
   margin: 2px 0;
 }
@@ -300,7 +300,7 @@
 }
 .ovk__bar-seg--1 {
   background: var(--l-primary);
-  background: color-mix(in srgb, var(--l-primary) 45%, var(--l-ink));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 45%, var(--l-ink));
 }
 .ovk__kinds {
   display: flex;
@@ -332,7 +332,7 @@
   margin-left: auto;
   padding: 2px 8px;
   border: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
-  border: 1px solid color-mix(in srgb, var(--l-primary) 36%, var(--l-outline));
+  border: var(--l-primary);  border: 1px solid color-mix(in srgb, var(--l-primary) 36%, var(--l-outline));
   border-radius: var(--radius-pill);
   background: none;
   color: var(--l-primary);
@@ -343,7 +343,7 @@
 }
 .ovk__act:hover {
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, transparent);
 }
 .ovk__act:disabled {
   opacity: 0.6;
@@ -398,9 +398,9 @@
 }
 .ovpanel:hover {
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 3%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 3%, var(--l-surface));
   transform: translateY(-2px);
 }
 .ovpanel__hd {
@@ -423,7 +423,7 @@
   border-radius: var(--radius-sm);
   color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 .ovpanel__meta {
   margin-left: auto;
@@ -455,11 +455,11 @@
 .ovpanel__bd--scroll::-webkit-scrollbar-thumb {
   border-radius: var(--radius-pill);
   background: var(--l-outline);
-  background: color-mix(in srgb, var(--l-text-dim) 34%, transparent);
+  background: var(--l-text-dim);  background: color-mix(in srgb, var(--l-text-dim) 34%, transparent);
 }
 .ovpanel__bd--scroll::-webkit-scrollbar-thumb:hover {
   background: var(--l-text-dim);
-  background: color-mix(in srgb, var(--l-text-dim) 55%, transparent);
+  background: var(--l-text-dim);  background: color-mix(in srgb, var(--l-text-dim) 55%, transparent);
 }
 
 /* 系统监控 */
@@ -485,20 +485,20 @@
   border: 1px solid var(--l-outline);
   border-radius: var(--radius-md);
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface-high) 62%, var(--l-surface));
+  background: var(--l-surface-high);  background: color-mix(in srgb, var(--l-surface-high) 62%, var(--l-surface));
   min-width: 0;
   min-height: 0;
   transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
 .ovmon__cell:hover {
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-primary) 38%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 38%, var(--l-outline));
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
 }
 .ovmon__cell--high {
   border-color: var(--l-danger); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-danger) 46%, var(--l-outline));
+  border-color: var(--l-danger);  border-color: color-mix(in srgb, var(--l-danger) 46%, var(--l-outline));
 }
 .ovmon__top {
   display: flex;
@@ -527,17 +527,17 @@
   border-radius: var(--radius-sm);
   color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 .ovmon__ic--mem {
   color: var(--l-mint);
   background: var(--l-mint); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-mint) 16%, transparent);
+  background: var(--l-mint);  background: color-mix(in srgb, var(--l-mint) 16%, transparent);
 }
 .ovmon__ic--net {
   color: var(--l-amber);
   background: var(--l-amber); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-amber) 16%, transparent);
+  background: var(--l-amber);  background: color-mix(in srgb, var(--l-amber) 16%, transparent);
 }
 .ovmon__val {
   flex: none;
@@ -558,7 +558,7 @@
   font-size: var(--fs-xs);
   color: var(--l-success);
   background: var(--l-success); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-success) 14%, transparent);
+  background: var(--l-success);  background: color-mix(in srgb, var(--l-success) 14%, transparent);
 }
 .ovmon__live > i {
   width: 5px;
@@ -609,7 +609,7 @@
   height: 5px;
   border-radius: var(--radius-pill);
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
+  background: var(--l-text-dim);  background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
   overflow: hidden;
 }
 .ovmon__bar > i {
@@ -651,7 +651,7 @@
   margin-top: var(--sp-3);
   padding-top: var(--sp-3);
   border-top: 1px solid var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
+  border-top: var(--l-text-dim);  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .ovmon__stat {
   display: flex;
@@ -663,7 +663,7 @@
 }
 .ovmon__stat + .ovmon__stat {
   border-left: 1px solid var(--l-outline);
-  border-left: 1px solid color-mix(in srgb, var(--l-outline) 70%, transparent);
+  border-left: var(--l-outline);  border-left: 1px solid color-mix(in srgb, var(--l-outline) 70%, transparent);
 }
 .ovmon__stat-k {
   max-width: 100%;
@@ -694,7 +694,7 @@
 }
 .ovlib + .ovlib {
   border-top: 1px solid var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
+  border-top: var(--l-text-dim);  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .ovlib:first-child {
   padding-top: 2px;
@@ -709,7 +709,7 @@
   font-weight: 700;
   color: #fff;
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #8b5cf6));
+  background: var(--l-primary);  background: linear-gradient(135deg, var(--l-primary), color-mix(in srgb, var(--l-primary) 55%, #8b5cf6));
 }
 .ovlib--warn .ovlib__ic {
   background: linear-gradient(135deg, #ef4444, #dc2626);
@@ -740,12 +740,12 @@
   font-size: var(--fs-xs);
   color: #b45309;
   background: rgb(245 158 11 / 0.18);
-  background: color-mix(in srgb, #f59e0b 18%, transparent);
+  background: transparent;  background: color-mix(in srgb, #f59e0b 18%, transparent);
 }
 .ovlib__badge--off {
   color: var(--l-text-dim);
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
+  background: var(--l-text-dim);  background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
 }
 .ovlib__amt {
   margin-left: auto;
@@ -759,7 +759,7 @@
   height: 6px;
   border-radius: var(--radius-pill);
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
+  background: var(--l-text-dim);  background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
   margin: 6px 0 5px;
   overflow: hidden;
 }
@@ -798,7 +798,7 @@
   border: 1px solid var(--l-outline);
   border-radius: var(--radius-md);
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface) 94%, var(--l-ink));
+  background: var(--l-surface);  background: color-mix(in srgb, var(--l-surface) 94%, var(--l-ink));
   text-align: left;
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease),
@@ -806,9 +806,9 @@
 }
 .ovquick__t:hover {
   border-color: var(--l-primary);
-  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 45%, var(--l-outline));
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 5%, var(--l-surface));
   transform: translateY(-2px);
 }
 .ovquick__t:active { transform: translateY(0); }
@@ -820,7 +820,7 @@
   border-radius: var(--radius-sm);
   color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 .ovquick__l {
   font-size: var(--fs-caption);
@@ -847,10 +847,10 @@
   gap: 3px;
   padding: 9px 6px;
   border: 1px solid var(--l-outline); /* fallback: color-mix 不支持时 */
-  border: 1px solid color-mix(in srgb, var(--l-outline) 80%, transparent);
+  border: var(--l-outline);  border: 1px solid color-mix(in srgb, var(--l-outline) 80%, transparent);
   border-radius: var(--radius-md);
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-surface-high) 62%, var(--l-surface));
+  background: var(--l-surface-high);  background: color-mix(in srgb, var(--l-surface-high) 62%, var(--l-surface));
 }
 .ovtile__ic {
   display: grid;
@@ -860,18 +860,18 @@
   border-radius: var(--radius-sm);
   color: var(--l-primary);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
 }
 /* 第六张「全部文件」:汇总卡,底色/描边带一点主色,和其余五张区分开 */
 .ovtile--total {
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-primary) 30%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 30%, var(--l-outline));
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
 }
 .ovtile--total .ovtile__ic {
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 20%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 20%, transparent);
 }
 .ovtile--total .ovtile__v {
   color: var(--l-primary);
@@ -892,7 +892,7 @@
   margin-top: var(--sp-3);
   padding-top: var(--sp-3);
   border-top: 1px solid var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
+  border-top: var(--l-text-dim);  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .ovkv__row {
   display: flex;
@@ -925,7 +925,7 @@
 }
 .ovpanel__act:hover {
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
   color: var(--l-primary);
 }
 .ovpanel__act:disabled {
@@ -947,7 +947,7 @@
 }
 .ovresume + .ovresume {
   border-top: 1px solid var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
+  border-top: var(--l-text-dim);  border-top: 1px dashed color-mix(in srgb, var(--l-text-dim) 18%, transparent);
 }
 .ovresume__cv {
   display: grid;
@@ -982,7 +982,7 @@
   height: 4px;
   border-radius: var(--radius-pill);
   background: var(--l-text-dim); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
+  background: var(--l-text-dim);  background: color-mix(in srgb, var(--l-text-dim) 16%, transparent);
   overflow: hidden;
 }
 .ovresume__bar > i {

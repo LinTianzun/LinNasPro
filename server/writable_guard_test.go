@@ -224,7 +224,7 @@ func TestWriteHandlersUseResolveWritable(t *testing.T) {
 		{"api.go", "handleRename"},
 		{"fsops.go", "fsOp"},
 		{"space_attachments.go", "handleSpaceAttachmentSave"},
-		{"inbox.go", "handleInboxArchive"},
+		{"inbox.go", "inboxArchiveNames"},
 		{"vault.go", "handleVaultImport"},
 		{"vault.go", "handleVaultExport"},
 	}

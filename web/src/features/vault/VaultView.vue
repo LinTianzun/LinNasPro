@@ -40,6 +40,8 @@ import { useVaultRoots } from './useVaultRoots'
 import { useVaultTransfer } from './useVaultTransfer'
 import { useVaultKeyboard } from './useVaultKeyboard'
 import { useVaultSession } from './useVaultSession'
+import { useVaultSort, sortVaultEntries } from './useVaultSort'
+import VaultSortMenu from './VaultSortMenu.vue'
 import { flatFallbackMessage } from './vaultErrorState'
 import { useAuthStore } from '@/stores/auth'
 import { usePlayerStore, useImageViewerStore, type PlayItem } from '@/stores/player'
@@ -103,6 +105,7 @@ const flatError = ref('')
 /** 系列列表的失败原因:拿不到列表时不能拿空数组冒充「还没有系列」。 */
 const seriesError = ref('')
 const view = ref<ViewMode>(loadView())
+const { sort: vaultSort } = useVaultSort()
 const thumbFailed = ref(new Set<string>())
 
 function setView(v: ViewMode) {
@@ -122,7 +125,7 @@ const scope = ref<VScope>('dir') // 默认目录浏览:进来就是当前目录,
 /** 兼容旧服务端 / E2E mock:flat 接口报告空库时回落到本地 ls 递归。 */
 const {
   flat, serverFlat, flatLoading, flatLoadingMore, flatTotal, flatOffset, flatCounts,
-  kindCounts, dirCount, relDir, onFlatScroll, loadFlat, walkVault, inSeries, vaultQuery, sel, KIND_TABS,
+  kindCounts, dirCount, relDir, onFlatScroll, loadFlat, dirSearch, loadDirSearch, walkVault, inSeries, vaultQuery, sel, KIND_TABS,
 } = useVaultFlat({ vault, scope, flatError })
 
 // 拆分前这些是顶层绑定，测试通过 setupState 读取；defineExpose 让 TS 认为是已使用。
@@ -135,22 +138,25 @@ const {
   moveRootSelection, rootCursorObj, rootIsCursor, rootUsageText, rootPct,
 } = useVaultRoots({ vault, scope, path, vaultQuery, enterRoot, isCoarsePointer })
 
+const dirSearchActive = computed(() => scope.value === 'dir' && !!vaultQuery.value.trim())
+
 const displayEntries = computed<VaultEntry[]>(() => {
   const q = vaultQuery.value.trim().toLowerCase()
-  const byName = (a: VaultEntry, b: VaultEntry) =>
-    a.isDir === b.isDir ? a.name.localeCompare(b.name) : a.isDir ? -1 : 1
   if (scope.value === 'dir') {
     // 主根视图只显示主根条目：服务端 ls("") 会把所有存储库的保险箱汇总在一起,
     // 按 lib 字段过滤后才是「默认保险箱」自己的内容。
+    if (q) {
+      const hit = rootFocus.value === 'primary' && path.value === '' ? dirSearch.value.filter((e) => !e.lib) : dirSearch.value
+      return sortVaultEntries(hit, vaultSort.value)
+    }
     const base = rootFocus.value === 'primary' && path.value === '' ? entries.value.filter((e) => !e.lib) : entries.value
-    if (!q) return base
-    return base.filter((e) => e.name.toLowerCase().includes(q)).sort(byName)
+    return sortVaultEntries(base, vaultSort.value)
   }
   if (scope.value === 'series') return []
   if (String(scope.value).startsWith('s:')) return seriesEntries.value
   const list = flat.value
   // 服务端 flat 已按 q/kind 过滤;只有回落模式才在前端再筛一遍。
-  if (q && !flatCounts.value) return list.filter((e) => e.name.toLowerCase().includes(q)).sort(byName)
+  if (q && !flatCounts.value) return sortVaultEntries(list.filter((e) => e.name.toLowerCase().includes(q)), vaultSort.value)
   let out: VaultEntry[]
   if (scope.value === 'all') out = list.slice()
   else {
@@ -165,7 +171,7 @@ const displayEntries = computed<VaultEntry[]>(() => {
       })
     }
   }
-  return out.sort(byName)
+  return sortVaultEntries(out, vaultSort.value)
 })
 
 /**
@@ -206,8 +212,14 @@ const selection = useVaultSelection(() => displayEntries.value)
 const selectionCount = computed(() => selection.selected.value.length)
 
 let flatSearchTimer: number | undefined
-watch(vaultQuery, () => {
-  if (!vault.unlocked || scope.value === 'dir' || inSeries.value) return
+watch([vaultQuery, () => path.value], () => {
+  if (!vault.unlocked) return
+  if (scope.value === 'dir') {
+    if (flatSearchTimer !== undefined) window.clearTimeout(flatSearchTimer)
+    flatSearchTimer = window.setTimeout(() => void loadDirSearch(path.value, vaultQuery.value), 220)
+    return
+  }
+  if (inSeries.value) return
   if (flatSearchTimer !== undefined) window.clearTimeout(flatSearchTimer)
   flatSearchTimer = window.setTimeout(() => void loadFlat(true), 220)
 })
@@ -403,6 +415,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (sessionTimer !== undefined) window.clearInterval(sessionTimer)
   if (flatSearchTimer !== undefined) window.clearTimeout(flatSearchTimer)
+  vault.detachImportTask?.()
   window.removeEventListener('pointerdown', markActivity)
   window.removeEventListener('keydown', markActivity)
   window.removeEventListener('touchstart', markActivity)
@@ -452,6 +465,10 @@ const {
 
 const currentSeries = computed(() => series.value.find((s) => s.id === seriesId.value))
 const seriesFilter = ref('')
+const seriesShown = computed(() => {
+  const q = seriesFilter.value.trim().toLowerCase()
+  return q ? series.value.filter((it) => it.name.toLowerCase().includes(q)) : series.value
+})
 
 // ---------------- 系列列表的多选 ----------------
 // 独立于文件多选集 selection(那个存的是 VaultEntry 的 path,这里存系列 id),
@@ -1001,7 +1018,6 @@ const migratePlan = ref<VaultMigratePlan | null>(null)
 const migrating = ref(false)
 
 onMounted(async () => {
-  loadSeries()
   await vault.refreshStatus()
   if (vault.unlocked) {
     await load()
@@ -1041,7 +1057,7 @@ async function load() {
   try {
     entries.value = await vaultLs(vault.vt, path.value)
     loadedPath.value = path.value
-    if (path.value === '') void loadRoots()
+    if (path.value === '' && rootFocus.value === 'all' && !vaultQuery.value.trim()) void loadRoots()
   } catch (e) {
     const msg = e instanceof Error ? e.message : '读取失败'
     if ((e as { status?: number }).status === 401) {
@@ -1261,6 +1277,8 @@ const {
   load, loadFlat,
   exportItem, exportBatch, pickOpen, fileInput,
 })
+const dupScanRef = ref<InstanceType<typeof VaultDupScan> | null>(null)
+async function onDupDedupe(p: string[]) { await dedupePaths(p); await dupScanRef.value?.reload() }
 
 // ---------- 行菜单 / 重命名 / 详情 / 移动复制 ----------
 
@@ -1550,16 +1568,17 @@ useVaultKeyboard({
           <LnIcon name="film" :size="14" />{{ currentSeries.name }}
           <LnBtn variant="ghost" size="sm" data-testid="series-back" @click="backToSeries">{{ seriesDrill ? '上一级' : '返回系列列表' }}</LnBtn>
         </div>
-        <div v-if="inSeries" class="vault__find">
+        <div v-if="inSeries || scope === 'series'" class="vault__find">
           <LnIcon name="search" :size="14" />
           <input
             v-model="seriesFilter"
             class="vault__find-input"
             type="search"
             data-testid="series-search"
-            placeholder="在系列内搜索"
-            aria-label="在系列内搜索"
+            :placeholder="scope === 'series' ? '搜索系列' : '在系列内搜索'"
+            :aria-label="scope === 'series' ? '搜索系列' : '在系列内搜索'"
           >
+          <LnBtn v-if="seriesFilter" class="vault__find-clear" variant="ghost" size="sm" icon="x" title="清空搜索" aria-label="清空搜索" @click="seriesFilter = ''" />
         </div>
         <div v-if="scope !== 'series' && !inSeries" class="vault__find">
           <LnIcon name="search" :size="14" />
@@ -1571,6 +1590,7 @@ useVaultKeyboard({
             placeholder="在保险箱内搜索"
             aria-label="在保险箱内搜索"
           >
+          <LnBtn v-if="vaultQuery" class="vault__find-clear" variant="ghost" size="sm" icon="x" title="清空搜索" aria-label="清空搜索" @click="vaultQuery = ''" />
         </div>
         <div v-if="inSeries" class="vkind vkind--bar" role="group" aria-label="系列内容分类">
           <button
@@ -1592,14 +1612,15 @@ useVaultKeyboard({
           <LnBtn v-if="inSeries" variant="primary" size="sm" icon="plus" data-testid="series-add-content" @click="openSeriesBrowser">添加内容</LnBtn>
           <LnBtn v-if="inSeries" variant="tonal" size="sm" icon="play" data-testid="series-play-all" @click="playSeries('video')">播放全部</LnBtn>
           <LnBtn v-if="inSeries" variant="tonal" size="sm" icon="image" data-testid="series-slideshow" @click="playSeries('image')">幻灯片</LnBtn>
+          <VaultSortMenu v-if="!inSeries && !isRootOverview" :sort="vaultSort" @update:sort="vaultSort = $event" />
           <div class="vault__seg">
             <button class="vault__seg-btn" data-testid="vault-view-list" :class="{ 'vault__seg-btn--on': view === 'list' }" type="button" title="列表" @click="setView('list')"><LnIcon name="list" :size="15" /></button>
             <button class="vault__seg-btn" data-testid="vault-view-grid" :class="{ 'vault__seg-btn--on': view === 'grid' }" type="button" title="网格" @click="setView('grid')"><LnIcon name="grid" :size="15" /></button>
           </div>
           <template v-if="!inSeries && !isRootOverview">
-            <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="mkdirOpen = true">新建文件夹</LnBtn>
-            <LnBtn variant="tonal" size="sm" icon="folder-plus" @click="openImportFromLib">导入加密</LnBtn>
-            <LnBtn variant="primary" size="sm" icon="upload" @click="pickFiles">上传加密</LnBtn>
+            <LnBtn variant="tonal" size="sm" icon="folder-plus" title="新建文件夹" @click="mkdirOpen = true">新建文件夹</LnBtn>
+            <LnBtn variant="tonal" size="sm" icon="folder-plus" title="导入加密" @click="openImportFromLib">导入加密</LnBtn>
+            <LnBtn variant="primary" size="sm" icon="upload" title="上传加密" @click="pickFiles">上传加密</LnBtn>
           </template>
           <input ref="fileInput" type="file" multiple hidden @change="onFilesChosen">
         </div>
@@ -1623,7 +1644,7 @@ useVaultKeyboard({
         />
         <div v-else-if="scope === 'series'" class="vseries" :class="{ 'vseries--list': view === 'list' }" data-testid="series-list">
           <article
-            v-for="it in series"
+            v-for="it in seriesShown"
             :key="it.id"
             class="vser"
             :class="{ 'vser--sel': seriesSel.has(it.id) }"
@@ -1673,13 +1694,13 @@ useVaultKeyboard({
             </div>
           </article>
           <LnEmptyState
-            v-if="!series.length"
+            v-if="!seriesShown.length"
             compact
             icon="film"
             class="vsempty"
             data-testid="series-empty"
-            title="还没有系列"
-            hint="点右上角「新建系列」,再把保险箱里的文件加入系列,以后就能在一个地方连续观看。"
+            :title="seriesFilter.trim() ? '没有匹配的系列' : '还没有系列'"
+            :hint="seriesFilter.trim() ? '换个关键词试试，或清空搜索查看全部系列。' : '点右上角「新建系列」,再把保险箱里的文件加入系列,以后就能在一个地方连续观看。'"
           />
         </div>
         <!-- 系列内下钻:加载中 / 失败要有可辨认状态,不再拿 [] 冒充空文件夹。 -->
@@ -1736,7 +1757,7 @@ useVaultKeyboard({
             </template>
           </article>
         </div>
-        <LnEmptyState v-else-if="displayEntries.length === 0" icon="lock" :title="String(scope).startsWith('s:') ? '这个系列还是空的' : '这里还没有内容'" hint="上传文件,或切换到「目录浏览」新建文件夹" />
+        <LnEmptyState v-else-if="displayEntries.length === 0" icon="lock" :title="dirSearchActive ? '没有找到匹配的文件' : String(scope).startsWith('s:') ? '这个系列还是空的' : '这里还没有内容'" :hint="dirSearchActive ? '已搜索当前目录及全部子目录,换个关键词试试' : '上传文件,或切换到「目录浏览」新建文件夹'" />
 
         <div v-else-if="view === 'list'" class="vault__list">
           <div
@@ -1969,14 +1990,15 @@ useVaultKeyboard({
                 data-testid="vault-dupes-open"
                 :class="{ 'vault__dupes-entry--on': dupOpen }"
                 @click="dupOpen = !dupOpen"
-              >重复文件扫描</LnBtn>
+              >保险箱体检</LnBtn>
               <VaultDupScan
+                ref="dupScanRef"
                 compact
                 :vt="vault.vt"
                 :open="dupOpen"
                 @close="dupOpen = false"
                 @reveal="revealDup"
-                @dedupe="dedupePaths"
+                @dedupe="onDupDedupe"
               />
             </div>
           </template>

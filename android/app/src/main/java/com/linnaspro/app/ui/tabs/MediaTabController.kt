@@ -2,18 +2,30 @@ package com.linnaspro.app.ui.tabs
 
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.linnaspro.app.DocReaderActivity
 import com.linnaspro.app.Entry
 import com.linnaspro.app.FileKinds
 import com.linnaspro.app.ImageActivity
+import com.linnaspro.app.NovelShelfActivity
 import com.linnaspro.app.OfflineStore
 import com.linnaspro.app.PlaybackRecent
 import com.linnaspro.app.ThumbWidth
 import com.linnaspro.app.R
 import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.domain.MediaFolderState
+import com.linnaspro.app.ui.doc.NovelStore
 import com.linnaspro.app.ui.media.MediaFolderEntry
 import com.linnaspro.app.ui.media.MediaHeaderAction
 import com.linnaspro.app.ui.media.MediaHeaderState
@@ -95,8 +107,41 @@ class MediaTabController(
     fun bind(root: View) {
         val compose = root.findViewById<ComposeView>(R.id.media_compose) ?: return
         compose.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+        val novelStore = NovelStore(host.context)
         compose.setContent {
             LinNasTheme {
+                // 从小说书架 / 阅读器返回后刷新入口卡上的藏书与书单数量。
+                val lifecycleOwner = LocalLifecycleOwner.current
+                var novelTick by remember { mutableIntStateOf(0) }
+                DisposableEffect(lifecycleOwner) {
+                    val obs = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) novelTick += 1
+                    }
+                    lifecycleOwner.lifecycle.addObserver(obs)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+                }
+                val novelFlags = remember(novelTick) { novelStore.loadShelfFlags() }
+                val novelBooklistCount = remember(novelTick) { novelStore.loadBookLists().size }
+                // 文档列表是分页加载的(已加载上限 1200),入口藏书数改为后台分页统计全部文档。
+                val novelDocTotal by produceState(
+                    initialValue = -1,
+                    novelTick,
+                    header.type,
+                    novelFlags,
+                ) {
+                    value = if (header.type == "doc") {
+                        withContext(Dispatchers.IO) {
+                            try {
+                                host.repo.allDocs()
+                                    .count { e -> e.vpath != null && e.vpath !in novelFlags.removed }
+                            } catch (_: Exception) {
+                                -1
+                            }
+                        }
+                    } else {
+                        -1
+                    }
+                }
                 MediaScreen(
                     header = header,
                     state = screen,
@@ -109,6 +154,12 @@ class MediaTabController(
                     onLoadMore = ::onLoadMore,
                     onBackPath = { folderBack() },
                     onRemoveWatch = ::removeWatch,
+                    onOpenNovelShelf = { NovelShelfActivity.start(host.context) },
+                    novelBookCount = if (novelDocTotal >= 0) novelDocTotal else screen.entries.count { e ->
+                        val vp = e.vpath
+                        vp != null && vp !in novelFlags.removed
+                    },
+                    novelBooklistCount = novelBooklistCount,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -182,14 +233,22 @@ class MediaTabController(
                 if (action.viewMode == header.viewMode) return
                 header.viewMode = action.viewMode
             }
+            is MediaHeaderAction.Sort -> {
+                if (action.sort == header.sort) return
+                header.sort = action.sort
+                folder.resetPath()
+                header.path = ""
+                // 排序口径变化 = 换数据集顺序;缓存键带排序,未命中会重新拉第一页。
+                load(type)
+            }
             MediaHeaderAction.OpenOffline -> host.selectTab(3)
         }
     }
 
     // ---------------- 数据加载 ----------------
 
-    /** 缓存键:类型 + 当前媒体库(chips 换库后不能复用其他库的结果)。 */
-    private fun cacheKey(t: String): String = if (header.lib.isEmpty()) t else "$t|${header.lib}"
+    /** 缓存键:类型 + 媒体库 + 排序(chips 换库 / 换排序后不能复用旧顺序的结果)。 */
+    private fun cacheKey(t: String): String = "$t|${header.lib}|${header.sort.param}"
 
     /** 拉取媒体库列表喂给 chips;失败静默(只剩「全部」)。 */
     private fun loadLibs() {
@@ -282,7 +341,7 @@ class MediaTabController(
         if (nextOffset > 0) screen.loadingMore = true
         host.launch {
             val page = try {
-                host.repo.media(type, nextOffset, PAGE_SIZE, header.lib.ifEmpty { null })
+                host.repo.media(type, nextOffset, PAGE_SIZE, header.lib.ifEmpty { null }, header.sort.param)
             } catch (_: Exception) {
                 if (seq == loadSeq) {
                     pageLoading = false
@@ -330,7 +389,7 @@ class MediaTabController(
             try {
                 while (more && seq == loadSeq && nextOffset < MAX_ENTRIES) {
                     val page = try {
-                        host.repo.media(type, nextOffset, PAGE_SIZE, header.lib.ifEmpty { null })
+                        host.repo.media(type, nextOffset, PAGE_SIZE, header.lib.ifEmpty { null }, header.sort.param)
                     } catch (_: Exception) {
                         break
                     }
@@ -460,6 +519,18 @@ class MediaTabController(
         val transcode = setOf("avi", "rmvb", "rm", "flv", "wmv", "mpg", "mpeg", "vob", "asf", "ogv")
         val (pl, idx) = host.playlistFor(vp)
         when {
+            ext in FileKinds.DOCUMENT -> {
+                // 文档打开内置阅读器:仅带同目录同格式的兄弟文档,避免把几百项塞进列表。
+                val docs = allEntries.filter { en ->
+                    !en.isDir && en.vpath != null && FileKinds.extOf(en.name) == ext
+                }.let { if (it.any { en -> en.vpath == vp }) it else listOf(e) + it }.ifEmpty { listOf(e) }
+                DocReaderActivity.start(
+                    host.context,
+                    docs.mapNotNull { it.vpath },
+                    docs.map { it.name },
+                    docs.indexOfFirst { it.vpath == vp }.coerceAtLeast(0),
+                )
+            }
             ext in transcode -> host.startPlayer(host.repo.streamUrl(vp), e.name, vp, null, pl, idx)
             ext in FileKinds.IMAGE -> {
                 // 用应用内图片浏览器打开:从媒体页列表筛出所有图片,支持左右滑动

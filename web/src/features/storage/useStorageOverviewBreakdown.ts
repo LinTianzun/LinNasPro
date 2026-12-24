@@ -5,10 +5,24 @@ import { computed, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 import * as st from '@/api/modules/storage'
 
+/** 目录模式各顶层目录依次取不同颜色,和类型模式共用一套高区分度色板。 */
+const BREAK_PALETTE = [
+  'var(--l-primary)',
+  'var(--l-success)',
+  'var(--l-amber)',
+  '#8B5CF6',
+  '#0EA5E9',
+  '#EC4899',
+  '#14B8A6',
+  '#F97316'
+]
+
 const KIND_META: Record<string, { label: string; icon: string; color: string }> = {
   video: { label: '视频', icon: 'video', color: 'var(--l-primary)' },
   image: { label: '图片', icon: 'image', color: 'var(--l-success)' },
   audio: { label: '音频', icon: 'music', color: 'var(--l-amber)' },
+  doc: { label: '文档', icon: 'file', color: '#0EA5E9' },
+  archive: { label: '压缩包', icon: 'archive', color: '#F97316' },
   other: { label: '其他文件', icon: 'file', color: '#8B5CF6' }
 }
 
@@ -48,10 +62,16 @@ export function useStorageOverviewBreakdown(deps: {
     const total = Math.max(0, resp.totalBytes)
     const isDir = breakGroup.value === 'dir'
     const rows: StorageBreakRow[] = []
+    let dirIndex = 0
     for (const it of resp.items) {
+      const dirColor = BREAK_PALETTE[dirIndex % BREAK_PALETTE.length]
       const meta = isDir
-        ? { label: it.name, icon: 'folder', color: 'var(--l-primary)' }
-        : (KIND_META[it.key] ?? KIND_META.other)
+        ? { label: it.name, icon: 'folder', color: dirColor }
+        : (KIND_META[it.key] ?? {
+            ...KIND_META.other,
+            color: BREAK_PALETTE[Object.keys(KIND_META).indexOf(it.key) % BREAK_PALETTE.length]
+          })
+      if (isDir) dirIndex++
       const open = isDir && !!expandedDirs.value[it.key]
       rows.push({
         key: it.key,
@@ -78,7 +98,7 @@ export function useStorageOverviewBreakdown(deps: {
           bytes: c.bytes,
           files: c.files,
           icon: 'folder',
-          color: meta.color,
+          color: `color-mix(in srgb, ${meta.color} 55%, var(--l-surface))`,
           pct: Math.max(1, Math.round((c.bytes / childTotal) * 100)),
           depth: 1,
           expandable: false,

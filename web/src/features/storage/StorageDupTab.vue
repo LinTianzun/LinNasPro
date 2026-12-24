@@ -69,6 +69,14 @@ function toggleDup(path: string) {
     ? dupSelected.value.filter((p) => p !== path)
     : [...dupSelected.value, path]
 }
+/** 把每组保留项一键设为最早修改的那个文件(通常是最原始的一份)。 */
+function keepEarliest(i: number, g: st.DupGroup) {
+  let best = g.files[0]
+  for (const it of g.files) {
+    if (it.modTime < best.modTime) best = it
+  }
+  if (best) setKeep(i, best.path)
+}
 function selectRest(i: number, g: st.DupGroup) {
   const keep = keptPath(i, g)
   const paths = selectablePaths(g.files, keep)
@@ -234,17 +242,30 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
         <div class="stv__patrol-fill" :style="{ width: `${dupScanPct}%` }" />
       </div>
     </div>
-    <div v-else-if="dups" class="stv__dup-summary">
-      <span class="stv__pill stv__pill--warn">{{ dupGroups.length }} 组</span>
-      <span class="stv__pill stv__pill--idle">{{ dupFileTotal }} 个文件</span>
-      <span class="stv__pill stv__pill--ok">可节省 {{ fmtSize(dupTotalWaste) }}</span>
-      <span class="stv__dim">
+    <div v-else-if="dups" class="stv__dup-overview">
+      <div class="stv__dup-cards">
+        <div class="stv__dup-stat">
+          <span>重复组</span>
+          <b>{{ dupGroups.length }}</b>
+          <small>组</small>
+        </div>
+        <div class="stv__dup-stat">
+          <span>涉及文件</span>
+          <b>{{ dupFileTotal }}</b>
+          <small>个</small>
+        </div>
+        <div class="stv__dup-stat stv__dup-stat--ok">
+          <span>最多可释放</span>
+          <b>{{ fmtSize(dupTotalWaste) }}</b>
+        </div>
+      </div>
+      <p class="stv__dim stv__dup-note">
         <template v-if="dups.scannedFiles"
           >已扫描 {{ fmtInt(dups.scannedFiles) }} 个文件 ·
         </template>
         <template v-if="dups.scannedAt">扫描于 {{ fmtTime(dups.scannedAt) }} · </template>
         已勾选 {{ dupSelected.length }} 项({{ fmtSize(dupSelectedBytes) }}),清理前请确认「保留」项
-      </span>
+      </p>
     </div>
 
     <LnEmptyState
@@ -262,6 +283,9 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
           {{ g.files.length }} 个文件 · 每个 {{ fmtSize(g.size) }}
           <span class="stv__dim">· 最多可释放 {{ fmtSize(g.size * (g.files.length - 1)) }}</span>
         </p>
+        <LnBtn variant="ghost" size="sm" icon="star" @click="keepEarliest(i, g)"
+          >保留最早</LnBtn
+        >
         <LnBtn variant="ghost" size="sm" @click="selectRest(i, g)">勾选其余</LnBtn>
       </div>
       <div
@@ -401,6 +425,54 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
 .stv__keep input {
   accent-color: var(--l-success);
 }
+.stv__dup-overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.stv__dup-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+.stv__dup-stat {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding: 10px var(--sp-3);
+  border-radius: var(--radius-md);
+  border: var(--stroke) solid var(--l-outline);
+  background: var(--l-surface);
+  min-width: 0;
+}
+.stv__dup-stat span {
+  flex-basis: 100%;
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.stv__dup-stat b {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--l-text);
+}
+.stv__dup-stat small {
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+.stv__dup-stat--ok b {
+  color: var(--l-success);
+}
+.stv__dup-note {
+  font-size: var(--fs-caption);
+  color: var(--l-text-dim);
+}
+@media (max-width: 720px) {
+  .stv__dup-cards {
+    grid-template-columns: 1fr;
+  }
+}
 .stv__pill {
   display: inline-block;
   padding: 1px 8px;
@@ -466,7 +538,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
 }
 .stv__duprow--keep {
   background: rgb(22 163 74 / 0.06);
-  background: color-mix(in srgb, var(--l-success) 6%, transparent);
+  background: var(--l-success);  background: color-mix(in srgb, var(--l-success) 6%, transparent);
   border-radius: var(--radius-sm);
 }
 .stv__dupmeta {
@@ -551,3 +623,5 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
   }
 }
 </style>
+
+<style scoped src="./storageTabs.css"></style>

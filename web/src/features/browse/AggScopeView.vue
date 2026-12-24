@@ -217,7 +217,11 @@ function isSelected(row: AggRow): boolean {
    会让滚动后的命中点落在渲染前的坐标上,e2e 与快速点击都会点偏,所以列表不启用。 */
 .agscope__grid:not(.agscope__grid--list) .agscope__cell {
   content-visibility: auto;
-  contain-intrinsic-size: auto 232px;
+  contain-intrinsic-size: auto 238px;
+  /* content-visibility 隐式 paint containment 会裁掉子卡片 hover 的 translateY(-2px);
+     留 6px 顶部头寸并用负 margin 抵消,卡片静止位置不变。 */
+  padding-top: 6px;
+  margin-top: -6px;
 }
 .agscope__grid--list {
   display: flex;
@@ -246,13 +250,13 @@ function isSelected(row: AggRow): boolean {
   outline: 0;
   border-color: transparent;
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
 }
 .agscope__grid--list :deep(.aggcard--sel) {
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
   box-shadow: inset 3px 0 0 var(--l-primary);
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 75%, transparent);
+  box-shadow: none; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--l-primary) 75%, transparent);
 }
 .agscope__grid--list :deep(.aggcard--sel .aggcard__name) { color: var(--l-primary); font-weight: 600; }
 @media (max-width: 720px) {

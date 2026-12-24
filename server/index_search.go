@@ -204,6 +204,7 @@ type MediaQuery struct {
 	From          int64  // taken_time >= From(0 表示不限)
 	To            int64  // taken_time <= To(0 表示不限)
 	MinSize       int64  // size >= MinSize(0 表示不限)
+	Ext           string // 扩展名精确筛选(小写,不含点;如 pdf/epub)
 	Offset, Limit int
 	Hidden        []string
 }
@@ -242,6 +243,11 @@ func (ix *Index) QueryMedia(q MediaQuery) ([]IndexHit, error) {
 	}
 	args := []any{q.Kind}
 	where := "kind = ? AND is_dir = 0"
+	if q.Kind == "doc" {
+		// 文档在索引里落在 kind='other',按扩展名筛选(与 /api/files/by-kind 同一口径)。
+		where = "kind = 'other' AND (" + likeAnyExt("name", docExts) + ") AND is_dir = 0"
+		args = nil
+	}
 	if q.LibID != "" {
 		where += " AND lib_id = ?"
 		args = append(args, q.LibID)
@@ -262,6 +268,10 @@ func (ix *Index) QueryMedia(q MediaQuery) ([]IndexHit, error) {
 	if q.MinSize > 0 {
 		where += " AND size >= ?"
 		args = append(args, q.MinSize)
+	}
+	if q.Ext != "" {
+		where += " AND lower(name) LIKE ?"
+		args = append(args, "%."+strings.ToLower(q.Ext))
 	}
 	// 排除「不在媒体库展示」的前缀:等于前缀本身,或位于其子目录下。
 	for _, prefix := range q.Hidden {

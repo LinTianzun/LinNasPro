@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/cipher"
 	"errors"
 	"io"
 	"os"
@@ -16,6 +17,7 @@ type encryptedFile struct {
 	f         *os.File
 	dataStart int64
 	cek       []byte
+	gcm       cipher.AEAD // 整个文件复用同一个 AEAD,避免每块都重建 AES-GCM
 	plainSize int64
 	blockSize int
 	pos       int64 // 顺序读取位置(Read/Seek 使用)
@@ -47,7 +49,12 @@ func openEncryptedFile(path string, mk []byte) (*encryptedFile, error) {
 		_ = f.Close()
 		return nil, err
 	}
-	return &encryptedFile{f: f, dataStart: dataStart, cek: cek, plainSize: h.PlainSize, blockSize: h.BlockSize}, nil
+	gcm, err := newGCM(cek)
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return &encryptedFile{f: f, dataStart: dataStart, cek: cek, gcm: gcm, plainSize: h.PlainSize, blockSize: h.BlockSize}, nil
 }
 
 func (e *encryptedFile) PlainSize() int64 { return e.plainSize }
@@ -77,6 +84,7 @@ func (e *encryptedFile) ReadAt(p []byte, off int64) (int, error) {
 		}
 		return 0, io.EOF
 	}
+	want := len(p)
 	avail := e.plainSize - off
 	if int64(len(p)) > avail {
 		p = p[:avail]
@@ -100,6 +108,11 @@ func (e *encryptedFile) ReadAt(p []byte, off int64) (int, error) {
 		off += n
 		total += int(n)
 	}
+	// io.ReaderAt 契约:读到的字节数少于请求长度时必须返回非 nil 错误(这里是 EOF),
+	// 否则 io.ReadFull / http.ServeContent 之类的调用方无法区分「读完」和「文件中途截断」。
+	if total < want {
+		return total, io.EOF
+	}
 	return total, nil
 }
 
@@ -111,13 +124,13 @@ func (e *encryptedFile) readBlock(index uint64, plainLen int64) ([]byte, error) 
 		return plain, nil
 	}
 	e.mu.Unlock()
-	off := blockOffset(e.dataStart, index, e.plainSize, e.blockSize)
+	off := blockOffset(e.dataStart, index, e.blockSize)
 	encodedLen := lvaultNonceSize + int(plainLen) + lvaultTagSize
 	buf := make([]byte, encodedLen)
 	if _, err := e.f.ReadAt(buf, off); err != nil {
 		return nil, err
 	}
-	plain, err := decryptBlock(e.cek, index, buf)
+	plain, err := decryptBlockWith(e.gcm, index, buf)
 	if err != nil {
 		return nil, err
 	}
@@ -171,6 +184,10 @@ func writeEncryptedStreamNamed(dstPath string, src io.Reader, mk []byte, display
 	if err != nil {
 		return 0, err
 	}
+	gcm, err := newGCM(cek)
+	if err != nil {
+		return 0, err
+	}
 	wrapped, cekNonce, err := wrapCEK(mk, cek)
 	if err != nil {
 		return 0, err
@@ -217,10 +234,7 @@ func writeEncryptedStreamNamed(dstPath string, src io.Reader, mk []byte, display
 	for {
 		n, rerr := io.ReadFull(src, plain[:])
 		if n > 0 {
-			encoded, eerr := encryptBlock(cek, index, plain[:n])
-			if eerr != nil {
-				return 0, eerr
-			}
+			encoded := encryptBlockWith(gcm, index, plain[:n])
 			// 短写必须当错误:os.File.Write 在磁盘满 / 网络盘抖动时可能只写一部分
 			// 而返回 nil 错。漏检会写出一份「头部声明 PlainSize、数据区却少一块」的
 			// 容器,回放时中途解密失败,且旧版已删除,用户无从察觉。

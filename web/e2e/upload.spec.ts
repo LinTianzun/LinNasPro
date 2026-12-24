@@ -20,8 +20,8 @@ test.describe('文件上传', () => {
     await goBrowseLib1(page)
     await expect(page).toHaveURL(/#\/browse/)
 
-    // 工具栏上传按钮可见
-    await expect(page.getByRole('button', { name: '上传' })).toBeVisible()
+    // 工具栏上传按钮可见(详情空态也有一个「上传」按钮,这里锚定工具栏的 data-testid)
+    await expect(page.getByTestId('upload')).toBeVisible()
   })
 
   test('选择文件上传 → 上传面板出现 → 任务完成', async ({ page }) => {

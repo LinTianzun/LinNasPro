@@ -398,16 +398,59 @@ func sanitizeTaskID(s string) string {
 	return b.String()
 }
 
+// backupDisplayName 取备份任务在任务中心展示的名称:优先设备管理里设置的别名,
+// 其次设备上报名(按机型名分组合并),最后才回退到任务上记录的名字。
+func (s *Server) backupDisplayName(owner, deviceID, fallback string) string {
+	model := ""
+	if s.backupPrefs != nil {
+		for _, d := range s.backupPrefs.devices(owner) {
+			if d.ID == deviceID && d.Name != "" {
+				model = d.Name
+				break
+			}
+		}
+	}
+	alias := ""
+	aliasByModel := map[string]string{}
+	regID := deviceRegistryID(deviceID)
+	if s.devices != nil {
+		for _, d := range s.devices.list() {
+			a, _ := d["alias"].(string)
+			if a == "" {
+				continue
+			}
+			id, _ := d["id"].(string)
+			n, _ := d["name"].(string)
+			if id == regID {
+				alias = a
+			}
+			if n != "" && aliasByModel[n] == "" {
+				aliasByModel[n] = a
+			}
+		}
+	}
+	if alias != "" {
+		return alias
+	}
+	if model != "" {
+		if a := aliasByModel[model]; a != "" {
+			return a
+		}
+		return model
+	}
+	if fallback != "" {
+		return fallback
+	}
+	return "相册备份"
+}
+
 // projectBackupTask 把一次备份上报(运行中增量 / 结束)投影为 photo_backup 任务。
 // 用确定性 ID(upsert):运行中反复更新进度,结束落到终态。
 func (s *Server) projectBackupTask(owner, deviceID, deviceName, state string, req backupReportReq) {
 	if s.tasks == nil {
 		return // 无任务中心(部分测试 / 极简构造),仅记录设备状态
 	}
-	title := deviceName
-	if title == "" {
-		title = "相册备份"
-	}
+	title := s.backupDisplayName(owner, deviceID, deviceName)
 	meta, _ := json.Marshal(map[string]any{
 		"deviceId": deviceID,
 		"dir":      req.Dir,
@@ -435,6 +478,7 @@ func (s *Server) projectBackupTask(owner, deviceID, deviceName, state string, re
 		})
 		return
 	}
+	s.tasks.setTitle(owner, tid, title)
 	s.tasks.updateTotal(owner, tid, int64(total))
 	s.tasks.updateProgress(owner, tid, int64(done))
 	switch state {

@@ -159,9 +159,9 @@ onBeforeUnmount(() => {
       </div>
       <main class="shell__main">
         <RouterView v-slot="{ Component, route: r }">
-          <Transition name="pg" mode="out-in">
-            <component :is="Component" :key="r.path" />
-          </Transition>
+          <!-- 不再用 mode="out-in" 过渡:快速连续切页时离场动画会阻塞新页面挂载,
+               表现为空白/页面加载不出来;改为纯 CSS 入场动画,不阻塞挂载也不延迟响应。 -->
+          <component :is="Component" v-if="Component" :key="r.path" />
         </RouterView>
       </main>
     </div>
@@ -259,10 +259,12 @@ onBeforeUnmount(() => {
   max-width: var(--page-max-fluid);
   margin-inline: auto;
 }
-/* 页面入场:淡入 + 8px 上移,与 reduced-motion 全局开关兼容 */
-.pg-enter-active, .pg-leave-active { transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease-out-expo); }
-.pg-enter-from { opacity: 0; transform: translateY(8px); }
-.pg-leave-to { opacity: 0; transform: translateY(-4px); }
+/* 页面入场:淡入 + 6px 上移(仅 CSS 动画,不参与路由过渡状态机);与 reduced-motion 兼容 */
+/* 不要用 both/forwards:动画结束后残留的 transform 会让 fixed 子元素(多选批量条等)
+   改以页面容器为包含块,位置和底部留白全部偏掉。 */
+.shell__main > :deep(*) { animation: pageIn var(--dur) var(--ease-out-expo); }
+@keyframes pageIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .shell__main > :deep(*) { animation: none; } }
 
 .hk + .hk { margin-top: var(--sp-4); }
 .hk__title {
@@ -306,11 +308,11 @@ onBeforeUnmount(() => {
   text-align: center;
   color: var(--l-text);
   background: rgb(242 200 121 / 22%);
-  background: color-mix(in srgb, var(--l-amber) 22%, transparent);
+  background: var(--l-amber);  background: color-mix(in srgb, var(--l-amber) 22%, transparent);
   border-bottom: var(--stroke) solid var(--l-outline);
 }
 .offline-bar--degraded {
   background: rgb(239 68 68 / 16%);
-  background: color-mix(in srgb, var(--l-danger) 16%, transparent);
+  background: var(--l-danger);  background: color-mix(in srgb, var(--l-danger) 16%, transparent);
 }
 </style>

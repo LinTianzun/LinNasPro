@@ -267,7 +267,7 @@ function setRoot(el: unknown): void {
 }
 .aggcard:not(.aggcard--sel):not(.aggcard--cur):not(.aggcard--list):hover {
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
   box-shadow: var(--sh-2);
   transform: translateY(-1px);
 }
@@ -278,7 +278,7 @@ function setRoot(el: unknown): void {
   outline: 2px solid var(--l-primary);
   outline-offset: -2px;
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
 }
 .aggcard--sel .aggcard__name { color: var(--l-primary); font-weight: 600; }
 /* 详情光标:单击选中(看详情)的既有视觉;与批量勾选并存,互不影响。 */
@@ -287,7 +287,7 @@ function setRoot(el: unknown): void {
   outline: 1px solid var(--l-primary);
   outline-offset: -1px;
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
 }
 .aggcard:focus-visible { outline: 2px solid var(--l-primary); outline-offset: 2px; }
 /* R02 失效降级:整卡降透明度 + 封面灰阶,颜色只走主题 token,不硬编码灰。 */
@@ -372,7 +372,7 @@ function setRoot(el: unknown): void {
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-md);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-surface) 88%, transparent);
+  background: var(--l-surface);  background: color-mix(in srgb, var(--l-surface) 88%, transparent);
   color: var(--l-text-dim);
   cursor: pointer;
   opacity: 0;
@@ -427,7 +427,7 @@ function setRoot(el: unknown): void {
   outline: 0;
   border-color: transparent;
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface));
 }
 
 /* ========== 合集卡片:与收藏夹卡片同款拼贴封面 + 角标 + 「打开 ›」 ========== */
@@ -448,7 +448,7 @@ function setRoot(el: unknown): void {
   z-index: 1;
   pointer-events: none;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0) 48%, rgba(0, 0, 0, 0.42) 100%);
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 48%, color-mix(in srgb, #000 42%, transparent) 100%);
+  background: transparent;  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 48%, color-mix(in srgb, #000 42%, transparent) 100%);
 }
 .aggcard--coll .aggcard__badge { left: 8px; bottom: 8px; z-index: 2; }
 .aggcard__badge--count {
@@ -458,7 +458,7 @@ function setRoot(el: unknown): void {
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: rgba(0, 0, 0, 0.46);
-  background: color-mix(in srgb, #000 46%, transparent);
+  background: transparent;  background: color-mix(in srgb, #000 46%, transparent);
   color: #fff;
   font-size: var(--fs-xs);
   line-height: 1.5;
@@ -477,7 +477,7 @@ function setRoot(el: unknown): void {
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-surface) 94%, transparent);
+  background: var(--l-surface);  background: color-mix(in srgb, var(--l-surface) 94%, transparent);
   color: var(--l-primary);
   font-size: var(--fs-xs);
   font-weight: 600;

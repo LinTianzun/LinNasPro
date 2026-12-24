@@ -256,7 +256,7 @@ function onDrop(key: string, e: DragEvent) {
 .rail__item > :deep(.ln-ic) { color: var(--l-text-dim); }
 .rail__item--on {
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface));
   color: var(--l-primary);
   font-weight: 600;
 }
@@ -319,7 +319,7 @@ function onDrop(key: string, e: DragEvent) {
   height: 20px;
   border-radius: var(--radius-sm);
   background: var(--l-primary); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 14%, transparent);
   color: var(--l-primary);
   font-size: var(--fs-xs);
   font-weight: 700;

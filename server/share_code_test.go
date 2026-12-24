@@ -93,6 +93,75 @@ func TestHandleSharesUpdate(t *testing.T) {
 	}
 }
 
+// 编辑分享:有效期 / 是否公开(密码) / 下载权限 / 次数上限 / 单次链接,以及编辑后重新判定停用。
+func TestHandleSharesUpdatePolicy(t *testing.T) {
+	dir := t.TempDir()
+	s := &Server{cfg: &Config{DataDir: dir}, shares: newShareStore(dir)}
+	salt, hash := hashPassword("oldpw")
+	if err := s.shares.Add(Share{
+		ID: "abc123", VPath: "/lib1/a.mp4", Name: "a.mp4", CreatedBy: "alice",
+		ExpiresAt: 1, Disabled: true, DisabledReason: "单次链接已使用", OneTime: true, Downloads: 1,
+		PasswordSalt: salt, PasswordHash: hash,
+	}); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	alice := &Session{UserID: "u1", Username: "alice", Role: "user"}
+	call := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/shares/update", strings.NewReader(body))
+		req = req.WithContext(withUser(req.Context(), alice))
+		rec := httptest.NewRecorder()
+		s.handleSharesUpdate(rec, req)
+		return rec
+	}
+	rec := call(`{"id":"abc123","expiresHours":24,"password":"","allowDownload":true,"maxDownloads":5,"oneTime":false}`)
+	if rec.Code != 200 {
+		t.Fatalf("编辑分享失败 %d %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		ExpiresAt     int64 `json:"expiresAt"`
+		HasPassword   bool  `json:"hasPassword"`
+		AllowDownload bool  `json:"allowDownload"`
+		MaxDownloads  int64 `json:"maxDownloads"`
+		OneTime       bool  `json:"oneTime"`
+		Disabled      bool  `json:"disabled"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("解析失败: %v", err)
+	}
+	if resp.ExpiresAt <= 0 || resp.HasPassword || !resp.AllowDownload || resp.MaxDownloads != 5 || resp.OneTime || resp.Disabled {
+		t.Fatalf("编辑后策略不符: %+v", resp)
+	}
+	got, state := s.shares.Resolve("abc123")
+	if got == nil || state != "ok" || !got.checkPw("") {
+		t.Fatalf("改公开并放宽策略后应恢复有效且无需密码: %#v %s", got, state)
+	}
+	// 重新设置密码与单次链接(此前已下载过 1 次,单次链接视为已用):单次会自动清掉次数上限。
+	rec = call(`{"id":"abc123","expiresHours":0,"password":"newpw","allowDownload":true,"maxDownloads":9,"oneTime":true}`)
+	if rec.Code != 200 {
+		t.Fatalf("再次编辑失败 %d %s", rec.Code, rec.Body.String())
+	}
+	got, state = s.shares.Resolve("abc123")
+	if got == nil || state != "disabled" || !got.Disabled || got.DisabledReason != "单次链接已使用" || !got.checkPw("newpw") || got.checkPw("") || !got.OneTime || got.MaxDownloads != 0 || got.ExpiresAt != 0 {
+		t.Fatalf("密码 / 单次 / 永久策略未生效: %#v %s", got, state)
+	}
+	// 取消单次并把上限放宽到已下载次数之上 → 恢复有效。
+	rec = call(`{"id":"abc123","allowDownload":true,"maxDownloads":5,"oneTime":false}`)
+	if rec.Code != 200 {
+		t.Fatalf("放宽上限失败 %d %s", rec.Code, rec.Body.String())
+	}
+	if got, state := s.shares.Resolve("abc123"); got == nil || state != "ok" || got.Disabled {
+		t.Fatalf("放宽上限后应恢复有效: %#v %s", got, state)
+	}
+	// 次数上限低于等于已下载次数 → 重新停用。
+	rec = call(`{"id":"abc123","maxDownloads":1}`)
+	if rec.Code != 200 {
+		t.Fatalf("设置上限失败 %d %s", rec.Code, rec.Body.String())
+	}
+	if got, state := s.shares.Resolve("abc123"); got == nil || state != "disabled" || !got.Disabled {
+		t.Fatalf("上限低于已下载次数应停用: %#v %s", got, state)
+	}
+}
+
 func TestValidShareCode(t *testing.T) {
 	ok := []string{"abcd", "summer-2024", "A_b-9", strings.Repeat("x", 32)}
 	bad := []string{"", "abc", strings.Repeat("x", 33), "有中文", "a b c", "a/bc"}

@@ -90,6 +90,43 @@ func TestFavFolderEntries(t *testing.T) {
 	}
 }
 
+func TestFavFolderMoveEntries(t *testing.T) {
+	st := newTestFavFolderStore(t)
+	a, _ := st.create("alice", "当前收藏夹")
+	b, _ := st.create("alice", "目标收藏夹")
+	_, _ = st.addEntries("alice", a.ID, []favFolderEntry{
+		{VPath: "/lib1/a.mp4", Name: "a.mp4"},
+		{VPath: "/lib1/b.mp4", Name: "b.mp4"},
+	})
+	_, _ = st.addEntries("alice", b.ID, []favFolderEntry{{VPath: "/lib1/b.mp4", Name: "b.mp4"}})
+	from, to, err := st.moveEntries("alice", a.ID, b.ID, []string{"/lib1/a.mp4", "/lib1/b.mp4"})
+	if err != nil {
+		t.Fatalf("moveEntries: %v", err)
+	}
+	if len(from.Entries) != 0 {
+		t.Fatalf("源收藏夹应清空: %+v", from.Entries)
+	}
+	if len(to.Entries) != 2 {
+		t.Fatalf("目标收藏夹应有 2 条(去重合并): %+v", to.Entries)
+	}
+	// 落盘后读回确认。
+	again := newFavFolderStore(st.path[:len(st.path)-len(filepath.Base(st.path))])
+	for _, f := range again.list("alice") {
+		if f.ID == a.ID && len(f.Entries) != 0 {
+			t.Fatalf("源收藏夹落盘后应无条目: %+v", f.Entries)
+		}
+		if f.ID == b.ID && len(f.Entries) != 2 {
+			t.Fatalf("目标收藏夹落盘后应有 2 条: %+v", f.Entries)
+		}
+	}
+	if _, _, err := st.moveEntries("alice", a.ID, a.ID, []string{"/lib1/a.mp4"}); err == nil {
+		t.Fatal("移入自己应报错")
+	}
+	if _, _, err := st.moveEntries("alice", a.ID, b.ID, []string{"/lib1/a.mp4"}); err == nil {
+		t.Fatal("已不在源收藏夹的条目应报错")
+	}
+}
+
 func TestFavFolderPersistsAcrossReload(t *testing.T) {
 	dir := t.TempDir()
 	st := newFavFolderStore(dir)

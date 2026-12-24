@@ -444,9 +444,9 @@ const shareRemaining = computed(() => {
 .dpanel__prev--dir,
 .dpanel__prev--lib {
   background: var(--l-surface-high);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 14%, var(--l-surface)), var(--l-surface-high));
+  background: var(--l-primary);  background: linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 14%, var(--l-surface)), var(--l-surface-high));
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 18%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 18%, var(--l-outline));
 }
 .dpanel__foldertile {
   display: grid;
@@ -455,20 +455,20 @@ const shareRemaining = computed(() => {
   height: 64px;
   border-radius: var(--radius-lg);
   background: var(--l-primary);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 72%, #fff), var(--l-primary));
+  background: var(--l-primary);  background: linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 72%, #fff), var(--l-primary));
   color: var(--l-on-primary);
   box-shadow: var(--sh-2);
 }
 /* 分享详情:渐变预览 + 链接瓦片 + 状态标 + 链接框 + 三格统计 */
 .dpanel__prev--share {
   background: var(--l-surface-high);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 18%, var(--l-surface)), var(--l-surface-high));
+  background: var(--l-primary);  background: linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 18%, var(--l-surface)), var(--l-surface-high));
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 24%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 24%, var(--l-outline));
 }
 .dpanel__foldertile--share {
   background: var(--l-primary);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 78%, #fff), var(--l-primary));
+  background: var(--l-primary);  background: linear-gradient(135deg, color-mix(in srgb, var(--l-primary) 78%, #fff), var(--l-primary));
 }
 .dpanel__sharetags {
   position: absolute; top: 8px; left: 8px; z-index: 1;
@@ -485,7 +485,7 @@ const shareRemaining = computed(() => {
   margin: 0 var(--sp-4) var(--sp-3); padding: 4px 6px 4px 10px;
   border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface-high));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface-high));
 }
 .dpanel__sharelink-t {
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -523,7 +523,7 @@ const shareRemaining = computed(() => {
   height: 44px;
   border-radius: var(--radius-pill);
   background: var(--l-ink);
-  background: color-mix(in srgb, #000 52%, transparent);
+  background: transparent;  background: color-mix(in srgb, #000 52%, transparent);
   color: #fff;
   box-shadow: var(--sh-ink-panel);
   padding-left: 2px;
@@ -584,14 +584,14 @@ const shareRemaining = computed(() => {
 .dpanel__chip:hover {
   color: var(--l-primary);
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
 }
 .dpanel__chip--on {
   color: var(--l-primary);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 10%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 10%, transparent);
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
 }
 .dpanel__chip:active { transform: scale(0.95); }
 .dpanel__chip:active .ln-ic { animation: chip-pop var(--dur) var(--ease-out-expo); }
@@ -626,7 +626,7 @@ const shareRemaining = computed(() => {
   display: grid;
   place-items: center;
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 9%, var(--l-surface-high));
   color: var(--l-primary);
 }
 .dpanel__idle-h {

@@ -175,9 +175,9 @@ watch(open, (v) => {
 .ln-select--full .ln-select__btn { min-height: calc(var(--touch-target) - 2px); padding: 0 var(--sp-3); }
 .ln-select__btn:hover:not(:disabled) {
   border-color: var(--l-outline); /* fallback: color-mix 不支持时 */
-  border-color: color-mix(in srgb, var(--l-primary) 46%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 46%, var(--l-outline));
   background: var(--l-surface); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
 }
 .ln-select__btn:focus-visible {
   outline: none;
@@ -203,7 +203,7 @@ watch(open, (v) => {
   top: auto;
   left: auto;
   min-width: 0;
-  z-index: 900;
+  z-index: 1100;
 }
 .ln-select__opt { justify-content: space-between; }
 .ln-select__opt-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

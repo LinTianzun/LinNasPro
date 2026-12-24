@@ -50,6 +50,20 @@ type vaultDupState struct {
 
 var vaultDupes vaultDupState
 
+// invalidateVaultDupScan 保险箱内容变化(如删除了重复副本)后清掉旧的扫描结果,
+// 让面板下一次读取/轮询重新扫描,不再回显已经不存在的重复组。扫描进行中则等它自然结束。
+func invalidateVaultDupScan() {
+	vaultDupes.mu.Lock()
+	defer vaultDupes.mu.Unlock()
+	if vaultDupes.running {
+		return
+	}
+	vaultDupes.done = false
+	vaultDupes.files = 0
+	vaultDupes.groups = nil
+	vaultDupes.err = ""
+}
+
 // handleVaultDupStatus GET /api/vault/dupes — 进度与结果(只读,可反复轮询)。
 func (s *Server) handleVaultDupStatus(w http.ResponseWriter, r *http.Request) {
 	if !vaultAuthed(r) {
@@ -188,13 +202,19 @@ func collectVaultDuplicates(mk []byte, root string, progress func(scanned, total
 		// 磁盘文件名是 token(.lvault),返回给前端要用显示名 + 所在目录拼出
 		// 用户在保险箱里看到的相对路径(目录名在磁盘上就是明文,不需要解码)。
 		it := item{abs: p, rel: rel, name: d.Name(), size: info.Size()}
-		if isEncryptedContainer(p) {
-			disp, h, derr := vaultContainerDisplay(mk, p)
-			if derr != nil {
-				return nil
+		// 一次打开读容器头,同时解出显示名与明文大小,避免每文件反复 open。
+		if h, isC, herr := vaultHeaderIfContainer(p); isC {
+			if herr != nil {
+				return nil // 头损坏的容器交给「损坏文件扫描」报告
 			}
-			if disp != "" {
-				it.name = disp
+			if h.Name != "" && len(mk) == 32 {
+				if dd, derr := openVaultName(mk, h.Name, h.NameNonce); derr == nil && dd != "" {
+					it.name = dd
+				} else {
+					it.name = vaultDisplayName(d.Name())
+				}
+			} else {
+				it.name = vaultDisplayName(d.Name())
 			}
 			it.size = h.PlainSize
 			if it.size <= 0 {
@@ -226,17 +246,67 @@ func collectVaultDuplicates(mk []byte, root string, progress func(scanned, total
 	}
 
 	total := len(candidates)
-	groupsByKey := map[string][]vaultDupFile{}
-	sizes := map[string]int64{}
-	for i, it := range candidates {
-		progress(i, total, it.name)
-		h, herr := vaultPlainSHA256(mk, it.abs)
-		if herr != nil {
+	type dupKey struct {
+		size int64
+		hash string
+	}
+	groupsByKey := map[dupKey][]vaultDupFile{}
+	if total == 0 {
+		progress(0, 0, "")
+		return []vaultDupGroup{}, len(items), nil
+	}
+
+	// 阶段一:并发计算「首 64KB + 尾 64KB」采样哈希。同大小但内容不同的文件
+	// (例如两张尺寸接近但画面不同的图片)大多数在这一步就被排除了,不再整文件解密。
+	heads := make([]string, total)
+	vaultParallelFor(total, func(i int) {
+		h, err := vaultPlainSampleSHA256(mk, candidates[i].abs, candidates[i].size)
+		if err == nil {
+			heads[i] = h
+		}
+	})
+	byHead := map[dupKey][]int{}
+	workTotal := total * 2
+	for i := range candidates {
+		progress(i, workTotal, candidates[i].name)
+		if heads[i] != "" {
+			k := dupKey{candidates[i].size, heads[i]}
+			byHead[k] = append(byHead[k], i)
+		}
+	}
+	// 只对采样也相同的文件做完整 SHA-256(仍并发),不超过采样长度的文件采样即全文哈希。
+	const smallFile = vaultSampleBytes
+	var needFull []int
+	for _, idxs := range byHead {
+		if len(idxs) < 2 {
 			continue
 		}
-		key := h
-		groupsByKey[key] = append(groupsByKey[key], vaultDupFile{Path: it.rel, Name: it.name, Size: it.size})
-		sizes[key] = it.size
+		size := candidates[idxs[0]].size
+		if size <= smallFile {
+			// 小文件的采样就是全文哈希,直接成组。
+			for _, i := range idxs {
+				k := dupKey{size, heads[i]}
+				groupsByKey[k] = append(groupsByKey[k], vaultDupFile{Path: candidates[i].rel, Name: candidates[i].name, Size: size})
+			}
+			continue
+		}
+		needFull = append(needFull, idxs...)
+	}
+	full := make([]string, total)
+	vaultParallelFor(len(needFull), func(j int) {
+		i := needFull[j]
+		h, err := vaultPlainSHA256(mk, candidates[i].abs)
+		if err == nil {
+			full[i] = h
+		}
+	})
+	for j, i := range needFull {
+		progress(total+j, workTotal, candidates[i].name)
+		if full[i] == "" {
+			continue
+		}
+		k := dupKey{candidates[i].size, full[i]}
+		groupsByKey[k] = append(groupsByKey[k], vaultDupFile{Path: candidates[i].rel, Name: candidates[i].name, Size: candidates[i].size})
 	}
 
 	out := make([]vaultDupGroup, 0, len(groupsByKey))
@@ -245,10 +315,10 @@ func collectVaultDuplicates(mk []byte, root string, progress func(scanned, total
 			continue
 		}
 		sort.Slice(files, func(i, j int) bool { return strings.ToLower(files[i].Path) < strings.ToLower(files[j].Path) })
-		size := sizes[key]
+		size := key.size
 		out = append(out, vaultDupGroup{
 			Size:  size,
-			Hash:  key,
+			Hash:  key.hash,
 			Files: files,
 			Waste: size * int64(len(files)-1),
 		})
@@ -259,7 +329,7 @@ func collectVaultDuplicates(mk []byte, root string, progress func(scanned, total
 		}
 		return len(out[i].Files) > len(out[j].Files)
 	})
-	progress(total, total, "")
+	progress(workTotal, workTotal, "")
 	return out, len(items), nil
 }
 

@@ -102,6 +102,36 @@ func TestHandleVaultFlatCountsFilterAndPaging(t *testing.T) {
 	}
 }
 
+func TestHandleVaultFlatPathScopesSubtree(t *testing.T) {
+	s := newVaultTestServer(t)
+	mustSetupVault(t, s, "flat-path-password")
+	tok, _ := unlockVault(t, s, "flat-path-password")
+	root := seedVaultFlatFiles(t, s)
+	if err := os.MkdirAll(filepath.Join(root, "sub", "deep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "sub", "deep", "e.mp4"), []byte("video"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// 当前目录递归搜索:只返回 sub 及其后代里匹配 mp4 的条目,不包含根目录的 a.mp4。
+	got := callVaultFlat(t, s, tok, "/api/vault/flat?path=sub&q=mp4")
+	if got.Total != 2 {
+		t.Fatalf("path=sub q=mp4 total=%d want 2 (%+v)", got.Total, got.Items)
+	}
+	for _, it := range got.Items {
+		if it.Name == "a.mp4" {
+			t.Fatalf("path scope leaked root file: %+v", it)
+		}
+	}
+	if got.Counts.Files != 2 || got.Counts.Kinds["video"] != 2 {
+		t.Fatalf("subtree counts=%+v want files=2 video=2", got.Counts)
+	}
+	deep := callVaultFlat(t, s, tok, "/api/vault/flat?path=sub/deep&q=mp4")
+	if deep.Total != 1 || deep.Items[0].Name != "e.mp4" {
+		t.Fatalf("deep search=%+v want only e.mp4", deep.Items)
+	}
+}
+
 func TestHandleVaultFlatRequiresUnlock(t *testing.T) {
 	s := newVaultTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/vault/flat", nil)

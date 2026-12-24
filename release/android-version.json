@@ -1,118 +1,132 @@
 {
-  "versionName": "2.4.123",
-  "versionCode": 334,
-  "file": "linNasPro-2.4.123-release.apk",
-  "sha256": "f1e6788a1d48120f61f9b4dcd38d83145d351fc26a4701a34ca21da7769627d3",
-  "notes": "**回收站全面优化（Web + Android 对齐）**：",
-  "history": [
-    {
-      "version": "2.4.123",
-      "notes": [
-        "**回收站全面优化（Web + Android 对齐）**："
-      ]
-    },
-    {
-      "version": "2.4.122",
-      "notes": [
-        "**修复 Android 手机 App 无法连接服务器（DHCP 换址后连接页成功、登录页却报「无法连接」）**：`LoginActivity.applySavedSession` 恢复加密会话时无条件把会话元数据里的旧 `baseUrl` 写回 `ServerConfig`，覆盖用户刚在连接页连上的新服务器地址；随后 `/api/auth/me` 仍请求旧 IP（如 PC 从 `192.168.10.2` 变成 `192.168.18.114`），服务端日志里只有新地址的健康检查、没有后续接口请求。现按服务器地址绑定会话：地址不一致时不复用旧会话、不覆盖当前地址，改由账号密码 / 指纹凭据重新登录并把新地址写回会话；`SessionRestore` 复用同一 `sessionBaseMatches` 判定。新增 `SessionBaseMatchTest`。"
-      ]
-    },
-    {
-      "version": "2.4.121",
-      "notes": [
-        "**我的收藏列表缩略图修复**：`FavFolderShelf` 列表模式封面缩到 34px 时未重置合集拼贴网格（n2/n3/n4 仍多列），只显示首图被压成细条；`AggCard` 合集 n3 首图 `grid-row: span 2` 也在列表下覆盖；现列表下统一 `1fr` 单格并重置首图跨度。",
-        "**对话空间设备去重**：",
-        "**视频分享封面首帧**：未自定义封面时，单文件视频分享回退到自身；目录分享无图片时回退首段视频；`/api/share/{id}/cover` 对视频走缩略图抽帧（960px），公开页自动展示。修复 `filepath.Ext` 带点传给 `isVideoExt` 导致回退恒失败（实测 `/api/share/{id}` 回传 `cover` 且端点返回 200 image/jpeg）。",
-        "**合集根视图统一卡片**：根视图把顶层条目与展平文件包进单张 `.combo__sections--unified` 卡片，新增「合集条目」分组头，保留 `combo-entry-*` / `combo-flat-*` e2e 契约与上下顺序。",
-        "**消息行头像与平台图标**：Web `SpaceMessageRow` 头像按账号头像显示，无头像按发送平台（Android/iOS/PC）选手机/显示器图标；Android `SpaceChatScreen` 与成员弹窗接入 `SpacePeer.avatarUrl`（带令牌直链，Coil 加载）、平台图标与分组（会话成员 / 在线互通设备）。",
-        "测试：`go test ./...` 全绿（新增 `TestSpacePeersDedupeAndRegistryDevices`）；Web Vitest 130 文件 / 1003 例通过（ComboView 行数守卫 1005≤1010）；Android `testDebugUnitTest` 全量通过（含 I18nGuard/TypographyGuard 等护栏）。"
-      ]
-    },
-    {
-      "version": "2.4.120",
-      "notes": [
-        "**合集下钻详情跟随选中条目**：`ComboView` 下钻目录、单击文件时把条目元信息推给右侧详情；`BrowseView.onComboPreview` 保留真实 `isDir`（此前硬编码为 `false`，导致下钻后详情停留在合集本身）。",
-        "**合集封面快捷入口**：合集卡片 ⋯ 菜单新增「更换封面」，独立 `CollectionCoverPicker.vue` 图片选择器（仅图片、单选），选中即 `collectionUpdate` 写回合集并刷新列表与选中行，不必再进合集管理弹窗。",
-        "**分享卡片与弹窗排版修复**：",
-        "**对话空间成员弹窗**：成员头像取服务端下发 `avatarUrl`（已设头像显图片，否则回落首字色块）；设备平台图标按大小写不敏感口径区分 Android 手机 / iOS / PC（此前 `=== 'android'` 严格比较导致 Android 误显显示器图标）。",
-        "**新建会话设备同步**：`/api/space/peers` 自账号合并设备管理登记过、但尚未在对话里发过消息的设备（按设备 ID 去重、已封禁设备不列出、平台按 UA 推断、在线口径与设备管理一致），新会话「我的设备」候选不再漏设备。",
-        "**品牌封面默认首图兜底**：未自定义封面时，单文件图片分享用自身作封面；目录分享取根目录第一张可见图片（仅看根目录、不递归扫盘）；`resolveShareCover` 回退解析并由落地页横幅自动出现，封面端点对回退图同样返回 `image/*`。视频首帧封面本轮未纳入。",
-        "**统计弹窗观感**：分享名过长时标题单行省略截断（不再顶坏观感）；统计弹窗头部标题/图标由危险红改为常规文本色与主色描边，复用删除确认头部样式时不再误染红色。",
-        "测试：`go test ./...` 全绿；Web `vue-tsc -b`、改动范围 ESLint 0 error、Vitest 130 文件 / 1003 例通过（更新合集菜单键快照含 `cover`）；Android `testDebugUnitTest` 全量通过；Playwright 合集/聚合/空间/QA 相关 146 例通过。"
-      ]
-    },
-    {
-      "version": "2.4.119",
-      "notes": [
-        "**公共分享页自定义品牌 / 封面图**：",
-        "**分享统计可视化图表**：服务端 `GET /api/shares/access` 新增 `days`（7/14/30）、`daily` 连续日期序列（缺日补零）与 `totals`；访问/下载在 `RecordVisitUA` / `ConsumeDownload` 打点并按 30 天窗口滚动清理。Web 新增 `ShareDailyChart.vue`（分组柱状图 + 7/14/30 天切换 + 汇总/峰值/图例/空态），统计弹窗接入图表并支持切换天数重拉。",
-        "**管理端批量撤销与筛选增强**：`GET /api/shares?state=` 支持全部/有效/已过期/已停用/有密码/单次/禁下载（`ValidShareState` + `ListPageFiltered`，非分页且带 state 时返回 `{items,total}`）；Web 工具栏新增分享状态筛选胶囊（compact 弹层复用），分享多选操作条新增「复制链接 / 撤销分享」，撤销走 `DELETE /api/shares?ids=a,b,c` 单请求。",
-        "**Android 对齐**：",
-        "测试：`go test ./...` 全绿（新增 `share_brand_stats_test.go`）；Web `vue-tsc -b`、改动范围 ESLint 0 error、Vitest 130 文件 / 1003 例通过（更新 `useAggScope` 查询快照含 `state`）；Android `testDebugUnitTest` 全量通过（新增 `SharesFilterTest`、`FavColKindsTest`；新增文案全部入 `strings.xml` + 英文翻译，无新增硬编码中文与裸 sp）。"
-      ]
-    },
-    {
-      "version": "2.4.118",
-      "notes": [
-        "**公共分享页 `/s/{id}` 全面重构（新增 `server/share_page.go`）**：",
-        "**Web「文件分享」管理界面（`#/browse?scope=shares`）**：",
-        "测试：`go test ./...` 全绿（含新增分享页测试）；Web `vue-tsc -b`、ESLint 0 error、Vitest 130 文件 / 1001 例、Playwright 聚合/一致性/合集/QA 66 例通过；实测公共分享页子目录下钻返回正确列表（12 项）。"
-      ]
-    },
-    {
-      "version": "2.4.117",
-      "notes": [
-        "**双端修复「开了滤镜再切换清晰度视频播放报错」**：",
-        "**测试**：Web `vue-tsc -b`、ESLint 0 error、Vitest **130 文件 / 997 例**通过（新增 force load 防旧响应覆盖、upsertProfile 补齐滤镜档 2 例）；Android 全量单测通过（新增管线错误判定、切流前同步效果与兜底关滤镜护栏 2 例）。"
-      ]
-    },
-    {
-      "version": "2.4.116",
-      "notes": [
-        "**Android 滤镜改为本地实时 GPU 效果（不再黑屏/不再需要「应用」）**：",
-        "**Android 文件页顶部工具栏按参考图两行重构**：第一行标题/面包屑 + 右侧视图切换/更多；第二行类型胶囊（全部/文件夹/视频/图片/音频/压缩包/其他，横向滚动）+ 搜索图标 + 排序；类型筛选直接从胶囊切换，不再只藏在筛选弹层里，`FileTabController` / `FileTabSortView` 同步 `headerState.typeFilter`。",
-        "**全站「⋯」点击修复（Web）**：",
-        "**Web 媒体库工具栏视觉对齐**：类型/视图 `.med__seg` 改为参考图同款无边框胶囊（选中浅主题底 + 主色文字）；媒体内联播放器控制条在 ≤1440 下收紧按钮/间距并隐藏音量百分比，修复新增画质/滤镜入口后控制条换行导致的几何失败（`qa-independent-fixes` 现已通过）。",
-        "**测试**：Web `vue-tsc -b`、ESLint 0 error、Vitest 130 文件 / 995 例全绿；`qa-independent-fixes` + `aggregate` + `layout` + `media-order-fit` 41 例 E2E 全过；Android 全量单测通过（新增 `LiveVideoFiltersTest`）。"
-      ]
-    },
-    {
-      "version": "2.4.114",
-      "notes": [
-        "**Android 对话空间收藏跳转修复**（`SpaceHomeScreen.kt` / `SpaceHomeFlows.kt` / `SpaceSelectSearch.kt` / `SpaceChatScreen.kt` / `SpaceActivity.kt` / `SpaceConversationFlows.kt`）：",
-        "**Android 对话空间视频滤镜/清晰度修复**（服务端 `quality_profile_api.go` / `space_attachments.go`；Android `QualityFilters.kt` / `QualityMenu.kt` / `PlayerProgressTranscode.kt`）：",
-        "**Android 多选栏主题化**（`SpaceChatScreen.kt`）：`SpaceMultiBar` 改用主题 token（`surface/surfaceHigh/outline/primary/danger`），浅色/深色主题一致；消息选中框由圆形统一为 4dp 圆角方形。",
-        "**Web 全站「⋯」交互与展示**：",
-        "**Web 顶部工具栏统一**（`BrowseView.vue` / `ViewSeg.vue` / `browseView.css`）：目录、全部存储库、收藏、合集、分享、回收站、按类型页全部统一为参考图两行——第一行面包屑/范围标题 + 右侧「最近 / 视图 / 全选 / 刷新」，第二行类型胶囊 + 搜索 + 排序 + 升降序；按类型页补齐页头图标映射；同步更新 E2E 几何断言。",
-        "**测试**：Go 新增附件滤镜 URL 测试并通过；Web `vue-tsc -b`、ESLint 0 error（5 既有 warning）、Vitest 130 文件 / 995 例全绿、聚合/工具栏 Playwright 29 例通过；Android `:app:compileDebugKotlin` 与相关单测（QualityFilters / Space / 拆分守卫）通过。"
-      ]
-    },
-    {
-      "version": "2.4.113",
-      "notes": [
-        "**Web 聚合页与交互视觉统一（用户 6 条清单）**：",
-        "**顺手修复**：清理 `ShareCard.vue` / `TrashRow.vue` / `comboView.css` / `AppLayout.vue` / `settingsPanel.css` / `TasksView.vue` 共 6 处 `monospace);` 多余右括号导致的 CSS 规则失效；文件列表选中态名称样式钩子由不存在的 `.fe__nm` 修正为 `.fe__name`；同步更新 `browse.spec.ts` 的全选入口与排序文案断言。",
-        "**测试**：Web `vue-tsc -b` 通过、ESLint 0 error（5 既有 warning）、Vitest **130 文件 / 995 例**全绿；样式与拆分守卫全绿；相关 Playwright 用例（`browse-aggregate-consistency.spec.ts` 21 例、`browse.spec.ts` / `combo.spec.ts` / `combo-drill-rows.spec.ts` / `qa-independent-fixes.spec.ts` 受影响用例）通过；`BrowseView.vue` 2478 行、`ComboView.vue` 1001 行、`VaultView.vue` 2377 行。",
-        "**版本与发版**：服务端 **2.0.27**、Web **2.5.88**（Android 本轮无改动，沿用 2.4.113）；产物 `release/linNasPro-server-2.0.27-windows-amd64.exe`（带 `.sha256`）。"
-      ]
-    },
-    {
-      "version": "2.4.112",
-      "notes": [
-        "**大文件拆分第三批（纯重构，无行为变更）**：",
-        "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 985 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。",
-        "**版本与发版**：服务端 **2.0.24**、Web **2.5.85**、Android **2.4.112（versionCode 323）**；产物 `release/linNasPro-server-2.0.24-windows-amd64.exe` 与 `release/linNasPro-2.4.112-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.24` 标签。",
-        "**剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`PlayerModal.vue` 1402、`SearchView.vue` 896、`SpaceConversations.vue` 882、`MusicView.vue` 773；Android `PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716、`ClientAdmin.kt` 713；服务端 Go 文件内聚度高，优先级最低。"
-      ]
-    },
-    {
-      "version": "2.4.111",
-      "notes": [
-        "**大文件拆分第二批（纯重构，无行为变更）**：",
-        "**测试**：Go `go test ./...` 全绿；Web ESLint 0 error（5 既有 warning）、`vue-tsc -b` 通过、Vitest **127 文件 / 984 例**全绿、`npm run build:embed` 通过；Android `:app:testDebugUnitTest` **1178 例**全绿、`:app:lintDebug` 通过。",
-        "**版本与发版**：服务端 **2.0.23**、Web **2.5.84**、Android **2.4.111（versionCode 322）**；产物 `release/linNasPro-server-2.0.23-windows-amd64.exe` 与 `release/linNasPro-2.4.111-release.apk`（各带 `.sha256`）及 `android-version.json`；改动已提交推送并附 `v2.0.23` 标签。",
-        "**剩余大文件（后续可继续）**：Web `VaultView.vue` 2584、`BrowseView.vue` 2535、`SpaceView.vue` 1536、`ComboView.vue` 1469、`PlayerModal.vue` 1402、`SpaceConversations.vue` 882、`SearchView.vue` 896；Android `MainActivity.kt` 1114、`PlayerController.kt` 1012、`ImageActivity.kt` 972、`ui/tabs/TransferTabController.kt` 839、`ui/player/PlayerSheetsController.kt` 831、`ScreenScaffold.kt` 733、`SpaceHomeFlows.kt` 716；服务端 Go 文件内聚度高，优先级最低。"
-      ]
-    }
-  ]
+    "versionName":  "2.4.145",
+    "versionCode":  356,
+    "file":  "linNasPro-2.4.145-release.apk",
+    "sha256":  "5ea44cfae4c01152699893a02daa197af6b2a4b06ddf0df2a1e68e9d6e3705f9",
+    "notes":  "**Android 主题联动**：小说阅读空间的媒体入口卡、书架页、书单与全部底部抽屉改为从 `LocalLinNasColors` 派生（背景 / 卡片 / 选中态 / 主色按钮 / 文字与描边随 `ThemeStore` 的十套深浅主题切换）；书籍封面渐变保持固定插画色，打开书籍后的阅读界面与阅读器抽屉继续使用纸白 / 羊皮 / 护眼 / 夜间四套阅读主题。\n**Web 大文档索引 Worker**：新增 `docPaging.ts` 纯函数与 `docPaging.worker.ts`，把分章 / 分页（1200–6000 字动态页长）/ 段落预计算移入 Web Worker；切换文档 / 卸载时终止旧任务，浏览器不支持或 Worker 失败自动回退主线程同步分页；打开大 TXT 主线程不再卡顿，云端续读进度在分页就绪后再恢复；补充 `docPaging.test.ts` 6 例单测（空文档、分页边界、超长段硬切、章节下标、封面标题去扩展名、超大书页长上限）。\n**截图基线**：Windows 平台 Roborazzi 基线重录 43 张（`app/src/test/snapshots`，覆盖首页 / 文件 / 媒体 / 我的 / 设置 / 主题十色 / 播放器 / 回收站 / 分享接收 / 大字体），`:app:verifyRoborazziDebug` 通过；Linux 基线（`snapshots-linux`）需在 Linux / CI 环境重录。\n**工程管理**：按版本归档历史未提交改动并打 tag，后续版本保持「验证 → 文档 → 发版 → commit / tag」节奏。\n**验证**：Android 全量单测（含各源码守卫）与 release 构建通过；Web ESLint 0 警告、全量 135 文件 1040 项单测、类型检查、构建与 `build:embed` 通过；Go `go vet` 与全量测试通过。",
+    "history":  [
+                    {
+                        "version":  "2.4.145",
+                        "notes":  [
+                                      "**Android 主题联动**：小说阅读空间的媒体入口卡、书架页、书单与全部底部抽屉改为从 `LocalLinNasColors` 派生（背景 / 卡片 / 选中态 / 主色按钮 / 文字与描边随 `ThemeStore` 的十套深浅主题切换）；书籍封面渐变保持固定插画色，打开书籍后的阅读界面与阅读器抽屉继续使用纸白 / 羊皮 / 护眼 / 夜间四套阅读主题。",
+                                      "**Web 大文档索引 Worker**：新增 `docPaging.ts` 纯函数与 `docPaging.worker.ts`，把分章 / 分页（1200–6000 字动态页长）/ 段落预计算移入 Web Worker；切换文档 / 卸载时终止旧任务，浏览器不支持或 Worker 失败自动回退主线程同步分页；打开大 TXT 主线程不再卡顿，云端续读进度在分页就绪后再恢复；补充 `docPaging.test.ts` 6 例单测（空文档、分页边界、超长段硬切、章节下标、封面标题去扩展名、超大书页长上限）。",
+                                      "**截图基线**：Windows 平台 Roborazzi 基线重录 43 张（`app/src/test/snapshots`，覆盖首页 / 文件 / 媒体 / 我的 / 设置 / 主题十色 / 播放器 / 回收站 / 分享接收 / 大字体），`:app:verifyRoborazziDebug` 通过；Linux 基线（`snapshots-linux`）需在 Linux / CI 环境重录。",
+                                      "**工程管理**：按版本归档历史未提交改动并打 tag，后续版本保持「验证 → 文档 → 发版 → commit / tag」节奏。",
+                                      "**验证**：Android 全量单测（含各源码守卫）与 release 构建通过；Web ESLint 0 警告、全量 135 文件 1040 项单测、类型检查、构建与 `build:embed` 通过；Go `go vet` 与全量测试通过。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.144",
+                        "notes":  [
+                                      "**横排双页**：操作抽屉在横排分页下新增「横排双页」开关，接入新分页器（一屏并排两页、按屏翻页、同章右页不重复显示章节标题、跳转 / 进度 / 书签仍按实际页记录，兼容奇偶页恢复与末页单页）；分页状态同步、点按翻页、章节目录、进度条、查找、书签跳转全部按屏映射。",
+                                      "**滚动模式章首「上一章」**：章首新增与章尾对称的上一章胶囊入口，滚动列表下标随章首项偏移，继续阅读 / 目录定位 / 查找 / 自动滚动段落映射保持准确。",
+                                      "**分页长按书签按压段落**：段落记录窗口内边界（按列过滤左右页与预组合邻页），分页长按按落点命中最近段落加减书签，不再固定落在页首段；滚动模式仍用当前可见段落。",
+                                      "**听书精确跳转**：`NovelTtsEngine` 接入 `onRangeStart` 记录实际朗读字符位置；暂停后从原字符续播；±15 秒按当前段内字符偏移与语速（约 5 字/秒 × 倍速）换算，支持段间与跨章跳转（上一章末段 / 下一章首段），并给 `NovelLogic.seekInChapter` 补单测。",
+                                      "**大书分页缓存**：新增 `DocPagedDoc` 与 `DocPageCache`（LRU 2 本，键含 vpath / 大小 / 修改时间 / 正文字数 / 章节数），阅读器一次缓存章节、分页与页起始段落，再次进入直接复用；文件变化自动失效；补缓存单测。",
+                                      "**同步文案与入口计数**：顶部续读胶囊与操作抽屉文案改为如实说明「已支持跨设备同步，离线先存本机」；媒体文档页小说入口藏书数与书架列表改为分页拉取全部文档（最多 5000 本），不再受已加载条数 / 单页 500 条限制。",
+                                      "**Web 工程清理**：`StorageView.vue` 2 处 `console.debug` 改 `console.warn`，`useSpaceMentions.test.ts` 3 处 `any` 改为 `SpacePeerAccount[]`，Web lint 0 警告；Web 全量 134 文件 1034 项单测通过。",
+                                      "**验证**：Android 全量单测（含各源码守卫）与 release 构建通过；Web 构建并重新内嵌到服务端 UI；Go 全量测试与 vet 通过。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.143",
+                        "notes":  [
+                                      "**服务端**：新增账号级阅读进度接口 `GET /api/doc/progress`（带 `?vpath=` 查单条，不带返回全部列表）与 `POST /api/doc/progress`，持久化到 `DataDir/doc_progress.json`（2 秒合并写盘、原子替换、每账号上限 1000 条、退出时 flush）；按客户端 `at` 做 last-write-wins，旧写入被拒绝并返回较新记录；校验路径与 pct 范围、mode / platform 白名单；任意登录角色（含 viewer）可读写自己的阅读进度。新增 `doc_progress_test.go` 覆盖合并、持久化、校验与旧写入拒绝。",
+                                      "**Web 阅读进度云端同步**：`DocReader` 打开文档时并行拉取云端进度（8 秒超时且失败静默回退本机），按 `at` 合并；阅读进度 900ms 合并回写、切换 / 离开时 flush；来自 Android 的章内页号进度按 `pct` 换算全文页码，同端仍用精确页码。补充 `pickLatestSavedPage` Android / pct 单测。",
+                                      "**Web 小说阅读空间与多书签**：媒体库「文档」工具栏新增「小说阅读空间」入口，弹出独立书架（继续阅读卡、文档 / 在读 / 书签 / 书单统计、搜索、全部 / 在读 / 有书签筛选、最近 / 名称排序、书单筛选、书架网格与进度条）；书签升级为多书签（`v3` 存储，兼容迁移 `v2` / `v1`），同一篇文档可给多页加书签、当前页再点即移除、固定锚点不再随翻页改写、侧栏点击同文档直接跳页 / 跨文档打开后定位到书签页；新增纯逻辑单测覆盖多书签增删与上限。",
+                                      "**Android 阅读进度云端同步**：`ClientMedia` 新增 `docProgressGet / docProgressList / putDocProgress`；`NovelStore.mergeRemoteProgress / mergeRemoteProgressAll` 按 `at` last-write-wins 合并（全零进度视为重置、Web 进度用 `Pct` 占位不回写覆盖、本机较新条目回传）；`NovelLogic.pageForPercent` 与 `resolvePosition` 支持 `Pct` 恢复；阅读器落盘时同步上传，书架重置 / 标记已读同步上传；打开文档前合并单本云端进度，进入书架合并全部并回传本机较新条目；离线静默降级。新增 `NovelSyncTest` 与 `NovelLogicTest` 的 Pct 恢复用例。",
+                                      "**核对与验证**：Go `go vet ./...`、全量测试通过；Web 全量单测、类型检查、构建、lint 通过；Android 全量单测与 release 构建通过。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.142",
+                        "notes":  [
+                                      "**Web 文档阅读器**：修复书单详情中点某一本的「移出」却移掉当前打开文档的问题，改为按该行文档路径移出；续读页码改为在阅读进度 / 书签 / 书单条目中按时间戳选最新有效位置（旧数据无时间戳仍保持原优先级）；切换文档前立即落盘旧文档进度，修复 400ms 防抖窗口内切文档丢进度；补充对应单测。",
+                                      "**Android 小说阅读空间**：修复旧版单书签迁移后删除新书签又被旧记录“复活”的问题（迁移完成即清理旧存储，删除单条 / 清空本书书签同步清理旧记录）；修复重置阅读进度后被旧版进度时间戳顶回「继续阅读」的问题（存在新 meta 时完全以 meta 为准）；「最近加入」排序改按文档入库时间，不再随阅读时间漂移；书单详情「读全部」使用书单完整藏书不受搜索 / 全局筛选影响，进入书单自动清空书架旧搜索词；阅读加载失败改走统一友好错误文案层；阅读器顶部改为真实的「阅读进度已保存在本机」状态，操作抽屉的跨设备同步改为说明文案，去掉点了只弹“暂未接入”的伪入口；替换已弃用的 `LocalLifecycleOwner` 引入并同步 `lifecycle-runtime-compose`。",
+                                      "**服务端**：重新嵌入构建后的 Web UI 并升级版本；Go 全量测试与 vet 通过（无业务逻辑改动）。",
+                                      "**核对结论**：跨设备阅读进度同步仍缺服务端接口（双端目前本机保存，UI 已如实标注）；Web 端书签仍是单文档单条、暂无独立「小说阅读空间」书架页；Android 分页双页设置与听书精确时段等非阻塞项已记入 `docs/PROJECT_AUDIT_2026-12-24.md`。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.141",
+                        "notes":  [
+                                      "**进度与翻页 bug**：阅读进度新增 `mode` 字段并按模式换算，修复「分页保存的页号切回滚动被当成段落下标 / 滚动进度切分页错位」；分页点按翻页、进度条跳转、目录跳转统一同步当前章节与页起始段落，修复章节标题/书签高亮滞后；旧版无模式数据保持兼容。",
+                                      "**目录与查找**：目录抽屉按数据版本计算、不再对全本大列表做 equals 比较，打开时自动定位到当前章；查找抽屉打开自动聚焦并弹键盘，清空按钮触控区加大；段落书签按章下标优先匹配（兼容重解析与旧数据），从书架创建的分页书签按百分比准确定位。",
+                                      "**阅读视觉与手感**：抽屉遮罩改用统一深色 scrim，修复夜间主题遮罩发白；外观主题改为 2×2 颜色预览卡，手动选主题自动关闭「跟随系统」；听书抽屉显示正在朗读 / 暂停的段落号，播放与切段按钮加入按压缩放与震动反馈；底部 dock 加入按压反馈；上下滚动模式章尾新增「下一章 / 已读完全书」落点；打开抽屉时音量键交还系统调音量；分页内容按数据版本重置滚动位置。",
+                                      "**书架**：书单详情忽略全局筛选并统一显示真实藏书数，「读全部」优先继续最近在读；移出书架同步清理书单悬空引用，导入抽屉新增「已移出书架」列表可一键加回；修复网格/列表「更多」按钮与清空按钮过小；空态提示更明确；新建书单自动聚焦名称并弹键盘，编辑书单列表可随键盘收缩、保存按钮始终可达。",
+                                      "新增跨模式进度恢复与书签章节匹配单测；Android 全量单测 1267 项通过（含各源码守卫）。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.140",
+                        "notes":  [
+                                      "**入口与书架**：媒体「文档」页新增「小说阅读空间」入口卡（展示藏书 / 书单数量，`onResume` 刷新），点击进入 `NovelShelfActivity`；书架含搜索、藏书 / 已读 / 时长 / 书签真实统计、继续阅读卡、书单横条与书单详情（新建 / 重命名 / 删除 / 加入 / 移出）、筛选与排序、三列网格 / 列表切换、书籍动作单（加入 / 移出书架、书签、书单等），从阅读器返回自动刷新进度、书签、统计与入口卡计数。",
+                                      "**阅读器主界面**：顶栏（返回 / 书名 / 耳机）、续读胶囊、正文、悬浮进度条（上一页 / 滑块 / 百分比 / 下一页）、6 项 dock（目录、书签、外观、操作、查找、夜读 / 日间）；支持滚动、横排分页、竖排分页三种模式，纸白 / 羊皮 / 护眼 / 夜间四主题并与系统栏同步；分区点按翻页（左 / 右 / 中）、长按正文加 / 移书签、音量键翻页、自动滚动（10–80 px/s，抽屉或后台暂停）。",
+                                      "**底部抽屉**：听书（系统 TTS 段落朗读、上 / 下段、±15 秒按段估算、语速 / 间隔 / 仅中文、朗读高亮与错误提示）、目录（卷 / 章层级与当前章高亮、点按跳转）、书签（新增 / 删除 / 跳转与空态）、外观（2×2 主卡 + 字体 / 段落 / 屏幕 / 主题子面板）、操作（模式、自动滚动、音量键、章节动画等）、查找（章内 / 整书防抖搜索、命中高亮与结果跳转）。",
+                                      "**持久化与健壮性**：阅读进度 / 偏好 / 统计 / 书签 / 书单本地持久化并兼容旧数据；`ON_PAUSE` 落盘进度并停止 TTS / 自动滚动、`ON_RESUME` 重新计时避免后台计入阅读时长；`DocPager` 超长章拆分保留卷 / 章元数据；长列表段落左书签条改 `drawBehind` 消除双重测量卡顿；TTS 出错状态收敛；新文件通过 I18n / ColorToken / Typography / LazyCompose / Sheet 等守卫，Android 全量单测通过。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.139",
+                        "notes":  [
+                                      "**Web 文档阅读器**：宽屏默认展开左侧目录且切换文档不再强制收起；目录展开时仍可用空格 / PageDown / PageUp / Home / End 翻页；修复分页模式 Shift+Space 同时命中前进与后退分支导致净位移为 0；小说模式搜索命中后自动展开对应章节并滚动定位；删除书单改用统一确认框 `askConfirm`，不再弹原生 `window.confirm`。",
+                                      "**Web 系统设置**：设置页存在未保存改动时，切换左侧设置项、路由离开或关闭页面都会先确认是否放弃修改，取消则留在当前页并保留草稿。",
+                                      "**服务端文档**：EPUB 字数统计改为遍历完整章节累加，不再受下发正文截断影响。",
+                                      "**Android 文档阅读器**：搜索命中后新增「下一处」按钮，可循环跳到下一处命中所在的页 / 章节，补齐 Web 搜索定位能力。",
+                                      "**验证**：Go `go vet` 与全量测试、Web 134 文件 1029 例单测与构建、Android 全量单测（含 I18n / 视觉守卫）全部通过；`doc-reader` / `settings` e2e 11 例通过。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.138",
+                        "notes":  [
+                                      "**卷名 / 章节名识别（服务端）**：纯文本标题识别支持 UTF-8 BOM、全角空格、冒号 / 无空格（`第一章：初见`、`第2章风起云涌`）、卷 / 部标题（`第一卷`、`卷二`、`上卷`、`Volume 1`）、英文 `Chapter 4: Dawn` 与 `尾声 / 番外 / 前言`；识别为标题的行不再重复写进正文。章节新增 `level`（1=卷/部、2=章）。",
+                                      "**目录生成健壮性（服务端）**：EPUB 解析 NCX 与 EPUB3 nav 目录标签作为章节标题，其次 XHTML `\u003ctitle\u003e` / h1–h3，再回退序号标题；超大章节按 24000 字拆为「（续N）」，目录上限 5000 条防止异常文本生成十万级目录；按 rune 切片避免大文本重复内存。新增 3 组 Go 单测覆盖变体标题、超大章节与 EPUB TOC。",
+                                      "**Web 阅读滚动流畅度**：`DocReader.vue` 预计算每页段落与章节下标，避免模板每次渲染重复分段 / 高亮；移除平滑滚动并用 `requestAnimationFrame` 节流滚动事件；`IntersectionObserver` 跟踪当前页 / 章（滚动与小说模式进度不再停在第 1 页）；目录按索引映射起止页、空卷指向后续正文、按索引高亮同名章节；长目录分批（120 起，每次 +200）、正文页分批挂载 + `content-visibility:auto`；补充空格 / PageUp / PageDown / Home / End 翻动与 Esc 先关搜索 / 目录。",
+                                      "**Android 阅读报错修复**：修复 `loading=true` 时调用 `listState.scrollToItem` 等待首次布局导致的永久转圈 / 卡死（先结束 loading 再滚动，续读期间暂停首页回写）；分页 / 目录 / 章节映射 / 搜索计数全部移到 `Dispatchers.Default`，不再在主线程重复 join 全文；章节按 24000 字兜底拆分、`DocPager.chapterStarts` O(n+m) 映射页码；捕获 OOM 提示 `doc_too_large`、补全空错误文案、修复书单 / 书签批外文档重试无效；`docRead` 读超时放宽到 180s 并共享连接池；目录侧栏对齐卷项（◆ + 半粗体）与按索引高亮；`DocReaderActivity` / 媒体库打开文档时把当前文档兜底进兄弟列表。",
+                                      "**验证**：Go `go test ./...` 全过；Web 134 文件 1029 例单测（含全部样式 / 拆分守卫）与 `vue-tsc` / Vite 构建通过；Android 全量 1253 例单测 0 失败（新增 `DocPager` 层级映射 / 大章节拆分 / 搜索计数 3 例）。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.137",
+                        "notes":  [
+                                      "**整体布局**：顶栏改为「返回媒体库 / 居中片名与副信息 / 右侧下载·文件夹·队列图标」；主区改为浅色圆角观看卡 + 深色影院舞台 + 底部白色控制台；舞台左上新增半透明胶囊标签、片名与「存储库 / 目录 · 大小 · 时间」副信息，中央新增播放 / 暂停圆钮（播放中为半透明暂停钮）。",
+                                      "**右侧播放列表可收起**：控制条最右与顶栏右上都有队列开关，收起后播放区与控制条铺满整行；列表保持单行紧凑（文件名 / 目录 / 大小同行，32px 行高，`content-visibility` 长队列优化不变），序号改为渐变缩略徽章，选中行浅色描边高亮。",
+                                      "**清晰度 / 滤镜浮层**：不再全屏居中 + 暗色遮罩，改为锚定在触发按钮正上方的白色浮层（全屏时 Teleport 进全屏元素）；点浮层外或另一个入口可直接关闭 / 切换，Esc 只关浮层不退出播放。清晰度浮动层改为单列档位列表（左侧方形档位徽章 + 名称 + 服务端 note + 右侧勾选，底部统计档位数）；滤镜浮层改为「标题 / 副标题 / 系统·我的计数 / 4 列缩略图预设 / 双列滑块 / 恢复原画·重置·应用到播放」，保留服务端烧录语义与诚实提示。",
+                                      "**控制条**：按参考图重排为「上一个 / 后退 10s / 主播放（紫色圆钮） / 前进 10s / 下一个 / 循环 / 倍速 / 清晰度 / 滤镜 / 字幕 / 静音 + 音量 / 画中画 / 全屏 / 队列」；核心 `.med__ctl` 仍为 9 个，进度条改为细条 + 右侧「当前 / 总时长」；窄屏 900px 以下自动换行，375px 无横向溢出。",
+                                      "**全屏与画中画**：全屏为纯舞台铺满 + 底部黑色渐变压条（细进度条 + 白色控件 + 紫色主播放），隐藏舞台悬停胶囊；画中画改为页内右下角深色悬浮小窗（左上「本地媒体」胶囊、左下片名、底部紫色播放 / 上下集 / 迷你进度 / 时间 / 全屏 / 关闭），Esc 先退出画中画、再退出播放界面。",
+                                      "**顺手修复**：浮层打开时 Esc 会误触发退出播放界面（现在只关浮层）；画质 / 滤镜两个入口互相切换被透明遮罩拦截（改为文档级 pointerdown 判定）。",
+                                      "**验证**：Web 单测 134 文件 1029 例（含全部样式 / 拆分守卫）与 `vue-tsc` / Vite 构建通过；媒体播放器相关 e2e（media-view-fixes / media-list-compact / media-order-fit / media-playback-enhancements / qa-independent-fixes）播放器断言全部通过；1440 / 390 宽度截图核对无溢出。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.136",
+                        "notes":  [
+                                      "告警中心统计卡标签修正：「告警总数 / 生效中 / 未读」不再错用「告警状态 / 告警列表」；未读数按当前列表实时统计。",
+                                      "新增状态筛选胶囊（全部 / 未读 / 生效中 / 已恢复），随列表实时过滤；筛选无匹配时显示专属空态与提示。",
+                                      "未读告警点击即可查看详情弹层（此前只静默标记已读不展示详情），后台补一次 ack 并刷新列表，失败提示原因。",
+                                      "加载失败补可重试入口：无数据时整块错误态带重试按钮；已有数据时保留列表并内联显示错误条与重试。",
+                                      "安全中心改为每次 `onResume` 自动刷新摘要（会话数 / 在线设备 / 未读告警），从会话、设备、告警、审计等页面返回后计数不再过期；首屏不再重复请求。",
+                                      "新增纯逻辑 `AlertFilter.kt` 与 `AlertFilterTest` 3 例；验证：Android 全量单测 1246 例 0 失败（含全部守卫），`:app:assembleDebug` 与 `release.ps1 -AndroidOnly` 打包通过。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.135",
+                        "notes":  [
+                                      "媒体库排序：对齐 Web 提供「最新 / 名称 / 大小」三档排序（默认最新，按拍摄/修改时间倒序），头部新增紧凑排序分段条；`/api/media` 客户端与仓库层透传 `sort` 参数，媒体缓存键纳入排序口径，切换排序回到根目录并重新拉取，分页 / 后台预取沿用同一排序。",
+                                      "收藏夹交互修复：收藏夹详情长按条目不再直接静默移出，改为与行尾「⋯」一致先弹动作单（查看详情 / 移动 / 复制链接 / 移出收藏夹），避免误触丢归类；收藏夹内搜索无匹配时显示明确的「没有匹配的内容」空态，不再只留空白列表。",
+                                      "任务中心（传输页）：服务端任务展开已结束记录后，右上角操作文案由固定的「显示已完成」切换为「收起已结束」，收起后恢复「显示已完成」，不再出现展开后仍提示「显示已完成」的误导。",
+                                      "新增 `MediaSortTest` 2 例；验证：Android 全量单测 1243 例 0 失败（含全部守卫），`:app:assembleDebug` 与 `release.ps1 -AndroidOnly` 打包通过。"
+                                  ]
+                    },
+                    {
+                        "version":  "2.4.134",
+                        "notes":  [
+                                      "新增搜索范围：全部（文件名 + 正文）、文件名、文件夹、内容；文件夹范围固定按目录检索且隐藏冗余类型筛选，内容范围隐藏类型/排序（与 Web 一致）。",
+                                      "新增正文内容搜索 `/api/search/content`（支持库筛选与命中片段），与文件名检索并行请求、分别容错，单项失败保留另一项结果并在列表底部提供重试；默认「全部」同时返回文件名与正文命中。",
+                                      "结果区新增「正文内容」分组，命中行展示文件名、最多两段关键词高亮片段、路径与大小，点击进入文件详情；结果总数合并文件名与正文命中；空查询页新增「热门搜索」词条（照片 / 文档 / 视频 / 音乐 / PDF），点击即搜。",
+                                      "纯逻辑 `SearchScope.kt`（`searchSpecFor` / `searchSnippetLines` / `searchResultTotal`）+ `SearchScopeTest` 6 例，`SearchScreenTest` 补 2 例正文分组与热门搜索渲染断言。",
+                                      "验证：Android 全量单测 1241 例 0 失败（含全部守卫），`:app:assembleDebug` 与 `release.ps1 -AndroidOnly` 打包通过。"
+                                  ]
+                    }
+                ]
 }

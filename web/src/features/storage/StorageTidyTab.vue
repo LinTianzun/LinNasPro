@@ -124,6 +124,12 @@ async function load() {
 const allRulesEnabled = computed(
   () => rules.value.length > 0 && rules.value.every((r) => r.enabled)
 )
+const orgPct = computed(() => {
+  const s = orgStatus.value
+  if (!s?.running || !s.total || s.total <= 0) return 0
+  return Math.min(100, Math.round(((s.done ?? 0) / s.total) * 100))
+})
+const previewConflicts = computed(() => previewItems.value.filter((i) => i.conflict).length)
 async function toggleAllRules() {
   const next = !allRulesEnabled.value
   try {
@@ -317,11 +323,26 @@ onMounted(() => emit('api-ready', { load }))
 <template>
   <div class="stv__org-head">
     <LnBtn variant="primary" size="sm" icon="plus" @click="newRule">新建规则</LnBtn>
-    <span v-if="orgStatus?.running" class="stv__dim"
-      >执行中 {{ orgStatus.done ?? 0 }}/{{ orgStatus.total ?? 0 }}(已移动
-      {{ orgStatus.moved ?? 0 }})</span
-    >
     <span class="stv__dim">整理只移动文件,不删除;执行后可整体撤销</span>
+  </div>
+
+  <div v-if="orgStatus?.running" class="stv__org-prog">
+    <div class="stv__org-prog__top">
+      <span
+        >执行中 {{ orgStatus.done ?? 0 }}/{{ orgStatus.total ?? 0 }} · 已移动
+        {{ orgStatus.moved ?? 0 }}</span
+      >
+      <b>{{ orgPct }}%</b>
+    </div>
+    <div
+      class="stv__org-bar"
+      role="progressbar"
+      :aria-valuenow="orgPct"
+      aria-valuemin="0"
+      aria-valuemax="100"
+    >
+      <i :style="{ width: `${orgPct}%` }" />
+    </div>
   </div>
 
   <div class="stv__switchrow stv__orgglobal">
@@ -415,9 +436,13 @@ onMounted(() => emit('api-ready', { load }))
       <span class="stv__cell" data-label="规则">{{ j.ruleName }}</span>
       <span class="stv__cell" data-label="类型">{{ j.kind === 'run' ? '整理' : '撤销' }}</span>
       <span class="stv__cell" data-label="时间">{{ fmtTime(j.startedAt) }}</span>
-      <span class="stv__cell" data-label="结果"
-        >移动 {{ j.moved }} · 跳过 {{ j.skipped }} · 失败 {{ j.failed }}</span
-      >
+      <span class="stv__cell stv__jobres" data-label="结果">
+        <span class="stv__pill stv__pill--ok">移动 {{ j.moved }}</span>
+        <span class="stv__pill stv__pill--idle">跳过 {{ j.skipped }}</span>
+        <span class="stv__pill" :class="j.failed ? 'stv__pill--bad' : 'stv__pill--idle'"
+          >失败 {{ j.failed }}</span
+        >
+      </span>
       <span class="stv__cell stv__ops" data-label="操作">
         <button
           v-if="j.kind === 'run' && j.moved > 0"
@@ -503,15 +528,109 @@ onMounted(() => emit('api-ready', { load }))
 
   <!-- 预览结果 -->
   <LnModal v-model="previewOpen" title="预览(前 50 条)" width="640px">
-    <div v-for="(it, i) in previewItems.slice(0, 50)" :key="i" class="stv__duprow">
-      <span class="stv__clip">{{ it.path }}</span>
-      <span class="stv__dim">→ {{ it.dest }}{{ it.conflict ? ' ⚠ 同名冲突' : '' }}</span>
+    <div class="stv__preview-sum">
+      <span>共命中 <b>{{ previewItems.length }}</b> 个文件</span>
+      <span v-if="previewConflicts" class="stv__pill stv__pill--bad"
+        >同名冲突 {{ previewConflicts }}</span
+      >
+      <span v-else-if="previewItems.length" class="stv__pill stv__pill--ok">无同名冲突</span>
+    </div>
+    <div
+      v-for="(it, i) in previewItems.slice(0, 50)"
+      :key="i"
+      class="stv__preview-row"
+      :class="{ 'stv__preview-row--conflict': it.conflict }"
+    >
+      <span class="stv__clip" :title="it.path">{{ it.path }}</span>
+      <span class="stv__dim stv__clip" :title="it.dest">
+        <LnIcon name="chevron-right" :size="12" /> {{ it.dest }}
+      </span>
+      <span v-if="it.conflict" class="stv__pill stv__pill--bad">同名冲突</span>
     </div>
     <p v-if="previewItems.length === 0" class="stv__dim">没有命中的文件</p>
+    <p v-if="previewItems.length > 50" class="stv__dim stv__preview-more">
+      仅展示前 50 条，其余 {{ previewItems.length - 50 }} 条将在执行时一并处理
+    </p>
   </LnModal>
 </template>
 
 <style scoped>
+.stv__org-prog {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-md);
+  border: var(--stroke);  border: var(--stroke) solid color-mix(in srgb, var(--l-primary) 40%, var(--l-outline));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 7%, var(--l-surface));
+  font-size: var(--fs-sm);
+}
+.stv__org-prog__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  color: var(--l-text);
+  font-variant-numeric: tabular-nums;
+}
+.stv__org-prog__top b {
+  color: var(--l-primary);
+}
+.stv__org-bar {
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  overflow: hidden;
+}
+.stv__org-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--l-primary), var(--l-success));
+  transition: width var(--dur) var(--ease);
+}
+.stv__jobres {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.stv__preview-sum {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--l-text-dim);
+}
+.stv__preview-sum b {
+  color: var(--l-text);
+}
+.stv__preview-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 6px var(--sp-2);
+  font-size: var(--fs-xs);
+  border-radius: var(--radius-sm);
+  border-bottom: var(--stroke) solid var(--l-outline);
+}
+.stv__preview-row:hover {
+  background: var(--l-surface-high);
+}
+.stv__preview-row--conflict {
+  background: var(--l-danger);  background: color-mix(in srgb, var(--l-danger) 7%, transparent);
+}
+.stv__preview-row .stv__dim {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.stv__preview-more {
+  margin-top: var(--sp-2);
+}
 .stv__select {
   min-width: 148px;
 }
@@ -619,7 +738,7 @@ onMounted(() => emit('api-ready', { load }))
 }
 .stv__tr:not(.stv__tr--head):hover {
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
   box-shadow: inset 2px 0 0 var(--l-primary);
 }
 
@@ -753,3 +872,5 @@ onMounted(() => emit('api-ready', { load }))
   }
 }
 </style>
+
+<style scoped src="./storageTabs.css"></style>

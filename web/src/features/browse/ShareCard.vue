@@ -114,6 +114,7 @@ function onAction(key: string): void {
       <span class="sharelist__ops" @click.stop>
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="copy" title="复制链接" aria-label="复制链接" data-testid="share-card-copy" @click="onAction('copy')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="grid" title="二维码" aria-label="二维码" data-testid="share-card-qr" @click="onAction('qr')" />
+        <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="edit" title="编辑分享" aria-label="编辑分享" data-testid="share-card-fulledit" @click="onAction('edit')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="key" title="修改分享码" aria-label="修改分享码" data-testid="share-card-edit" @click="onAction('editlink')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="image" title="品牌与封面" aria-label="品牌与封面" data-testid="share-card-brand" @click="onAction('brand')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="chart" title="访问统计" aria-label="访问统计" data-testid="share-card-stats" @click="onAction('stats')" />
@@ -158,6 +159,7 @@ function onAction(key: string): void {
       <div class="sharecard__ops" @click.stop>
         <LnBtn class="sharecard__copy" size="sm" variant="tonal" icon="copy" data-testid="share-card-copy" @click="onAction('copy')">复制</LnBtn>
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="grid" title="二维码" aria-label="二维码" data-testid="share-card-qr" @click="onAction('qr')" />
+        <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="edit" title="编辑分享" aria-label="编辑分享" data-testid="share-card-fulledit" @click="onAction('edit')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="key" title="修改分享码" aria-label="修改分享码" data-testid="share-card-edit" @click="onAction('editlink')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="image" title="品牌与封面" aria-label="品牌与封面" data-testid="share-card-brand" @click="onAction('brand')" />
         <LnBtn class="sharecard__iconbtn" size="sm" variant="ghost" icon="chart" title="访问统计" aria-label="访问统计" data-testid="share-card-stats" @click="onAction('stats')" />
@@ -173,7 +175,7 @@ function onAction(key: string): void {
   transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
 .aggcard--share:not(.aggcard--sel):not(.aggcard--cur):not(.sharecard--list):hover {
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 55%, var(--l-outline));
   box-shadow: var(--sh-2);
   transform: translateY(-2px);
 }
@@ -184,7 +186,7 @@ function onAction(key: string): void {
   outline: 2px solid var(--l-primary);
   outline-offset: -2px;
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 12%, var(--l-surface));
 }
 .aggcard--sel .aggcard__name,
 .aggcard--sel .sharecard__name { color: var(--l-primary); font-weight: 600; }
@@ -193,7 +195,7 @@ function onAction(key: string): void {
   outline: 1px solid var(--l-primary);
   outline-offset: -1px;
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 6%, var(--l-surface));
 }
 
 /* ---------- 网格模式 ---------- */
@@ -203,21 +205,21 @@ function onAction(key: string): void {
   position: relative; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; contain: paint;
   border-bottom: var(--stroke) solid var(--l-outline);
   background: var(--l-surface-high);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--l-primary) 14%, var(--l-surface)), color-mix(in srgb, var(--l-primary) 3%, var(--l-surface)));
+  background: var(--l-primary);  background: linear-gradient(160deg, color-mix(in srgb, var(--l-primary) 14%, var(--l-surface)), color-mix(in srgb, var(--l-primary) 3%, var(--l-surface)));
 }
 .sharecover--urgent {
   background: var(--l-surface-high);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--l-danger) 14%, var(--l-surface)), color-mix(in srgb, var(--l-danger) 3%, var(--l-surface)));
+  background: var(--l-danger);  background: linear-gradient(160deg, color-mix(in srgb, var(--l-danger) 14%, var(--l-surface)), color-mix(in srgb, var(--l-danger) 3%, var(--l-surface)));
   border-bottom-color: var(--l-outline);
   border-bottom-color: color-mix(in srgb, var(--l-danger) 26%, var(--l-outline));
 }
 .sharecover--warn {
   background: var(--l-surface-high);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--l-amber) 16%, var(--l-surface)), color-mix(in srgb, var(--l-amber) 3%, var(--l-surface)));
+  background: var(--l-amber);  background: linear-gradient(160deg, color-mix(in srgb, var(--l-amber) 16%, var(--l-surface)), color-mix(in srgb, var(--l-amber) 3%, var(--l-surface)));
 }
 .sharecover--info {
   background: var(--l-surface-high);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--l-primary) 22%, var(--l-surface)), color-mix(in srgb, var(--l-primary) 5%, var(--l-surface)));
+  background: var(--l-primary);  background: linear-gradient(160deg, color-mix(in srgb, var(--l-primary) 22%, var(--l-surface)), color-mix(in srgb, var(--l-primary) 5%, var(--l-surface)));
 }
 .sharecover__status { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; }
 .sharecover__art { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
@@ -225,19 +227,19 @@ function onAction(key: string): void {
   display: grid; place-items: center; width: 58px; height: 58px;
   border-radius: var(--radius-lg); border: var(--stroke) solid var(--l-outline);
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-primary) 28%, var(--l-outline));
+  border-color: var(--l-primary);  border-color: color-mix(in srgb, var(--l-primary) 28%, var(--l-outline));
   background: var(--l-surface); color: var(--l-primary); box-shadow: var(--sh-1);
   transition: transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .sharecover--urgent .sharecover__tile {
   color: var(--l-danger);
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-danger) 32%, var(--l-outline));
+  border-color: var(--l-danger);  border-color: color-mix(in srgb, var(--l-danger) 32%, var(--l-outline));
 }
 .sharecover--warn .sharecover__tile {
   color: var(--l-amber);
   border-color: var(--l-outline);
-  border-color: color-mix(in srgb, var(--l-amber) 34%, var(--l-outline));
+  border-color: var(--l-amber);  border-color: color-mix(in srgb, var(--l-amber) 34%, var(--l-outline));
 }
 .aggcard--share:hover .sharecover__tile { transform: translateY(-2px) scale(1.04); }
 /* 左下链接胶囊:半透明黑底白字,与合集「N 项」角标同一视觉。 */
@@ -245,7 +247,7 @@ function onAction(key: string): void {
   position: absolute; left: 8px; bottom: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 4px;
   max-width: 58%; padding: 2px 8px; border-radius: var(--radius-pill);
   background: rgba(0, 0, 0, 0.46);
-  background: color-mix(in srgb, #000 46%, transparent);
+  background: transparent;  background: color-mix(in srgb, #000 46%, transparent);
   color: #fff; font-size: var(--fs-xs); line-height: 1.5;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -256,7 +258,7 @@ function onAction(key: string): void {
   display: inline-flex; align-items: center; gap: 1px; height: 26px; padding: 0 7px 0 10px;
   border: 0; border-radius: var(--radius-pill);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-surface) 94%, transparent);
+  background: var(--l-surface);  background: color-mix(in srgb, var(--l-surface) 94%, transparent);
   color: var(--l-primary); font-size: var(--fs-xs); font-weight: 600; cursor: pointer;
   box-shadow: var(--sh-ink-tight);
   opacity: 0; transform: translateY(3px);
@@ -287,9 +289,9 @@ function onAction(key: string): void {
 
 /* 操作行:与信息区用一条淡线隔开;复制保留文字(主操作),其余纯图标。
    网格卡片宽度有限:操作行内命中区收一档(28px)、间距压到 1px,避免最右侧撤销图标溢出卡片圆角。 */
-.sharecard__ops { display: flex; align-items: center; gap: 1px; margin: 10px 8px 0; padding: 9px 0 10px 1px;
-  border-top: var(--stroke) solid var(--l-outline); --icon-hit-sm: 28px; }
-.sharecard__copy { flex: 0 0 auto; min-height: var(--icon-hit-sm); padding: 0 6px; font-size: var(--fs-xs); }
+.sharecard__ops { display: flex; align-items: center; gap: 0; margin: 10px 6px 0; padding: 9px 0 10px 1px;
+  border-top: var(--stroke) solid var(--l-outline); --icon-hit-sm: 26px; }
+.sharecard__copy { flex: 0 0 auto; min-height: var(--icon-hit-sm); padding: 0 4px; font-size: var(--fs-xs); }
 .sharecard__iconbtn { flex: 0 0 auto; width: var(--icon-hit-sm); min-height: var(--icon-hit-sm); padding: 0; color: var(--l-text-dim); }
 .sharecard__iconbtn:hover:not(:disabled) { color: var(--l-text); }
 /* 撤销只把图标染成危险色:四张卡同时挂红框会把整页衬得像告警面板。 */
@@ -311,7 +313,7 @@ function onAction(key: string): void {
   height: 30px;
   border-radius: var(--radius-sm);
   background: var(--l-surface-high); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface-high));
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 11%, var(--l-surface-high));
   color: var(--l-primary);
 }
 .sharelist__main {

@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import { fmtSize } from '@/lib/format'
 import { PollBackoff } from '@/lib/poll'
-import { vaultDupScan, vaultDupStatus, type VaultDupStatus } from '@/api/modules/vault'
+import { vaultDupScan, vaultDupStatus, vaultIntegrityScan, vaultIntegrityStatus, type VaultDupStatus, type VaultIntegrityStatus } from '@/api/modules/vault'
 
 const props = defineProps<{
   vt: string
@@ -24,17 +24,25 @@ const emit = defineEmits<{
 const st = ref<VaultDupStatus | null>(null)
 const err = ref('')
 const starting = ref(false)
+const tab = ref<'dupes' | 'integrity'>('dupes')
+const ist = ref<VaultIntegrityStatus | null>(null)
+const ierr = ref('')
+const istarting = ref(false)
 let timer: number | undefined
 const backoff = new PollBackoff(800, 3000, 30000)
 let lastOk = true
 
 const groups = computed(() => st.value?.groups ?? [])
 const wasteTotal = computed(() => groups.value.reduce((n, g) => n + g.waste, 0))
+const damaged = computed(() => ist.value?.damaged ?? [])
 const progress = computed(() => {
-  const s = st.value
+  const s = tab.value === 'integrity' ? ist.value : st.value
   if (!s || !s.total) return s?.running ? 0 : 100
   return Math.min(100, Math.round((s.scanned / s.total) * 100))
 })
+const activeRunning = computed(() =>
+  tab.value === 'integrity' ? !!ist.value?.running : !!st.value?.running
+)
 
 function stopPoll() {
   if (timer !== undefined) {
@@ -50,9 +58,24 @@ function schedulePoll() {
 }
 
 async function refresh() {
+  if (tab.value === 'integrity') {
+    try {
+      ist.value = await vaultIntegrityStatus(props.vt)
+      lastOk = true
+      ierr.value = ''
+      if (ist.value.running) schedulePoll()
+      else stopPoll()
+    } catch (e: unknown) {
+      lastOk = false
+      ierr.value = e instanceof Error ? e.message : '读取损坏扫描状态失败'
+      schedulePoll()
+    }
+    return
+  }
   try {
     st.value = await vaultDupStatus(props.vt)
     lastOk = true
+    err.value = ''
     if (st.value.running) schedulePoll()
     else stopPoll()
   } catch (e: unknown) {
@@ -63,11 +86,24 @@ async function refresh() {
 }
 
 function onVisibilityChange() {
-  if (timer !== undefined && st.value?.running) schedulePoll()
+  if (timer !== undefined && activeRunning.value) schedulePoll()
 }
 onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
 
 async function runScan() {
+  if (tab.value === 'integrity') {
+    ierr.value = ''
+    istarting.value = true
+    try {
+      await vaultIntegrityScan(props.vt)
+      await refresh()
+    } catch (e: unknown) {
+      ierr.value = e instanceof Error ? e.message : '启动损坏扫描失败'
+    } finally {
+      istarting.value = false
+    }
+    return
+  }
   err.value = ''
   starting.value = true
   try {
@@ -80,23 +116,46 @@ async function runScan() {
   }
 }
 
+/** 打开面板或切换扫描类型时:读状态,没扫过或上次失败就直接开扫。 */
+function kick() {
+  void refresh().then(() => {
+    setTimeout(() => {
+      if (tab.value === 'integrity') {
+        if (ist.value && !ist.value.running && !ist.value.done) void runScan()
+      } else if (st.value && !st.value.running && !st.value.done) {
+        void runScan()
+      }
+    }, 120)
+  })
+}
+
 watch(
   () => props.open,
   (o) => {
-    if (o) {
-      void refresh()
-      // 没扫过(或上次失败)→ 直接开扫,省一次点击
-      setTimeout(() => {
-        if (st.value && !st.value.running && !st.value.done) void runScan()
-      }, 120)
-    } else stopPoll()
+    if (o) kick()
+    else stopPoll()
   },
 )
+watch(tab, () => {
+  if (props.open) kick()
+})
 
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   stopPoll()
 })
+
+/** 删除副本等操作完成后由外层调用:重新拉状态并自动开扫,避免残留已不存在的分组。 */
+async function reload() {
+  if (!props.open) return
+  await refresh()
+  if (tab.value === 'integrity') {
+    if (!ist.value?.running && !ist.value?.done) await runScan()
+  } else if (!st.value?.running && !st.value?.done) {
+    await runScan()
+  }
+}
+defineExpose({ reload })
 
 /** 组内保留第一份,其余为多余副本 */
 function extras(g: { files: { path: string }[] }) {
@@ -107,11 +166,16 @@ function extras(g: { files: { path: string }[] }) {
 <template>
   <div v-if="open" class="vdup" :class="{ 'vdup--compact': compact }" data-testid="vault-dupes">
     <div v-if="!compact" class="vdup__hd">
-      <span class="vdup__title">重复文件</span>
-      <span class="vdup__sub">按内容比对(解密后算哈希),同大小才会真正比对</span>
+      <span class="vdup__title">保险箱体检</span>
+      <span class="vdup__sub">重复文件按内容哈希比对;损坏扫描逐个容器解密校验</span>
       <LnBtn variant="ghost" size="sm" class="vdup__x" title="关闭" data-testid="vault-dupes-close" @click="emit('close')">×</LnBtn>
     </div>
+    <div class="vdup__tabs" role="tablist">
+      <LnBtn variant="ghost" size="sm" class="vdup__tab" :class="{ 'is-on': tab === 'dupes' }" role="tab" :aria-selected="tab === 'dupes'" data-testid="vault-scan-tab-dupes" @click="tab = 'dupes'">重复文件</LnBtn>
+      <LnBtn variant="ghost" size="sm" class="vdup__tab" :class="{ 'is-on': tab === 'integrity' }" role="tab" :aria-selected="tab === 'integrity'" data-testid="vault-scan-tab-integrity" @click="tab = 'integrity'">损坏文件</LnBtn>
+    </div>
 
+    <template v-if="tab === 'dupes'">
     <p v-if="err" class="vdup__err">{{ err }}</p>
 
     <div v-if="st?.running" class="vdup__run" data-testid="vault-dupes-running">
@@ -155,6 +219,41 @@ function extras(g: { files: { path: string }[] }) {
     <div v-else class="vdup__empty">
       <LnBtn size="sm" :disabled="starting" @click="runScan">开始扫描</LnBtn>
     </div>
+    </template>
+
+    <template v-else>
+      <p v-if="ierr" class="vdup__err">{{ ierr }}</p>
+      <div v-if="ist?.running" class="vdup__run" data-testid="vault-integrity-running">
+        <div class="vdup__bar"><i :style="{ width: progress + '%' }" /></div>
+        <div class="vdup__run-t">
+          正在校验 {{ ist.scanned }}/{{ ist.total }}<template v-if="ist.current"> · {{ ist.current }}</template>
+        </div>
+      </div>
+      <div v-else-if="ist?.done && !damaged.length" class="vdup__empty" data-testid="vault-integrity-empty">
+        全部通过校验，没有发现损坏文件<template v-if="ist">(共检查 {{ ist.files }} 个文件)</template>
+        <LnBtn size="sm" :disabled="istarting" @click="runScan">重新扫描</LnBtn>
+      </div>
+      <template v-else-if="damaged.length">
+        <div class="vdup__sum" data-testid="vault-integrity-summary">
+          <span>发现 <b>{{ damaged.length }}</b> 个损坏文件</span>
+          <LnBtn size="sm" :disabled="istarting || ist?.running" @click="runScan">重新扫描</LnBtn>
+        </div>
+        <ul class="vdup__list">
+          <li v-for="f in damaged" :key="f.path" class="vdup__g" data-testid="vault-damaged-file">
+            <div class="vdup__g-hd">
+              <span class="vdup__g-size">{{ f.name }}</span>
+              <span class="vdup__g-waste">{{ fmtSize(f.size) }}</span>
+              <LnBtn size="sm" variant="ghost" @click="emit('reveal', f.path)">打开位置</LnBtn>
+            </div>
+            <div class="vdup__f-path" :title="f.path">{{ f.path }}</div>
+            <p class="vdup__reason">{{ f.reason }}</p>
+          </li>
+        </ul>
+      </template>
+      <div v-else class="vdup__empty">
+        <LnBtn size="sm" :disabled="istarting" @click="runScan">开始校验</LnBtn>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -191,6 +290,37 @@ function extras(g: { files: { path: string }[] }) {
   font-size: var(--fs-lg);
   line-height: 1;
   cursor: pointer;
+}
+.vdup__tabs {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--l-surface-high);
+  border: 1px solid var(--l-outline);
+}
+.vdup__tab {
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: calc(var(--radius-md) - 2px);
+  color: var(--l-text-dim);
+  font-size: var(--fs-xs);
+  border: 0;
+  background: transparent;
+}
+.vdup__tab.is-on {
+  color: var(--l-primary);
+  background: var(--l-surface);
+  box-shadow: none; box-shadow: 0 1px 2px color-mix(in srgb, var(--l-text) 10%, transparent);
+  font-weight: 600;
+}
+.vdup__reason {
+  margin: 4px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--l-danger);
+  line-height: 1.5;
+  word-break: break-word;
 }
 .vdup__err {
   color: var(--l-danger);

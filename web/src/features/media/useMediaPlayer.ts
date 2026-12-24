@@ -315,22 +315,23 @@ export function useMediaPlayer(deps: { vidHost: Ref<HTMLElement | null>; vidStag
   function vidPrev(): void {
     if (vidIndex.value > 0) vidIndex.value--
   }
+  /** 页内画中画:缩成右下角深色悬浮小窗(参考图样式),不依赖浏览器原生 PiP 窗口。 */
   async function vidPip(): Promise<void> {
-    const v = vidEl.value
-    if (!v) return
-    try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture()
-      else await v.requestPictureInPicture()
-    } catch {
-      toast('当前浏览器不支持画中画', 'err')
-    }
+    if (!vidEl.value) return
+    if (!vidPipOn.value && document.fullscreenElement) await document.exitFullscreen().catch(() => {})
+    vidPipOn.value = !vidPipOn.value
+    vidMenu.value = null
   }
   async function vidFull(): Promise<void> {
     const host = vidHost.value
     if (!host) return
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
-      else await host.requestFullscreen()
+      else {
+        vidPipOn.value = false
+        vidMenu.value = null
+        await host.requestFullscreen()
+      }
     } catch {
       toast('当前浏览器不允许全屏', 'err')
     }

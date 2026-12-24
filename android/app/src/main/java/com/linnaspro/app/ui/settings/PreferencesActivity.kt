@@ -84,6 +84,8 @@ class PreferencesActivity : ComponentActivity() {
         private const val EXTRA_SECTION = "section"
         const val SECTION_APPEARANCE = "appearance"
         const val SECTION_TRANSFER = "transfer"
+        /** 设置首页(分区导航入口),供「系统设置」等快捷入口使用。 */
+        const val SECTION_HOME = "home"
 
         /** 「安全与登录」:生物识别开关 + 会话管理入口。 */
         const val SECTION_SECURITY = "security"

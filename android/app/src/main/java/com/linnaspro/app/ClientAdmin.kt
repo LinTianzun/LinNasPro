@@ -368,10 +368,10 @@ internal fun LinNasProClient.contentStatus(): JSONObject = JSONObject(get("/api/
 
 /** 正文搜索(/api/search/content),返回按文件聚合的命中。 */
 /** 正文搜索(/api/search/content),返回按文件聚合的命中。 */
-internal fun LinNasProClient.searchContent(q: String, limit: Int = 50): List<ContentHit> {
-    val o = JSONObject(
-        get("/api/search/content", mapOf("q" to q, "limit" to limit.toString())),
-    )
+internal fun LinNasProClient.searchContent(q: String, limit: Int = 50, lib: String = ""): List<ContentHit> {
+    val params = mutableMapOf("q" to q, "limit" to limit.toString())
+    if (lib.isNotEmpty()) params["lib"] = lib
+    val o = JSONObject(get("/api/search/content", params))
     val arr = o.optJSONArray("hits") ?: return emptyList()
     return (0 until arr.length()).mapNotNull { i ->
         val h = arr.optJSONObject(i) ?: return@mapNotNull null

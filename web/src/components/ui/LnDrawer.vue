@@ -60,7 +60,7 @@ watch(
   inset: 0;
   z-index: 900;
   background: var(--l-ink); /* fallback: color-mix 不支持时 */
-  background: color-mix(in srgb, var(--l-ink) 60%, transparent);
+  background: var(--l-ink);  background: color-mix(in srgb, var(--l-ink) 60%, transparent);
 }
 .ln-drawer__panel {
   position: absolute;

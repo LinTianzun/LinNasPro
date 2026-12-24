@@ -218,6 +218,21 @@ export function useBrowseAggOps(deps: {
     if (fresh && aggRow.value?.key === patch.id) aggRow.value = fresh
   }
 
+  /** 完整编辑分享:有效期 / 公开或密码 / 下载权限 / 次数上限 / 单次链接 / 分享码。 */
+  const shareEditOpen = ref(false)
+  const shareEditTarget = ref<(NonNullable<AggRow['share']> & { name?: string }) | null>(null)
+  function openShareEditEditor(r: AggRow) {
+    if (!r.share) { toast('缺少分享信息,请刷新后重试', 'info'); return }
+    shareEditTarget.value = { ...r.share, name: r.name }
+    shareEditOpen.value = true
+  }
+  async function onShareEdited(r: { id: string }) {
+    await loadAgg({ force: true })
+    const fresh = aggRows.value.find((x) => x.key === r.id)
+    if (fresh && aggRow.value?.key === r.id) aggRow.value = fresh
+    scheduleCounts()
+  }
+
   /** 改分享码弹窗:把 /s/<code> 的 code 换成自定义值(留空恢复默认 id)。 */
   const shareCodeOpen = ref(false)
   const shareCodeId = ref('')
@@ -337,6 +352,7 @@ export function useBrowseAggOps(deps: {
       case 'unfav': await unfavoriteAggRow(r); break
       case 'restore': await restoreAggRow(r); break
       case 'copy': await copyAggText(r); break
+      case 'edit': openShareEditEditor(r); break
       case 'editlink': openShareCodeEditor(r); break
       case 'qr': shareQrTarget.value = r; shareQrOpen.value = true; break
       case 'brand': openShareBrandEditor(r); break
@@ -404,6 +420,7 @@ export function useBrowseAggOps(deps: {
     restoreOpen, restoreRows, openRestorePicker, restoreOriginal, restoreToChosen, doRestoreTrash,
     restoreAggRow, unfavoriteAggRow, copyAggText, openAggStats, onStatsDays,
     shareBrandOpen, shareBrandTarget, openShareBrandEditor, onShareBrandSaved,
+    shareEditOpen, shareEditTarget, openShareEditEditor, onShareEdited,
     shareCodeOpen, shareCodeId, shareCodeValue, shareCodeBusy, shareUrlPrefix, openShareCodeEditor,
     shareQrOpen, shareQrTarget, shareQrSrc, submitShareCode,
     openShareLanding, onShareCreated,

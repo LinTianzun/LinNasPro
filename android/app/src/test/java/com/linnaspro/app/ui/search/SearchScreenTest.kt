@@ -6,6 +6,7 @@ import android.content.res.Resources
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
+import com.linnaspro.app.ContentHit
 import com.linnaspro.app.R
 import com.linnaspro.app.SearchHit
 import com.linnaspro.app.ui.testkit.setContentThemed
@@ -44,9 +45,11 @@ class SearchScreenTest {
                 onQuery = {},
                 onSubmit = {},
                 onSort = {},
+                onScope = {},
                 onType = {},
                 onLib = {},
                 onOpen = {},
+                onContentOpen = {},
                 onRowMore = {},
                 onClearHistory = {},
                 onDeleteHistory = {},
@@ -102,6 +105,42 @@ class SearchScreenTest {
         compose.onNodeWithText(header).assertExists()
         compose.onNodeWithText(res.getString(R.string.search_result_count, 1)).assertExists()
         compose.onNodeWithText("clip-01.mp4").assertExists()
+    }
+
+    @Test
+    fun contentHitsRenderOwnGroupAndSnippet() {
+        render(
+            SearchScreenState().apply {
+                query = "manual"
+                scope = SearchScope.All
+                contentHits = listOf(
+                    ContentHit(
+                        vpath = "/lib1/docs/manual.pdf",
+                        name = "manual.pdf",
+                        size = 2048L,
+                        snippets = listOf("manual guide quick start"),
+                    )
+                )
+            }
+        )
+
+        val header = res.getString(
+            R.string.search_group_count,
+            res.getString(R.string.search_group_content),
+            1,
+        )
+        compose.onNodeWithText(header).assertExists()
+        compose.onNodeWithText("manual.pdf").assertExists()
+        compose.onNodeWithText("manual guide quick start").assertExists()
+    }
+
+    @Test
+    fun blankQueryShowsHotWords() {
+        render(SearchScreenState())
+
+        compose.onNodeWithText(res.getString(R.string.search_hot_title)).assertExists()
+        val hot = res.getStringArray(R.array.search_hot_words)
+        compose.onNodeWithText(hot.first()).assertExists()
     }
 
     @Test

@@ -645,26 +645,32 @@ func normalizePDFText(s string) string {
 // (兼容 GBK/GB2312 文档)。含 NUL 字节、或解码结果中替换符超过 0.5% 时视为
 // 二进制,返回 ok=false(调用方按 reason=encoding 跳过)。
 func decodeTextBytes(raw []byte) (string, bool) {
+	s, _, ok := decodeTextBytesInfo(raw)
+	return s, ok
+}
+
+// decodeTextBytesInfo 是 decodeTextBytes 的带编码诊断版本。
+func decodeTextBytesInfo(raw []byte) (string, string, bool) {
 	if bytes.IndexByte(raw, 0x00) >= 0 {
-		return "", false
+		return "", "", false
 	}
 	if utf8.Valid(raw) {
-		return string(raw), true
+		return string(raw), "utf-8", true
 	}
 	decoded, err := simplifiedchinese.GB18030.NewDecoder().Bytes(raw)
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	s := string(decoded)
 	n := utf8.RuneCountInString(s)
 	if n == 0 {
-		return "", true
+		return "", "gb18030", true
 	}
 	bad := strings.Count(s, "\uFFFD")
 	if bad*1000 > n*5 { // 替换符超过 0.5% → 大概率不是文本
-		return "", false
+		return "", "", false
 	}
-	return s, true
+	return s, "gb18030", true
 }
 
 // extractZipText 用 archive/zip 打开 docx/xlsx/pptx 并抽取其中的文本。

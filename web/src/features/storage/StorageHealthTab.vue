@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // 存储页 · 磁盘健康:Windows 存储 WMI 读取的物理磁盘健康 / 使用率,可导出 CSV。
 import { computed, onMounted, ref } from 'vue'
+import LnBtn from '@/components/ui/LnBtn.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
+import LnIcon from '@/components/ui/LnIcon.vue'
 import { fmtTime } from '@/lib/format'
 import { toCsv, downloadCsv } from '@/lib/csv'
 import { toast } from '@/stores/toast'
@@ -13,6 +15,8 @@ const props = defineProps<{ libFilter: string }>()
 const emit = defineEmits<{ 'api-ready': [api: StorageTabApi] }>()
 
 const health = ref<st.DiskHealthResp | null>(null)
+const healthLoading = ref(false)
+const healthError = ref('')
 const healthStats = computed(() => {
   const disks = health.value?.disks ?? []
   const totalGB = disks.reduce((a, d) => a + (d.totalGB || 0), 0)
@@ -32,10 +36,15 @@ function diskUsedPct(d: { totalGB: number; freeGB: number }): number {
 }
 
 async function load() {
+  healthLoading.value = true
+  healthError.value = ''
   try {
     health.value = await st.disksHealth(props.libFilter || 'libs')
   } catch (e) {
-    toast(e instanceof Error ? e.message : '读取磁盘健康失败', 'err')
+    healthError.value = e instanceof Error ? e.message : '读取磁盘健康失败'
+    toast(healthError.value, 'err')
+  } finally {
+    healthLoading.value = false
   }
 }
 
@@ -56,6 +65,22 @@ onMounted(() => emit('api-ready', { load, exportCsv }))
 </script>
 
 <template>
+  <div class="stv__patrol-head">
+    <LnIcon name="shield" :size="16" />
+    <span class="stv__dim">物理磁盘健康状态 · 仅覆盖 Windows 存储 WMI 可读磁盘</span>
+    <span class="stv__spacer" />
+    <span v-if="healthStats.count" class="stv__pill" :class="healthStats.healthy === healthStats.count ? 'stv__pill--ok' : 'stv__pill--warn'">
+      健康 {{ healthStats.healthy }} / {{ healthStats.count }}
+    </span>
+    <LnBtn variant="ghost" size="sm" icon="refresh" :loading="healthLoading" @click="load"
+      >重新读取</LnBtn
+    >
+  </div>
+  <div v-if="healthError" class="stv__health-err" role="alert">
+    <LnIcon name="alert" :size="14" />
+    <span>{{ healthError }}</span>
+    <LnBtn variant="ghost" size="sm" @click="load">重试</LnBtn>
+  </div>
   <LnEmptyState
     v-if="health && !health.supported"
     icon="info"
@@ -123,6 +148,24 @@ onMounted(() => emit('api-ready', { load, exportCsv }))
 </template>
 
 <style scoped>
+.stv__spacer {
+  flex: 1;
+}
+.stv__health-err {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--l-danger);
+  border: var(--stroke);  border: var(--stroke) solid color-mix(in srgb, var(--l-danger) 45%, var(--l-outline));
+  border-radius: var(--radius-md);
+  background: var(--l-danger);  background: color-mix(in srgb, var(--l-danger) 8%, var(--l-surface));
+}
+.stv__health-err span {
+  flex: 1;
+  min-width: 0;
+}
 .stv__stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -194,7 +237,7 @@ onMounted(() => emit('api-ready', { load, exportCsv }))
 }
 .stv__tr:not(.stv__tr--head):hover {
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
   box-shadow: inset 2px 0 0 var(--l-primary);
 }
 
@@ -314,3 +357,5 @@ onMounted(() => emit('api-ready', { load, exportCsv }))
   }
 }
 </style>
+
+<style scoped src="./storageTabs.css"></style>

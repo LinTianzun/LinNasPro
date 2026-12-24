@@ -88,6 +88,7 @@ class TransferTabController(
         },
         onToggleFinishedTasks = {
             showFinishedTasks = !showFinishedTasks
+            screenState.showFinished = showFinishedTasks
             renderServerTasksIfChanged()
         },
     )

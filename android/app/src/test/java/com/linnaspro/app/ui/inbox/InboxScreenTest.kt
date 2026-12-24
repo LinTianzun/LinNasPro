@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.linnaspro.app.InboxItem
 import com.linnaspro.app.InboxPendingFile
@@ -67,7 +68,7 @@ class InboxScreenTest {
         compose.onNodeWithText("复制链接").assertExists()
         compose.onNodeWithText("显示二维码").assertExists()
         compose.onNodeWithText("删除").assertExists()
-        compose.onNodeWithText("复制链接").performClick()
+        compose.onNodeWithText("复制链接").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(copied)
     }

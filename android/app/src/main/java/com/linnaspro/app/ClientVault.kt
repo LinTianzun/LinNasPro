@@ -229,18 +229,37 @@ internal fun LinNasProClient.vaultDownload(
         val body = resp.body ?: throw ApiException("响应为空")
         val total = body.contentLength()
         dest.parentFile?.mkdirs()
-        body.byteStream().use { input ->
-            java.io.FileOutputStream(dest).use { out ->
-                val buf = ByteArray(64 * 1024)
-                var done = 0L
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    out.write(buf, 0, n)
-                    done += n
-                    onProgress(done, total)
+        // 先写同目录临时文件,长度校验通过后再改名:中途断网/被取消不会留下
+        // 一个看起来正常、实际少了后半段的明文文件。
+        val part = java.io.File(dest.parentFile, dest.name + ".part")
+        var ok = false
+        try {
+            body.byteStream().use { input ->
+                java.io.FileOutputStream(part).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        onProgress(done, total)
+                    }
+                    if (total >= 0 && done != total) {
+                        throw java.io.IOException("incomplete download: expected $total bytes, got $done")
+                    }
+                    out.fd.sync()
                 }
             }
+            if (dest.exists() && !dest.delete()) {
+                throw java.io.IOException("cannot overwrite target file")
+            }
+            if (!part.renameTo(dest)) {
+                throw java.io.IOException("save download failed")
+            }
+            ok = true
+        } finally {
+            if (!ok) part.delete()
         }
     }
 }
@@ -280,6 +299,14 @@ internal fun LinNasProClient.vaultUpload(
     http.newCall(req).execute().use { resp ->
         val text = resp.body?.string() ?: ""
         if (!resp.isSuccessful) throw ApiException(parseErr(text, resp.code))
+        // 已知大小时核对服务端实际写入的明文长度:若连接提前关闭导致只收到半份字节,
+        // 服务端会清理残片并返回错误;这里再兜底防「返回 200 但 size 不符」的静默截断。
+        if (size > 0) {
+            val got = runCatching { JSONObject(text).optLong("size", -1L) }.getOrDefault(-1L)
+            if (got >= 0 && got != size) {
+                throw java.io.IOException("incomplete upload: expected $size bytes, server wrote $got")
+            }
+        }
     }
 }
 
@@ -407,18 +434,35 @@ internal fun LinNasProClient.vaultZip(
         val body = resp.body ?: throw ApiException("响应为空")
         val total = body.contentLength()
         dest.parentFile?.mkdirs()
-        body.byteStream().use { input ->
-            java.io.FileOutputStream(dest).use { out ->
-                val buf = ByteArray(64 * 1024)
-                var done = 0L
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    out.write(buf, 0, n)
-                    done += n
-                    onProgress(done, total)
+        val part = java.io.File(dest.parentFile, dest.name + ".part")
+        var ok = false
+        try {
+            body.byteStream().use { input ->
+                java.io.FileOutputStream(part).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        onProgress(done, total)
+                    }
+                    if (total >= 0 && done != total) {
+                        throw java.io.IOException("incomplete archive: expected $total bytes, got $done")
+                    }
+                    out.fd.sync()
                 }
             }
+            if (dest.exists() && !dest.delete()) {
+                throw java.io.IOException("cannot overwrite target file")
+            }
+            if (!part.renameTo(dest)) {
+                throw java.io.IOException("save archive failed")
+            }
+            ok = true
+        } finally {
+            if (!ok) part.delete()
         }
     }
 }

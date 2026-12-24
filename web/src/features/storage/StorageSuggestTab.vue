@@ -2,9 +2,10 @@
 // 存储页 · 清理建议:把只读建议升级为一键闭环。
 // 勾选建议条目(重复 / 长期未改动 / 大文件)→ 实时汇总「将清理 X 项 / 可回收 Y」→ 二次确认 → 逐项移入回收站 → 刷新建议与概览。
 // 可回收口径与服务端 totalReclaimBytes 一致:只累计 duplicate + stale,大文件不计入(UI 上注明)。
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import LnBtn from '@/components/ui/LnBtn.vue'
+import LnChip from '@/components/ui/LnChip.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnErrorState from '@/components/ui/LnErrorState.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
@@ -45,17 +46,40 @@ const loaded = ref(false)
 const selected = ref<string[]>([])
 const expanded = ref<Record<string, boolean>>({})
 
-const groups = computed(() => groupSuggestions(items.value))
+const groups = computed(() => groupSuggestions(visibleItems.value))
 const selectedSet = computed(() => new Set(selected.value))
 const summary = computed(() => suggestSelectionSummary(items.value, selected.value))
 const allSelected = computed(
-  () => items.value.length > 0 && items.value.every((it) => selectedSet.value.has(it.id))
+  () =>
+    visibleItems.value.length > 0 &&
+    visibleItems.value.every((it) => selectedSet.value.has(it.id))
 )
 const targetLibText = computed(
   () => summary.value.targetLibIds.map(libName).join('、') || '—'
 )
 
 const KIND_ICON: Record<SuggestKind, string> = { duplicate: 'copy', stale: 'rotate', large: 'file' }
+const KINDS: SuggestKind[] = ['duplicate', 'stale', 'large']
+const KIND_LABEL: Record<SuggestKind, string> = { duplicate: '重复文件', stale: '长期未改动', large: '大文件' }
+
+/** 类型筛选(仅影响列表展示与全选/反选;切换时清空勾选避免误删被隐藏的条目)。 */
+const kindFilter = ref<'all' | SuggestKind>('all')
+const kindCounts = computed<Record<SuggestKind, number>>(() => {
+  const c: Record<SuggestKind, number> = { duplicate: 0, stale: 0, large: 0 }
+  for (const it of items.value) c[it.kind]++
+  return c
+})
+const visibleItems = computed(() =>
+  kindFilter.value === 'all' ? items.value : items.value.filter((it) => it.kind === kindFilter.value)
+)
+const filteredKindLabel = computed(() =>
+  kindFilter.value === 'all' ? '' : KIND_LABEL[kindFilter.value]
+)
+function setKind(k: 'all' | SuggestKind) {
+  if (kindFilter.value === k) return
+  kindFilter.value = k
+  selected.value = []
+}
 
 let lastLib: string | null = null
 
@@ -68,6 +92,7 @@ async function load() {
     if (lastLib !== null && lastLib !== props.libFilter) {
       selected.value = []
       expanded.value = {}
+      kindFilter.value = 'all'
     }
     lastLib = props.libFilter
     items.value = r.items
@@ -93,10 +118,10 @@ function toggleGroup(g: SuggestGroup) {
   selected.value = toggleGroupSelection(g, selected.value)
 }
 function toggleAll() {
-  selected.value = allSelected.value ? [] : allSuggestIds(items.value)
+  selected.value = allSelected.value ? [] : allSuggestIds(visibleItems.value)
 }
 function invertAll() {
-  selected.value = invertSelection(items.value, selected.value)
+  selected.value = invertSelection(visibleItems.value, selected.value)
 }
 function toggleExpand(id: string) {
   expanded.value = { ...expanded.value, [id]: !expanded.value[id] }
@@ -112,6 +137,13 @@ const confirmOpen = ref(false)
 const cleaning = ref(false)
 const done = ref(0)
 const totalToDelete = computed(() => summary.value.fileCount)
+/** 清理进行中禁止关闭弹窗(ESC / 点遮罩)以免过程不可见。 */
+watch(confirmOpen, (v) => {
+  if (!v && cleaning.value) confirmOpen.value = true
+})
+const cleanPct = computed(() =>
+  totalToDelete.value > 0 ? Math.min(100, Math.round((done.value / totalToDelete.value) * 100)) : 0
+)
 
 function askCleanup() {
   if (summary.value.selectedCount === 0) {
@@ -173,6 +205,21 @@ onMounted(() => emit('api-ready', { load, onFilterChange }))
 
 <template>
   <div class="sg">
+    <!-- 类型筛选 -->
+    <div class="sg-filters" role="group" aria-label="按建议类型筛选">
+      <LnChip :active="kindFilter === 'all'" clickable @click="setKind('all')">
+        全部 ({{ items.length }})
+      </LnChip>
+      <LnChip
+        v-for="k in KINDS"
+        :key="k"
+        :active="kindFilter === k"
+        clickable
+        :icon="KIND_ICON[k]"
+        @click="setKind(k)"
+        >{{ KIND_LABEL[k] }} ({{ kindCounts[k] }})</LnChip
+      >
+    </div>
     <!-- 汇总条 -->
     <div class="sg-bar">
       <span v-if="summary.selectedCount" class="sg-sum">
@@ -186,7 +233,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange }))
       </span>
       <span class="sg-note">大文件项不计入「可回收」（仅重复文件 / 长期未改动计量）</span>
       <span class="sg-spacer" />
-      <template v-if="items.length">
+      <template v-if="visibleItems.length">
         <LnBtn variant="ghost" size="sm" @click="toggleAll">{{
           allSelected ? '取消全选' : '全选'
         }}</LnBtn>
@@ -230,9 +277,18 @@ onMounted(() => emit('api-ready', { load, onFilterChange }))
       >
         <LnBtn variant="ghost" icon="refresh" @click="load">重新获取</LnBtn>
       </LnEmptyState>
+      <!-- 当前筛选下为空 -->
+      <LnEmptyState
+        v-else-if="loaded && visibleItems.length === 0"
+        icon="check"
+        title="该类型暂无建议"
+        :hint="`${filteredKindLabel} 下没有需要清理的条目`"
+      >
+        <LnBtn variant="ghost" @click="setKind('all')">查看全部建议</LnBtn>
+      </LnEmptyState>
 
       <!-- 分组列表 -->
-      <template v-else>
+      <template v-else-if="visibleItems.length">
         <section v-for="g in groups" :key="g.kind" class="sg-group">
           <div class="sg-group-head">
             <label class="sg-cb" :title="isGroupSelected(g, selected) ? '取消全选本组' : '全选本组'">
@@ -307,11 +363,20 @@ onMounted(() => emit('api-ready', { load, onFilterChange }))
         其中 {{ summary.largeCount }} 条为大文件建议，不计入「可回收」，但同样会移入回收站。
       </p>
       <p class="sg-dim">不会永久删除;确认后逐个执行,失败会汇总提示。</p>
-      <p v-if="cleaning" class="sg-dim">
-        正在清理 {{ done }} / {{ summary.fileCount }} …
-      </p>
+      <div v-if="cleaning" class="sg-prog">
+        <div
+          class="sg-prog__bar"
+          role="progressbar"
+          :aria-valuenow="cleanPct"
+          aria-valuemin="0"
+          aria-valuemax="100"
+        >
+          <i :style="{ width: `${cleanPct}%` }" />
+        </div>
+        <p class="sg-dim">正在清理 {{ done }} / {{ totalToDelete }} …（{{ cleanPct }}%）</p>
+      </div>
       <template #footer>
-        <LnBtn variant="ghost" @click="confirmOpen = false">取消</LnBtn>
+        <LnBtn variant="ghost" :disabled="cleaning" @click="confirmOpen = false">取消</LnBtn>
         <LnBtn variant="danger" :loading="cleaning" @click="runCleanup">确认移入回收站</LnBtn>
       </template>
     </LnModal>
@@ -323,6 +388,31 @@ onMounted(() => emit('api-ready', { load, onFilterChange }))
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+}
+.sg-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.sg-prog {
+  margin-top: var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sg-prog__bar {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--l-surface-high);
+  overflow: hidden;
+}
+.sg-prog__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--l-primary), var(--l-success));
+  transition: width var(--dur) var(--ease);
 }
 .sg-bar {
   display: flex;
@@ -362,7 +452,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange }))
   border: var(--stroke) solid var(--l-danger);
   border-radius: var(--radius-md);
   background: var(--l-surface);
-  background: color-mix(in srgb, var(--l-danger) 8%, transparent);
+  background: var(--l-danger);  background: color-mix(in srgb, var(--l-danger) 8%, transparent);
 }
 .sg-skeleton-list {
   display: flex;
@@ -437,12 +527,12 @@ onMounted(() => emit('api-ready', { load, onFilterChange }))
 }
 .sg-item:hover {
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
 }
 .sg-item--on {
   border-color: var(--l-primary);
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 8%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 8%, transparent);
 }
 .sg-cb--item {
   padding-top: 2px;
@@ -541,3 +631,5 @@ onMounted(() => emit('api-ready', { load, onFilterChange }))
   }
 }
 </style>
+
+<style scoped src="./storageTabs.css"></style>

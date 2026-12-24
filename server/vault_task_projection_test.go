@@ -102,6 +102,58 @@ func TestTaskListIncludesVaultTasks(t *testing.T) {
 	}
 }
 
+func TestVaultTaskRemoveFromTaskCenter(t *testing.T) {
+	s := taskTestServer(t)
+	s.vaultTasks = newVaultTaskManager(t.TempDir())
+	s.vaultTasks.add(&vaultTask{ID: "vt-failed", Kind: "import", State: vaultTaskFailed, Errors: []string{"文件被占用"}})
+	s.vaultTasks.add(&vaultTask{ID: "vt-running", Kind: "import", State: vaultTaskRunning})
+	alice := taskSession("alice")
+
+	// 失败(终端态)可移除,并从持久化记录里真正删掉。
+	rec := doTaskReq(s, s.handleTaskRemove, "DELETE", "/api/tasks/remove", "vt-failed", alice)
+	if rec.Code != 200 {
+		t.Fatalf("失败保险箱任务应可移除,实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if s.vaultTasks.get("vt-failed") != nil {
+		t.Fatal("移除后 vault_tasks 里不应再有该任务")
+	}
+	if n := len(decodeTaskList(t, doTaskReq(s, s.handleTaskList, "GET", "/api/tasks", "", alice))); n != 1 {
+		t.Fatalf("列表应只剩 1 条运行中任务,实际 %d", n)
+	}
+
+	// 运行中的任务不能被移除。
+	rec = doTaskReq(s, s.handleTaskRemove, "DELETE", "/api/tasks/remove", "vt-running", alice)
+	if rec.Code != 409 {
+		t.Fatalf("运行中保险箱任务应拒绝移除(409),实际 %d %s", rec.Code, rec.Body.String())
+	}
+	// 再删已不存在的任务 → 404。
+	rec = doTaskReq(s, s.handleTaskRemove, "DELETE", "/api/tasks/remove", "vt-failed", alice)
+	if rec.Code != 404 {
+		t.Fatalf("重复移除应 404,实际 %d", rec.Code)
+	}
+}
+
+func TestVaultTaskPauseResumeThroughTaskCenter(t *testing.T) {
+	s := taskTestServer(t)
+	s.vaultTasks = newVaultTaskManager(t.TempDir())
+	s.vaultTasks.add(&vaultTask{ID: "vt-p", Kind: "import", State: vaultTaskRunning})
+	alice := taskSession("alice")
+	rec := doTaskReq(s, s.handleTaskPause, "POST", "/api/tasks/pause", "vt-p", alice)
+	if rec.Code != 200 {
+		t.Fatalf("运行中保险箱任务应可暂停,实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if got := s.vaultTasks.get("vt-p").State; got != vaultTaskPaused {
+		t.Fatalf("暂停后状态 = %q", got)
+	}
+	rec = doTaskReq(s, s.handleTaskResume, "POST", "/api/tasks/resume", "vt-p", alice)
+	if rec.Code != 200 {
+		t.Fatalf("暂停的保险箱任务应可继续,实际 %d %s", rec.Code, rec.Body.String())
+	}
+	if got := s.vaultTasks.get("vt-p").State; got != vaultTaskPending {
+		t.Fatalf("继续后状态 = %q", got)
+	}
+}
+
 func TestVaultTaskPublishReachesAllOwners(t *testing.T) {
 	s := taskTestServer(t)
 	s.vaultTasks = newVaultTaskManager(t.TempDir())

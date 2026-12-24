@@ -22,7 +22,7 @@ const emit = defineEmits<{
   archived: []
 }>()
 
-const { downloadItem } = useStorageItems()
+const { downloadItem, locateItem } = useStorageItems()
 
 const saved = readPrefs()
 const largeMinMB = ref(typeof saved.largeMinMB === 'number' ? saved.largeMinMB : 100)
@@ -301,6 +301,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
       <span class="stv__cell" data-label="大小">{{ fmtSize(it.size) }}</span>
       <span class="stv__cell" data-label="修改时间">{{ fmtTime(it.modTime) }}</span>
       <span class="stv__cell stv__ops" data-label="操作">
+        <LnBtn variant="ghost" size="sm" icon="folder" title="在文件浏览中定位" @click="locateItem(it)" />
         <LnBtn variant="ghost" size="sm" icon="download" title="下载" @click="downloadItem(it.path)" />
         <LnBtn variant="ghost" size="sm" icon="trash" title="移入回收站" @click="deleteLarge(it)" />
       </span>
@@ -384,12 +385,12 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
 }
 .stv__tr:not(.stv__tr--head):hover {
   background: var(--l-surface-high);
-  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
+  background: var(--l-primary);  background: color-mix(in srgb, var(--l-primary) 7%, transparent);
   box-shadow: inset 2px 0 0 var(--l-primary);
 }
 
 .stv__tr--large {
-  grid-template-columns: 28px minmax(0, 1fr) 100px 140px 64px;
+  grid-template-columns: 28px minmax(0, 1fr) 100px 140px 96px;
 }
 .stv__tr:last-child {
   border-bottom: none;
@@ -414,6 +415,7 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
 .stv__ops {
   display: inline-flex;
   gap: var(--sp-1);
+  justify-content: flex-end;
 }
 .stv__ops :deep(.ln-btn) {
   position: relative;
@@ -527,3 +529,5 @@ onMounted(() => emit('api-ready', { load, onFilterChange, exportCsv, afterCleanu
   }
 }
 </style>
+
+<style scoped src="./storageTabs.css"></style>

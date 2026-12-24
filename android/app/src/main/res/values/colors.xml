@@ -170,4 +170,75 @@
     <color name="scrim_top">#B3000000</color>
     <color name="scrim_bottom">#CC000000</color>
     <color name="scrim_none">#00000000</color>
+
+    <!-- 小说阅读空间:暖纸色书架 + 四套阅读主题 + 六组封面渐变(固定语义色,不随主题翻转) -->
+    <color name="novel_on_cover">#FFFFFF</color>
+    <color name="novel_shelf_bg">#F6F2EC</color>
+    <color name="novel_shelf_card">#FFFDF9</color>
+    <color name="novel_shelf_alt">#EFE7DC</color>
+    <color name="novel_shelf_outline">#E6DBCC</color>
+    <color name="novel_shelf_text">#2A241F</color>
+    <color name="novel_shelf_dim">#8C8072</color>
+    <color name="novel_accent">#B4663F</color>
+    <color name="novel_accent_soft">#F4E3D8</color>
+    <color name="novel_gold">#C08A4E</color>
+    <color name="novel_green">#6F8F72</color>
+    <color name="novel_chip_bg">#EEE8E0</color>
+    <color name="novel_cover_0a">#F6A96B</color>
+    <color name="novel_cover_0b">#D9603B</color>
+    <color name="novel_cover_1a">#8E7CF7</color>
+    <color name="novel_cover_1b">#4B35D8</color>
+    <color name="novel_cover_2a">#5EC7A8</color>
+    <color name="novel_cover_2b">#1F7A6B</color>
+    <color name="novel_cover_3a">#F2C879</color>
+    <color name="novel_cover_3b">#B9772C</color>
+    <color name="novel_cover_4a">#6EA8FE</color>
+    <color name="novel_cover_4b">#3461C9</color>
+    <color name="novel_cover_5a">#E58CA8</color>
+    <color name="novel_cover_5b">#A84768</color>
+
+    <!-- 阅读器主题:纸白 -->
+    <color name="novel_paper_bg">#F3F1EC</color>
+    <color name="novel_paper_surface">#FBFAF7</color>
+    <color name="novel_paper_text">#26231F</color>
+    <color name="novel_paper_sub">#7A7268</color>
+    <color name="novel_paper_border">#E5E0D8</color>
+    <color name="novel_paper_accent">#B4663F</color>
+    <color name="novel_paper_soft">#F0E6DC</color>
+    <color name="novel_paper_hit">#FDE68A</color>
+    <color name="novel_paper_hit_current">#F5B041</color>
+    <color name="novel_paper_tts">#EDE9FE</color>
+    <!-- 阅读器主题:羊皮纸 -->
+    <color name="novel_sepia_bg">#F3E4CB</color>
+    <color name="novel_sepia_surface">#F8EDDA</color>
+    <color name="novel_sepia_text">#46321D</color>
+    <color name="novel_sepia_sub">#7C664E</color>
+    <color name="novel_sepia_border">#DDC9A8</color>
+    <color name="novel_sepia_accent">#9A5B2E</color>
+    <color name="novel_sepia_soft">#EAD6B8</color>
+    <color name="novel_sepia_hit">#F2D48A</color>
+    <color name="novel_sepia_hit_current">#E8B45C</color>
+    <color name="novel_sepia_tts">#E7DCC8</color>
+    <!-- 阅读器主题:护眼绿 -->
+    <color name="novel_green_bg">#E1EEE2</color>
+    <color name="novel_green_surface">#EAF4EA</color>
+    <color name="novel_green_text">#1E3A2B</color>
+    <color name="novel_green_sub">#5D7867</color>
+    <color name="novel_green_border">#C9DDCD</color>
+    <color name="novel_green_accent">#3F7D5C</color>
+    <color name="novel_green_soft">#D2E5D6</color>
+    <color name="novel_green_hit">#D9E59A</color>
+    <color name="novel_green_hit_current">#C4D674</color>
+    <color name="novel_green_tts">#D5E7DC</color>
+    <!-- 阅读器主题:夜间 -->
+    <color name="novel_night_bg">#0E1118</color>
+    <color name="novel_night_surface">#171C26</color>
+    <color name="novel_night_text">#C7D0DE</color>
+    <color name="novel_night_sub">#8D98A8</color>
+    <color name="novel_night_border">#2A3140</color>
+    <color name="novel_night_accent">#9A8CF8</color>
+    <color name="novel_night_soft">#242A3C</color>
+    <color name="novel_night_hit">#5B4B1A</color>
+    <color name="novel_night_hit_current">#7A5E1D</color>
+    <color name="novel_night_tts">#2A2F4A</color>
 </resources>

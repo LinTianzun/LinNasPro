@@ -88,8 +88,14 @@ class NasRepository @Inject constructor(
 
     suspend fun search(q: String, limit: Int = 100) = io { client.search(q, limit) }
 
-    suspend fun media(type: String, offset: Int = 0, limit: Int = 200, lib: String? = null) =
-        io { client.media(type, offset, limit, lib) }
+    suspend fun media(type: String, offset: Int = 0, limit: Int = 200, lib: String? = null, sort: String = "") =
+        io { client.media(type, offset, limit, lib, sort) }
+
+    /** 分页拉取全部文档(小说书架 / 藏书数);失败向上抛出,最多 [max] 本。 */
+    suspend fun allDocs(max: Int = 5000, lib: String? = null) = io { client.allDocs(max, lib) }
+
+    /** 文档正文(/api/media/doc);不缓存,文档文件可能被外部编辑。 */
+    suspend fun docRead(vpath: String) = io { client.docRead(vpath) }
 
     suspend fun delete(vpath: String) = io { client.delete(vpath) }
 

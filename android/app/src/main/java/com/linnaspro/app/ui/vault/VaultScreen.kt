@@ -74,6 +74,8 @@ import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.FileFormat
 import com.linnaspro.app.VaultRoot
 import com.linnaspro.app.VaultActivity
+import com.linnaspro.app.VaultDamagedFile
+import com.linnaspro.app.VaultDupGroup
 import com.linnaspro.app.playAllInSeries
 import com.linnaspro.app.beginSeriesAddContent
 
@@ -87,6 +89,9 @@ data class VaultItem(
     /** 多根协议:该条目所属存储库名(仅合并根层展示小标签,其余为空)。 */
     val libName: String? = null,
     val up: Boolean = false,
+    /** 供本地排序使用(目录通常为 0)。 */
+    val modTime: Long = 0,
+    val size: Long = 0,
 )
 
 /**
@@ -160,6 +165,20 @@ class VaultUiState {
 
     /** 当前进入的存储库名(主根为空),库根面包屑第二级展示用。 */
     var rootName by mutableStateOf("")
+
+    /** 保险箱体检视图:0 = 关闭,1 = 重复文件,2 = 损坏文件。 */
+    var scanMode by mutableStateOf(0)
+    var scanRunning by mutableStateOf(false)
+    var scanDone by mutableStateOf(false)
+    var scanScanned by mutableStateOf(0)
+    var scanTotal by mutableStateOf(0)
+    var scanCurrent by mutableStateOf("")
+    var scanFiles by mutableStateOf(0)
+    var scanError by mutableStateOf("")
+    var dupGroups by mutableStateOf<List<VaultDupGroup>>(emptyList())
+    var damagedFiles by mutableStateOf<List<VaultDamagedFile>>(emptyList())
+    /** 目录搜索是否正在进行(服务端递归搜索)。 */
+    var searching by mutableStateOf(false)
 }
 
 /** 系列列表里的一张卡。 */
@@ -233,6 +252,10 @@ fun VaultScreen(
     onOpenRoot: (VaultRoot) -> Unit = {},
     /** 面包屑第一级「保险箱」:从库根回到存储库总览。 */
     onOverview: () -> Unit = {},
+    onSearchQuery: (String) -> Unit = {},
+    onOpenScan: (Int) -> Unit = {},
+    onCloseScan: () -> Unit = {},
+    onScanDedupe: (List<String>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLinNasColors.current
@@ -271,6 +294,7 @@ fun VaultScreen(
             canSelectSeries = unlocked && ui.seriesMode == 2 && ui.seriesDrill.isBlank(),
             seriesSelecting = ui.seriesSelecting,
             onToggleSeriesSelect = onSeriesToggleSelecting,
+            onOpenScan = onOpenScan,
         )
         if (unlocked && !inSeries) {
             if (ui.overview) {
@@ -302,6 +326,14 @@ fun VaultScreen(
         // 锁定后整体让位给解锁面板:系列视图只存在于解锁状态,不能残留顶栏标题与按钮。
         if (!unlocked) {
             LockedPanel(onUnlock = onUnlock, modifier = Modifier.weight(1f))
+        } else if (ui.scanMode != 0) {
+            VaultScanPanel(
+                ui = ui,
+                onClose = onCloseScan,
+                onRescan = { onOpenScan(ui.scanMode) },
+                onDedupe = onScanDedupe,
+                modifier = Modifier.weight(1f),
+            )
         } else if (ui.seriesMode == 1) {
             Column(Modifier.weight(1f)) {
                 // 对齐「我的合集」:计数副标题 + 「新建系列」pill,搜索与切换由 VaultSeriesToolbar 承担。
@@ -374,8 +406,33 @@ fun VaultScreen(
                 modifier = Modifier.weight(1f),
             )
         } else {
+            var vaultQuery by rememberSaveable(path) { mutableStateOf("") }
+            var sortKeyName by rememberSaveable { mutableStateOf(vaultSortLoad().key.name) }
+            var sortDesc by rememberSaveable { mutableStateOf(vaultSortLoad().desc) }
+            val vaultSort = remember(sortKeyName, sortDesc) {
+                VaultSortState(
+                    VaultSortKey.entries.firstOrNull { it.name == sortKeyName } ?: VaultSortKey.NAME,
+                    sortDesc,
+                )
+            }
+            val shownItems = remember(ui.items, vaultQuery, vaultSort) {
+                applyVaultListTools(ui.items, vaultQuery, vaultSort)
+            }
             Column(Modifier.weight(1f)) {
                 if (path.isBlank()) VaultHeroHeader(count = ui.items.size)
+                VaultListToolbar(
+                    query = vaultQuery,
+                    onQueryChange = {
+                        vaultQuery = it
+                        onSearchQuery(it)
+                    },
+                    sort = vaultSort,
+                    onSortChange = {
+                        sortKeyName = it.key.name
+                        sortDesc = it.desc
+                    },
+                    shownCount = shownItems.count { !it.up },
+                )
                 // 面包屑在顶栏下方统一渲染(见上),这里不再重复。
                 if (ui.hint.isNotBlank()) {
                     Text(
@@ -389,16 +446,19 @@ fun VaultScreen(
                     LazyColumn(Modifier.fillMaxSize()) {
                         if (ui.items.isEmpty() && ui.empty) {
                             item { EmptyPanel(Modifier.fillParentMaxHeight(0.8f)) }
-                        }
-                        items(ui.items, key = { it.rel }) { item ->
-                            VaultRow(
-                                item = item,
-                                selected = item.rel in ui.selection,
-                                onOpen = { onOpen(item) },
-                                onLongPress = { onToggle(item) },
-                                onMore = { onMore(item) },
-                                onToggle = { onToggle(item) },
-                            )
+                        } else {
+                            // 搜索无结果的提示由上方 VaultListToolbar 统一显示(不会因「..」行顶掉);
+                            // 这里只负责保留「.. 返回上级」并渲染命中条目,避免同一句提示出现两次。
+                            items(shownItems, key = { it.rel }) { item ->
+                                VaultRow(
+                                    item = item,
+                                    selected = item.rel in ui.selection,
+                                    onOpen = { onOpen(item) },
+                                    onLongPress = { onToggle(item) },
+                                    onMore = { onMore(item) },
+                                    onToggle = { onToggle(item) },
+                                )
+                            }
                         }
                     }
                 }
