@@ -1,101 +1,325 @@
-<img src="docs/brand/linNasPro-logo-256.png" width="112" align="right" alt="LinNasPro 图标" />
+<p align="center">
+  <img src="docs/brand/linNasPro-logo-256.png" width="112" alt="LinNasPro 图标" />
+</p>
 
-# LinNasPro
+<h1 align="center">LinNasPro</h1>
 
-局域网内的「本地云盘 / NAS」方案：一台 Windows PC 挂载外置硬盘跑服务端，手机在家连同一 WiFi 即可像云盘一样上传、浏览、下载，并在线播放视频。全程局域网直连；可选通过 Tailscale 远程访问，不需要公网 IP 或端口映射。
+<p align="center">
+  <b>把家庭影音室、书房和保险柜，收进你自己的局域网。</b>
+</p>
 
-> **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**——在保留原版「局域网本地云盘 + 单 exe 服务端 + Android 客户端」核心能力的基础上，服务端持续完善（增量索引 / 存储分析 / 安全与分享增强等），Web 管理端重写为 Vue 3 版本，Android 端渐进式现代化（分层 + 状态机 + Jetpack Compose 试点）。仓库历史保留原版提交，原版仓库地址见上。
+<p align="center">
+  <img src="https://img.shields.io/badge/服务端-Windows%20·%20Go%20单 exe-1f6feb?style=flat-square" alt="服务端" />
+  <img src="https://img.shields.io/badge/Web-Vue%203%20·%20Vite%20·%20TypeScript-42b883?style=flat-square" alt="Web" />
+  <img src="https://img.shields.io/badge/Android-Kotlin%20·%20Media3%20·%20Compose-3ddc84?style=flat-square" alt="Android" />
+  <img src="https://img.shields.io/badge/数据-只存在你自己的硬盘-0ea5e9?style=flat-square" alt="本地数据" />
+</p>
 
-> 当前组件版本：Windows 服务端 **2.0.69**；Android 客户端 **2.4.150**（`versionCode` 361）；Web 管理端 **2.5.128**（Vue 3 + Vite + TS 重构版,已切换为内嵌 UI）。组件独立演进，版本号不要求一致。发布说明见 [RELEASING.md](RELEASING.md)。
+<p align="center">
+  <a href="https://github.com/LinTianzun/LinNasPro/releases/latest"><b>下载最新 Release</b></a>
+  ·
+  <a href="docs/ARCHITECTURE.md">架构说明</a>
+  ·
+  <a href="CHANGELOG.md">更新日志</a>
+  ·
+  <a href="PLAN.md">路线图</a>
+</p>
 
-## 组成
+---
 
-| 模块 | 技术栈 | 说明 |
+LinNasPro 是一套**局域网内的本地云盘 / NAS**：找一台常开的 Windows PC，挂上硬盘，跑起一个双击即用的单文件服务端；手机、平板和电脑浏览器连上同一个 WiFi，就能像用云盘一样上传、浏览、下载、在线看视频、听音乐、读小说与文档。
+
+它不替你租服务器，也不把你的照片交给第三方云。**文件在硬盘里，索引在 SQLite 里，访问就在局域网里**；需要出门访问时，可选通过 Tailscale 回家，不需要公网 IP，也不需要端口映射。
+
+> **项目渊源**：LinNasPro 是 [LinNAS](https://github.com/LinTianzun/LinNAS) 的**重构完善版本**。在保留原版「局域网本地云盘 + 单 exe 服务端 + Android 客户端」核心能力的基础上，服务端持续增强（增量索引、存储分析、安全与分享、文档解析等），Web 管理端用 Vue 3 完整重写，Android 端渐进式现代化（分层、状态机、Jetpack Compose 试点、书架/阅读器/播放器精修）。仓库保留了原版的历史提交。
+
+## 目录
+
+- [一眼看懂](#一眼看懂)
+- [界面速览](#界面速览)
+- [功能地图](#功能地图)
+- [技术架构](#技术架构)
+- [快速开始](#快速开始)
+- [部署与安全边界](#部署与安全边界)
+- [当前版本](#当前版本)
+- [开发与测试](#开发与测试)
+- [文档地图](#文档地图)
+- [品牌与图标](#品牌与图标)
+
+## 一眼看懂
+
+| 你想要的 | LinNasPro 给你的 |
+|---|---|
+| 手机照片自动回家 | Android 相册增量备份（WorkManager），按目录偏好持久化 |
+| 电脑上的电影在手机上看 | 局域网直连 + Range 流式播放 + 字幕 / 倍速 / 画中画 / 浮窗 / 跨设备续播 |
+| 老格式视频也能播 | ffmpeg 按需转码、硬件编码探测、seek 缓存，AVI / RMVB / FLV 不必先手工转换 |
+| 安静的阅读空间 | TXT / Markdown / EPUB 阅读器：卷章目录、书签、书单、听书、自动滚动；Android 还有独立小说书架 |
+| 重要文件单独上锁 | AES-256-GCM 隐私保险箱，静态加密；与普通存储库隔离 |
+| 知道硬盘都装了什么 | 容量趋势、磁盘健康、大文件、重复文件、巡检、清理建议、自动整理 |
+| 不怕误删 / 误操作 | 回收站按天自动清理；破坏性操作需人工确认；操作日志可检索、可导出 CSV |
+| 人和设备之间传点东西 | 对话空间：文字、图片、音视频附件、引用回复、搜索、SSE 实时推送 |
+| 换一台设备接着来 | 播放进度、阅读进度、书签、书单跨设备同步 |
+
+## 界面速览
+
+> 以下截图来自一个**隔离运行的演示实例**：全部文件、书名、歌曲名、照片与活动记录均为脚本生成的**虚构数据**，不包含任何真实用户数据。
+
+<p align="center">
+  <img src="docs/screenshots/readme/overview.png" alt="总览仪表盘" width="100%" />
+  <br /><sub><b>总览</b> · 运行状态、存储摘要、索引与最近活动，一屏掌握这台 NAS 的呼吸</sub>
+</p>
+
+**文件与媒体**：多存储库统一虚拟路径，列表 / 网格 / 详情面板，拖拽与分块上传；媒体库按文件夹分组，海报式卡片直达播放。
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/readme/browse.png" alt="文件浏览" /><br /><sub><b>我的文件</b> · 存储库、类型与容量一目了然</sub></td>
+    <td width="50%"><img src="docs/screenshots/readme/browse-files.png" alt="目录浏览" /><br /><sub><b>目录浏览</b> · 面包屑、筛选胶囊、排序与详情栏</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/readme/media.png" alt="媒体库" /><br /><sub><b>媒体库</b> · 视频海报墙，按目录分组与收起</sub></td>
+    <td><img src="docs/screenshots/readme/image-viewer.png" alt="图片查看器" /><br /><sub><b>图片查看</b> · 大图画布、缩放旋转、同批胶片条与信息面板</sub></td>
+  </tr>
+</table>
+
+**播放与阅读**：全高视频播放页，传输控制、进度拖拽、倍速、清晰度、滤镜与播放列表在同一条工作流里；文档阅读器支持竖屏滚动 / 小说模式 / 分页，带卷章目录、书签、书单与听书。
+
+<p align="center">
+  <img src="docs/screenshots/readme/player.png" alt="视频播放器" width="100%" />
+  <br /><sub><b>视频播放</b> · 全高舞台 + 单行控制条 + 队列侧栏，支持续播与字幕</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/readme/media-doc.png" alt="媒体库文档" /><br /><sub><b>文档库</b> · 文档卡片、类型筛选与「小说阅读空间」入口</sub></td>
+    <td width="50%"><img src="docs/screenshots/readme/reader.png" alt="文档阅读器" /><br /><sub><b>阅读器</b> · 卷章目录、搜索 / 倒序、外观调节、听书与书单</sub></td>
+  </tr>
+</table>
+
+**音乐、搜索、存储与主题**：唱片式音乐播放器、文件名 / 正文双通道搜索、实时存储驾驶舱，以及全项目统一的十套主题。
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/readme/music.png" alt="音乐播放器" /><br /><sub><b>音乐</b> · 唱片封面、进度 / 音量、循环与睡眠定时</sub></td>
+    <td width="50%"><img src="docs/screenshots/readme/search.png" alt="全局搜索" /><br /><sub><b>全局搜索</b> · 文件名命中与正文高亮片段并排呈现</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/readme/storage.png" alt="存储空间" /><br /><sub><b>存储空间</b> · 实时驾驶舱、趋势、大文件、重复与巡检</sub></td>
+    <td><img src="docs/screenshots/readme/settings-theme.png" alt="主题设置" /><br /><sub><b>十套主题</b> · 墨蓝 / 墨绿 / 琥珀 / 玫紫 / 深湖 + 青瓷 / 云白 / 暖沙 / 丁香 / 桃粉</sub></td>
+  </tr>
+</table>
+
+## 功能地图
+
+### 文件与传输
+
+- **虚拟路径与多存储库**：所有文件访问统一走 `/libN/...`，经服务端 `Resolve` 校验防目录穿越；目录可设为只读、可排除、可标记「不在媒体库展示」（仍可浏览与搜索）。
+- **分块上传 + 断点续传**：16 MiB 分片，失败只重传该块并按服务端已收偏移续传；同账号同目录同名同大小的活跃会话复用 `.part`，避免产生「名字 (1)」。
+- **浏览器工作流**：多选、拖拽上传、Ctrl / Shift 连选、列表 / 网格切换、目录深链与 hash 路由、面包屑、详情面板、键盘快捷键（`/` 聚焦搜索、`Ctrl K` 全局搜索等）。
+- **ZIP / 归档**：多选或整个文件夹服务端流式打包；支持 ZIP 预览与安全解压、TAR / GZIP 解压。
+- **回收站**：删除先入回收站，保留天数可设（0 = 长期保留）；恢复 / 永久删除都在受控流程里。
+
+### 媒体与播放
+
+- **媒体库**：视频 / 图片 / 音乐 / 文档统一索引，文件夹分组、排列密度自适应、重复照片扫描；`MediaHide` 只影响媒体库展示，不影响文件访问。
+- **视频播放**：Range `206 Partial Content`；Web 端全高播放页、字幕、倍速、画中画、浮窗、可拖动进度预览、循环 / 上一首 / 下一首、音量、清晰度与 CSS 滤镜；Android 端 B 站式播放器（手势、选集抽屉、睡眠定时、错误兜底、按 Home 进 PiP）。
+- **按需转码**：ffmpeg 硬编探测 + 参数化档位 + v3/v4 缓存 key 隔离 + seek 缓存；非 admin 看到的档位信息会脱敏。
+- **图片查看**：缩放 / 旋转 / 棋盘格透明底 / 原图、同批胶片条、信息面板；Web 与 Android 都支持站内看图。
+- **音乐**：唱片式封面、播放列表、歌单与收藏、三态循环、睡眠定时、迷你播放器；支持读取音频内嵌封面。
+
+### 文档与小说
+
+- **文档阅读**：TXT / Markdown / EPUB（含内嵌图片）以及 PDF / Office 文档正文抽取；竖屏滚动、小说模式、分页三种阅读方式；字号、行距、段距、衬线、底色、版心可调。
+- **目录与检索**：卷名 / 章节智能解析，兼容中文数字与阿拉伯数字、卷名独立成行、卷名与章节名同行、卷末标记；目录支持搜索、正序 / 倒序，点击按索引跳转高亮。
+- **书签与书单**：多书签、书单分组、导出 / 导入；书签、书单与阅读进度通过服务端跨设备同步。
+- **听书与自动滚动**：Web 用浏览器 `speechSynthesis`，Android 用系统 TTS；语速预设、定时关闭、自动跟随。
+- **Android 小说阅读空间**：从媒体库文档入口进入独立书架，书架与入口卡跟随项目十套主题；阅读器内部四套样式只作用于打开书籍后的阅读界面；书架支持搜索、筛选、书单与续读卡片。
+- **大文档优化**：Web 端分章分页索引进 Worker，Android 缓存章节分页结果；低置信度目录解析保留人工修正空间。
+- **文档格式导入扩展**：EPUB 内嵌图片可显示，TXT / MD / EPUB 之外常见格式走内容抽取兜底。
+
+### 安全与隐私
+
+- **多用户与角色**：`admin / user / viewer` 权限模型，写接口在统一路由表鉴权；默认 `admin/admin` 首次登录强制改密。
+- **登录保护**：连续失败锁定、限流、登录闲置锁定（默认 7 天）、活跃会话查看与吊销、Token 走 `X-Token` 头且不进 URL / 日志。
+- **隐私保险箱**：AES-256-GCM 静态加密，独立挂载与访问控制；支持站内播放 / 看图、批量上传、目录导入、重复与损坏扫描。
+- **分享**：可设密码、有效期与访问次数；二维码按分享 ID 生成，链接不写入访问日志；品牌头与封面可编辑，带每日访问统计与批量撤销。
+- **设备与审计**：设备改名 / 禁用 / 踢下线，操作日志筛选、搜索、排序与 CSV 导出；日志按大小轮转，敏感值不落盘。
+- **自动异地备份**：按间隔把应用状态打包为可选 AES-256-GCM 加密归档，写到本机 / 外置盘 / SMB，保留轮换与失败告警；支持恢复演练与离线恢复。
+
+### 连接与生活化能力
+
+- **局域网发现与配对**：mDNS 广播 + 配对二维码 + Android 扫码；局域网内无需手输 IP。
+- **对话空间**：独立 `space.db`，支持单聊 / 群聊 / 设备互通、附件直落存储库、消息搜索与定位、引用回复、失败重试、SSE 实时推送、按设备未读、配额与保留策略清理；包含在备份恢复范围内。
+- **存储空间驾驶舱**：容量趋势、磁盘健康、空间告警、大文件 Top N、重复文件候选（人工确认后进回收站）、巡检、清理建议、自动整理。
+- **网络唤醒（WoL）**：记录主机 MAC，一键发唤醒包。
+- **WebDAV**：按存储库挂载，权限继承现有账号与存储库设置。
+- **手机连接与上传收集箱**：未安装 App 也能通过收集箱向指定目录投文件；远程访问页可查看 Tailscale 状态与引导。
+- **十套主题**：5 套深色 + 5 套浅色，token 与 Android 端同源（`web/src/styles/tokens.css` ← `design/tokens.json` → `colors.xml`），切换即时生效，跟随系统。
+
+## 技术架构
+
+```mermaid
+flowchart LR
+  subgraph Clients["客户端"]
+    A["Android App<br/>Kotlin · Media3 · Compose"]
+    W["Web 管理端<br/>Vue 3 · Vite · TypeScript"]
+    D["WebDAV / 浏览器 / 分享页"]
+  end
+
+  subgraph Server["Windows 服务端 · Go 单 exe"]
+    API["HTTP API<br/>X-Token 鉴权 · 路由权限表"]
+    IDX[("SQLite 索引<br/>WAL · FTS5 · 增量对账")]
+    FS["存储库 /lib1 · /lib2 …<br/>虚拟路径 Resolve 防穿越"]
+    VAULT[("隐私保险箱<br/>AES-256-GCM")]
+    MEDIA["媒体能力<br/>缩略图 · 转码 · 文档解析"]
+    SPACE[("对话空间<br/>space.db + 附件")]
+  end
+
+  A --> API
+  W --> API
+  D --> API
+  API --> IDX
+  API --> FS
+  API --> VAULT
+  API --> SPACE
+  API --> MEDIA
+  MEDIA --> FS
+  IDX --> FS
+```
+
+| 模块 | 技术栈 | 职责 |
 |---|---|---|
-| PC 服务端 | Go（标准库 `net/http`，单文件 exe，Web UI 嵌入） | 文件 API、WebDAV、Range 流式播放、16MB 分块上传、SQLite 媒体索引（增量更新 + 定时自动对账）、文件名/文件夹/正文 FTS5 搜索、ffmpeg 按需转码（硬编探测 + seek 缓存）、存储空间分析（趋势 / 磁盘健康 / 大文件 / 重复 / 巡检 / 自动整理）、合集、媒体库排除、AES-256-GCM 隐私保险箱、多用户与登录防爆破、设备管理、活跃会话、分享、音乐、Zip 打包与预览解压、对话空间、网络唤醒（WoL）、Tailscale 等 |
-| Android 客户端 | Kotlin 原生 + Media3/ExoPlayer + OkHttp | 局域网自动发现、浏览/上传/下载、内置播放器（PiP/选集/兜底）、离线缓存（多段下载）、统一传输中心、相册自动备份、保险箱、合集、设备管理、告警中心、存储分析、正文搜索、对话空间、多用户、生物识别、版本检查 |
-| Web 管理端 | Vue 3 + Vite + TypeScript（源码 `web/`,构建产物经 `//go:embed` 内嵌 exe） | 全部视图:总览仪表盘、文件浏览（多选/拖拽/分块上传/Zip 与解压）、媒体库与合集、视频播放器（续播/字幕/倍速/PiP/浮窗）、音乐页、全局搜索（文件名/文件夹/正文）、回收站、保险箱、分享、存储空间七页签、设备、远程访问、手机连接、操作日志、设置、用户/会话管理、对话空间;六主题与 Android 端同源 |
-
-## 目录结构
-
-```
-android/    Android 客户端（Kotlin，Gradle 工程）
-server/     Go 服务端与 Web UI
-web/        Web 管理端（Vue 3 + Vite + TypeScript，已切换为内嵌 UI）
-docs/       截图与文档
-shots/      各版本界面预览截图
-release/    各版本 APK 与版本化服务端构建产物
-PLAN.md     方案与里程碑
-CHANGELOG.md 版本变更日志
-AGENTS.md   AI / 协作开发约定（构建、测试、规范）
-docs/ARCHITECTURE.md 架构说明
-docs/COEXISTENCE.md 与上游 LinNAS 共存规范（端口 / 发现标识 / 数据目录 / 图标）
-docs/FEATURE_ROADMAP.md 后续功能方向与对话空间构想
-RELEASING.md Windows 构建、校验与发布流程
-DATA_BACKUP.md 应用数据备份与恢复
-ANDROID_TESTING.md Android 测试与真机验收
-```
-
-## 核心特性
-
-- **Range 流式播放**：`206 Partial Content`，拖动进度条、按需转码（AVI/RMVB/FLV 等老格式走 ffmpeg 边转边发）
-- **分块上传 + 断点续传**：16MB 分块，失败只重传该块，按服务端偏移校验、完成前核对声明大小
-- **媒体库**：SQLite 索引（文件增删改后**增量更新**，并按可配置间隔**自动对账**发现资源管理器等外部改动）、全局搜索、缩略图（ffmpeg 抽帧）
-- **存储空间分析**：库占用概览、大文件 Top N、重复文件候选（按大小分组 + 抽样哈希判定，**人工确认后**才移入回收站）
-- **媒体库排除**：存储库内的文件/文件夹可标记「不在媒体库展示」，不影响文件浏览、搜索与访问
-- **局域网发现**：mDNS 广播 + 配对二维码，无需手输 IP
-- **多用户与角色权限 / 登录防爆破（连续失败锁定）/ 活跃会话查看与吊销 / 操作日志 / 可设密码和有效期的分享链接**
-- **隐私保险箱（AES-256-GCM 静态加密）/ 回收站（可设保留天数自动清理）/ 存储库排除目录 / 设备管理**
-- **在线音乐播放器**：渐变唱片界面、播放列表、进度拖动、自动连播
-- **文件夹 Zip 打包下载**：多选或整个文件夹服务端流式打包
-- **网络唤醒（Wake-on-LAN）**：记录主机 MAC，一键发送唤醒包
-- **相册自动备份**（Android，WorkManager 增量备份）
-- **自动异地备份**：按间隔把应用状态打包为可选 AES-256-GCM 加密的单个归档，写入本机 / 外置盘或 SMB 共享，按份数自动轮换；失败进告警中心，支持恢复演练与离线恢复命令
-- **可选远程访问**：通过 Tailscale，不开放公网端口
-- **WebDAV**：按存储库挂载，可供兼容客户端访问；权限继承现有账号与存储库设置
+| **PC 服务端** | Go（标准库 `net/http`，单文件 exe，Web UI 通过 `//go:embed` 内嵌） | 文件 API、WebDAV、Range 流式播放、分块上传、SQLite 索引与 FTS5、媒体转码、文档解析、存储分析、保险箱、用户与分享、对话空间、WoL、备份 |
+| **Android 客户端** | Kotlin + Media3 / ExoPlayer + OkHttp + Jetpack Compose（渐进迁移） | 自动发现与扫码配对、浏览 / 上传 / 下载、统一传输中心、离线缓存、相册备份、保险箱、小说书架与阅读器、播放器、搜索、对话空间、十套主题 |
+| **Web 管理端** | Vue 3 + Vite + TypeScript，构建产物输出到 `server/ui/dist` 后内嵌 exe | 全部管理视图、媒体库、播放器、文档 / 小说阅读器、书单管理、搜索、存储驾驶舱、设置、十套主题 |
 
 ## 快速开始
 
-**服务端（Windows）**
+### 1. 直接用发布包（推荐）
 
-```bat
+到 [Releases](https://github.com/LinTianzun/LinNasPro/releases/latest) 下载：
+
+- Windows 服务端：`linNasPro-server-<版本>-windows-amd64.exe`（另附 `.sha256`）
+- Android 客户端：`linNasPro-<版本>-release.apk`（另有 `android-version.json` 供 App 内检查更新）
+
+双击服务端 exe（或运行 `server/启动LinNasPro.bat`），浏览器会自动打开管理端；默认端口 **52780**。首次登录用 `admin / admin`，按向导立即修改密码并选择要共享的文件夹。服务端日志写入数据目录的 `linnas.log`（10 MB 轮转，保留 3 个备份）。
+
+> 运行期数据默认在 `server/linnaspro-data/`（含 `config.json`、`users.json`、`shares.json`、`audit.log`、`index.db`、`thumbs/` 等）；可用 `LINNASPRO_DATA` 覆盖。
+
+### 2. 从源码构建
+
+**服务端（Windows，Go 1.27）**
+
+```powershell
 cd server
-go build -o linNasPro-server.exe .
-.\linNasPro-server.exe
+go test ./...
+go vet ./...
+go build -trimpath -ldflags "-s -w -H windowsgui" -o linNasPro-server.exe .
+..\scripts\check-exe-subsystem.ps1 .\linNasPro-server.exe   # 从 server/ 目录校验 PE 子系统（2=GUI）
 ```
 
-也可直接用 `server/启动LinNasPro.bat` 一键启动并自动打开浏览器（默认端口 52780）。详见 `server/README.md`。
+`-H windowsgui` 让 exe 走 GUI 子系统，双击/托盘启动不再弹黑框；开发时要看控制台可改用普通 `go build`，或给 release 版加 `-console`（等价 `LINNAS_CONSOLE=1`）。改过 `server/assets/linNasPro.ico` 后必须先运行 `go run ./tools/genrsrc` 重新生成 `rsrc_windows_amd64.syso` 再构建。
 
-**Android**
+**Web 管理端（Node ≥ 18）**
 
-用 Android Studio / Gradle 打开 `android/` 构建 `app`，或直接安装 `release/` 下的 APK。详见 `android/README.md`。
+```powershell
+cd web
+npm install
+npm run dev          # 开发：/api 代理到运行中的服务端（默认 52780）
+npm run test         # Vitest 单测
+npm run build        # vue-tsc 类型检查 + 构建到 web/dist
+npm run build:embed  # 构建 Vue UI 并输出到 server/ui/dist 供 go:embed
+```
+
+改 `web/` 后要重新 `npm run build:embed` → `go build` 才会进入 exe。
+
+**Android（JDK 17+，Gradle Wrapper 8.7）**
+
+```powershell
+cd android
+.\gradlew.bat --no-daemon :app:testDebugUnitTest :app:assembleDebug
+.\gradlew.bat --no-daemon :app:connectedDebugAndroidTest   # 需要设备或模拟器
+```
+
+也可以直接用 Android Studio 打开 `android/` 构建 `app`，或安装 `release/` 下的 APK。
+
+### 3. 发布新版本
+
+```powershell
+# 服务端 / Web：先 build:embed，再打带版本号 exe 与 SHA256
+cd web; npm run build:embed; cd ..
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -ServerOnly
+
+# Android：递增 versionCode 后打包 release APK 并写 android-version.json
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -AndroidOnly
+```
+
+Android 每次更新都必须递增 `versionCode`，否则 App 内「检查更新」发现不了新版本；`GET /api/app/version` 只读取 `release/` 下的产物和版本清单。
 
 ## 部署与安全边界
 
 LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `usesCleartextTraffic` 也是为同一 WiFi 直连），账号密码、会话 Token 与文件内容在传输中不加密。
 
-- **仅在可信局域网或 Tailscale 私有网络中使用**；不要把 HTTP 端口直接映射 / 转发到公网。
-- 如需公网访问，请在服务端前加 **HTTPS 反向代理**（Nginx / Caddy 等），保留 `X-Token` 鉴权与角色权限；不要把服务端本身当成 TLS 终点。
+- **只在可信局域网或 Tailscale 私有网络中使用**；不要把 HTTP 端口映射或转发到公网。
+- 如需公网访问，请在服务端前加 **HTTPS 反向代理**（Nginx / Caddy 等），保留 `X-Token` 鉴权与角色权限；不要把服务端本身当 TLS 终点。
 - 不要通过关闭客户端证书校验来解决 HTTPS 问题。
-- 首次登录后立即修改默认 `admin/admin` 密码；Web 端已提示 `mustChangePassword`，Android 请同样尽快改密。
-- Web 管理端的 HTML 文档已下发 CSP（`script-src 'self'` 等），但它不能替代网络层防护。
+- 首次登录后立即修改默认 `admin/admin` 密码；Android 端也请尽快改密。
+- Web 管理端已下发 CSP（`script-src 'self'` 等），但它不能替代网络层防护。
+- 与上游 LinNAS 同机 / 同网段共存时，端口、mDNS 类型、发现魔数、数据目录、托盘与图标都不得重名（见 [docs/COEXISTENCE.md](docs/COEXISTENCE.md)）。
 
-## 当前状态
+## 当前版本
 
-- **Web 管理端 2.5.75（Vue 3 重构版，已切换）**：全部视图交付并与旧版功能对齐——文件浏览（多选/拖拽/分块上传/16 MiB 分片/Zip 打包与预览解压）、媒体库与合集、视频播放器（断点续播/字幕/倍速/画中画/可拖动浮窗/键盘快捷键）、音乐页（收藏/三态循环/睡眠定时/迷你播放器）、全局搜索（文件名/文件夹/正文高亮，Ctrl+K）、回收站、隐私保险箱（站内播放/看图）、分享管理、总览仪表盘、存储空间七页签、设备、远程访问、手机连接、操作日志、系统设置（含用户管理、异地备份）、活跃会话与对话空间（SSE 实时推送、消息搜索与定位、引用回复、失败重试、音视频附件站内播放、文件浏览分享到对话空间、按设备已读、入口未读角标、占用统计、保留策略与确认清理）；搜索支持名称 / 时间 / 大小排序、最近搜索与「仅 PDF」；存储空间支持类型下钻、预计写满、建议操作与库健康。1.2–1.8.0 追加：FTS5 全文搜索、键盘快捷键与 Ctrl/Shift 多选、设备改名/禁止/踢下线、合集与跨库挑选、存储空间与传输页完善、对话空间、ZIP 预览与安全解压、登录闲置锁定默认 7 天。hash 路由、`X-Token` 头鉴权、六主题 token 与 Android DESIGN.md 同源、自研组件库；P5 切换与 CI `web-build`（Vitest + vue-tsc + Vite）均已就绪，构建产物输出到 `server/ui/dist`。后续重构规划见 [docs/WEB_MODERNIZATION_PLAN.md](docs/WEB_MODERNIZATION_PLAN.md)。
-- **Windows 服务端 2.0.14**：文件管理、媒体索引（增量更新 + 定时自动对账外部改动）、播放/转码（硬件编码探测 + 转码缓存上限）、多用户与登录防爆破、活跃会话管理、分享（次数上限/单次/批量撤销/访问统计）、Tailscale 远程访问、WebDAV、在线音乐播放器、Zip 打包与预览解压、网络唤醒（WoL）、回收站按天自动清理、媒体库排除；**总览仪表盘与侧栏分组**；**存储空间分析**（容量趋势 / 磁盘健康 / 空间告警 / 大文件 / 重复文件 / 校验巡检 / 自动整理）；**文件名、文件夹、正文与 FTS5 全文搜索**（含 PDF 正文索引与结果排序）；**合集**（跨库挑选、按账号隔离）；**跨设备播放进度**；**设备归并与设备管理**（改名 / 禁止 / 踢下线）；**对话空间**（独立 `space.db`，文字与附件，按 `seq` 游标同步，按账号 / 设备已读与未读统计，配额 / 单文件上限 / 保留期及账号内清理，数据库与附件纳入备份恢复，支持消息搜索、引用回复、SSE 实时推送与存储库文件链接分享）；**自动异地备份**（定时快照应用状态，可选 AES-256-GCM 加密，写到本机 / 外置盘或 SMB 共享，保留轮换、失败告警、恢复演练与离线恢复命令）；**阶段 A–D 加固**（AES-256-GCM 保险箱、优雅关闭、日志轮转、请求 ID、路由表鉴权校验、上传 16 MiB 分块与 `.part` 句柄常驻、多段下载、WAL checkpoint）；**视频画质增强（2.0 门面）**：统一清晰度档位（`profiles.json` 可配、admin 管理、非 admin 脱敏）、Web/Android 手动切档（保进度）、Web CSS 滤镜本地预览（不落盘）、转码参数化 + v3/v4 缓存 key 隔离、传统锐化。品牌 LinNasPro 自 1.8.6 起，数据目录与协议常量保持零迁移。
-- **Android 2.4.102**：文件/媒体/传输/设置、扫码配对、离线缓存（多段下载）、相册备份、保险箱（AES 容器、长按多选、目录导入、下载存系统下载目录）、回收站、分享与多用户登录、操作日志；统一传输中心（下载/ZIP 暂停续传·重试·取消，速度独立显示）、文件长按批量选择与移入保险箱、生物识别、版本检查、收藏/最近/搜索历史与筛选、B 站式播放器（选集抽屉/手势/倍速/字幕/睡眠定时/画中画/错误兜底）、媒体库按文件夹分组、合集、设备管理、告警中心、存储分析只读页、正文搜索、对话空间（SSE 实时推送、消息搜索与定位、引用回复、失败重试、音视频附件站内播放、文件分享到对话空间、15 分钟后台 / 锁屏通知、系统分享面板接入、按设备已读、设置入口未读角标、用量 / 策略查看与确认清理）；十套主题（5 深 + 5 浅，播放页深色纯黑 / 浅色皮肤）。1.8.17–1.8.34 追加：服务端版本清单使 App 内检查更新可用、包名 `com.linnaspro.app`、播放进度跨设备同步、release 签名与 CI 发布、传输并行与 16 MiB 分片、上传限速开关（默认不限速）、备份目录偏好持久化、设备去重与在线状态、保险箱后台导入/导出任务进度、进程重启后上传续传。当前进行**渐进式现代化**：Phase A 状态机与 Phase B Compose 主题映射已落地（A3b 仍在拆分文件/设置 Tab）。
-- **仍未实现**：国际化（i18n）及对话空间后续演进（多人会话、安全审计、iOS / 公网访问），见 [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md)。**已交付**（此前曾列本项、现已完成）：上传收集箱、通知与首次启动向导、TAR/GZIP 解压、对话空间 MVP 与 P0（备份恢复、按设备未读、配额 / 保留期 / 清理）、P1（消息搜索、引用回复、失败重试、SSE 推送、音视频站内播放）及文件分享 / Android 后台通知；ZIP 预览与安全解压、对话空间功能细节见上文三端状态。优先级与验收见 [docs/ROADMAP_BACKLOG.md](docs/ROADMAP_BACKLOG.md)。
+| 组件 | 当前版本 | 版本号位置 |
+|---|---|---|
+| Windows 服务端 | **2.0.69** | `server/config.go` 的 `const Version` |
+| Android 客户端 | **2.4.150**（`versionCode` 361） | `android/app/build.gradle.kts` |
+| Web 管理端 | **2.5.128** | `web/package.json` 的 `version` |
 
-详细历史与路线图见 [PLAN.md](PLAN.md)；变更日志见 [CHANGELOG.md](CHANGELOG.md)；架构说明见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；**与上游 LinNAS 的共存规范（端口 / 发现标识 / 数据目录 / 图标）见 [docs/COEXISTENCE.md](docs/COEXISTENCE.md)**；开发约定见 [AGENTS.md](AGENTS.md)；构建发布见 [RELEASING.md](RELEASING.md)；应用数据备份与恢复见 [DATA_BACKUP.md](DATA_BACKUP.md)；Android 自动化测试与真机验收见 [ANDROID_TESTING.md](ANDROID_TESTING.md)。
-后续功能候选与“对话空间”构想见 [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md)。
+三个组件独立演进，版本号互不推算。最近一轮（2.0.69 / 2.5.128 / 2.4.150）的主要变化：
+
+- **文档与小说**：Web 完整书单管理、导入导出；服务端 EPUB 内嵌图片展示；Android 书单导出与阅读器细节对齐。
+- **小说阅读体验**：Web 与 Android 目录搜索、正序 / 倒序切换；外观四选项能力扩展；听书语速预设、定时关闭与自动跟随。
+- **视频与播放器**：Web 视频播放界面布局、控制条与操作手感精修；Android 播放器保持独立视觉。
+- **主题与无障碍**：Android 小说入口卡与书架跟随项目十套主题；Web / Android 浅色主题对比度审计与基线截图。
+- **工程与质量**：Android `lint-baseline.xml` 告警分批清理（`UnusedResources` / `PluralsCandidate`）；Web e2e 与 Android 单测守卫同步补齐。
+
+完整历史见 [CHANGELOG.md](CHANGELOG.md) 与 [PLAN.md](PLAN.md)。
+
+## 开发与测试
+
+仓库有一批扫描源码文本与结构护栏的测试，改代码前先了解它们挡什么（详见 [AGENTS.md](AGENTS.md)）：
+
+- **服务端**：`go test ./...` + `go vet ./...`；索引、上传、鉴权、保险箱、文档解析均有对应 `*_test.go`；`platform_guard_test.go` 保证 Windows 专有符号留在平台文件里。
+- **Web**：`npm run test`（Vitest）覆盖格式化、上传协议、阅读器分页、书签同步等纯逻辑；`npx playwright test` 用 `page.route()` mock 全部 `/api/*`，不需要真实后端；`web/e2e/performance.spec.ts` 守住长列表帧率、横向溢出与主题对比度。
+- **Android**：`:app:testDebugUnitTest`、`:app:lintDebug`、`:app:verifyRoborazziDebug`；Roborazzi 截图基线按 OS 分目录（Windows `snapshots/`，Linux CI `snapshots-linux/`）；多个 `*SplitGuardTest` 防止拆出去的大文件逻辑被回抄。
+- **文档与版本**：面向用户的改动同步写 [CHANGELOG.md](CHANGELOG.md) 与 [PLAN.md](PLAN.md)；进度见 [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md)，流水见 [docs/TASK_HISTORY.md](docs/TASK_HISTORY.md)。
+
+## 文档地图
+
+| 文档 | 内容 |
+|---|---|
+| [AGENTS.md](AGENTS.md) | 面向 AI / 协作开发者的仓库约定、构建命令与源码护栏清单 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 服务端 / Web / Android 模块划分与数据流 |
+| [docs/COEXISTENCE.md](docs/COEXISTENCE.md) | 与上游 LinNAS 同机共存的硬约束 |
+| [RELEASING.md](RELEASING.md) | Windows 服务端与 Android 构建、校验、发布流程 |
+| [DATA_BACKUP.md](DATA_BACKUP.md) | 应用数据备份、恢复演练与离线恢复 |
+| [ANDROID_TESTING.md](ANDROID_TESTING.md) | Android 单测、Compose 测试底座、Roborazzi 基线维护 |
+| [docs/FEATURE_ROADMAP.md](docs/FEATURE_ROADMAP.md) | 后续功能候选与对话空间演进构想 |
+| [CHANGELOG.md](CHANGELOG.md) · [PLAN.md](PLAN.md) | 版本变更与里程碑历史 |
+| [DESIGN.md](DESIGN.md) | Android 设计系统与主题色取值 |
 
 ## 品牌与图标
 
 <img src="docs/brand/linNasPro-logo-64.png" width="48" align="left" alt="LinNasPro" />
 
-同一张源图贯穿三端：`server/assets/app-icon.png`（1536×1536 原图）→ 托盘/窗口图标 `server/assets/linNasPro.ico`、Android 启动图标 `android/app/src/main/res/mipmap-*/ic_launcher*.png`、Web favicon `web/public/favicon.png`、README 标识 `docs/brand/linNasPro-logo-256.png`。
+同一张源图贯穿三端：`server/assets/app-icon.png`（1536×1536 原图）→ 托盘 / 窗口图标 `server/assets/linNasPro.ico`、Android 启动图标 `android/app/src/main/res/mipmap-*/ic_launcher*.png`、Web favicon `web/public/favicon.png`、README 标识 `docs/brand/linNasPro-logo-256.png`。
 
 - 重新生成 ico 与各尺寸：`cd server && go run ./tools/genicons -from assets/app-icon.png -out assets/linNasPro.ico -png preview.png`
 - 重新生成 exe 资源对象（改过 ico 后必须做，否则 exe 图标不更新）：`cd server && go run ./tools/genrsrc -ico assets/linNasPro.ico -out rsrc_windows_amd64.syso`
 - 图标与上游 LinNAS 必须保持区分，见 [docs/COEXISTENCE.md](docs/COEXISTENCE.md)。
+
+---
+
+<p align="center">
+  <sub>LinNasPro · 数据在自己手里，家在局域网里。</sub>
+</p>
