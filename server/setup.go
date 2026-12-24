@@ -57,7 +57,7 @@ func (st *setupStore) Complete() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(st.path, raw, 0o600)
+	return writeFile0600Atomic(st.path, raw)
 }
 
 // setupStep 是向导中的一步及其完成状态。

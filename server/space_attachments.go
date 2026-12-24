@@ -339,6 +339,7 @@ func (s *Server) handleSpaceAttachmentSave(w http.ResponseWriter, r *http.Reques
 	}
 	vpath := VirtualPath(lib, dest)
 	s.indexUpdate(IndexChange{Add: vpath})
+	invalidateDirCache(dirAbs)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "vpath": vpath, "name": filepath.Base(dest),
 	})

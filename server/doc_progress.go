@@ -52,6 +52,7 @@ type docProgressStore struct {
 	lastSave     time.Time
 	dirty        bool
 	saveInterval time.Duration
+	saveTimer    *time.Timer
 }
 
 func newDocProgressStore(dataDir string) *docProgressStore {
@@ -76,7 +77,30 @@ func (p *docProgressStore) saveLocked(force bool) error {
 	}
 	if !force && time.Since(p.lastSave) < interval {
 		p.dirty = true
+		// 不能只标脏等下一次请求:用户读完直接退出时,最后一次进度可能永远不落盘。
+		// 到窗口后由定时器补写一次(与 doc_saved / playback 的合并写盘策略一致)。
+		if p.saveTimer == nil {
+			wait := interval - time.Since(p.lastSave)
+			if wait < 0 {
+				wait = 0
+			}
+			p.saveTimer = time.AfterFunc(wait, func() {
+				p.mu.Lock()
+				defer p.mu.Unlock()
+				p.saveTimer = nil
+				if !p.dirty {
+					return
+				}
+				if err := p.saveLocked(true); err != nil {
+					log.Printf("阅读进度延后落盘失败: %v", err)
+				}
+			})
+		}
 		return nil
+	}
+	if p.saveTimer != nil {
+		p.saveTimer.Stop()
+		p.saveTimer = nil
 	}
 	p.lastSave = time.Now()
 	raw, err := json.MarshalIndent(docProgressDoc{Users: p.users}, "", "  ")
@@ -101,6 +125,10 @@ func (p *docProgressStore) saveLocked(force bool) error {
 func (p *docProgressStore) flush() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.saveTimer != nil {
+		p.saveTimer.Stop()
+		p.saveTimer = nil
+	}
 	if !p.dirty {
 		return nil
 	}

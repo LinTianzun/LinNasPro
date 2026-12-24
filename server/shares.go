@@ -133,7 +133,7 @@ func (st *shareStore) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(st.path, raw, 0o600)
+	return writeFile0600Atomic(st.path, raw)
 }
 
 // flushLocked 按 shareSaveInterval 合并落盘;force=true 时立即写。
@@ -186,7 +186,7 @@ func (st *shareStore) GetState(id string) (*Share, string) {
 		if st.items[i].ID != id {
 			continue
 		}
-		sh := st.items[i]
+		sh := cloneShare(st.items[i])
 		if sh.Disabled {
 			return &sh, "disabled"
 		}
@@ -251,70 +251,77 @@ type sharePolicyPatch struct {
 func (st *shareStore) SetPolicy(id string, p sharePolicyPatch) (*Share, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	idx := -1
 	for i := range st.items {
-		it := &st.items[i]
-		if it.ID != id {
-			continue
+		if st.items[i].ID == id {
+			idx = i
+			break
 		}
-		now := time.Now().Unix()
-		if p.ExpiresHours != nil {
-			h := *p.ExpiresHours
-			if h < 0 || h > 24*365 {
-				return nil, errBadReq("有效期超出范围")
-			}
-			if h == 0 {
-				it.ExpiresAt = 0
-			} else {
-				it.ExpiresAt = now + int64(h)*3600
-			}
-		}
-		if p.AllowDownload != nil {
-			it.AllowDownload = *p.AllowDownload
-		}
-		if p.MaxDownloads != nil {
-			if *p.MaxDownloads < 0 {
-				return nil, errBadReq("下载次数上限不能为负数")
-			}
-			it.MaxDownloads = *p.MaxDownloads
-		}
-		if p.OneTime != nil {
-			it.OneTime = *p.OneTime
-		}
-		if !it.AllowDownload {
-			it.OneTime = false
-			it.MaxDownloads = 0
-		}
-		if it.OneTime {
-			it.MaxDownloads = 0
-		}
-		if p.Password != nil {
-			pw := *p.Password
-			if pw == "" {
-				it.PasswordSalt, it.PasswordHash = "", ""
-			} else {
-				if len(pw) > 128 {
-					return nil, errBadReq("访问密码过长")
-				}
-				it.PasswordSalt, it.PasswordHash = hashPassword(pw)
-			}
-		}
-		it.Disabled = false
-		it.DisabledReason = ""
-		if it.OneTime && it.Downloads >= 1 {
-			it.Disabled = true
-			it.DisabledReason = "单次链接已使用"
-		} else if it.MaxDownloads > 0 && it.Downloads >= it.MaxDownloads {
-			it.Disabled = true
-			it.DisabledReason = "下载次数已达上限"
-		}
-		st.dirty = true
-		if err := st.flushLocked(true); err != nil {
-			return nil, err
-		}
-		out := *it
-		return &out, nil
 	}
-	return nil, errNotFound("分享不存在")
+	if idx < 0 {
+		return nil, errNotFound("分享不存在")
+	}
+	// 先校验全部字段,再应用到副本上提交:此前边改边校验,后面某项报错时
+	// 前面改过的有效期/开关已经留在内存里(却不落盘),造成「提示失败但值变了」。
+	if p.ExpiresHours != nil && (*p.ExpiresHours < 0 || *p.ExpiresHours > 24*365) {
+		return nil, errBadReq("有效期超出范围")
+	}
+	if p.MaxDownloads != nil && *p.MaxDownloads < 0 {
+		return nil, errBadReq("下载次数上限不能为负数")
+	}
+	if p.Password != nil && *p.Password != "" && len(*p.Password) > 128 {
+		return nil, errBadReq("访问密码过长")
+	}
+	next := cloneShare(st.items[idx])
+	now := time.Now().Unix()
+	if p.ExpiresHours != nil {
+		h := *p.ExpiresHours
+		if h == 0 {
+			next.ExpiresAt = 0
+		} else {
+			next.ExpiresAt = now + int64(h)*3600
+		}
+	}
+	if p.AllowDownload != nil {
+		next.AllowDownload = *p.AllowDownload
+	}
+	if p.MaxDownloads != nil {
+		next.MaxDownloads = *p.MaxDownloads
+	}
+	if p.OneTime != nil {
+		next.OneTime = *p.OneTime
+	}
+	if !next.AllowDownload {
+		next.OneTime = false
+		next.MaxDownloads = 0
+	}
+	if next.OneTime {
+		next.MaxDownloads = 0
+	}
+	if p.Password != nil {
+		pw := *p.Password
+		if pw == "" {
+			next.PasswordSalt, next.PasswordHash = "", ""
+		} else {
+			next.PasswordSalt, next.PasswordHash = hashPassword(pw)
+		}
+	}
+	next.Disabled = false
+	next.DisabledReason = ""
+	if next.OneTime && next.Downloads >= 1 {
+		next.Disabled = true
+		next.DisabledReason = "单次链接已使用"
+	} else if next.MaxDownloads > 0 && next.Downloads >= next.MaxDownloads {
+		next.Disabled = true
+		next.DisabledReason = "下载次数已达上限"
+	}
+	st.items[idx] = next
+	st.dirty = true
+	if err := st.flushLocked(true); err != nil {
+		return nil, err
+	}
+	out := cloneShare(next)
+	return &out, nil
 }
 
 // Stats 返回某个分享的每日统计序列(最近 days 天)与是否存在。
@@ -324,7 +331,9 @@ func (st *shareStore) Stats(id string, days int) ([]map[string]any, *Share, bool
 	now := time.Now()
 	for i := range st.items {
 		if st.items[i].ID == id {
-			return st.items[i].dailySeries(now, days), &st.items[i], true
+			// 返回锁内构造的深拷贝,避免调用方序列化时与并发访问统计产生数据竞争。
+			cp := cloneShare(st.items[i])
+			return st.items[i].dailySeries(now, days), &cp, true
 		}
 	}
 	return nil, nil, false
@@ -334,22 +343,53 @@ func (st *shareStore) Stats(id string, days int) ([]map[string]any, *Share, bool
 func (st *shareStore) SetCode(id, code string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	idx := -1
 	for i := range st.items {
-		it := &st.items[i]
-		if it.ID != id {
-			if code != "" && (it.Code == code || it.ID == code) {
+		if st.items[i].ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return errNotFound("分享不存在")
+	}
+	if code == st.items[idx].ID {
+		code = ""
+	}
+	if code != "" {
+		if !validShareCode(code) {
+			return errBadReq("分享码格式无效")
+		}
+		// 必须扫描完所有其它分享再赋值:旧实现遇到自己就提前 return,
+		// 排在自己后面的分享若占用了同一 code 会漏检。
+		for i := range st.items {
+			if i == idx {
+				continue
+			}
+			if st.items[i].ID == code || st.items[i].Code == code {
 				return errBadReq("这个分享码已被占用")
 			}
-			continue
 		}
-		if code == it.ID {
-			code = ""
-		}
-		it.Code = code
-		st.dirty = true
-		return st.flushLocked(true)
 	}
-	return errNotFound("分享不存在")
+	st.items[idx].Code = code
+	st.dirty = true
+	return st.flushLocked(true)
+}
+
+// cloneShare 深拷贝可变字段(Daily map / Recent 切片),避免调用方在锁外
+// JSON 序列化或统计时与 RecordVisitUA/ConsumeDownload 并发读写同一 map / 切片。
+func cloneShare(sh Share) Share {
+	cp := sh
+	if sh.Daily != nil {
+		cp.Daily = make(map[string]shareDaily, len(sh.Daily))
+		for k, v := range sh.Daily {
+			cp.Daily[k] = v
+		}
+	}
+	if sh.Recent != nil {
+		cp.Recent = append([]ShareAccess(nil), sh.Recent...)
+	}
+	return cp
 }
 
 // RecordVisit 记录一次分享页/内容访问(仅统计有效分享)。
@@ -426,14 +466,22 @@ func (st *shareStore) ConsumeDownload(id string) (bool, int64) {
 	return false, 0
 }
 
+// raw 返回分享的深拷贝快照；调用方必须已持有 st.mu（或处于单线程测试上下文）。
 func (st *shareStore) raw(id string) *Share {
 	for i := range st.items {
 		if st.items[i].ID == id {
-			sh := st.items[i]
+			sh := cloneShare(st.items[i])
 			return &sh
 		}
 	}
 	return nil
+}
+
+// get 是 raw 的并发安全版本：自行加锁后返回深拷贝。
+func (st *shareStore) get(id string) *Share {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.raw(id)
 }
 
 func (st *shareStore) Delete(id string) bool {
@@ -533,4 +581,3 @@ func (st *shareStore) ListPageFiltered(offset, limit int, f aggFilter, state str
 	}
 	return out, total
 }
-

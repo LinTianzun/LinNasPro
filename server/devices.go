@@ -172,7 +172,9 @@ func (d *deviceRegistry) saveLocked() {
 	if err != nil {
 		return
 	}
-	if err := os.WriteFile(d.path, raw, 0o600); err != nil {
+	// 访问记录每次 API 请求都可能触发落盘,必须原子替换,避免进程退出/断电
+	// 恰好截断 devices.json 后把设备别名、禁止访问名单一并丢掉。
+	if err := writeFile0600Atomic(d.path, raw); err != nil {
 		log.Printf("设备元数据落盘失败: %v", err)
 		return
 	}

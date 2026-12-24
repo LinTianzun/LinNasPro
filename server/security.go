@@ -335,6 +335,18 @@ func (s *Server) handleSharesCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "请求格式错误")
 		return
 	}
+	if req.ExpiresHours < 0 || req.ExpiresHours > 24*365 {
+		writeErr(w, 400, "有效期超出范围")
+		return
+	}
+	if req.MaxDownloads < 0 {
+		writeErr(w, 400, "下载次数上限不能为负数")
+		return
+	}
+	if len(req.Password) > 128 {
+		writeErr(w, 400, "访问密码过长")
+		return
+	}
 	brandTitle, brandTagline, coverVPath, berr := s.normalizeShareBrand(req.BrandTitle, req.BrandTagline, req.CoverVPath)
 	if berr != nil {
 		writeErr(w, 400, berr.Error())
@@ -358,8 +370,12 @@ func (s *Server) handleSharesCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "文件不存在")
 		return
 	}
+	id := randHex(6)
+	for s.shares.get(id) != nil {
+		id = randHex(6)
+	}
 	sh := Share{
-		ID: randHex(6), VPath: req.VPath, Name: BaseVirtual(req.VPath), IsDir: info.IsDir(),
+		ID: id, VPath: req.VPath, Name: BaseVirtual(req.VPath), IsDir: info.IsDir(),
 		CreatedBy: currentUserName(r), CreatedAt: time.Now().Unix(), AllowDownload: req.AllowDownload,
 		BrandTitle: brandTitle, BrandTagline: brandTagline, CoverVPath: coverVPath,
 	}
@@ -369,10 +385,15 @@ func (s *Server) handleSharesCreate(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.Password) != "" {
 		sh.PasswordSalt, sh.PasswordHash = hashPassword(req.Password)
 	}
-	if req.MaxDownloads > 0 {
-		sh.MaxDownloads = req.MaxDownloads
+	// 与 SetPolicy 的归一化口径保持一致:不允许下载时次数/单次链接无意义;
+	// 单次链接与次数上限互斥。旧实现原样保存,导致列表展示与行为不一致。
+	if req.AllowDownload {
+		if req.OneTime {
+			sh.OneTime = true
+		} else if req.MaxDownloads > 0 {
+			sh.MaxDownloads = req.MaxDownloads
+		}
 	}
-	sh.OneTime = req.OneTime
 	if err := s.shares.Add(sh); err != nil {
 		writeErr(w, 500, "保存分享失败: "+err.Error())
 		return
@@ -434,7 +455,7 @@ func (s *Server) handleSharesQR(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "缺少 id")
 		return
 	}
-	sh := s.shares.raw(id)
+	sh := s.shares.get(id)
 	if sh == nil {
 		writeErr(w, http.StatusNotFound, "分享不存在")
 		return
@@ -489,7 +510,7 @@ func (s *Server) handleSharesDelete(w http.ResponseWriter, r *http.Request) {
 	deleted := 0
 	denied := 0
 	for _, id := range ids {
-		sh := s.shares.raw(id)
+		sh := s.shares.get(id)
 		if sh == nil {
 			continue
 		}
@@ -670,7 +691,7 @@ func (s *Server) fallbackShareCover(sh *Share) (string, error) {
 			continue
 		}
 		child := filepath.Join(full, de.Name())
-		if s.excluded(lib, child) || s.inTrash(child) || de.IsDir() {
+		if s.excluded(lib, child) || s.inTrash(child) || s.inVault(child) || de.IsDir() {
 			continue
 		}
 		ext := strings.ToLower(filepath.Ext(de.Name()))
@@ -765,11 +786,25 @@ func (s *Server) handleSharesUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "缺少分享 ID")
 		return
 	}
-	sh := s.shares.raw(req.ID)
+	// 先校验策略字段:SetCode / SetBrand 与 SetPolicy 分三步落盘,如果等到最后
+	// SetPolicy 才报错,前面的分享码/品牌修改已经生效,接口却返回 400。
+	if req.ExpiresHours != nil && (*req.ExpiresHours < 0 || *req.ExpiresHours > 24*365) {
+		writeErr(w, 400, "有效期超出范围")
+		return
+	}
+	if req.MaxDownloads != nil && *req.MaxDownloads < 0 {
+		writeErr(w, 400, "下载次数上限不能为负数")
+		return
+	}
+	if req.Password != nil && *req.Password != "" && len(*req.Password) > 128 {
+		writeErr(w, 400, "访问密码过长")
+		return
+	}
+	sh := s.shares.get(req.ID)
 	if sh == nil {
 		// 兼容按自定义分享码解析
 		if resolved, _ := s.shares.Resolve(req.ID); resolved != nil {
-			sh = s.shares.raw(resolved.ID)
+			sh = s.shares.get(resolved.ID)
 		}
 	}
 	if sh == nil {
@@ -986,7 +1021,7 @@ func (s *Server) handleShareInfo(w http.ResponseWriter, r *http.Request) {
 			}
 			// 隐藏项不能只挡读取,连名字也不出现在分享列表里。
 			child := filepath.Join(full, de.Name())
-			if s.excluded(lib, child) || s.inTrash(child) {
+			if s.excluded(lib, child) || s.inTrash(child) || s.inVault(child) {
 				continue
 			}
 			fi, err := de.Info()

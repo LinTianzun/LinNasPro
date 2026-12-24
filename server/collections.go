@@ -529,13 +529,13 @@ func (s *Server) handleCollectionsUpdate(w http.ResponseWriter, r *http.Request)
 				writeErr(w, 400, "封面路径不合法")
 				return
 			}
-			_, abs, rerr := s.cfg.Resolve(cover)
+			lib, abs, rerr := s.cfg.Resolve(cover)
 			if rerr != nil {
 				writeErr(w, 400, "封面路径不存在")
 				return
 			}
-			if s.inVault(abs) || s.inTrash(abs) {
-				writeErr(w, 400, "封面不能来自保险箱或回收站")
+			if s.inVault(abs) || s.inTrash(abs) || s.excluded(lib, abs) {
+				writeErr(w, 400, "封面不能来自保险箱、排除目录或回收站")
 				return
 			}
 			ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(cover), "."))

@@ -179,7 +179,7 @@ func (st *inboxStore) saveLocked() error {
 	if err := os.MkdirAll(filepath.Dir(st.path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(st.path, raw, 0o600)
+	return writeFile0600Atomic(st.path, raw)
 }
 
 // stagingDir 返回某个收集箱的待审核文件目录。
@@ -194,13 +194,29 @@ func (st *inboxStore) Add(ib Inbox) error {
 	return st.saveLocked()
 }
 
+// cloneInbox 返回收集箱的深拷贝:History 切片与 Meta map 都是可变引用,
+// 外部拿到浅拷贝后在无锁状态读写,会与 Update/AppendHistory/AttachMeta 发生数据竞争。
+func cloneInbox(ib Inbox) Inbox {
+	cp := ib
+	if ib.History != nil {
+		cp.History = append([]inboxRecord(nil), ib.History...)
+	}
+	if ib.Meta != nil {
+		cp.Meta = make(map[string]inboxFileMeta, len(ib.Meta))
+		for k, v := range ib.Meta {
+			cp.Meta[k] = v
+		}
+	}
+	return cp
+}
+
 // Get 返回收集箱副本(不存在返回 nil)。
 func (st *inboxStore) Get(id string) *Inbox {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	for i := range st.items {
 		if st.items[i].ID == id {
-			cp := st.items[i]
+			cp := cloneInbox(st.items[i])
 			return &cp
 		}
 	}
@@ -212,8 +228,32 @@ func (st *inboxStore) List() []Inbox {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	out := make([]Inbox, len(st.items))
-	copy(out, st.items)
+	for i := range st.items {
+		out[i] = cloneInbox(st.items[i])
+	}
 	return out
+}
+
+// ReserveUpload 原子占用一个上传名额:在锁内复核 MaxFiles 并累加 Received。
+// 匿名上传可能并发,先读 ib.Received 再写盘再统一累加会让多个请求同时越过文件数上限;
+// 每落盘成功一个文件就占一个名额,超出时由调用方删除刚写入的文件。
+func (st *inboxStore) ReserveUpload(id string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for i := range st.items {
+		ib := &st.items[i]
+		if ib.ID != id {
+			continue
+		}
+		if ib.MaxFiles > 0 && ib.Received >= ib.MaxFiles {
+			return false
+		}
+		ib.Received++
+		ib.LastUploadAt = time.Now().Unix()
+		_ = st.saveLocked()
+		return true
+	}
+	return false
 }
 
 // RecordUpload 累加接收文件数与最近上传时间。
@@ -242,7 +282,7 @@ func (st *inboxStore) Update(id string, fn func(*Inbox)) *Inbox {
 		if st.items[i].ID == id {
 			fn(&st.items[i])
 			_ = st.saveLocked()
-			cp := st.items[i]
+			cp := cloneInbox(st.items[i])
 			return &cp
 		}
 	}
@@ -467,6 +507,10 @@ func (s *Server) handleInboxCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "该目录已被排除")
 		return
 	}
+	if s.inTrash(abs) {
+		writeErr(w, 403, "不能收集到回收站目录")
+		return
+	}
 	if lib.ReadOnly {
 		writeErr(w, 403, "目标存储库为只读")
 		return
@@ -547,18 +591,18 @@ func (s *Server) handleInboxUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		ID           string   `json:"id"`
-		Name         string   `json:"name"`
-		Description  string   `json:"description"`
-		TargetVPath  string   `json:"targetVpath"`
-		ExpiresHours *int     `json:"expiresHours"`
-		MaxFiles     int      `json:"maxFiles"`
-		MaxFileMB    int64    `json:"maxFileMb"`
-		AllowedExts  []string `json:"allowedExts"`
-		Password     string   `json:"password"`
-		ClearPassword bool    `json:"clearPassword"`
-		AutoApprove  *bool    `json:"autoApprove"`
-		Disabled     *bool    `json:"disabled"`
+		ID            string    `json:"id"`
+		Name          string    `json:"name"`
+		Description   *string   `json:"description"`
+		TargetVPath   string    `json:"targetVpath"`
+		ExpiresHours  *int      `json:"expiresHours"`
+		MaxFiles      int       `json:"maxFiles"`
+		MaxFileMB     int64     `json:"maxFileMb"`
+		AllowedExts   *[]string `json:"allowedExts"`
+		Password      string    `json:"password"`
+		ClearPassword bool      `json:"clearPassword"`
+		AutoApprove   *bool     `json:"autoApprove"`
+		Disabled      *bool     `json:"disabled"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
@@ -582,7 +626,7 @@ func (s *Server) handleInboxUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "目标目录无效: "+err.Error())
 		return
 	}
-	if s.inVault(abs) || s.excluded(lib, abs) || lib.ReadOnly {
+	if s.inVault(abs) || s.excluded(lib, abs) || lib.ReadOnly || s.inTrash(abs) {
 		writeErr(w, 403, "目标目录不可写入")
 		return
 	}
@@ -597,15 +641,20 @@ func (s *Server) handleInboxUpdate(w http.ResponseWriter, r *http.Request) {
 	if len([]rune(name)) > 60 {
 		name = string([]rune(name)[:60])
 	}
-	description := strings.TrimSpace(req.Description)
-	if rs := []rune(description); len(rs) > 200 {
-		description = string(rs[:200])
+	description := ib.Description
+	if req.Description != nil {
+		description = strings.TrimSpace(*req.Description)
+		if rs := []rune(description); len(rs) > 200 {
+			description = string(rs[:200])
+		}
 	}
 	updated := s.inbox.Update(ib.ID, func(cur *Inbox) {
 		cur.Name = name
 		cur.Description = description
 		cur.TargetVPath = target
-		cur.AllowedExts = normalizeInboxExts(req.AllowedExts)
+		if req.AllowedExts != nil {
+			cur.AllowedExts = normalizeInboxExts(*req.AllowedExts)
+		}
 		if req.ExpiresHours != nil {
 			h := *req.ExpiresHours
 			if h <= 0 {
@@ -790,23 +839,31 @@ func (s *Server) handleInboxRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := ib.History[idx]
-	_, srcAbs, err := s.cfg.Resolve(rec.StoredVpath)
+	lib, srcAbs, err := s.cfg.Resolve(rec.StoredVpath)
 	if err != nil {
 		writeErr(w, 404, "已入库文件不存在")
+		return
+	}
+	if lib.ReadOnly || s.inVault(srcAbs) || s.excluded(lib, srcAbs) || s.inTrash(srcAbs) {
+		writeErr(w, 403, "已入库文件所在目录不可写")
 		return
 	}
 	if info, serr := os.Stat(srcAbs); serr != nil || info.IsDir() {
 		writeErr(w, 404, "已入库文件不存在")
 		return
 	}
+	safeName, ok := inboxSafeBaseName(rec.Name)
+	if !ok {
+		safeName = filepath.Base(srcAbs)
+	}
 	staging := s.inbox.stagingDir(ib.ID)
 	if err := os.MkdirAll(staging, 0o755); err != nil {
 		writeErr(w, 500, "创建收集目录失败")
 		return
 	}
-	dst := filepath.Join(staging, rec.Name)
+	dst := filepath.Join(staging, safeName)
 	if _, serr := os.Stat(dst); serr == nil {
-		dst = filepath.Join(staging, uniqueName(staging, rec.Name))
+		dst = filepath.Join(staging, uniqueName(staging, safeName))
 	}
 	if rerr := os.Rename(srcAbs, dst); rerr != nil {
 		if cerr := copyVerified(srcAbs, dst); cerr != nil {
@@ -824,6 +881,7 @@ func (s *Server) handleInboxRestore(w http.ResponseWriter, r *http.Request) {
 		}
 		cur.History = out
 	})
+	invalidateDirCache(filepath.Dir(srcAbs))
 	s.indexUpdate(IndexChange{Remove: rec.StoredVpath})
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
@@ -1047,6 +1105,7 @@ func (s *Server) inboxArchiveNames(ib *Inbox, names []string, reviewer string) (
 		moved++
 	}
 	if len(changes) > 0 {
+		invalidateDirCache(destAbs)
 		s.indexUpdate(changes...)
 	}
 	s.inbox.AppendHistory(ib.ID, recs...)
@@ -1227,21 +1286,33 @@ func (s *Server) handleInboxUpload(w http.ResponseWriter, r *http.Request) {
 			errs = append(errs, name+": 超过单文件上限")
 			continue
 		}
+		if !s.inbox.ReserveUpload(ib.ID) {
+			// 并发上传时另一个请求可能已占满名额:回滚刚落盘的文件,不能超收。
+			_ = os.Remove(filepath.Join(staging, finalName))
+			errs = append(errs, name+": 已达到文件数上限")
+			part.Close()
+			break
+		}
 		accepted = append(accepted, finalName)
 		part.Close()
 	}
 	autoArchived := []string{}
 	if len(accepted) > 0 {
-		s.inbox.RecordUpload(ib.ID, len(accepted))
 		meta := map[string]inboxFileMeta{}
 		for _, n := range accepted {
 			meta[n] = inboxFileMeta{Uploader: uploader, Message: message}
 		}
 		s.inbox.AttachMeta(ib.ID, meta)
-		if ib.AutoApprove {
+		// AttachMeta 改的是存储里的 map;重新取一份最新副本,自动归档的历史才能带上
+		// 刚写入的上传者/留言,也能用到上传期间被管理员改过的最新目标目录与开关。
+		freshIb := s.inbox.Get(ib.ID)
+		if freshIb == nil {
+			freshIb = ib
+		}
+		if freshIb.AutoApprove {
 			// 免审核:直接归档到目标目录;归档失败的留在待审核区由人工处理。
-			before := len(ib.History)
-			if moved, _, _ := s.inboxArchiveNames(ib, accepted, "auto"); moved > 0 {
+			before := len(freshIb.History)
+			if moved, _, _ := s.inboxArchiveNames(freshIb, accepted, "auto"); moved > 0 {
 				if fresh := s.inbox.Get(ib.ID); fresh != nil && len(fresh.History) > before {
 					for _, h := range fresh.History[before:] {
 						if h.Status == "archived" {
@@ -1251,6 +1322,7 @@ func (s *Server) handleInboxUpload(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		ib = freshIb
 		if s.audit != nil {
 			s.audit.Add(AuditEntry{
 				Time: time.Now().Unix(), User: "collector", IP: clientIP(r),
@@ -1288,8 +1360,6 @@ func (s *Server) handleInboxPage(w http.ResponseWriter, r *http.Request) {
 func htmlEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;").Replace(s)
 }
-
-
 
 const inboxPageHTML = `<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

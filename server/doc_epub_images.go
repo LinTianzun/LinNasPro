@@ -176,7 +176,6 @@ func epubImageMarkerFor(tag, chapterFull string, byPath map[string]string, used 
 	return docImgMarker(id)
 }
 
-
 // htmlToChaptersTextWithImages 在去标签前把内嵌图片替换成占位段落;其余转换与 htmlToChaptersText 一致。
 func htmlToChaptersTextWithImages(raw, chapterFull string, byPath map[string]string, used map[string]bool) (string, string) {
 	raw = epubScriptRe.ReplaceAllString(raw, " ")
@@ -364,9 +363,9 @@ func (s *Server) handleDocAsset(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "仅 EPUB 支持内嵌图片")
 		return
 	}
-	_, abs, err := s.cfg.Resolve(vp)
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "文件不存在或无权访问")
+	_, abs, status, msg := s.resolveReadable(vp)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	info, serr := os.Stat(abs)

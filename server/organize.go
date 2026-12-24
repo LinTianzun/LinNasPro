@@ -173,6 +173,9 @@ type organizeManager struct {
 	st      organizeRunState
 	cancel  chan struct{}
 	dataDir string
+	// rulesMu 保护 organize.json 的读-改-写整段与 .tmp 临时文件:
+	// 多个管理端请求并发新增/修改/删除规则时,旧实现会互相覆盖或抢同一个 .tmp。
+	rulesMu sync.Mutex
 }
 
 // newOrganizeManager 创建整理管理器;规则与作业文件按需读写。
@@ -699,6 +702,12 @@ func (s *Server) runOrganize(job organizeJob, items []organizePlanItem) {
 	moved, failed, skipped := 0, 0, 0
 	cancelled := false
 	changes := make([]IndexChange, 0, len(items))
+	touchedDirs := map[string]struct{}{}
+	touchDir := func(p string) {
+		if p != "" {
+			touchedDirs[filepath.Clean(p)] = struct{}{}
+		}
+	}
 	for i, it := range items {
 		if m.cancelled() {
 			cancelled = true
@@ -738,6 +747,7 @@ func (s *Server) runOrganize(job organizeJob, items []organizePlanItem) {
 			m.progress(i+1, moved, failed, skipped, it.From)
 			continue
 		}
+		touchDir(filepath.Dir(toAbs))
 		target, ok := uniqueTargetPath(toAbs)
 		if !ok {
 			failed++
@@ -754,10 +764,18 @@ func (s *Server) runOrganize(job organizeJob, items []organizePlanItem) {
 		moved++
 		actual := VirtualPath(fromLib, target)
 		changes = append(changes, IndexChange{Remove: it.From, Add: actual})
+		touchDir(filepath.Dir(fromAbs))
 		journal.write(organizeJournalLine{From: it.From, To: actual, Ts: time.Now().Unix(), OK: true})
 		m.progress(i+1, moved, failed, skipped, it.From)
 	}
 	journal.close()
+	if len(touchedDirs) > 0 {
+		dirs := make([]string, 0, len(touchedDirs))
+		for d := range touchedDirs {
+			dirs = append(dirs, d)
+		}
+		invalidateDirCache(dirs...)
+	}
 	m.finishOrganize(job, moved, failed, skipped, cancelled, "")
 	if len(changes) > 0 && s.index != nil {
 		s.index.UpdatePaths(s.cfg, changes...)
@@ -775,6 +793,12 @@ func (s *Server) runOrganizeUndo(job organizeJob, plan []organizeJournalLine) {
 	moved, failed, skipped := 0, 0, 0
 	cancelled := false
 	changes := make([]IndexChange, 0, len(plan))
+	touchedDirs := map[string]struct{}{}
+	touchDir := func(p string) {
+		if p != "" {
+			touchedDirs[filepath.Clean(p)] = struct{}{}
+		}
+	}
 	for i := len(plan) - 1; i >= 0; i-- {
 		line := plan[i]
 		if m.cancelled() {
@@ -815,6 +839,7 @@ func (s *Server) runOrganizeUndo(job organizeJob, plan []organizeJournalLine) {
 			m.progress(done, moved, failed, skipped, line.From)
 			continue
 		}
+		touchDir(filepath.Dir(toAbs))
 		if err := os.Rename(fromAbs, toAbs); err != nil {
 			failed++
 			journal.write(organizeJournalLine{From: line.To, To: line.From, Ts: time.Now().Unix(), Err: err.Error()})
@@ -823,10 +848,18 @@ func (s *Server) runOrganizeUndo(job organizeJob, plan []organizeJournalLine) {
 		}
 		moved++
 		changes = append(changes, IndexChange{Remove: line.To, Add: line.From})
+		touchDir(filepath.Dir(fromAbs))
 		journal.write(organizeJournalLine{From: line.To, To: line.From, Ts: time.Now().Unix(), OK: true})
 		m.progress(done, moved, failed, skipped, line.From)
 	}
 	journal.close()
+	if len(touchedDirs) > 0 {
+		dirs := make([]string, 0, len(touchedDirs))
+		for d := range touchedDirs {
+			dirs = append(dirs, d)
+		}
+		invalidateDirCache(dirs...)
+	}
 	m.finishOrganize(job, moved, failed, skipped, cancelled, "")
 	if len(changes) > 0 && s.index != nil {
 		s.index.UpdatePaths(s.cfg, changes...)
@@ -858,7 +891,9 @@ func (s *Server) handleOrganizeRules(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
+		m.rulesMu.Lock()
 		doc := m.loadRules()
+		m.rulesMu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{"rules": doc.Rules})
 	case http.MethodPost:
 		var rule organizeRule
@@ -871,9 +906,12 @@ func (s *Server) handleOrganizeRules(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, msg)
 			return
 		}
+		m.rulesMu.Lock()
 		doc := m.loadRules()
 		doc.Rules = append(doc.Rules, rule)
-		if err := m.saveRules(doc); err != nil {
+		err := m.saveRules(doc)
+		m.rulesMu.Unlock()
+		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "保存规则失败")
 			return
 		}
@@ -888,6 +926,7 @@ func (s *Server) handleOrganizeRules(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, msg)
 			return
 		}
+		m.rulesMu.Lock()
 		doc := m.loadRules()
 		found := false
 		for i := range doc.Rules {
@@ -898,10 +937,13 @@ func (s *Server) handleOrganizeRules(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !found {
+			m.rulesMu.Unlock()
 			writeErr(w, http.StatusNotFound, "规则不存在")
 			return
 		}
-		if err := m.saveRules(doc); err != nil {
+		err := m.saveRules(doc)
+		m.rulesMu.Unlock()
+		if err != nil {
 			writeErr(w, http.StatusInternalServerError, "保存规则失败")
 			return
 		}
@@ -923,6 +965,7 @@ func (s *Server) handleOrganizeRuleDelete(w http.ResponseWriter, r *http.Request
 		writeErr(w, http.StatusBadRequest, "缺少规则 ID")
 		return
 	}
+	m.rulesMu.Lock()
 	doc := m.loadRules()
 	out := make([]organizeRule, 0, len(doc.Rules))
 	found := false
@@ -934,11 +977,14 @@ func (s *Server) handleOrganizeRuleDelete(w http.ResponseWriter, r *http.Request
 		out = append(out, rule)
 	}
 	if !found {
+		m.rulesMu.Unlock()
 		writeErr(w, http.StatusNotFound, "规则不存在")
 		return
 	}
 	doc.Rules = out
-	if err := m.saveRules(doc); err != nil {
+	err := m.saveRules(doc)
+	m.rulesMu.Unlock()
+	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "保存规则失败")
 		return
 	}
@@ -959,7 +1005,9 @@ func (s *Server) handleOrganizePreview(w http.ResponseWriter, r *http.Request) {
 	}
 	var rule *organizeRule
 	if req.RuleID != "" {
+		m.rulesMu.Lock()
 		doc := m.loadRules()
+		m.rulesMu.Unlock()
 		for i := range doc.Rules {
 			if doc.Rules[i].ID == req.RuleID {
 				rule = &doc.Rules[i]
@@ -1001,7 +1049,9 @@ func (s *Server) handleOrganizeRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "缺少规则 ID")
 		return
 	}
+	m.rulesMu.Lock()
 	doc := m.loadRules()
+	m.rulesMu.Unlock()
 	var rule *organizeRule
 	for i := range doc.Rules {
 		if doc.Rules[i].ID == req.RuleID {

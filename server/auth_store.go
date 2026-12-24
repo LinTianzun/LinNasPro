@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-
-
 // ---------------- 用户 ----------------
 
 type User struct {
@@ -97,19 +95,19 @@ func (e *LockoutError) Error() string {
 }
 
 type authStore struct {
-	mu          sync.Mutex
-	users       []User
-	sessions    map[string]*Session
+	mu       sync.Mutex
+	users    []User
+	sessions map[string]*Session
 	// adoptedAliases:配对码 hash → 兼容别名(仅 24h),不把配对码当会话主键。
 	adoptedAliases map[string]*adoptedAliasEntry
 	// expiredAliases:已过期的兼容别名 hash → 过期 Unix 秒,用于 401 升级提示,有界。
 	expiredAliases map[string]int64
-	fails       map[string]*bruteState
-	path        string
-	sessPath    string
-	lockPath    string
-	sessSavedAt int64 // 上次把会话落盘的时间(Unix 秒),用于限流写盘
-	idle        time.Duration
+	fails          map[string]*bruteState
+	path           string
+	sessPath       string
+	lockPath       string
+	sessSavedAt    int64 // 上次把会话落盘的时间(Unix 秒),用于限流写盘
+	idle           time.Duration
 	// maxAge 是会话的绝对存活上限(自 Created 起算);0 = 不限制。
 	// 与 idle 互补:idle 管「闲置多久算掉线」,maxAge 管「活跃多久也必须重登」。
 	maxAge time.Duration
@@ -193,7 +191,7 @@ func (a *authStore) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(a.path, raw, 0o600)
+	return writeFile0600Atomic(a.path, raw)
 }
 
 // lockoutEntry 是 lockouts.json 里的一条「用户名 + IP」失败/锁定记录。
@@ -255,7 +253,7 @@ func (a *authStore) saveLockoutsLocked() {
 	if err != nil {
 		return
 	}
-	if err := os.WriteFile(a.lockPath, raw, 0o600); err != nil {
+	if err := writeFile0600Atomic(a.lockPath, raw); err != nil {
 		log.Printf("锁定状态落盘失败 %s: %v", a.lockPath, err)
 	}
 }
@@ -368,7 +366,7 @@ func (a *authStore) saveSessionsLocked() {
 	if err != nil {
 		return
 	}
-	if os.WriteFile(a.sessPath, raw, 0o600) == nil {
+	if writeFile0600Atomic(a.sessPath, raw) == nil {
 		a.sessSavedAt = time.Now().Unix()
 	}
 }
@@ -669,9 +667,9 @@ func (a *authStore) List() []map[string]any {
 			"id": u.ID, "username": u.Username, "role": u.Role,
 			"createdAt": u.CreatedAt, "disabled": u.Disabled,
 			"mustChangePassword": u.MustChangePassword,
-			"displayName": u.DisplayName,
-			"avatarVersion": u.AvatarVersion,
-			"avatarUrl": avatarURL(u.ID, u.AvatarVersion),
+			"displayName":        u.DisplayName,
+			"avatarVersion":      u.AvatarVersion,
+			"avatarUrl":          avatarURL(u.ID, u.AvatarVersion),
 		})
 	}
 	return out

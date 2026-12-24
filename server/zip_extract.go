@@ -812,6 +812,7 @@ func (s *Server) handleZipExtract(w http.ResponseWriter, r *http.Request) {
 		} else {
 			createdDir = true
 		}
+		invalidateDirCache(filepath.Dir(subAbs))
 	}
 
 	mgr := s.zipJobsMgr()
@@ -869,6 +870,8 @@ func (s *Server) runZipExtractJob(ctx context.Context, job *zipExtractJob, kind 
 			// 这种情况绝不能把人家的文件一起删掉。
 			if err := os.Remove(destAbs); err != nil && !os.IsExist(err) {
 				log.Printf("解压失败后清理空目录 %s 失败: %v", destAbs, err)
+			} else if err == nil {
+				invalidateDirCache(filepath.Dir(destAbs))
 			}
 		}
 	}()
@@ -945,6 +948,8 @@ func (s *Server) runZipExtractJob(ctx context.Context, job *zipExtractJob, kind 
 				job.mu.Lock()
 				job.skipLocked(clean + "(创建目录失败)")
 				job.mu.Unlock()
+			} else {
+				invalidateDirCache(filepath.Dir(target))
 			}
 			return nil
 		}
@@ -1037,6 +1042,7 @@ func (s *Server) extractOne(ctx context.Context, job *zipExtractJob, src io.Read
 		return err
 	}
 	success = true
+	invalidateDirCache(parent)
 	job.mu.Lock()
 	job.Done++
 	job.mu.Unlock()
@@ -1158,7 +1164,7 @@ func (s *Server) zipExtractDestCheck(vpath, recordedAbs string) (string, bool) {
 		return "", false
 	}
 	lib, abs, err := s.cfg.Resolve(vpath)
-	if err != nil || lib == nil || !lib.Enabled {
+	if err != nil || lib == nil || !lib.Enabled || lib.ReadOnly {
 		return "", false
 	}
 	// 路径必须仍指向任务记录里的同一目录,防止库被换路径后写到别处。
@@ -1189,6 +1195,8 @@ func (s *Server) cleanupExtractResidue(destAbs string, createdDir bool, selfID s
 	if createdDir && !shared {
 		if err := os.RemoveAll(destAbs); err != nil {
 			log.Printf("解压重试清理临时目录 %s 失败: %v", destAbs, err)
+		} else {
+			invalidateDirCache(filepath.Dir(destAbs))
 		}
 		return
 	}

@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 )
 
 // ============================================================
@@ -64,6 +66,85 @@ func trashMetaPath(trashDir, id string) string {
 	return filepath.Join(trashDir, ".meta", id+".json")
 }
 
+// validTrashID 确认 id 是单个文件名组件,避免从请求参数拼 meta 路径时越出 .meta 目录。
+// 兼容旧版 id(含原文件名中的中文/空格等),只拒绝路径分隔符、ADS 冒号与 . / ..。
+func validTrashID(id string) bool {
+	if id == "" || id == "." || id == ".." {
+		return false
+	}
+	if strings.ContainsAny(id, `/\:`) || strings.ContainsRune(id, 0) {
+		return false
+	}
+	return filepath.Base(id) == id
+}
+
+// newTrashID 生成短随机回收站 ID。
+// 旧实现用「秒级时间戳-原文件名主干」:
+//   - 同一秒删除 a.txt 与 a.jpg(主干相同),或同名文件连续删除,id 冲突导致 meta 互相覆盖、
+//     列表出现重复 ID、恢复/彻底删除作用到错误条目;
+//   - 原文件名很长时 id+"__"+name 或 .meta/<id>.json 易超过文件名长度上限,meta 落盘失败后无法恢复。
+//
+// 现在改为固定长度的时间戳 + 随机后缀,并在落盘前确认 meta 与目标文件都不存在。
+// trashNameUnits 返回单个文件名组件在目标平台上的长度单位:
+// Windows/NTFS 按 UTF-16 码元(255 上限),类 Unix 按字节(255 上限)。
+func trashNameUnits(name string) int {
+	if runtime.GOOS == "windows" {
+		return len(utf16.Encode([]rune(name)))
+	}
+	return len(name)
+}
+
+// trashStoredName 计算回收站里实际存放的物理文件名 "<id>__<name>"。
+// 原文件名接近系统文件名长度上限时,加上 id 前缀会超限导致移动/复制失败;
+// 这里保留扩展名并对主干做确定性截断。完整原名始终保存在 .meta 里,
+// 列表/恢复/彻底删除都通过同一函数计算路径,不依赖物理文件名反推原名。
+// 长度未超限时原样返回,兼容旧版本已写入的回收站条目。
+func trashStoredName(id, name string) string {
+	full := id + "__" + name
+	const maxUnits = 250 // 留 5 个单位余量
+	if trashNameUnits(full) <= maxUnits {
+		return full
+	}
+	ext := filepath.Ext(name)
+	if ext == name || trashNameUnits(ext) > 24 {
+		ext = ""
+	}
+	stem := []rune(strings.TrimSuffix(name, ext))
+	for len(stem) > 0 && trashNameUnits(id+"__"+string(stem)+ext) > maxUnits {
+		cut := len(stem) / 8
+		if cut < 1 {
+			cut = 1
+		}
+		stem = stem[:len(stem)-cut]
+	}
+	if len(stem) == 0 {
+		return id + ext
+	}
+	return id + "__" + string(stem) + ext
+}
+
+// trashEntryPath 返回某条回收站条目对应的物理路径。
+func trashEntryPath(td, id, name string) string {
+	return filepath.Join(td, trashStoredName(id, name))
+}
+
+func newTrashID(td, name string) (id, dst string) {
+	for i := 0; ; i++ {
+		id = time.Now().Format("20060102-150405") + "-" + randHex(4)
+		if i > 0 {
+			id += "-" + itoa(i)
+		}
+		dst = trashEntryPath(td, id, name)
+		if _, err := os.Stat(dst); err == nil {
+			continue
+		}
+		if _, err := os.Stat(trashMetaPath(td, id)); err == nil {
+			continue
+		}
+		return id, dst
+	}
+}
+
 // moveToTrash moves abs into the library's trash folder and records where it
 // came from, so it can be restored.
 func (s *Server) moveToTrash(lib *Library, abs string) (string, error) {
@@ -75,16 +156,7 @@ func (s *Server) moveToTrash(lib *Library, abs string) (string, error) {
 		return "", err
 	}
 	name := filepath.Base(abs)
-	base := strings.TrimSuffix(name, filepath.Ext(name))
-	id := time.Now().Format("20060102-150405") + "-" + base
-	dst := filepath.Join(td, id+"__"+name)
-	// ensure uniqueness
-	for i := 1; ; i++ {
-		if _, err := os.Stat(dst); err != nil {
-			break
-		}
-		dst = filepath.Join(td, id+"_"+itoa(i)+"__"+name)
-	}
+	id, dst := newTrashID(td, name)
 	if err := renameWithRetry(abs, dst); err != nil {
 		// 跨盘:复制到隐藏临时目标并校验,再改名,最后删除源。
 		if cerr := copyVerified(abs, dst); cerr != nil {
@@ -112,6 +184,7 @@ func (s *Server) moveToTrash(lib *Library, abs string) (string, error) {
 			log.Printf("回收站元数据落盘失败 id=%s: %v", id, err)
 		}
 	}
+	invalidateDirCache(filepath.Dir(abs))
 	return dst, nil
 }
 
@@ -355,13 +428,14 @@ const trashMetaWorkers = 8
 // 仍然不做每项 ReadFile。id 截取规则与 listTrash 完全一致(取第一个 "__")。
 func (s *Server) findTrashItem(lib *Library, id string) (trashItem, string, bool) {
 	td := trashDirFor(lib)
-	if td == "" || id == "" {
+	if td == "" || !validTrashID(id) {
 		return trashItem{}, "", false
 	}
 	if raw, err := os.ReadFile(trashMetaPath(td, id)); err == nil {
 		var it trashItem
-		if json.Unmarshal(raw, &it) == nil && it.Name != "" {
-			src := filepath.Join(td, id+"__"+it.Name)
+		if json.Unmarshal(raw, &it) == nil && it.Name != "" && it.Name != "." && it.Name != ".." &&
+			!strings.ContainsAny(it.Name, `/\`) {
+			src := trashEntryPath(td, id, it.Name)
 			if _, serr := os.Stat(src); serr == nil {
 				it.ID = id
 				it.LibID = lib.ID
@@ -513,7 +587,7 @@ func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "只能恢复到原存储库内")
 			return
 		}
-		if s.inVault(destAbs) || s.excluded(destLib, destAbs) || destLib.ReadOnly {
+		if s.inVault(destAbs) || s.excluded(destLib, destAbs) || destLib.ReadOnly || s.inTrash(destAbs) {
 			writeErr(w, 403, "目标目录不可写")
 			return
 		}
@@ -531,6 +605,12 @@ func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 		}
 		if rl, _, err := s.cfg.Resolve(VirtualPath(lib, dst)); err != nil || rl == nil || rl.ID != lib.ID {
 			writeErr(w, 400, "原始位置无效")
+			return
+		}
+		// 隐式回原位置也必须和显式 dest 执行同一套写守卫:回收站期间库可能被设为只读、
+		// 原目录可能被排除/划入保险箱,这些情况下都不能再写进去。
+		if lib.ReadOnly || s.inVault(dst) || s.excluded(lib, dst) || s.inTrash(dst) {
+			writeErr(w, 403, "原位置不可写(存储库只读或目录已被排除)")
 			return
 		}
 	}
@@ -552,6 +632,7 @@ func (s *Server) handleTrashRestore(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = os.Remove(trashMetaPath(td, it.ID))
+	invalidateDirCache(filepath.Dir(dst))
 	s.indexUpdate(IndexChange{Add: VirtualPath(lib, dst)})
 	writeJSON(w, 200, map[string]string{"restored": dst})
 }
@@ -601,7 +682,7 @@ func (s *Server) handleTrashEmpty(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		td := trashDirFor(lib)
-		_ = os.RemoveAll(filepath.Join(td, it.ID+"__"+it.Name))
+		_ = os.RemoveAll(trashEntryPath(td, it.ID, it.Name))
 		_ = os.Remove(trashMetaPath(td, it.ID))
 		count++
 	}
@@ -625,7 +706,7 @@ func (s *Server) cleanTrashByAge(days int) int {
 			if it.TrashedAt == 0 || it.TrashedAt > cutoff {
 				continue
 			}
-			_ = os.RemoveAll(filepath.Join(td, it.ID+"__"+it.Name))
+			_ = os.RemoveAll(trashEntryPath(td, it.ID, it.Name))
 			_ = os.Remove(trashMetaPath(td, it.ID))
 			removed++
 		}
@@ -661,7 +742,7 @@ func (s *Server) cleanTrashBySize(maxBytes int64) (removed int, freed int64) {
 			continue
 		}
 		for _, it := range s.listTrash(lib.ID) {
-			full := filepath.Join(td, it.ID+"__"+it.Name)
+			full := trashEntryPath(td, it.ID, it.Name)
 			sz := it.Size
 			if it.IsDir {
 				// 目录项在入回收站时 stat 到的是目录本身的大小(通常 4 KB),
@@ -683,7 +764,7 @@ func (s *Server) cleanTrashBySize(maxBytes int64) (removed int, freed int64) {
 			break
 		}
 		e := all[i]
-		if err := os.RemoveAll(filepath.Join(e.td, e.item.ID+"__"+e.item.Name)); err != nil {
+		if err := os.RemoveAll(trashEntryPath(e.td, e.item.ID, e.item.Name)); err != nil {
 			continue
 		}
 		_ = os.Remove(trashMetaPath(e.td, e.item.ID))

@@ -1053,6 +1053,10 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "该目录已被排除")
 		return
 	}
+	if s.inTrash(abs) {
+		writeErr(w, 403, "回收站中的文件请通过「回收站」访问")
+		return
+	}
 	info, statErr := os.Stat(abs)
 	if statErr != nil || !info.IsDir() {
 		resp.Exists = false
@@ -1186,6 +1190,7 @@ func (s *Server) handleMkdir(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "创建目录失败: "+err.Error())
 		return
 	}
+	invalidateDirCache(filepath.Dir(abs))
 	s.indexUpdate(IndexChange{Add: req.VPath})
 	writeJSON(w, 200, map[string]string{"vpath": req.VPath})
 }
@@ -1221,6 +1226,7 @@ func (s *Server) handleRename(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "重命名失败: "+err.Error())
 		return
 	}
+	invalidateDirCache(filepath.Dir(abs))
 	newVPath := JoinVirtual(DirVirtual(req.VPath), req.NewName)
 	s.indexUpdate(IndexChange{Remove: req.VPath}, IndexChange{Add: newVPath})
 	writeJSON(w, 200, map[string]string{"vpath": newVPath})
@@ -1260,6 +1266,7 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if os.IsNotExist(err) {
 			// 扫描结果可能已过期:目标已不存在视为删除成功,避免批量清理被单个陈旧项卡住。
+			invalidateDirCache(filepath.Dir(abs))
 			s.indexUpdate(IndexChange{Remove: req.VPath})
 			s.dup.removePaths([]string{req.VPath})
 			writeJSON(w, 200, map[string]bool{"ok": true})
@@ -1286,6 +1293,11 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	if derr != nil {
 		writeErr(w, 500, "删除失败: "+derr.Error())
 		return
+	}
+	invalidateDirCache(filepath.Dir(abs))
+	if !info.IsDir() {
+		// 已删除文件的缩略图缓存不再有用,顺手清掉,避免删图后磁盘仍残留预览。
+		s.purgeThumbFor(abs)
 	}
 	s.indexUpdate(IndexChange{Remove: req.VPath})
 	// 重复文件列表可能正被打开:立即剔除已删除项,避免清理后页面看起来没变化。

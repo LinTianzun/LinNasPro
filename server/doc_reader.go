@@ -76,9 +76,13 @@ func (s *Server) handleDocRead(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "缺少 vpath")
 		return
 	}
-	_, abs, err := s.cfg.Resolve(vp)
-	if err != nil {
-		writeErr(w, 404, "文件不存在或无权访问")
+	_, abs, status, msg := s.resolveReadable(vp)
+	if status != 0 {
+		if status == http.StatusForbidden {
+			writeErr(w, status, msg)
+		} else {
+			writeErr(w, 404, "文件不存在或无权访问")
+		}
 		return
 	}
 	ext := strings.TrimPrefix(strings.ToLower(fileExt(vp)), ".")

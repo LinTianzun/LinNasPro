@@ -752,6 +752,7 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 			if st, serr := sess.part.Stat(); serr == nil && st.Size() > int64(s.cfg.MaxFileMB)<<20 {
 				sess.closePart()
 				s.uploads.remove(sess)
+				_ = os.Remove(sess.DestAbs + ".part")
 				writeErr(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("文件超过单文件上限 %d MB", s.cfg.MaxFileMB))
 				return
 			}
@@ -825,14 +826,26 @@ func (s *Server) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	sess.closePart()
 	if partMissing {
-		if err := os.WriteFile(sess.DestAbs, nil, 0o644); err != nil {
-			writeErr(w, 500, "完成失败: "+err.Error())
+		// O_EXCL 而不是 WriteFile:探测与落盘之间若有别的请求抢先创建了同名文件,
+		// 宁可报 409 也不能把对方已完成的文件截断成 0 字节。
+		f, werr := os.OpenFile(sess.DestAbs, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if werr != nil {
+			if errors.Is(werr, os.ErrExist) {
+				writeErr(w, http.StatusConflict, "目标文件已存在,未覆盖")
+			} else {
+				writeErr(w, 500, "完成失败: "+werr.Error())
+			}
+			return
+		}
+		if cerr := f.Close(); cerr != nil {
+			writeErr(w, 500, "完成失败: "+cerr.Error())
 			return
 		}
 	} else if err := os.Rename(sess.DestAbs+".part", sess.DestAbs); err != nil {
 		writeErr(w, 500, "完成失败: "+err.Error())
 		return
 	}
+	invalidateDirCache(filepath.Dir(sess.DestAbs))
 	s.uploads.markComplete(sess, playbackUserKey(r), VirtualPath(lib, sess.DestAbs), filepath.Base(sess.DestAbs))
 	s.uploads.remove(sess)
 	// 上传完成:任务置 done(保留在中心供历史 / 移除)。

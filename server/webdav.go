@@ -274,6 +274,7 @@ func (fsys *davFileSystem) Mkdir(_ context.Context, name string, perm os.FileMod
 		return err
 	}
 	fsys.server.indexUpdate(IndexChange{Add: VirtualPath(target.lib, target.abs)})
+	invalidateDirCache(filepath.Dir(target.abs))
 	return nil
 }
 
@@ -365,6 +366,8 @@ func (fsys *davFileSystem) RemoveAll(_ context.Context, name string) error {
 	_, err = fsys.server.moveToTrash(target.lib, target.abs)
 	if err == nil {
 		fsys.server.indexUpdate(IndexChange{Remove: VirtualPath(target.lib, target.abs)})
+		fsys.server.purgeThumbFor(target.abs)
+		invalidateDirCache(filepath.Dir(target.abs))
 	}
 	return err
 }
@@ -391,6 +394,7 @@ func (fsys *davFileSystem) Rename(_ context.Context, oldName, newName string) er
 		IndexChange{Remove: VirtualPath(source.lib, source.abs)},
 		IndexChange{Add: VirtualPath(target.lib, target.abs)},
 	)
+	invalidateDirCache(filepath.Dir(source.abs), filepath.Dir(target.abs))
 	return nil
 }
 
@@ -444,6 +448,8 @@ func (f *davFile) Close() error {
 			f.closeErr = err
 			return f.closeErr
 		}
+		f.fs.server.purgeThumbFor(f.target.abs)
+		invalidateDirCache(filepath.Dir(f.target.abs))
 	} else if !errors.Is(err, os.ErrNotExist) {
 		f.closeErr = err
 		return f.closeErr
@@ -451,6 +457,7 @@ func (f *davFile) Close() error {
 	f.closeErr = os.Rename(f.stagingPath, f.target.abs)
 	if f.closeErr == nil {
 		f.fs.server.indexUpdate(IndexChange{Add: VirtualPath(f.target.lib, f.target.abs)})
+		invalidateDirCache(filepath.Dir(f.target.abs))
 	}
 	return f.closeErr
 }

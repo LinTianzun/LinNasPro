@@ -507,6 +507,7 @@ func (s *Server) runVaultImportTask(t *vaultTask, mk []byte) {
 	// 避免同一文件导入到不同目录也产生重复。
 	existing := s.vaultExistingMap("", mk)
 	var changes []IndexChange
+	removedDirs := map[string]struct{}{}
 	for i := range t.Items {
 		if t.Items[i].Done {
 			continue
@@ -567,7 +568,15 @@ func (s *Server) runVaultImportTask(t *vaultTask, mk []byte) {
 			continue
 		}
 		changes = append(changes, IndexChange{Remove: it.Source})
+		removedDirs[filepath.Dir(abs)] = struct{}{}
 		s.vaultTasks.itemDone(t, i)
+	}
+	if len(removedDirs) > 0 {
+		dirs := make([]string, 0, len(removedDirs))
+		for d := range removedDirs {
+			dirs = append(dirs, d)
+		}
+		invalidateDirCache(dirs...)
 	}
 	if len(changes) > 0 {
 		s.indexUpdate(changes...)
@@ -628,6 +637,7 @@ func (s *Server) runVaultExportTask(t *vaultTask, mk []byte) {
 		s.vaultTasks.itemDone(t, i)
 	}
 	if len(changes) > 0 {
+		invalidateDirCache(destAbs)
 		s.indexUpdate(changes...)
 	}
 	s.vaultTasks.finish(t, len(t.Errors) > 0)

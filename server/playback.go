@@ -46,6 +46,7 @@ type playbackStore struct {
 	dirty    bool      // 内存已更新但尚未落盘
 	// saveInterval 两次落盘的最小间隔,默认 playbackSaveInterval;测试可调大以保证确定性。
 	saveInterval time.Duration
+	saveTimer    *time.Timer
 }
 
 func newPlaybackStore(dataDir string) *playbackStore {
@@ -73,7 +74,30 @@ func (p *playbackStore) saveLocked(force bool) error {
 	}
 	if !force && time.Since(p.lastSave) < interval {
 		p.dirty = true
+		// 到合并窗口后主动补写,否则播放器停在这里不再上报时,最后一次进度要等到
+		// 下次上报或进程正常退出才落盘,中途崩溃/断电就会丢失。
+		if p.saveTimer == nil {
+			wait := interval - time.Since(p.lastSave)
+			if wait < 0 {
+				wait = 0
+			}
+			p.saveTimer = time.AfterFunc(wait, func() {
+				p.mu.Lock()
+				defer p.mu.Unlock()
+				p.saveTimer = nil
+				if !p.dirty {
+					return
+				}
+				if err := p.saveLocked(true); err != nil {
+					log.Printf("播放进度延后落盘失败: %v", err)
+				}
+			})
+		}
 		return nil
+	}
+	if p.saveTimer != nil {
+		p.saveTimer.Stop()
+		p.saveTimer = nil
 	}
 	p.lastSave = time.Now()
 	raw, err := json.MarshalIndent(playbackDoc{Users: p.users}, "", "  ")
@@ -98,6 +122,10 @@ func (p *playbackStore) saveLocked(force bool) error {
 func (p *playbackStore) flush() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.saveTimer != nil {
+		p.saveTimer.Stop()
+		p.saveTimer = nil
+	}
 	if !p.dirty {
 		return nil
 	}

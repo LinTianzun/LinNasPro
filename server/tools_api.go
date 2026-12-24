@@ -248,9 +248,11 @@ func (s *Server) handleToolsToggle(w http.ResponseWriter, r *http.Request) {
 // decodeToolBody 读取并校验 JSON 请求体（≤4KB）。
 // requireToolTargetFile 校验 vpath 落在某个启用的存储库里、且目标确实存在。
 func (s *Server) requireToolTargetFile(vp string) error {
-	if _, abs, err := s.cfg.Resolve(vp); err != nil {
+	_, abs, status, _ := s.resolveReadable(vp)
+	if status != 0 {
 		return typedToolError{status: 404, code: "not_found", msg: "文件不存在: " + vp}
-	} else if _, statErr := os.Stat(abs); statErr != nil {
+	}
+	if _, statErr := os.Stat(abs); statErr != nil {
 		return typedToolError{status: 404, code: "not_found", msg: "文件不存在: " + vp}
 	}
 	return nil

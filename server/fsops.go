@@ -91,6 +91,7 @@ func (s *Server) handleLibUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "存储库不存在")
 		return
 	}
+	oldPath := lib.Path
 	if strings.TrimSpace(req.Path) != "" {
 		abs, err := filepath.Abs(strings.TrimSpace(req.Path))
 		if err != nil {
@@ -148,15 +149,21 @@ func (s *Server) handleLibUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "保存配置失败: "+err.Error())
 		return
 	}
+	// 解锁后再访问 lib 指针会与库增删并发冲突:先把要用的值拷出来,并记下新旧根路径。
+	libCopy := *lib
+	libCopy.Exclude = append([]string(nil), lib.Exclude...)
+	libCopy.MediaHide = append([]string(nil), lib.MediaHide...)
+	newPath := lib.Path
 	s.cfgMu.Unlock()
+	invalidateDirCache(oldPath, newPath)
 	if s.index != nil {
-		if lib.Enabled {
-			s.index.RescanLib(s.cfg, lib.ID)
+		if libCopy.Enabled {
+			s.index.RescanLib(s.cfg, libCopy.ID)
 		} else {
-			s.index.RemoveLibRows(lib.ID)
+			s.index.RemoveLibRows(libCopy.ID)
 		}
 	}
-	writeJSON(w, 200, lib)
+	writeJSON(w, 200, libCopy)
 }
 
 // ============================================================
@@ -215,6 +222,13 @@ func (s *Server) fsOp(w http.ResponseWriter, r *http.Request, move bool) {
 	errs := []opErr{}
 	moved := 0
 	var indexChanges []IndexChange
+	// 写操作成功后主动失效源/目标目录缓存,避免 3 秒内刷新仍看到旧目录列表。
+	touchedDirs := map[string]struct{}{}
+	touchDir := func(p string) {
+		if p != "" {
+			touchedDirs[filepath.Clean(p)] = struct{}{}
+		}
+	}
 	for _, vp := range req.VPaths {
 		srcLib, srcAbs, sstatus, smsg := s.resolveWritable(vp)
 		if sstatus != 0 {
@@ -252,19 +266,33 @@ func (s *Server) fsOp(w http.ResponseWriter, r *http.Request, move bool) {
 					// 目标已成功写入,但源仍在:明确告知用户,索引保留两边。
 					errs = append(errs, opErr{vp, "已复制到目标,但源文件删除失败: " + rerr.Error()})
 					indexChanges = append(indexChanges, IndexChange{Add: dstVPath})
+					touchDir(destAbs)
+					touchDir(filepath.Dir(srcAbs))
 					moved++
 					continue
 				}
 			}
 			indexChanges = append(indexChanges, IndexChange{Remove: vp, Add: dstVPath})
+			touchDir(destAbs)
+			if move {
+				touchDir(filepath.Dir(srcAbs))
+			}
 		} else {
 			if cerr := copyVerified(srcAbs, dst); cerr != nil {
 				errs = append(errs, opErr{vp, "复制失败: " + cerr.Error()})
 				continue
 			}
 			indexChanges = append(indexChanges, IndexChange{Add: dstVPath})
+			touchDir(destAbs)
 		}
 		moved++
+	}
+	if len(touchedDirs) > 0 {
+		dirs := make([]string, 0, len(touchedDirs))
+		for d := range touchedDirs {
+			dirs = append(dirs, d)
+		}
+		invalidateDirCache(dirs...)
 	}
 	s.indexUpdate(indexChanges...)
 	writeJSON(w, 200, map[string]any{

@@ -155,7 +155,7 @@ func (s *Server) readVaultCfg() (*vaultConfig, error) {
 
 func (s *Server) writeVaultCfg(vc *vaultConfig) error {
 	raw, _ := json.MarshalIndent(vc, "", "  ")
-	return os.WriteFile(s.vaultCfgPath(), raw, 0o600)
+	return writeFile0600Atomic(s.vaultCfgPath(), raw)
 }
 
 // pbkdf2Key derives a key from password+salt with HMAC-SHA256.
@@ -806,6 +806,7 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 	count := 0
 	errs := []string{}
 	var indexChanges []IndexChange
+	removedDirs := map[string]struct{}{}
 	existing := s.vaultExistingMap("", vmk)
 	for _, vp := range req.VPaths {
 		lib, abs, sstatus, smsg := s.resolveWritable(vp)
@@ -844,7 +845,15 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		indexChanges = append(indexChanges, IndexChange{Remove: vp})
+		removedDirs[filepath.Dir(abs)] = struct{}{}
 		count++
+	}
+	if len(removedDirs) > 0 {
+		dirs := make([]string, 0, len(removedDirs))
+		for d := range removedDirs {
+			dirs = append(dirs, d)
+		}
+		invalidateDirCache(dirs...)
 	}
 	s.indexUpdate(indexChanges...)
 	for _, dir := range s.vaultDirsAll() {
@@ -916,6 +925,9 @@ func (s *Server) handleVaultExport(w http.ResponseWriter, r *http.Request) {
 		}
 		indexChanges = append(indexChanges, IndexChange{Add: VirtualPath(lib, dst)})
 		count++
+	}
+	if count > 0 {
+		invalidateDirCache(destAbs)
 	}
 	s.indexUpdate(indexChanges...)
 	writeJSON(w, 200, map[string]any{"ok": len(errs) == 0, "count": count, "errors": errs})

@@ -68,7 +68,7 @@ func (a *alertStore) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(a.path, raw, 0o600)
+	return writeFile0600Atomic(a.path, raw)
 }
 
 // Sync 合并当前告警:保留 firstAt/acked,内容变化时更新并刷新 lastAt,

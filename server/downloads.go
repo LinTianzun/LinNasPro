@@ -39,7 +39,8 @@ type dlItem struct {
 // zipGenJob 是一个正在生成的打包任务。cancel 由任务中心的 cancel 钩子关闭,
 // 生成循环每写完一个条目检查一次,收到信号即中止并删除半成品。
 type zipGenJob struct {
-	cancel chan struct{}
+	cancel     chan struct{}
+	cancelOnce sync.Once
 }
 
 type downloadManager struct {
@@ -167,13 +168,15 @@ func (s *Server) startZipGen(taskID, owner, name string, items []dlItem) {
 		s.tasks.setState(owner, taskID, TaskFailed, "打包任务过多,请稍后再试")
 		return
 	}
-	defer func() { <-zipGenGate }()
 	job := &zipGenJob{cancel: make(chan struct{})}
 	s.downloads.mu.Lock()
 	s.downloads.jobs[taskID] = job
 	s.downloads.mu.Unlock()
 
 	go func() {
+		// 闸门必须由真正执行打包的协程持有并释放;放在 startZipGen 里 defer
+		// 会在函数返回时立刻释放,并发上限形同虚设。
+		defer func() { <-zipGenGate }()
 		defer func() {
 			s.downloads.mu.Lock()
 			delete(s.downloads.jobs, taskID)
@@ -542,11 +545,7 @@ func (s *Server) beforeDownloadCancel(taskID string) {
 	job, ok := s.downloads.jobs[taskID]
 	s.downloads.mu.Unlock()
 	if ok {
-		select {
-		case <-job.cancel:
-		default:
-			close(job.cancel)
-		}
+		job.cancelOnce.Do(func() { close(job.cancel) })
 	}
 }
 

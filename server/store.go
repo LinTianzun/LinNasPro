@@ -293,12 +293,40 @@ var (
 	dirCacheMu       sync.Mutex
 	dirCache         = map[string]dirCacheEntry{}
 	dirCacheInflight = map[string]chan struct{}{}
+	// dirCacheGen 在主动失效时递增;读取期间如果发生过写操作,读完的结果不再回填,
+	// 避免「写前启动的读」把旧目录内容重新塞回缓存。
+	dirCacheGen uint64
 )
+
+func dirCacheKey(abs string) string {
+	return strings.ToLower(filepath.Clean(abs))
+}
+
+// invalidateDirCache 在落盘写操作成功后主动失效相关目录缓存,避免 UI 在
+// 3 秒 TTL 内仍看到旧的目录列表(例如新建/改名/删除/归档后立即刷新)。
+func invalidateDirCache(paths ...string) {
+	dirCacheMu.Lock()
+	dirCacheGen++
+	n := 0
+	for _, p := range paths {
+		if strings.TrimSpace(p) == "" {
+			continue
+		}
+		delete(dirCache, dirCacheKey(p))
+		n++
+	}
+	// 一个有效路径都没给(例如整库恢复/大范围外部变更)时清空全部缓存,
+	// 否则旧条目在 TTL 内仍会被命中。
+	if n == 0 {
+		dirCache = make(map[string]dirCacheEntry)
+	}
+	dirCacheMu.Unlock()
+}
 
 // cachedDirEntries 返回目录条目:短 TTL 缓存 + 同一目录并发的单飞。
 // 等待者等生产者结束后重查缓存;错误不进缓存(目录被删/无权限每次重试)。
 func cachedDirEntries(abs string) ([]ListEntries, error) {
-	key := strings.ToLower(filepath.Clean(abs))
+	key := dirCacheKey(abs)
 	now := time.Now().UnixNano()
 	dirCacheMu.Lock()
 	if e, ok := dirCache[key]; ok && e.expires > now {
@@ -311,6 +339,7 @@ func cachedDirEntries(abs string) ([]ListEntries, error) {
 		<-ch
 		return cachedDirEntries(abs)
 	}
+	gen := dirCacheGen
 	ch := make(chan struct{})
 	dirCacheInflight[key] = ch
 	dirCacheMu.Unlock()
@@ -319,7 +348,8 @@ func cachedDirEntries(abs string) ([]ListEntries, error) {
 
 	dirCacheMu.Lock()
 	delete(dirCacheInflight, key)
-	if err == nil {
+	// 写操作期间曾递增代数:结果可能是写前快照,不回填,留给下一次读取重新读盘。
+	if err == nil && gen == dirCacheGen {
 		dirCache[key] = dirCacheEntry{entries: entries, expires: now + dirCacheTTL.Nanoseconds()}
 		if len(dirCache) > dirCacheMax {
 			pruneDirCacheLocked(now)

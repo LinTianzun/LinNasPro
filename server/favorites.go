@@ -235,9 +235,9 @@ func (s *Server) handleFavoritesAdd(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "路径无效")
 		return
 	}
-	_, abs, err := s.cfg.Resolve(vpath)
-	if err != nil {
-		writeErr(w, 400, "路径无效")
+	_, abs, status, msg := s.resolveReadable(vpath)
+	if status != 0 {
+		writeErr(w, status, msg)
 		return
 	}
 	st, err := os.Stat(abs)
