@@ -153,7 +153,7 @@ private fun nearestReadable(
     while (c in chapters.indices) {
         val ps = DocPager.paragraphs(chapters[c].text)
         while (idx in ps.indices) {
-            if (!zhOnly || NovelLogic.containsCjk(ps[idx])) return c to idx
+            if (!EpubImageMarkers.isImageParagraph(ps[idx]) && (!zhOnly || NovelLogic.containsCjk(ps[idx]))) return c to idx
             idx += direction
         }
         c += direction
@@ -344,6 +344,7 @@ private fun ParagraphText(
 
 @Composable
 private fun PageContent(
+    vpath: String,
     page: DocPageData,
     pageStart: Int,
     chapterIndexFiltered: Int,
@@ -398,16 +399,26 @@ private fun PageContent(
                 Modifier
             }
             Box(boundsModifier.fillMaxWidth()) {
-                ParagraphText(
-                    text = p,
-                    style = style,
-                    rc = rc,
-                    gap = prefs.paragraphGap,
-                    keyword = keyword,
-                    isHit = ci >= 0 && hitChapter == ci && hitPara == absPara,
-                    isTts = ci >= 0 && ttsChapter == ci && ttsPara == absPara,
-                    isBookmarked = ci >= 0 && bookmarkParas[ci]?.contains(absPara) == true,
-                )
+                val imageId = EpubImageMarkers.assetId(p)
+                if (imageId != null) {
+                    EpubImageBlock(
+                        assetId = imageId,
+                        vpath = vpath,
+                        rc = rc,
+                        modifier = Modifier.padding(vertical = (prefs.paragraphGap / 2f).dp),
+                    )
+                } else {
+                    ParagraphText(
+                        text = p,
+                        style = style,
+                        rc = rc,
+                        gap = prefs.paragraphGap,
+                        keyword = keyword,
+                        isHit = ci >= 0 && hitChapter == ci && hitPara == absPara,
+                        isTts = ci >= 0 && ttsChapter == ci && ttsPara == absPara,
+                        isBookmarked = ci >= 0 && bookmarkParas[ci]?.contains(absPara) == true,
+                    )
+                }
             }
         }
     }
@@ -1262,19 +1273,25 @@ fun NovelReaderScreen(
             return@speakAt
         }
         val ps = DocPager.paragraphs(chapters[ci].text)
-        val text = ps.getOrNull(pi).orEmpty()
+        var usePi = pi
+        while (usePi in ps.indices && EpubImageMarkers.isImageParagraph(ps[usePi])) usePi++
+        if (usePi !in ps.indices) {
+            ttsPlaying = false
+            return@speakAt
+        }
+        val text = ps.getOrNull(usePi).orEmpty()
         if (text.isBlank()) {
             ttsPlaying = false
             return@speakAt
         }
-        val off = offset.coerceIn(0, max(0, text.length - 1))
+        val off = if (usePi == pi) offset.coerceIn(0, max(0, text.length - 1)) else 0
         gapJob?.cancel()
         val ok = tts.speak(text.substring(off), p.audioRate, p.audioZhOnly, startOffset = off)
         if (ok) {
             ttsChapter = ci
-            ttsPara = pi
+            ttsPara = usePi
             ttsPlaying = true
-            if (p.audioAutoFollow) goToPositionRef(ci, pi)
+            if (p.audioAutoFollow) goToPositionRef(ci, usePi)
         } else {
             ttsPlaying = false
             toast(res.getString(R.string.novel_audio_unavailable_playing))
@@ -1663,16 +1680,26 @@ fun NovelReaderScreen(
                                 }
                             }
                             itemsIndexed(paras, key = { idx, _ -> idx }) { idx, p ->
-                                ParagraphText(
-                                    text = p,
-                                    style = bodyStyle,
-                                    rc = rc,
-                                    gap = prefs.paragraphGap,
-                                    keyword = highlightKey,
-                                    isHit = hitChapter == currentChapter && hitPara == idx,
-                                    isTts = ttsChapter == currentChapter && ttsPara == idx,
-                                    isBookmarked = bookmarkParas[currentChapter]?.contains(idx) == true,
-                                )
+                                val imageId = EpubImageMarkers.assetId(p)
+                                if (imageId != null) {
+                                    EpubImageBlock(
+                                        assetId = imageId,
+                                        vpath = vpath,
+                                        rc = rc,
+                                        modifier = Modifier.padding(vertical = (prefs.paragraphGap / 2f).dp),
+                                    )
+                                } else {
+                                    ParagraphText(
+                                        text = p,
+                                        style = bodyStyle,
+                                        rc = rc,
+                                        gap = prefs.paragraphGap,
+                                        keyword = highlightKey,
+                                        isHit = hitChapter == currentChapter && hitPara == idx,
+                                        isTts = ttsChapter == currentChapter && ttsPara == idx,
+                                        isBookmarked = bookmarkParas[currentChapter]?.contains(idx) == true,
+                                    )
+                                }
                             }
                             item(key = "chapter-foot") {
                                 ChapterFoot(
@@ -1709,6 +1736,7 @@ fun NovelReaderScreen(
                                         val ci = chapterBySource[page.chapterIndex] ?: -1
                                         key(dataVersion, pgIdx) {
                                             PageContent(
+                                                vpath = vpath,
                                                 page = page,
                                                 pageStart = pageStarts.getOrElse(pgIdx) { 0 },
                                                 chapterIndexFiltered = ci,
@@ -1744,6 +1772,7 @@ fun NovelReaderScreen(
                                         // 平板竖屏 / 宽屏单页时限制正文最大宽度并居中,避免一行过长。
                                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                             PageContent(
+                                                vpath = vpath,
                                                 page = page,
                                                 pageStart = pageStarts.getOrElse(spreadIdx) { 0 },
                                                 chapterIndexFiltered = ci,
@@ -1788,6 +1817,7 @@ fun NovelReaderScreen(
                                 key(dataVersion, pgIdx) {
                                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                         PageContent(
+                                            vpath = vpath,
                                             page = page,
                                             pageStart = pageStarts.getOrElse(pgIdx) { 0 },
                                             chapterIndexFiltered = ci,

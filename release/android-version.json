@@ -1,10 +1,21 @@
 {
-    "versionName":  "2.4.155",
-    "versionCode":  366,
-    "file":  "linNasPro-2.4.155-release.apk",
-    "sha256":  "3b239ac5cb068ed699d554678523d0928aea9187e7a9062fcc7dcf8f80dd4890",
-    "notes":  "**服务端更新治理**：新增 `server/app_update_governance.go`，`GET /api/app/server-version` 支持抢先通道 `channel=beta`（读取 `/releases` 选最高版本，含 prerelease；也可用 `LINNAS_UPDATE_CHANNEL=beta`）与可选 Ed25519 验签（`LINNAS_UPDATE_PUBKEY` + `.sig` 资产，状态 `verified/signed/unsigned/missing/invalid`）；`/api/app/server` 代理支持单段 `Range` 续传（206 透传、多段 416）；新增管理员接口 `POST /api/app/server/apply`（校验文件名/版本/SHA-256/签名后写 PowerShell 助手，退出托盘 → 备份 `.bak` → 替换 exe → 以原参数重启）、`/api/app/server/rollback`（恢复上一版本并重启）、`/api/app/server/cleanup`（每个 release 目录保留最新 2 个版本并清理 `update/` 残留）。新增 `server/tools/signupdate` 与 `scripts/release.ps1` 可选签名步骤（存在 `LINNAS_UPDATE_SIGNING_KEY` 或 `release/update-signing.key` 时生成 `.sig`）；Windows 助手脚本在 `app_update_helper_windows.go`，非 Windows 为不支持桩；`GET /api/app/version` 增加 `repo` 字段供客户端权限引导。\n**Web 更新体验**：`system.ts` 新增可暂停/继续/取消的 `ServerUpdateDownloadSession`（继续带 `Range`，服务端忽略 Range 时自动归零重下，断线自动重试 2 次，完成后计算 SHA-256）及 `applyServerUpdate` / `rollbackServerUpdate` / `cleanupServerReleases`；`UpdatePanel.vue` 支持抢先版开关、暂停/继续/取消、应用到服务端并重启（等待重启后刷新版本）、回滚、清理旧更新包、签名状态展示与 GitHub 权限引导（含仓库设置/Token 权限链接）；修复暂停状态未置位导致被当作取消清空断点、以及清理成功提示被后续静默刷新清空两处问题。新增后台更新检查 store（启动 6 秒后检查、每 6 小时或窗口重新聚焦且距上次超过 1 小时再查），顶栏显示「发现新版本」徽标，点击跳到系统设置 → 系统信息。\n**Android 更新体验与安全**：`VersionCheckActivity` 安装前增加 APK 签名证书 SHA-256 与本机比对（`ui/version/ApkSigner.kt`，明确不一致时拦截并删除，读取失败放行），新增 `UpdateCheckWorker` 每 12 小时后台检查更新并发送通知（同一版本只提醒一次，打开检查更新页清除）；检查更新页在 GitHub 403/私有仓库/令牌缺 `Contents: Read` 时展示权限引导与仓库设置入口；`/api/app/version` JSON 解析抽到 `ui/version/VersionApi.kt` 并支持 `source/message/repo` 字段，404 错误保留服务端可读原因。\n**Android lint 清理**：剩余 6 条 `PluralsCandidate` 误报（英文反馈文案）加 `tools:ignore`；21 处 `mutableStateOf(0/0L/30)` 转为 `mutableIntStateOf` / `mutableLongStateOf`；重新生成 `lint-baseline.xml`（414 → 407 条），`LintGateTest.BASELINE_CEILING` 同步下调到 407；`:app:lintDebug` 0 error。\n**测试与验证**：新增 `server/app_update_governance_test.go`（抢先通道、Ed25519 签名状态、apply/回滚、篡改包拒绝、GitHub Range 代理、旧包清理）；Web `system.update.test.ts` 扩充到 7 项（抢先通道、治理接口、暂停/继续 Range 206、200 回退）并新增 Playwright 3 条（暂停继续、权限引导/应用/回滚/清理、顶栏徽标）；Android 新增 `ApkSignerTest`（签名比对、权限提示、版本解析、后台通知判断）。Go `go vet` + 全量测试、Web ESLint / vue-tsc / Vitest / `build:embed` / Playwright `settings.spec.ts` 15 项、Android 全量单测与 `:app:lintDebug` 均通过；服务端 2.0.74 与 Android 2.4.155 APK 已产出。\n**提示**：更新包签名默认可选（未配置 `LINNAS_UPDATE_PUBKEY` 时状态为 unsigned，仅 SHA-256 + TLS 校验）；`POST /api/app/server/apply|rollback|cleanup` 仅管理员可调用；私有仓库需给更新 Token 增加 `Contents: Read` 或设置 `LINNAS_UPDATE_TOKEN`，仓库公开后即可匿名读取 Release。",
+    "versionName":  "2.4.156",
+    "versionCode":  367,
+    "file":  "linNasPro-2.4.156-release.apk",
+    "sha256":  "cddf54e06f5e17bec994912ed5386f9c91116f09886fd7128a7982053fe52929",
+    "notes":  "**更新包签名开箱即用**：`scripts/release.ps1` 在存在 `release/update-signing.key`（或 `LINNAS_UPDATE_SIGNING_KEY`）时推导 Ed25519 公钥并通过 `-ldflags -X main.updateBuiltinPubkey=...` 内置进服务端 exe；发布包默认即可校验官方更新包签名，`LINNAS_UPDATE_PUBKEY` 仍可覆盖。`server/tools/signupdate` 新增 `-pubkey` 仅打印公钥（不输出私钥），发布流程自动生成 `.sig` 资产。\n**更新失败自动回滚**：自更新助手在替换并重启新版后轮询 `/api/health` 与期望版本号 45 秒；若新进程退出、端口不通或版本不符，自动停止新进程、恢复 `.bak` 并重启旧版，写入 `update/auto-rollback.txt` 标记，旧版启动后不再误报「可回滚」。手动回滚不触发二次自动回滚。\n**灰度 / 分批发布**：GitHub Release 正文写入 `\u003c!-- rollout: 30 --\u003e` 表示仅向 30% 设备推送（正式通道生效，`beta` 抢先通道始终全量，`LINNAS_UPDATE_ROLLOUT_FORCE=1` 可强制命中）；设备分桶由主机名 + 仓库稳定哈希得到，`/api/app/server-version` 返回 `rolloutPercent/rolloutBucket/rolloutEligible` 并在未命中时给出可读说明。\n**Android EPUB 内嵌图片**：`docRead` 对 EPUB 自动带 `assets=1`；浏览/阅读器「小说阅读空间」滚动模式与横竖分页模式渲染 `[[img:\u003cassetID\u003e]]` 占位为自适应图片块（`LinNasProClient.getBytes` 带 `X-Token` 请求 `/api/media/doc/asset`，`BitmapFactory` 解码 + 24 张 LRU 内存缓存与主题化边框/占位/失败提示），听书跳过图片段并顺延到下一段正文。\n**CI / 发布门禁**：`ci.yml` 的 Windows 服务端构建补 `-H windowsgui`，Android 单测步骤增加 `:app:lintDebug`；`release.yml` 支持从 `UPDATE_SIGNING_KEY` / `LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` secrets 注入签名、内置公钥与反馈配置，并在上传前删除临时私钥。\n**测试与验证**：新增服务端灰度解析/分桶、内置公钥回退、助手自动回滚脚本断言；Android 新增 `EpubImageMarkersTest`。完成隔离实例对公开 GitHub Release 的真实自更新（apply → 健康检查 → 回滚）回归。",
     "history":  [
+                    {
+                        "version":  "2.4.156",
+                        "notes":  [
+                                      "**更新包签名开箱即用**：`scripts/release.ps1` 在存在 `release/update-signing.key`（或 `LINNAS_UPDATE_SIGNING_KEY`）时推导 Ed25519 公钥并通过 `-ldflags -X main.updateBuiltinPubkey=...` 内置进服务端 exe；发布包默认即可校验官方更新包签名，`LINNAS_UPDATE_PUBKEY` 仍可覆盖。`server/tools/signupdate` 新增 `-pubkey` 仅打印公钥（不输出私钥），发布流程自动生成 `.sig` 资产。",
+                                      "**更新失败自动回滚**：自更新助手在替换并重启新版后轮询 `/api/health` 与期望版本号 45 秒；若新进程退出、端口不通或版本不符，自动停止新进程、恢复 `.bak` 并重启旧版，写入 `update/auto-rollback.txt` 标记，旧版启动后不再误报「可回滚」。手动回滚不触发二次自动回滚。",
+                                      "**灰度 / 分批发布**：GitHub Release 正文写入 `\u003c!-- rollout: 30 --\u003e` 表示仅向 30% 设备推送（正式通道生效，`beta` 抢先通道始终全量，`LINNAS_UPDATE_ROLLOUT_FORCE=1` 可强制命中）；设备分桶由主机名 + 仓库稳定哈希得到，`/api/app/server-version` 返回 `rolloutPercent/rolloutBucket/rolloutEligible` 并在未命中时给出可读说明。",
+                                      "**Android EPUB 内嵌图片**：`docRead` 对 EPUB 自动带 `assets=1`；浏览/阅读器「小说阅读空间」滚动模式与横竖分页模式渲染 `[[img:\u003cassetID\u003e]]` 占位为自适应图片块（`LinNasProClient.getBytes` 带 `X-Token` 请求 `/api/media/doc/asset`，`BitmapFactory` 解码 + 24 张 LRU 内存缓存与主题化边框/占位/失败提示），听书跳过图片段并顺延到下一段正文。",
+                                      "**CI / 发布门禁**：`ci.yml` 的 Windows 服务端构建补 `-H windowsgui`，Android 单测步骤增加 `:app:lintDebug`；`release.yml` 支持从 `UPDATE_SIGNING_KEY` / `LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` secrets 注入签名、内置公钥与反馈配置，并在上传前删除临时私钥。",
+                                      "**测试与验证**：新增服务端灰度解析/分桶、内置公钥回退、助手自动回滚脚本断言；Android 新增 `EpubImageMarkersTest`。完成隔离实例对公开 GitHub Release 的真实自更新（apply → 健康检查 → 回滚）回归。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.155",
                         "notes":  [
@@ -111,19 +122,6 @@
                                       "**截图基线**：Windows 平台 Roborazzi 基线重录 43 张（`app/src/test/snapshots`，覆盖首页 / 文件 / 媒体 / 我的 / 设置 / 主题十色 / 播放器 / 回收站 / 分享接收 / 大字体），`:app:verifyRoborazziDebug` 通过；Linux 基线（`snapshots-linux`）需在 Linux / CI 环境重录。",
                                       "**工程管理**：按版本归档历史未提交改动并打 tag，后续版本保持「验证 → 文档 → 发版 → commit / tag」节奏。",
                                       "**验证**：Android 全量单测（含各源码守卫）与 release 构建通过；Web ESLint 0 警告、全量 135 文件 1040 项单测、类型检查、构建与 `build:embed` 通过；Go `go vet` 与全量测试通过。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.144",
-                        "notes":  [
-                                      "**横排双页**：操作抽屉在横排分页下新增「横排双页」开关，接入新分页器（一屏并排两页、按屏翻页、同章右页不重复显示章节标题、跳转 / 进度 / 书签仍按实际页记录，兼容奇偶页恢复与末页单页）；分页状态同步、点按翻页、章节目录、进度条、查找、书签跳转全部按屏映射。",
-                                      "**滚动模式章首「上一章」**：章首新增与章尾对称的上一章胶囊入口，滚动列表下标随章首项偏移，继续阅读 / 目录定位 / 查找 / 自动滚动段落映射保持准确。",
-                                      "**分页长按书签按压段落**：段落记录窗口内边界（按列过滤左右页与预组合邻页），分页长按按落点命中最近段落加减书签，不再固定落在页首段；滚动模式仍用当前可见段落。",
-                                      "**听书精确跳转**：`NovelTtsEngine` 接入 `onRangeStart` 记录实际朗读字符位置；暂停后从原字符续播；±15 秒按当前段内字符偏移与语速（约 5 字/秒 × 倍速）换算，支持段间与跨章跳转（上一章末段 / 下一章首段），并给 `NovelLogic.seekInChapter` 补单测。",
-                                      "**大书分页缓存**：新增 `DocPagedDoc` 与 `DocPageCache`（LRU 2 本，键含 vpath / 大小 / 修改时间 / 正文字数 / 章节数），阅读器一次缓存章节、分页与页起始段落，再次进入直接复用；文件变化自动失效；补缓存单测。",
-                                      "**同步文案与入口计数**：顶部续读胶囊与操作抽屉文案改为如实说明「已支持跨设备同步，离线先存本机」；媒体文档页小说入口藏书数与书架列表改为分页拉取全部文档（最多 5000 本），不再受已加载条数 / 单页 500 条限制。",
-                                      "**Web 工程清理**：`StorageView.vue` 2 处 `console.debug` 改 `console.warn`，`useSpaceMentions.test.ts` 3 处 `any` 改为 `SpacePeerAccount[]`，Web lint 0 警告；Web 全量 134 文件 1034 项单测通过。",
-                                      "**验证**：Android 全量单测（含各源码守卫）与 release 构建通过；Web 构建并重新内嵌到服务端 UI；Go 全量测试与 vet 通过。"
                                   ]
                     }
                 ]

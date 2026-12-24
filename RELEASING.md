@@ -6,8 +6,8 @@
 
 | 组件 | 当前版本 | 版本号维护位置 |
 |---|---:|---|
-| Windows 服务端 | 2.0.74 | `server/config.go`（`Version`） |
-| Android 客户端 | 2.4.155，`versionCode` 为 366 | `android/app/build.gradle.kts` |
+| Windows 服务端 | 2.0.75 | `server/config.go`（`Version`） |
+| Android 客户端 | 2.4.156，`versionCode` 为 367 | `android/app/build.gradle.kts` |
 | Web 管理端 | 2.5.133（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
 
 发布前先更新对应组件的版本号。每次发布新的 Android APK 时，`versionCode` 必须递增。请同步更新对应组件的 README 和 `PLAN.md`；各组件版本号互不关联，不要根据其中一个推算另一个。
@@ -120,6 +120,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1 -R
 - 只出 Android：加 `-AndroidOnly`；只出服务端：`-ServerOnly`（`-Release` / `-DebugBuild` 不能与 `-ServerOnly` 同用）。
 - 未配置签名时脚本会直接报错并提示两种配置方式；只做本地混淆验证可加 `-AllowDebugSigning`（产物**不可**用于正式分发）。
 
+### 更新包签名与灰度发布（可选）
+
+- 首次生成更新签名私钥（已加入 `.gitignore`，**不要提交或上传**）：
+
+  ```powershell
+  cd server
+  go run ./tools/signupdate -key ..\release\update-signing.key -genkey -out ..\release\update-signing.key
+  ```
+
+- 之后 `scripts/release.ps1` 构建服务端时会自动：从私钥推导公钥并内置进 exe（`main.updateBuiltinPubkey`，`LINNAS_UPDATE_PUBKEY` 可覆盖）→ 对产物生成 `<exe>.sig`。发布 GitHub Release 时把 `.sig` 一并上传，客户端验证时才为 `verified`。
+- 灰度分批：在 GitHub Release 正文加入 `<!-- rollout: 30 -->`，正式通道仅向约 30% 的设备（按主机名稳定分桶）提示更新；`channel=beta` 始终全量，本地设置 `LINNAS_UPDATE_ROLLOUT_FORCE=1` 可强制命中。未写标记默认 100%。
+- 自更新失败自动回滚：应用更新重启后助手轮询 `http://127.0.0.1:<端口>/api/health` 与期望版本，45 秒内不健康则恢复 `.bak` 并重启旧版，日志在数据目录 `update/apply.log`。
+
 ## 便携版自包含打包(可选)
 
 默认的 `linNasPro-server-*.exe` 是纯静态单文件,但**视频转码 / 缩略图依赖外部 ffmpeg**。
@@ -191,9 +204,9 @@ cd android
 1. 读取服务端 / Android 版本号；
 2. `go test` / `go vet` 并构建服务端 exe；
 3. 用 `LINNAS_KEYSTORE_BASE64` 还原 keystore，跑 Android 单测与 `assembleRelease`；
-4. 生成 `.sha256`，创建 GitHub Release 并附两个产物。
+4. 生成 `.sha256`（如配置了更新签名则同时生成 `.sig`），创建 GitHub Release 并附产物。
 
-需要在仓库 Secrets 配置：`LINNAS_KEYSTORE_BASE64`（keystore 的 Base64）、`LINNAS_KEYSTORE_PASSWORD`、`LINNAS_KEY_ALIAS`、`LINNAS_KEY_PASSWORD`。缺任意一个都会失败，避免误发未签名包。
+需要在仓库 Secrets 配置：`LINNAS_KEYSTORE_BASE64`（keystore 的 Base64）、`LINNAS_KEYSTORE_PASSWORD`、`LINNAS_KEY_ALIAS`、`LINNAS_KEY_PASSWORD`。缺任意一个都会失败，避免误发未签名包。可选 Secrets：`UPDATE_SIGNING_KEY`（更新签名私钥 base64 内容，配置后 CI 构建的 exe 同样内置公钥并上传 `.sig`，临时私钥在打包前删除）、`LINNAS_FEEDBACK_REPO` 与 `LINNAS_FEEDBACK_TOKEN`（把反馈通道内置进 CI 构建的服务端）。
 
 ```powershell
 # 生成 keystore 的 Base64

@@ -3034,4 +3034,6 @@
     <string name="notify_update_channel">应用更新</string>
     <string name="notify_update_title">发现新版本 v%1$s</string>
     <string name="notify_update_body">点击查看更新说明并安装</string>
+    <string name="novel_epub_image">内嵌图片</string>
+    <string name="novel_epub_image_failed">图片加载失败</string>
 </resources>

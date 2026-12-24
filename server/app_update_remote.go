@@ -467,6 +467,10 @@ type serverUpdateCheck struct {
 	CanRollback     bool   `json:"canRollback,omitempty"`
 	RollbackVersion string `json:"rollbackVersion,omitempty"`
 	RollbackFile    string `json:"rollbackFile,omitempty"`
+	// RolloutPercent / RolloutBucket / RolloutEligible: Release 正文含 <!-- rollout: N --> 时的灰度状态
+	RolloutPercent  int  `json:"rolloutPercent,omitempty"`
+	RolloutBucket   int  `json:"rolloutBucket,omitempty"`
+	RolloutEligible bool `json:"rolloutEligible,omitempty"`
 }
 
 type localServerArtifact struct {
@@ -583,6 +587,18 @@ func (s *Server) writeLocalServerUpdate(w http.ResponseWriter, r *http.Request, 
 
 func (s *Server) writeGitHubServerUpdate(w http.ResponseWriter, r *http.Request, cur string, rel *ghRelease, cand serverUpdateCheck, hasUpdate bool, message string) {
 	cand.CurrentVersion = cur
+	if hasUpdate && rel != nil {
+		pct, bucket, eligible := updateRolloutState(rel, requestedUpdateChannel(r))
+		cand.RolloutPercent = pct
+		cand.RolloutBucket = bucket
+		cand.RolloutEligible = eligible
+		if !eligible {
+			hasUpdate = false
+			if message == "" {
+				message = fmt.Sprintf("新版本 v%s 正在灰度发布（%d%%），当前设备暂未命中，请稍后再试", cand.LatestVersion, pct)
+			}
+		}
+	}
 	cand.HasUpdate = hasUpdate
 	cand.Source = "github"
 	cand.Repo = updateRepo()

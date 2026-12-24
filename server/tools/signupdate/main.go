@@ -24,6 +24,7 @@ func main() {
 	keyPath := flag.String("key", "", "Ed25519 私钥文件路径（base64/hex）")
 	filePath := flag.String("file", "", "待签名的更新包路径")
 	genkey := flag.Bool("genkey", false, "生成新的私钥文件")
+	showPub := flag.Bool("pubkey", false, "只打印 -key 对应的公钥（用于发布脚本注入内置校验公钥）")
 	outPath := flag.String("out", "", "-genkey 时的输出路径（默认 -key）")
 	flag.Parse()
 
@@ -53,8 +54,8 @@ func main() {
 		fmt.Printf("private_key=%s\npublic_key=%s\n", dest, base64.StdEncoding.EncodeToString(pub))
 		return
 	}
-	if *keyPath == "" || *filePath == "" {
-		fmt.Fprintln(os.Stderr, "需要 -key 与 -file")
+	if *keyPath == "" || (!*showPub && *filePath == "") {
+		fmt.Fprintln(os.Stderr, "需要 -key 与 -file（或 -pubkey）")
 		os.Exit(2)
 	}
 	raw, err := os.ReadFile(*keyPath)
@@ -66,6 +67,10 @@ func main() {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "解析私钥失败:", err)
 		os.Exit(1)
+	}
+	if *showPub {
+		fmt.Println(base64.StdEncoding.EncodeToString(priv.Public().(ed25519.PublicKey)))
+		return
 	}
 	data, err := os.ReadFile(*filePath)
 	if err != nil {

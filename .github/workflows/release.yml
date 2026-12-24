@@ -51,9 +51,35 @@ jobs:
       - name: Build server
         working-directory: server
         shell: pwsh
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          LINNAS_FEEDBACK_REPO: ${{ secrets.LINNAS_FEEDBACK_REPO }}
+          LINNAS_FEEDBACK_TOKEN: ${{ secrets.LINNAS_FEEDBACK_TOKEN }}
         run: |
           New-Item -ItemType Directory -Force -Path ../release | Out-Null
-          go build -trimpath -ldflags "-s -w" -o "../release/linNasPro-server-${{ steps.versions.outputs.server }}-windows-amd64.exe" .
+          $exe = "../release/linNasPro-server-${{ steps.versions.outputs.server }}-windows-amd64.exe"
+          $ld = "-H windowsgui -s -w"
+          if (-not [string]::IsNullOrWhiteSpace($env:UPDATE_SIGNING_KEY)) {
+            [IO.File]::WriteAllText((Join-Path (Get-Location) "../release/update-signing.key"), $env:UPDATE_SIGNING_KEY.Trim() + "`n", [Text.UTF8Encoding]::new($false))
+          }
+          if (-not [string]::IsNullOrWhiteSpace($env:LINNAS_FEEDBACK_REPO) -and -not [string]::IsNullOrWhiteSpace($env:LINNAS_FEEDBACK_TOKEN)) {
+            $mask = [Text.Encoding]::UTF8.GetBytes("LinNasPro-Feedback-2026")
+            $plain = [Text.Encoding]::UTF8.GetBytes($env:LINNAS_FEEDBACK_TOKEN.Trim())
+            for ($i = 0; $i -lt $plain.Length; $i++) { $plain[$i] = $plain[$i] -bxor $mask[$i % $mask.Length] }
+            $hex = ([BitConverter]::ToString($plain) -replace '-', '').ToLowerInvariant()
+            $ld = "$ld -X main.feedbackBuiltinRepo=$($env:LINNAS_FEEDBACK_REPO.Trim()) -X main.feedbackBuiltinSecretHex=$hex"
+          }
+          if (Test-Path ../release/update-signing.key) {
+            $pub = (& go run ./tools/signupdate -key ../release/update-signing.key -pubkey | Select-Object -Last 1).Trim()
+            if (-not $pub) { throw "无法从签名私钥推导更新公钥" }
+            $ld = "$ld -X main.updateBuiltinPubkey=$pub"
+          }
+          go build -trimpath -ldflags $ld -o $exe .
+          if ($LASTEXITCODE -ne 0) { throw "服务端构建失败" }
+          if (Test-Path ../release/update-signing.key) {
+            & go run ./tools/signupdate -key ../release/update-signing.key -file $exe
+            if ($LASTEXITCODE -ne 0) { throw "更新包签名失败" }
+          }
 
       - uses: actions/setup-java@v4
         with:
@@ -93,6 +119,7 @@ jobs:
         run: |
           $apk = "android/app/build/outputs/apk/release/app-release.apk"
           if (-not (Test-Path $apk)) { throw "未生成 release APK: $apk" }
+          if (Test-Path "release/update-signing.key") { Remove-Item -LiteralPath "release/update-signing.key" -Force }
           Copy-Item -LiteralPath $apk -Destination "release/linNasPro-${{ steps.versions.outputs.android }}-release.apk" -Force
           Get-ChildItem release | Where-Object { $_.Extension -in '.exe', '.apk' } | ForEach-Object {
             $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()

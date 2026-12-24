@@ -132,6 +132,22 @@ open class LinNasProClient {
         }
     }
 
+    /** 读取二进制资源（例如 EPUB 内嵌图片），同样携带 X-Token 头且不把令牌放进 URL。 */
+    internal fun getBytes(path: String, query: Map<String, String> = emptyMap()): ByteArray {
+        val req = Request.Builder().url(url(path, query)).withSession().build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                val text = resp.body?.string() ?: ""
+                if (resp.code == 429) throw LockoutException(resp.header("Retry-After")?.toIntOrNull() ?: 30)
+                if (resp.code == 401) throw ApiException(
+                    if (ServerConfig.multiUser) ERR_SESSION_EXPIRED else parseErr(text, 401), 401
+                )
+                throw apiFailure(resp.code, text)
+            }
+            return resp.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
     internal fun post(path: String, json: String, query: Map<String, String> = emptyMap()): String {
         val body: RequestBody = json.toRequestBody("application/json; charset=utf-8".toMediaType())
         val req = Request.Builder().url(url(path, query)).post(body).withSession().build()

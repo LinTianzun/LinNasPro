@@ -205,6 +205,61 @@ func TestGithubProxyForwardsRange(t *testing.T) {
 	}
 }
 
+func TestUpdateRolloutMarkerAndEligibility(t *testing.T) {
+	t.Setenv("LINNAS_UPDATE_ROLLOUT_FORCE", "")
+	rel := &ghRelease{Body: "更新说明\n<!-- rollout: 30 -->\n更多说明"}
+	if got := updateRolloutPercent(rel); got != 30 {
+		t.Fatalf("rollout 解析应为 30, got %d", got)
+	}
+	if got := updateRolloutPercent(&ghRelease{Body: "no marker"}); got != 100 {
+		t.Fatalf("未写标记应全量 100, got %d", got)
+	}
+	if got := updateRolloutPercent(&ghRelease{Body: "<!-- rollout: 250 -->"}); got != 100 {
+		t.Fatalf("超界 rollout 应夹到 100, got %d", got)
+	}
+	pct, b1, eligible := updateRolloutState(rel, "stable")
+	_, b2, _ := updateRolloutState(rel, "stable")
+	if pct != 30 || b1 != b2 || eligible != (b1 < 30) {
+		t.Fatalf("灰度分桶不稳定或判断错误: pct=%d bucket=%d/%d eligible=%v", pct, b1, b2, eligible)
+	}
+	if _, _, betaEligible := updateRolloutState(rel, "beta"); !betaEligible {
+		t.Fatal("beta 通道应绕过灰度限制全量可见")
+	}
+	t.Setenv("LINNAS_UPDATE_ROLLOUT_FORCE", "1")
+	if _, _, forced := updateRolloutState(rel, "stable"); !forced {
+		t.Fatal("强制开关应让当前设备命中灰度")
+	}
+}
+
+func TestUpdateBuiltinPubkeyFallback(t *testing.T) {
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldBuiltin := updateBuiltinPubkey
+	t.Cleanup(func() { updateBuiltinPubkey = oldBuiltin })
+	t.Setenv(updatePubKeyEnv, "")
+	updateBuiltinPubkey = base64.StdEncoding.EncodeToString(pub)
+	got := updatePublicKey()
+	if len(got) != ed25519.PublicKeySize || !bytes.Equal(got, pub) {
+		t.Fatal("未配置环境变量时应回退到内置公钥")
+	}
+	// 环境变量优先于内置公钥
+	otherPub, _, _ := ed25519.GenerateKey(rand.Reader)
+	t.Setenv(updatePubKeyEnv, base64.StdEncoding.EncodeToString(otherPub))
+	if got := updatePublicKey(); !bytes.Equal(got, otherPub) {
+		t.Fatal("LINNAS_UPDATE_PUBKEY 应优先于内置公钥")
+	}
+}
+
+func TestApplyHelperHasHealthCheckAndAutoRollback(t *testing.T) {
+	for _, want := range []string{"$HealthUrl", "$ExpectedVersion", "auto rollback", "Invoke-WebRequest"} {
+		if !strings.Contains(applyHelperScript, want) {
+			t.Fatalf("更新助手脚本缺少自动回滚所需片段: %s", want)
+		}
+	}
+}
+
 func TestServerCleanupKeepsNewestTwoVersions(t *testing.T) {
 	env := setupUpdateTestEnv(t)
 	var created []string

@@ -3034,4 +3034,6 @@
     <string name="notify_update_channel">App updates</string>
     <string name="notify_update_title">New version v%1$s available</string>
     <string name="notify_update_body">Tap to view release notes and install</string>
+    <string name="novel_epub_image">Embedded image</string>
+    <string name="novel_epub_image_failed">Failed to load image</string>
 </resources>

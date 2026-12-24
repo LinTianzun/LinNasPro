@@ -9,11 +9,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -38,6 +41,10 @@ const (
 
 var requestAppExitFunc = func() {}
 
+// updateBuiltinPubkey 由发布脚本通过 -ldflags "-X main.updateBuiltinPubkey=<base64>" 注入，
+// 让官方发布包默认就能校验更新包签名，不依赖用户手工配置环境变量；LINNAS_UPDATE_PUBKEY 仍可覆盖。
+var updateBuiltinPubkey = ""
+
 // 测试可替换：目标 exe 解析 / 启动更新助手。
 var (
 	updateApplyTargetFunc = resolveCurrentExeTarget
@@ -47,6 +54,59 @@ var (
 // requestServerExitForUpdate 由更新助手接口调用：响应写完后触发主进程优雅退出。
 func requestServerExitForUpdate() {
 	requestAppExitFunc()
+}
+
+// ---- 灰度 / 分批发布 ----
+//
+// Release 正文里写 <!-- rollout: 30 --> 表示本轮只向 30% 的设备推送该版本（正式通道生效，
+// 抢先通道始终全量，故意加入 beta 的用户优先尝鲜）。未写标记时默认 100% 全量。
+// 设备分桶由主机名 + 更新仓库哈希得到：同一设备在同一版本上结果稳定，刷新不会来回跳。
+const updateBetaRolloutFully = true
+
+var updateRolloutMarkerRe = regexp.MustCompile(`(?i)<!--\s*rollout\s*:\s*(\d{1,3})\s*-->`)
+
+func updateRolloutPercent(rel *ghRelease) int {
+	if rel == nil {
+		return 100
+	}
+	m := updateRolloutMarkerRe.FindStringSubmatch(rel.Body)
+	if len(m) < 2 {
+		return 100
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return 100
+	}
+	if n < 0 {
+		return 0
+	}
+	if n > 100 {
+		return 100
+	}
+	return n
+}
+
+func updateInstanceBucket() int {
+	host, err := os.Hostname()
+	if err != nil || strings.TrimSpace(host) == "" {
+		host = "unknown-host"
+	}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(strings.ToLower(strings.TrimSpace(host)) + "|" + updateRepo()))
+	return int(h.Sum32() % 100)
+}
+
+// updateRolloutState 返回本轮灰度比例、当前设备分桶以及是否命中。
+func updateRolloutState(rel *ghRelease, channel string) (percent, bucket int, eligible bool) {
+	percent = updateRolloutPercent(rel)
+	bucket = updateInstanceBucket()
+	if channel == "beta" && updateBetaRolloutFully {
+		return percent, bucket, true
+	}
+	if strings.TrimSpace(os.Getenv("LINNAS_UPDATE_ROLLOUT_FORCE")) == "1" {
+		return percent, bucket, true
+	}
+	return percent, bucket, bucket < percent
 }
 
 func requestedUpdateChannel(r *http.Request) string {
@@ -192,6 +252,9 @@ func fetchGitHubReleaseList(ctx context.Context, base, repo, token string) (*ghR
 func updatePublicKey() ed25519.PublicKey {
 	raw := strings.TrimSpace(os.Getenv(updatePubKeyEnv))
 	if raw == "" {
+		raw = strings.TrimSpace(updateBuiltinPubkey)
+	}
+	if raw == "" {
 		return nil
 	}
 	raw = strings.TrimPrefix(raw, "ed25519:")
@@ -322,6 +385,12 @@ func (s *Server) readApplyMeta() *updateApplyMeta {
 func (s *Server) rollbackStatus() (can bool, version, file string) {
 	m := s.readApplyMeta()
 	if m == nil || m.BackupPath == "" {
+		return false, "", ""
+	}
+	// 自动回滚已经恢复到旧版：把标记清掉，避免下一次升级后仍误报「可回滚」。
+	if st, err := os.Stat(s.autoRollbackMarkerPath()); err == nil && st.ModTime().Unix() >= m.AppliedAt {
+		_ = os.Remove(s.autoRollbackMarkerPath())
+		_ = os.Remove(s.updateApplyMetaPath())
 		return false, "", ""
 	}
 	if st, err := os.Stat(m.BackupPath); err != nil || st.IsDir() || st.Size() <= 0 {
@@ -539,18 +608,29 @@ func buildApplyArgs(args []string) string {
 }
 
 // applyHelperScript 生成自替换脚本：等旧进程退出 → 备份旧 exe → 写入新 exe → 以原参数重启。
-// apply 与 rollback 共用，区别只在 NewFile 是「新版 exe」还是「.bak 备份」。
+// 应用更新后会轮询 /api/health 校验新版本是否真的起来；45 秒内未就绪（进程退出/端口不通/版本不符）
+// 则自动恢复 .bak 并重启旧版，避免服务端升级失败后直接失联。手动回滚时不再做二次自动回滚。
 const applyHelperScript = `param(
   [Parameter(Mandatory=$true)][int]$WaitPid,
   [Parameter(Mandatory=$true)][string]$NewFile,
   [Parameter(Mandatory=$true)][string]$Target,
   [Parameter(Mandatory=$true)][string]$Backup,
   [string]$RestartArgs = '',
-  [string]$LogFile = ''
+  [string]$LogFile = '',
+  [string]$HealthUrl = '',
+  [string]$ExpectedVersion = '',
+  [int]$AllowRollback = 0,
+  [string]$RollbackMarker = ''
 )
 $ErrorActionPreference = 'Stop'
 function Log([string]$m) {
   if ($LogFile) { try { Add-Content -LiteralPath $LogFile -Value ("[{0}] {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $m) -Encoding UTF8 } catch {} }
+}
+function Start-Target([string]$exe, [string]$argsText, [string]$wd) {
+  if ($argsText) {
+    return Start-Process -FilePath $exe -ArgumentList $argsText -WorkingDirectory $wd -PassThru
+  }
+  return Start-Process -FilePath $exe -WorkingDirectory $wd -PassThru
 }
 try {
   Log ("wait pid {0}" -f $WaitPid)
@@ -571,31 +651,79 @@ try {
   Copy-Item -LiteralPath $NewFile -Destination $Target -Force
   Log ("replaced {0}" -f $Target)
   $wd = Split-Path -Parent $Target
-  if ($RestartArgs) {
-    Start-Process -FilePath $Target -ArgumentList $RestartArgs -WorkingDirectory $wd
-  } else {
-    Start-Process -FilePath $Target -WorkingDirectory $wd
+  $proc = Start-Target $Target $RestartArgs $wd
+  Log ("restarted pid {0}" -f $proc.Id)
+  if ($AllowRollback -eq 1 -and $HealthUrl -and $ExpectedVersion) {
+    $healthy = $false
+    for ($h = 0; $h -lt 45; $h++) {
+      Start-Sleep -Milliseconds 1000
+      try {
+        if ($proc -and $proc.HasExited) {
+          Log ("new process exited with code {0}" -f $proc.ExitCode)
+          break
+        }
+      } catch {}
+      try {
+        $resp = Invoke-WebRequest -Uri $HealthUrl -UseBasicParsing -TimeoutSec 2
+        if ($resp.StatusCode -eq 200) {
+          $info = $resp.Content | ConvertFrom-Json
+          if ([string]$info.version -eq $ExpectedVersion) {
+            $healthy = $true
+            break
+          }
+        }
+      } catch {}
+    }
+    if (-not $healthy) {
+      Log ("health check failed for version {0}; rolling back" -f $ExpectedVersion)
+      try { if ($proc) { $proc.Refresh(); if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force } } } catch {}
+      Start-Sleep -Milliseconds 800
+      if (-not (Test-Path -LiteralPath $Backup)) { throw 'backup missing for auto rollback' }
+      Copy-Item -LiteralPath $Backup -Destination $Target -Force
+      $old = Start-Target $Target $RestartArgs $wd
+      Log ("auto rollback restarted pid {0}" -f $old.Id)
+      if ($RollbackMarker) {
+        try { Set-Content -LiteralPath $RollbackMarker -Value ("[{0}] auto rollback from {1} to previous version (pid {2})" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $ExpectedVersion, $old.Id) -Encoding UTF8 } catch {}
+      }
+    } else {
+      Log ("health check ok for version {0}" -f $ExpectedVersion)
+    }
   }
-  Log 'restarted'
 } catch {
   Log ("ERROR: " + $_.Exception.Message)
   try {
     if ((Test-Path -LiteralPath $Backup) -and -not (Test-Path -LiteralPath $Target)) {
       Copy-Item -LiteralPath $Backup -Destination $Target -Force
       $wd = Split-Path -Parent $Target
-      Start-Process -FilePath $Target -WorkingDirectory $wd
+      Start-Target $Target $RestartArgs $wd
     }
   } catch {}
 }
 `
 
-func (s *Server) spawnApplyHelper(target, newFile, backup string) error {
+func (s *Server) updateHealthURL() string {
+	port := DefaultPort
+	if s != nil && s.cfg != nil && s.cfg.Port > 0 {
+		port = s.cfg.Port
+	}
+	return fmt.Sprintf("http://127.0.0.1:%d/api/health", port)
+}
+
+func (s *Server) autoRollbackMarkerPath() string {
+	return filepath.Join(s.updateWorkDir(), "auto-rollback.txt")
+}
+
+func (s *Server) spawnApplyHelper(target, newFile, backup, expectedVersion string, allowRollback bool) error {
 	workDir := s.updateWorkDir()
 	scriptPath := filepath.Join(workDir, "apply-update.ps1")
 	if err := os.WriteFile(scriptPath, []byte(applyHelperScript), 0o644); err != nil {
 		return errors.New("写入更新助手脚本失败")
 	}
 	logFile := filepath.Join(workDir, "apply.log")
+	rb := 0
+	if allowRollback {
+		rb = 1
+	}
 	args := []string{
 		"-WaitPid", fmt.Sprintf("%d", os.Getpid()),
 		"-NewFile", newFile,
@@ -603,6 +731,10 @@ func (s *Server) spawnApplyHelper(target, newFile, backup string) error {
 		"-Backup", backup,
 		"-RestartArgs", buildApplyArgs(restartArgsForUpdate()),
 		"-LogFile", logFile,
+		"-HealthUrl", s.updateHealthURL(),
+		"-ExpectedVersion", expectedVersion,
+		"-AllowRollback", strconv.Itoa(rb),
+		"-RollbackMarker", s.autoRollbackMarkerPath(),
 	}
 	return spawnUpdateHelperFn(scriptPath, args)
 }
@@ -657,7 +789,8 @@ func (s *Server) handleAppServerApply(w http.ResponseWriter, r *http.Request) {
 	if raw, jerr := json.Marshal(meta); jerr == nil {
 		_ = os.WriteFile(s.updateApplyMetaPath(), raw, 0o644)
 	}
-	if serr := s.spawnApplyHelper(target, newPath, backup); serr != nil {
+	_ = os.Remove(s.autoRollbackMarkerPath())
+	if serr := s.spawnApplyHelper(target, newPath, backup, newVer, true); serr != nil {
 		_ = os.Remove(s.updateApplyMetaPath())
 		writeErr(w, 500, "无法启动更新助手："+serr.Error())
 		return
@@ -697,7 +830,8 @@ func (s *Server) handleAppServerRollback(w http.ResponseWriter, r *http.Request)
 	}
 	// 回滚时先写「无备份」元数据，避免来回反复回滚到同一份旧备份；旧文件会作为新备份留下。
 	_ = os.Remove(s.updateApplyMetaPath())
-	if serr := s.spawnApplyHelper(target, meta.BackupPath, target+".rollback"); serr != nil {
+	_ = os.Remove(s.autoRollbackMarkerPath())
+	if serr := s.spawnApplyHelper(target, meta.BackupPath, target+".rollback", meta.PreviousVersion, false); serr != nil {
 		writeErr(w, 500, "无法启动回滚助手："+serr.Error())
 		return
 	}

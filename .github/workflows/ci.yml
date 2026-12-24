@@ -30,7 +30,7 @@ jobs:
         run: go vet ./...
       - name: Build server
         working-directory: server
-        run: go build -trimpath -ldflags "-s -w" -o linNasPro-server.exe .
+        run: go build -trimpath -ldflags "-s -w -H windowsgui" -o linNasPro-server.exe .
       - name: Upload Windows server binary
         uses: actions/upload-artifact@v4
         with:
@@ -45,9 +45,9 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platforms;android-34 build-tools;34.0.0"
-      - name: Test Android unit tests
+      - name: Test Android unit tests and lint
         working-directory: android
-        run: .\gradlew.bat --no-daemon :app:testDebugUnitTest
+        run: .\gradlew.bat --no-daemon :app:testDebugUnitTest :app:lintDebug
       - name: Build Android debug APK
         working-directory: android
         run: .\gradlew.bat --no-daemon :app:assembleDebug

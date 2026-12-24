@@ -385,7 +385,10 @@ private fun JSONObject.stringList(name: String): List<String> {
 /** 读取一份文档的正文与章节(EPUB 按 spine 拆章,其余复用服务端内容抽取)。 */
 internal fun LinNasProClient.docRead(vpath: String): DocReadData {
     // 大长篇 TXT / EPUB 的 chapters 可能有几十 MB,读超时放宽到 180 秒,避免慢速 Wi-Fi 下误报超时。
-    val o = JSONObject(get("/api/media/doc", mapOf("vpath" to vpath), readTimeoutSec = 180))
+    // EPUB 请求 assets=1，让服务端把内嵌位图替换成 [[img:<assetID>]] 占位段，由阅读器按需加载显示。
+    val query = mutableMapOf("vpath" to vpath)
+    if (vpath.endsWith(".epub", ignoreCase = true)) query["assets"] = "1"
+    val o = JSONObject(get("/api/media/doc", query, readTimeoutSec = 180))
     val chs = mutableListOf<DocChapterData>()
     o.optJSONArray("chapters")?.let { arr ->
         for (i in 0 until arr.length()) {

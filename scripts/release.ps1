@@ -175,7 +175,28 @@ try {
                     $fbSource = "environment"
                 }
             }
+            # 更新包验签公钥：存在签名私钥时从私钥推导公钥并内置进 exe（公钥可公开，私钥不打印/不入库）。
+            $updateSignKey = $env:LINNAS_UPDATE_SIGNING_KEY
+            if ([string]::IsNullOrWhiteSpace($updateSignKey)) { $updateSignKey = Join-Path $releaseDir "update-signing.key" }
+            $updatePubkey = ""
+            if (-not [string]::IsNullOrWhiteSpace($updateSignKey) -and (Test-Path -LiteralPath $updateSignKey)) {
+                $prevPref = $ErrorActionPreference
+                $ErrorActionPreference = "Continue"
+                try {
+                    $pubOut = (& go run ./tools/signupdate -key $updateSignKey -pubkey 2>$null)
+                    $pubExit = $LASTEXITCODE
+                    $updatePubkey = (($pubOut | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1) -as [string])
+                    if ($updatePubkey) { $updatePubkey = $updatePubkey.Trim() }
+                } finally { $ErrorActionPreference = $prevPref }
+                if ($pubExit -ne 0 -or -not $updatePubkey) { throw "failed to derive update public key from signing key." }
+            }
             $serverLdflags = "-H windowsgui -s -w"
+            if ($updatePubkey) {
+                $serverLdflags = "$serverLdflags -X main.updateBuiltinPubkey=$updatePubkey"
+                Write-Host "Update signature: builtin public key embedded (from signing key; private key hidden)"
+            } else {
+                Write-Host "Update signature: no signing key (updates unsigned)"
+            }
             if ($fbRepo -and $fbToken) {
                 $fbMask = [System.Text.Encoding]::UTF8.GetBytes("LinNasPro-Feedback-2026")
                 $fbPlain = [System.Text.Encoding]::UTF8.GetBytes($fbToken)
@@ -284,13 +305,11 @@ try {
     # 更新包签名（可选）：存在 release/update-signing.key 或环境变量 LINNAS_UPDATE_SIGNING_KEY 时，
     # 用 Ed25519 给 Windows 服务端 exe 生成 .sig；服务端配置同一公钥 LINNAS_UPDATE_PUBKEY 后强制验签。
     if (-not $AndroidOnly) {
-        $signKey = $env:LINNAS_UPDATE_SIGNING_KEY
-        if ([string]::IsNullOrWhiteSpace($signKey)) { $signKey = Join-Path $releaseDir "update-signing.key" }
-        if (Test-Path -LiteralPath $signKey) {
+        if (-not [string]::IsNullOrWhiteSpace($updateSignKey) -and (Test-Path -LiteralPath $updateSignKey)) {
             $signedExe = Join-Path $releaseDir (Split-Path -Leaf $serverArtifact)
             Push-Location $serverDir
             try {
-                & go run ./tools/signupdate -key $signKey -file $signedExe
+                & go run ./tools/signupdate -key $updateSignKey -file $signedExe
                 if ($LASTEXITCODE -ne 0) { throw "signupdate failed." }
             } finally { Pop-Location }
         }

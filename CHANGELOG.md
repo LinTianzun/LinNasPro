@@ -1,3 +1,14 @@
+## 服务端 2.0.75 / Web 2.5.133 / Android 2.4.156 vc367（2026-12-24）
+
+更新签名默认生效、升级失败自动回滚、灰度分批发布、Android EPUB 内嵌图片与 CI 门禁完善：
+
+- **更新包签名开箱即用**：`scripts/release.ps1` 在存在 `release/update-signing.key`（或 `LINNAS_UPDATE_SIGNING_KEY`）时推导 Ed25519 公钥并通过 `-ldflags -X main.updateBuiltinPubkey=...` 内置进服务端 exe；发布包默认即可校验官方更新包签名，`LINNAS_UPDATE_PUBKEY` 仍可覆盖。`server/tools/signupdate` 新增 `-pubkey` 仅打印公钥（不输出私钥），发布流程自动生成 `.sig` 资产。
+- **更新失败自动回滚**：自更新助手在替换并重启新版后轮询 `/api/health` 与期望版本号 45 秒；若新进程退出、端口不通或版本不符，自动停止新进程、恢复 `.bak` 并重启旧版，写入 `update/auto-rollback.txt` 标记，旧版启动后不再误报「可回滚」。手动回滚不触发二次自动回滚。
+- **灰度 / 分批发布**：GitHub Release 正文写入 `<!-- rollout: 30 -->` 表示仅向 30% 设备推送（正式通道生效，`beta` 抢先通道始终全量，`LINNAS_UPDATE_ROLLOUT_FORCE=1` 可强制命中）；设备分桶由主机名 + 仓库稳定哈希得到，`/api/app/server-version` 返回 `rolloutPercent/rolloutBucket/rolloutEligible` 并在未命中时给出可读说明。
+- **Android EPUB 内嵌图片**：`docRead` 对 EPUB 自动带 `assets=1`；浏览/阅读器「小说阅读空间」滚动模式与横竖分页模式渲染 `[[img:<assetID>]]` 占位为自适应图片块（`LinNasProClient.getBytes` 带 `X-Token` 请求 `/api/media/doc/asset`，`BitmapFactory` 解码 + 24 张 LRU 内存缓存与主题化边框/占位/失败提示），听书跳过图片段并顺延到下一段正文。
+- **CI / 发布门禁**：`ci.yml` 的 Windows 服务端构建补 `-H windowsgui`，Android 单测步骤增加 `:app:lintDebug`；`release.yml` 支持从 `UPDATE_SIGNING_KEY` / `LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` secrets 注入签名、内置公钥与反馈配置，并在上传前删除临时私钥。
+- **测试与验证**：新增服务端灰度解析/分桶、内置公钥回退、助手自动回滚脚本断言；Android 新增 `EpubImageMarkersTest`。完成隔离实例对公开 GitHub Release 的真实自更新（apply → 健康检查 → 回滚）回归。
+
 ## 服务端 2.0.74 / Web 2.5.133 / Android 2.4.155 vc366（2026-12-24）
 
 更新体验增强、更新安全与治理、GitHub 通道权限引导、Android lint 告警清理：

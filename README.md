@@ -152,7 +152,7 @@ LinNasPro 是一套**局域网内的本地云盘 / NAS**：找一台常开的 Wi
 
 ### 文档与小说
 
-- **文档阅读**：TXT / Markdown / EPUB（含内嵌图片）以及 PDF / Office 文档正文抽取；竖屏滚动、小说模式、分页三种阅读方式；字号、行距、段距、衬线、底色、版心可调。
+- **文档阅读**：TXT / Markdown / EPUB（含内嵌图片，Web 与 Android 阅读器均支持）以及 PDF / Office 文档正文抽取；竖屏滚动、小说模式、分页三种阅读方式；字号、行距、段距、衬线、底色、版心可调。
 - **目录与检索**：卷名 / 章节智能解析，兼容中文数字与阿拉伯数字、卷名独立成行、卷名与章节名同行、卷末标记；目录支持搜索、正序 / 倒序，点击按索引跳转高亮。
 - **书签与书单**：多书签、书单分组、导出 / 导入；书签、书单与阅读进度通过服务端跨设备同步。
 - **听书与自动滚动**：Web 用浏览器 `speechSynthesis`，Android 用系统 TTS；语速预设、定时关闭、自动跟随。
@@ -309,17 +309,17 @@ LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `us
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | **2.0.74** | `server/config.go` 的 `const Version` |
-| Android 客户端 | **2.4.155**（`versionCode` 366） | `android/app/build.gradle.kts` |
+| Windows 服务端 | **2.0.75** | `server/config.go` 的 `const Version` |
+| Android 客户端 | **2.4.156**（`versionCode` 367） | `android/app/build.gradle.kts` |
 | Web 管理端 | **2.5.133** | `web/package.json` 的 `version` |
 
-三个组件独立演进，版本号互不推算。最近一轮（2.0.74 / 2.5.133 / 2.4.155）的主要变化：
+三个组件独立演进，版本号互不推算。最近一轮（2.0.75 / 2.5.133 / 2.4.156）的主要变化：
 
-- **Web 检查更新**：系统设置 → 系统信息新增「检查更新」面板，自动静默检查并展示当前/最新版本、更新来源（本机更新包 / GitHub Release / 未发现更新源）、更新日志与包大小；支持手动刷新、流式下载进度与取消，下载后在浏览器本地校验 SHA-256 再由用户替换服务端 exe。
-- **Android 检查更新升级**：更新来源提示区分为「本地更新包（优先）」与「GitHub Release」；手动检查带 `refresh=1` 绕缓存；GitHub 回退缺少 `versionCode` 时按语义版本名判断是否有更新，同时保留下载前的版本码防降级校验。
-- **服务端更新源代理**：新增 `/api/app/server-version`、`/api/app/server`；`/api/app/version` 与 `/api/app/apk` 本地优先、缺失或更旧时回退 GitHub Release 并代理下载资产；GitHub 元数据缓存 10 分钟（失败 45 秒），Token 无读取权限时自动匿名重试并给出中文降级提示，绝不向前端泄露 Token。
-- **本地优先**：本机 `release/` 目录已有比当前更新的包时不访问 GitHub，离线局域网也可完成更新；同时存在时始终以本机版本为准。
-- **工程与质量**：新增服务端远程更新单测、Web API 单测与 Playwright「检查更新」用例（下载 + SHA-256 校验通过 / 哈希不符拒绝保存）、Android `isRemoteNewer` 与来源展示单测；三端版本号同步递增并重新打包发布。
+- **更新签名默认生效**：官方发布包默认内置更新验签公钥并自动生成 `.sig` 资产；`LINNAS_UPDATE_PUBKEY` 仍可覆盖，自更新前校验版本、SHA-256 与 Ed25519 签名。
+- **升级失败自动回滚**：替换并重启后轮询 `/api/health` 与期望版本 45 秒，未就绪自动恢复 `.bak` 并重启旧版；手动回滚不触发二次自动回滚。
+- **灰度 / 分批发布**：GitHub Release 正文写 `<!-- rollout: 30 -->` 即可只向 30% 设备推送正式版（`beta` 抢先通道全量），设备分桶稳定且支持 `LINNAS_UPDATE_ROLLOUT_FORCE=1` 强制命中。
+- **Android EPUB 内嵌图片**：阅读器滚动与横竖分页模式直接渲染 EPUB 内嵌位图，图片随项目阅读主题自适应，听书自动跳过图片段。
+- **CI 门禁**：Windows CI 构建补上 GUI 子系统与 Android `:app:lintDebug` 门禁；GitHub Release workflow 支持签名与反馈配置 secrets，上传前清理临时私钥。
 
 完整历史见 [CHANGELOG.md](CHANGELOG.md) 与 [PLAN.md](PLAN.md)。
 
