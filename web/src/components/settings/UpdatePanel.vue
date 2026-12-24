@@ -1,24 +1,49 @@
 <script setup lang="ts">
-// 系统信息 → 检查更新：本机 release 优先，GitHub Release 兜底；下载新版服务端 exe 并做 SHA-256 校验。
+// 系统信息 → 检查更新：本机 release 优先，GitHub Release 兜底；支持抢先通道、断点续传/暂停恢复、
+// SHA-256 校验、一键应用并重启、回滚上一版本、清理旧更新包与仓库权限引导。
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import SettingsSection from './SettingsSection.vue'
-import { downloadServerUpdate, serverUpdate, type ServerUpdateInfo } from '@/api/modules/system'
+import { askConfirm } from '@/lib/confirm'
+import { lsGet, lsSet } from '@/lib/safeStorage'
+import { useUpdateStore } from '@/stores/update'
 import { fmtSize } from '@/lib/format'
+import {
+  applyServerUpdate,
+  cleanupServerReleases,
+  health,
+  rollbackServerUpdate,
+  ServerUpdateDownloadSession,
+  serverUpdate,
+  type ServerUpdateInfo,
+} from '@/api/modules/system'
+
+const BETA_KEY = 'linnas_update_beta'
+const updateStore = useUpdateStore()
 
 const info = ref<ServerUpdateInfo | null>(null)
 const loading = ref(false)
 const checking = ref(false)
 const checkingHint = ref(false)
+const beta = ref(lsGet(BETA_KEY) === '1')
 const error = ref('')
 const notice = ref('')
 const downloading = ref(false)
+const paused = ref(false)
+const applying = ref(false)
+const rollingBack = ref(false)
+const cleaning = ref(false)
+const restarting = ref(false)
 const loaded = ref(0)
 const total = ref(0)
-let abortCtrl: AbortController | null = null
+const downloadedName = ref('')
+let session: ServerUpdateDownloadSession | null = null
 let alive = true
 // 首次进入静默检查（可命中服务端缓存）；只有手动点「检查更新」才强制刷新 GitHub 缓存。
 let firstLoad = true
+let restartTimer: number | null = null
+
+const channel = computed<'stable' | 'beta'>(() => (beta.value ? 'beta' : 'stable'))
 
 const sourceLabel = computed(() => {
   switch (info.value?.source) {
@@ -41,7 +66,9 @@ const sourceTone = computed(() => {
 
 const headline = computed(() => {
   if (!info.value) return checking.value || loading.value ? '正在检查更新…' : '尚未检查更新'
-  if (info.value.hasUpdate) return `发现新版本 v${info.value.latestVersion}`
+  if (info.value.hasUpdate) {
+    return `发现新版本 v${info.value.latestVersion}${info.value.channel === 'beta' ? '（抢先通道）' : ''}`
+  }
   if (info.value.source === 'none' && info.value.message) return '暂时无法检测远程更新'
   return '当前已是最新版本'
 })
@@ -69,10 +96,11 @@ const pct = computed(() => {
 })
 
 const progressText = computed(() => {
+  const prefix = paused.value ? '已暂停 · ' : ''
   if (total.value > 0) {
-    return `${fmtSize(loaded.value)} / ${fmtSize(total.value)}（${pct.value}%）`
+    return `${prefix}${fmtSize(loaded.value)} / ${fmtSize(total.value)}（${pct.value}%）`
   }
-  return loaded.value > 0 ? `已下载 ${fmtSize(loaded.value)}` : '正在准备下载…'
+  return loaded.value > 0 ? `${prefix}已下载 ${fmtSize(loaded.value)}` : '正在准备下载…'
 })
 
 const checkedText = computed(() => {
@@ -83,6 +111,41 @@ const checkedText = computed(() => {
   return `上次检查：${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 })
 
+const signatureLabel = computed(() => {
+  switch (info.value?.signatureState) {
+    case 'verified':
+      return '已验签（Ed25519 签名通过）'
+    case 'signed':
+      return '已签名（应用时校验签名）'
+    case 'missing':
+      return '缺少 .sig 签名文件'
+    case 'invalid':
+      return '签名校验失败'
+    case 'unsigned':
+      return '未配置发布公钥（SHA-256 校验）'
+    default:
+      return ''
+  }
+})
+
+const signatureBad = computed(
+  () => info.value?.signatureState === 'missing' || info.value?.signatureState === 'invalid',
+)
+
+// 私有仓库 / Token 无权限 / 需要公开仓库时，给出可操作的引导。
+const showGuide = computed(() => {
+  const v = info.value
+  if (!v) return false
+  const msg = `${v.message || ''} ${error.value}`.trim()
+  if (!msg) return false
+  return /Contents|私有仓库|Token|公开仓库|403|Forbidden|无权限|permission/i.test(msg)
+})
+
+const repoUrl = computed(() => (info.value?.repo ? `https://github.com/${info.value.repo}/settings` : ''))
+const tokenUrl = 'https://github.com/settings/personal-access-tokens'
+
+const restBusy = computed(() => applying.value || rollingBack.value || restarting.value)
+
 async function check(manual = false) {
   if (loading.value) return
   loading.value = true
@@ -91,9 +154,11 @@ async function check(manual = false) {
   error.value = ''
   notice.value = ''
   try {
-    const res = await serverUpdate(manual || !firstLoad)
+    const res = await serverUpdate(manual || !firstLoad, channel.value)
     if (!alive) return
     info.value = res
+    downloadedName.value = ''
+    updateStore.setInfo(res)
   } catch (e) {
     if (!alive) return
     error.value = e instanceof Error && e.message ? e.message : '检查更新失败，请稍后重试'
@@ -105,6 +170,13 @@ async function check(manual = false) {
       checkingHint.value = false
     }
   }
+}
+
+function toggleBeta() {
+  if (downloading.value || restBusy.value) return
+  beta.value = !beta.value
+  lsSet(BETA_KEY, beta.value ? '1' : '0')
+  void check(true)
 }
 
 function saveBlob(blob: Blob, fileName: string) {
@@ -119,59 +191,220 @@ function saveBlob(blob: Blob, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(href), 15_000)
 }
 
-async function download() {
+function resetSession(clearProgress = true) {
+  session?.cancel()
+  session = null
+  paused.value = false
+  downloading.value = false
+  if (clearProgress) {
+    loaded.value = 0
+    total.value = 0
+  }
+}
+
+async function runDownload() {
   const v = info.value
-  if (!v || !v.hasUpdate || !v.downloadUrl || downloading.value) return
+  if (!v || !v.hasUpdate || !v.downloadUrl || restBusy.value) return
+  if (downloading.value) return
   downloading.value = true
-  loaded.value = 0
-  total.value = v.size && v.size > 0 ? v.size : 0
+  paused.value = false
   error.value = ''
   notice.value = ''
-  abortCtrl = new AbortController()
+  if (!session) {
+    loaded.value = 0
+    total.value = v.size && v.size > 0 ? v.size : 0
+    session = new ServerUpdateDownloadSession(v.downloadUrl, (l, t, resumed) => {
+      if (!alive) return
+      loaded.value = l
+      if (t > 0) total.value = t
+      if (resumed) notice.value = '已从断点继续下载…'
+    })
+  }
   try {
-    const res = await downloadServerUpdate(
-      v.downloadUrl,
-      (l, t) => {
-        if (!alive) return
-        loaded.value = l
-        if (t > 0) total.value = t
-      },
-      abortCtrl.signal,
-    )
+    const res = await session.start()
     if (!alive) return
     const expected = (v.sha256 || '').trim().toLowerCase()
     if (expected) {
       if (!res.sha256) {
-        error.value = '当前浏览器环境无法计算 SHA-256，已取消保存以免拿到损坏的安装包。请改用 HTTPS 或 localhost 访问后重试。'
+        resetSession()
+        error.value =
+          '当前浏览器环境无法计算 SHA-256，已取消保存以免拿到损坏的安装包。请改用 HTTPS 或 localhost 访问后重试。'
         return
       }
       if (res.sha256 !== expected) {
+        resetSession()
         error.value = '更新包 SHA-256 校验失败，未保存文件。请重新检查更新后再下载。'
         return
       }
     }
     const name = v.fileName || res.fileName
+    downloadedName.value = name
+    session = null
+    paused.value = false
+    downloading.value = false
     saveBlob(res.blob, name)
-    notice.value = expected
-      ? `SHA-256 校验通过，已开始保存 ${name}。退出托盘中的 LinNasPro，替换旧 exe 后重启即可完成更新。`
-      : `已开始保存 ${name}。该更新包未提供校验值，请确认来源可信后替换旧 exe 并重启。`
+    if (v.applySupported) {
+      notice.value = expected
+        ? `SHA-256 校验通过，已开始保存 ${name}。可直接点击「应用到服务端并重启」自动完成升级，或手动替换 exe。`
+        : `已开始保存 ${name}。可直接应用到服务端并重启，或手动替换旧 exe。`
+    } else {
+      notice.value = expected
+        ? `SHA-256 校验通过，已开始保存 ${name}。退出托盘中的 LinNasPro，替换旧 exe 后重启即可完成更新。`
+        : `已开始保存 ${name}。该更新包未提供校验值，请确认来源可信后替换旧 exe 并重启。`
+    }
   } catch (e) {
     if (!alive) return
     if (e instanceof DOMException && e.name === 'AbortError') {
-      notice.value = '已取消下载。'
-    } else {
-      error.value = e instanceof Error && e.message ? e.message : '下载失败，请稍后重试'
+      if (paused.value && session) {
+        downloading.value = false
+        notice.value = loaded.value > 0
+          ? `下载已暂停，已保存 ${fmtSize(loaded.value)}，点击「继续下载」从断点恢复。`
+          : '下载已暂停，点击「继续下载」恢复。'
+      } else {
+        resetSession()
+        notice.value = '已取消下载。'
+      }
+      return
     }
+    resetSession()
+    error.value = e instanceof Error && e.message ? e.message : '下载失败，请稍后重试'
   } finally {
-    if (alive) {
-      downloading.value = false
-      abortCtrl = null
-    }
+    if (alive) downloading.value = false
   }
 }
 
+function pauseDownload() {
+  if (!session || !downloading.value) return
+  // 先标暂停再中止请求：AbortError 回来时才能走「暂停」分支而不是被当作取消清空断点。
+  paused.value = true
+  session.pause()
+}
+
+function resumeDownload() {
+  if (!session || downloading.value || !paused.value) return
+  void runDownload()
+}
+
 function cancelDownload() {
-  abortCtrl?.abort()
+  resetSession()
+  notice.value = '已取消下载。'
+}
+
+async function waitRestart(prevVersion: string) {
+  if (restartTimer !== null) window.clearInterval(restartTimer)
+  restarting.value = true
+  let attempts = 0
+  let sawDown = false
+  const started = Date.now()
+  const tick = async () => {
+    attempts++
+    try {
+      const h = await health()
+      const changed = h.version && h.version !== prevVersion
+      // 服务端短暂下线后再恢复，或版本号已经变化，都视为重启完成。
+      if (changed || (sawDown && attempts >= 2) || Date.now() - started > 12_000) {
+        if (restartTimer !== null) {
+          window.clearInterval(restartTimer)
+          restartTimer = null
+        }
+        if (!alive) return
+        restarting.value = false
+        applying.value = false
+        rollingBack.value = false
+        notice.value = changed
+          ? `服务端已重启并升级到 v${h.version}，刷新页面即可使用新版本。`
+          : '服务端已重启，刷新页面即可使用。'
+      }
+    } catch {
+      sawDown = true
+    }
+    if (attempts >= 40 && restartTimer !== null) {
+      window.clearInterval(restartTimer)
+      restartTimer = null
+      if (alive) {
+        restarting.value = false
+        applying.value = false
+        rollingBack.value = false
+        error.value = '等待服务端重启超时，请稍后手动刷新页面确认版本。'
+      }
+    }
+  }
+  restartTimer = window.setInterval(() => void tick(), 1500)
+}
+
+async function applyUpdate() {
+  const v = info.value
+  if (!v || !v.hasUpdate || !v.fileName || !v.applySupported || applying.value || restarting.value) return
+  const ok = await askConfirm({
+    title: '应用到服务端并重启？',
+    text: `服务端会校验 SHA-256${v.signatureState === 'unsigned' ? '' : ' 与更新包签名'}，随后退出托盘、备份当前版本并替换为 v${v.latestVersion}。数据目录、配置与媒体库不受影响。`,
+    confirmText: '应用并重启',
+    danger: false,
+  })
+  if (!ok) return
+  applying.value = true
+  error.value = ''
+  notice.value = ''
+  const prev = v.currentVersion
+  try {
+    const res = await applyServerUpdate(v.source, v.fileName)
+    if (!alive) return
+    notice.value = res.message || '更新助手已启动，服务端即将重启…'
+    await waitRestart(prev)
+  } catch (e) {
+    applying.value = false
+    error.value = e instanceof Error && e.message ? e.message : '应用更新失败，请稍后重试'
+  }
+}
+
+async function rollbackUpdate() {
+  if (!info.value?.canRollback || restBusy.value) return
+  const ok = await askConfirm({
+    title: `回滚到 v${info.value.rollbackVersion || '上一版本'}？`,
+    text: '服务端会退出托盘，恢复上一次更新前的服务端 exe 并重启。数据目录、配置与媒体库不受影响。',
+    confirmText: '回滚并重启',
+    danger: false,
+  })
+  if (!ok) return
+  rollingBack.value = true
+  error.value = ''
+  notice.value = ''
+  const prev = info.value.currentVersion
+  try {
+    const res = await rollbackServerUpdate()
+    if (!alive) return
+    notice.value = res.message || '已启动回滚，服务端即将重启…'
+    await waitRestart(prev)
+  } catch (e) {
+    rollingBack.value = false
+    error.value = e instanceof Error && e.message ? e.message : '回滚失败，请稍后重试'
+  }
+}
+
+async function cleanupOld() {
+  if (cleaning.value || restBusy.value) return
+  const ok = await askConfirm({
+    title: '清理旧版本地更新包？',
+    text: '每个 release 目录只保留最新 2 个服务端版本，更旧的 exe 及其 .sha256/.sig 文件会永久删除；当前正在运行的程序不会被删除。',
+    confirmText: '清理旧包',
+  })
+  if (!ok) return
+  cleaning.value = true
+  error.value = ''
+  try {
+    const res = await cleanupServerReleases()
+    if (!alive) return
+    const msg = res.message || '旧更新包已清理'
+    // 先刷新面板（check 会清空提示），再把清理结果写回提示，避免结果被静默吞掉。
+    await check(false)
+    if (!alive) return
+    notice.value = msg
+  } catch (e) {
+    if (!alive) return
+    error.value = e instanceof Error && e.message ? e.message : '清理失败，请稍后重试'
+  } finally {
+    if (alive) cleaning.value = false
+  }
 }
 
 onMounted(() => {
@@ -180,7 +413,12 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   alive = false
-  abortCtrl?.abort()
+  session?.cancel()
+  session = null
+  if (restartTimer !== null) {
+    window.clearInterval(restartTimer)
+    restartTimer = null
+  }
 })
 </script>
 
@@ -207,9 +445,17 @@ onBeforeUnmount(() => {
           <span>更新来源</span>
           <span>{{ sourceLabel }}<template v-if="info.repo">（{{ info.repo }}）</template></span>
         </div>
+        <div class="upd__kv">
+          <span>更新通道</span>
+          <span>{{ info.channel === 'beta' ? '抢先版（含预发布）' : '正式版' }}</span>
+        </div>
         <div v-if="info.fileName" class="upd__kv">
           <span>安装包</span>
           <span>{{ info.fileName }}<template v-if="info.size"> · {{ fmtSize(info.size) }}</template></span>
+        </div>
+        <div v-if="info.hasUpdate && signatureLabel" class="upd__kv" :class="{ 'upd__kv--warn': signatureBad }" data-testid="update-signature">
+          <span>签名校验</span>
+          <span>{{ signatureLabel }}</span>
         </div>
       </template>
 
@@ -220,17 +466,33 @@ onBeforeUnmount(() => {
 
       <p v-if="info?.message" class="upd__msg" role="status">{{ info.message }}</p>
       <p v-if="error" class="upd__msg upd__msg--err" role="alert">{{ error }}</p>
-      <p v-if="notice" class="upd__msg upd__msg--ok" role="status">{{ notice }}</p>
+      <p v-if="notice" class="upd__msg upd__msg--ok" role="status" data-testid="update-notice">{{ notice }}</p>
 
-      <div v-if="downloading || (loaded > 0 && total > 0 && !notice && !error)" class="upd__prog">
+      <div v-if="showGuide" class="upd__guide" data-testid="update-permission-guide">
+        <p class="upd__guide-title">GitHub 通道权限引导</p>
+        <ol class="upd__guide-list">
+          <li>把 GitHub 仓库设为公开（推荐）；公开仓库无需 Token 即可匿名读取 Release 与下载资产。</li>
+          <li>若需保持私有：给更新 Token 增加 <b>Contents: Read</b> 权限，或单独设置环境变量 <code>LINNAS_UPDATE_TOKEN</code>（只读 Token，不要给发布包内置的反馈 Token 加读权限）。</li>
+          <li>本地 <code>release/</code> 目录优先，不依赖 GitHub，离线内网也能更新。</li>
+        </ol>
+        <p class="upd__guide-links">
+          <a v-if="repoUrl" :href="repoUrl" target="_blank" rel="noopener noreferrer">仓库设置</a>
+          <a :href="tokenUrl" target="_blank" rel="noopener noreferrer">管理 Token 权限</a>
+        </p>
+      </div>
+
+      <div v-if="downloading || paused" class="upd__prog" data-testid="update-progress">
         <div class="upd__bar" role="progressbar" :aria-valuenow="total > 0 ? pct : undefined" aria-valuemin="0" aria-valuemax="100">
           <i :class="{ 'is-indeterminate': total <= 0 }" :style="total > 0 ? { width: pct + '%' } : undefined" />
         </div>
         <span class="upd__prog-tx tnum">{{ progressText }}</span>
       </div>
 
-      <p v-if="info?.hasUpdate && info.downloadUrl" class="upd__hint">
+      <p v-if="info?.hasUpdate && info.downloadUrl && !info.applySupported" class="upd__hint">
         更新的是 Windows 服务端 exe（Web 管理端内嵌其中）。下载完成后退出托盘里的 LinNasPro，替换旧 exe 并重启即可；数据目录、配置和媒体库不受影响。
+      </p>
+      <p v-else-if="info?.hasUpdate && info.applySupported" class="upd__hint">
+        更新的是 Windows 服务端 exe（Web 管理端内嵌其中）。可直接「应用到服务端并重启」自动备份当前 exe 并替换；也可下载后手动替换。数据目录、配置和媒体库不受影响。
       </p>
       <p v-else-if="info && !info.hasUpdate && info.htmlUrl" class="upd__hint">
         也可以在 <a :href="info.htmlUrl" target="_blank" rel="noopener noreferrer">GitHub Release</a> 查看完整发布说明。
@@ -240,35 +502,78 @@ onBeforeUnmount(() => {
         <span class="upd__dim">{{ checkedText || '检查结果会缓存在服务端，手动检查会立即刷新' }}</span>
         <div class="upd__actions">
           <LnBtn
-            v-if="downloading"
             variant="ghost"
             size="sm"
-            @click="cancelDownload"
+            data-testid="update-channel-beta"
+            :disabled="checking || downloading || restBusy"
+            :title="beta ? '当前包含 GitHub 预发布版本，点击切回正式版' : '当前只检测正式版，点击开启抢先版（含 GitHub prerelease）'"
+            @click="toggleBeta"
           >
-            取消下载
+            {{ beta ? '抢先版：开' : '抢先版：关' }}
           </LnBtn>
+          <template v-if="downloading">
+            <LnBtn variant="ghost" size="sm" data-testid="update-pause" @click="pauseDownload">暂停下载</LnBtn>
+            <LnBtn variant="ghost" size="sm" data-testid="update-cancel" @click="cancelDownload">取消下载</LnBtn>
+          </template>
+          <template v-else-if="paused">
+            <LnBtn variant="primary" size="sm" icon="download" data-testid="update-resume" @click="resumeDownload">继续下载</LnBtn>
+            <LnBtn variant="ghost" size="sm" data-testid="update-cancel" @click="cancelDownload">取消下载</LnBtn>
+          </template>
           <LnBtn
             variant="tonal"
             size="sm"
             icon="refresh"
             :loading="checking"
-            :disabled="downloading"
+            :disabled="downloading || paused || restBusy"
             data-testid="update-check"
             @click="check(true)"
           >
             检查更新
           </LnBtn>
           <LnBtn
-            v-if="info?.hasUpdate && info.downloadUrl"
-            variant="primary"
+            v-if="info?.hasUpdate && info.downloadUrl && !downloading && !paused"
+            variant="tonal"
             size="sm"
             icon="download"
-            :loading="downloading"
-            :disabled="downloading"
+            :disabled="restBusy"
             data-testid="update-download"
-            @click="download"
+            @click="runDownload"
           >
             下载新版服务端
+          </LnBtn>
+          <LnBtn
+            v-if="info?.hasUpdate && info.fileName && info.applySupported && !downloading && !paused"
+            variant="primary"
+            size="sm"
+            data-testid="update-apply"
+            :loading="applying || restarting"
+            :disabled="rollingBack || checking"
+            @click="applyUpdate"
+          >
+            {{ restarting && applying ? '服务端重启中…' : '应用到服务端并重启' }}
+          </LnBtn>
+          <LnBtn
+            v-if="info?.canRollback && !downloading && !paused"
+            variant="ghost"
+            size="sm"
+            icon="refresh"
+            data-testid="update-rollback"
+            :loading="rollingBack || restarting"
+            :disabled="applying || checking"
+            @click="rollbackUpdate"
+          >
+            回滚到 v{{ info.rollbackVersion || '上一版本' }}
+          </LnBtn>
+          <LnBtn
+            v-if="info"
+            variant="ghost"
+            size="sm"
+            data-testid="update-cleanup"
+            :loading="cleaning"
+            :disabled="downloading || restBusy"
+            @click="cleanupOld"
+          >
+            清理旧更新包
           </LnBtn>
         </div>
       </div>
@@ -338,6 +643,7 @@ onBeforeUnmount(() => {
 }
 .upd__kv > span:first-child { flex: none; font-weight: 500; color: var(--l-text-dim); }
 .upd__kv > span:last-child { text-align: right; word-break: break-word; min-width: 0; }
+.upd__kv--warn > span:last-child { color: var(--l-danger, #e5534b); }
 .upd__notes {
   border: var(--stroke) solid var(--l-outline);
   border-radius: var(--radius-md);
@@ -376,6 +682,24 @@ onBeforeUnmount(() => {
   border-color: var(--l-success);
   border-color: color-mix(in srgb, var(--l-success) 35%, var(--l-outline));
 }
+.upd__guide {
+  border: var(--stroke) solid var(--l-outline);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  background: var(--l-surface);
+  min-width: 0;
+}
+.upd__guide-title { margin: 0 0 6px; font-size: var(--fs-caption); font-weight: 600; color: var(--l-text); }
+.upd__guide-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-caption); line-height: 1.6; color: var(--l-text-dim); }
+.upd__guide-list code {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background: var(--l-surface-high);
+  font-size: var(--fs-xs);
+  color: var(--l-text);
+}
+.upd__guide-links { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 12px; font-size: var(--fs-caption); }
+.upd__guide-links a { color: var(--l-primary); }
 .upd__prog { display: flex; flex-direction: column; gap: 5px; }
 .upd__bar {
   height: 6px;

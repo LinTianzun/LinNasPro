@@ -460,6 +460,14 @@ func main() {
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	// 自更新/回滚成功后由更新接口触发优雅退出，交给后台 PowerShell 助手完成 exe 替换并重启。
+	updateExit := make(chan struct{}, 1)
+	requestAppExitFunc = func() {
+		select {
+		case updateExit <- struct{}{}:
+		default:
+		}
+	}
 
 	if trayMode {
 		// 托盘模式:主线程跑 systray 的消息循环(Win32 要求),HTTP 服务跑在后台
@@ -468,7 +476,10 @@ func main() {
 		var once sync.Once
 		finish := func() { once.Do(func() { close(shutdown) }) }
 		go func() {
-			<-stop
+			select {
+			case <-stop:
+			case <-updateExit:
+			}
 			finish()
 		}()
 		runTray(trayOptions{
@@ -487,7 +498,10 @@ func main() {
 		return
 	}
 
-	<-stop
+	select {
+	case <-stop:
+	case <-updateExit:
+	}
 	log.Printf("正在关闭...")
 	shutdownHTTP(httpSrv)
 	if tlsSrv != nil {

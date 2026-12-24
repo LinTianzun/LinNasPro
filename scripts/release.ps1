@@ -281,6 +281,21 @@ try {
         Remove-Item -LiteralPath "$artifact.sha256" -Force
     }
 
+    # 更新包签名（可选）：存在 release/update-signing.key 或环境变量 LINNAS_UPDATE_SIGNING_KEY 时，
+    # 用 Ed25519 给 Windows 服务端 exe 生成 .sig；服务端配置同一公钥 LINNAS_UPDATE_PUBKEY 后强制验签。
+    if (-not $AndroidOnly) {
+        $signKey = $env:LINNAS_UPDATE_SIGNING_KEY
+        if ([string]::IsNullOrWhiteSpace($signKey)) { $signKey = Join-Path $releaseDir "update-signing.key" }
+        if (Test-Path -LiteralPath $signKey) {
+            $signedExe = Join-Path $releaseDir (Split-Path -Leaf $serverArtifact)
+            Push-Location $serverDir
+            try {
+                & go run ./tools/signupdate -key $signKey -file $signedExe
+                if ($LASTEXITCODE -ne 0) { throw "signupdate failed." }
+            } finally { Pop-Location }
+        }
+    }
+
     # 生成 Android 在线更新清单:服务端 /api/app/version 读取它判断 versionCode。
     if (-not $ServerOnly) {
         # 从仓库根 CHANGELOG.md 提取「## 未发布（Android x.y.z …」段落的要点行作为更新日志;

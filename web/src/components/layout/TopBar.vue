@@ -10,11 +10,17 @@ import NotificationBell from './NotificationBell.vue'
 import FeedbackDialog from '@/components/feedback/FeedbackDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore, THEME_META } from '@/stores/ui'
+import { useUpdateStore } from '@/stores/update'
 
 const router = useRouter()
 const route = useRoute()
 const auth = useAuthStore()
 const ui = useUiStore()
+const updateStore = useUpdateStore()
+
+function onUpdateBadge() {
+  void router.push({ path: '/settings', query: { section: 'system' } })
+}
 
 const sessionsOpen = ref(false)
 const pwOpen = ref(false)
@@ -230,6 +236,17 @@ function onProfile() {
 
         <NotificationBell />
 
+        <LnBtn
+          v-if="updateStore.hasUpdate.value"
+          class="topbar__btn topbar__upd-btn"
+          variant="ghost"
+          icon="download"
+          :title="`发现服务端新版本 v${updateStore.latestVersion.value}，点击前往检查更新`"
+          :aria-label="`发现新版本 v${updateStore.latestVersion.value}`"
+          data-testid="topbar-update"
+          @click="onUpdateBadge"
+        />
+
         <button class="topbar__btn" type="button" title="系统设置" @click="onSettings">
           <LnIcon name="settings" :size="18" />
         </button>
@@ -326,6 +343,28 @@ function onProfile() {
 .topbar__group--icons { gap: 2px; }
 .topbar__fb-btn { min-height: var(--icon-hit); height: var(--icon-hit); width: var(--icon-hit); padding: 0; border-radius: var(--radius-md); color: var(--l-text-dim); }
 .topbar__fb-btn:hover { color: var(--l-primary); background: var(--l-surface-high); }
+.topbar__upd-btn {
+  position: relative;
+  min-height: var(--icon-hit);
+  height: var(--icon-hit);
+  width: var(--icon-hit);
+  padding: 0;
+  border-radius: var(--radius-md);
+  color: var(--l-primary);
+}
+.topbar__upd-btn:hover { background: var(--l-surface-high); }
+.topbar__upd-btn::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--l-primary);
+  border: 2px solid var(--l-surface);
+  pointer-events: none;
+}
 .topbar__btn {
   width: var(--touch-target);
   height: var(--touch-target);

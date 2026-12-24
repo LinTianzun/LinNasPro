@@ -51,7 +51,7 @@ class AlertsActivity : ScreenScaffold() {
     private val sheets = SheetHost(this)
 
     private val itemsState = mutableStateOf<List<JSONObject>>(emptyList())
-    private val unreadState = mutableStateOf(0)
+    private val unreadState = androidx.compose.runtime.mutableIntStateOf(0)
     private val loadingState = mutableStateOf(true)
     private val errorState = mutableStateOf<String?>(null)
     private val filterState = mutableStateOf(AlertFilter.All)

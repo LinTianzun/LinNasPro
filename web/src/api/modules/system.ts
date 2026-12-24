@@ -173,6 +173,8 @@ export interface ServerUpdateInfo {
   hasUpdate: boolean
   /** local=本机 release 目录；github=GitHub 最新 Release；none=未发现可用更新源 */
   source: 'local' | 'github' | 'none' | string
+  /** stable=正式版；beta=抢先版（包含 GitHub prerelease） */
+  channel?: 'stable' | 'beta' | string
   downloadUrl?: string
   fileName?: string
   sha256?: string
@@ -183,11 +185,60 @@ export interface ServerUpdateInfo {
   repo?: string
   message?: string
   checkedAt?: number
+  /** verified=已验签；signed=发布提供 .sig（应用时校验）；unsigned=未配置发布公钥；missing=缺少 .sig；invalid=签名无效 */
+  signatureState?: 'verified' | 'signed' | 'unsigned' | 'missing' | 'invalid' | string
+  applySupported?: boolean
+  canRollback?: boolean
+  rollbackVersion?: string
+  rollbackFile?: string
 }
 
-/** 检查服务端/Web 是否有新版本；refresh=true 时绕过服务端 GitHub 缓存。 */
-export function serverUpdate(refresh = false): Promise<ServerUpdateInfo> {
-  return api(`/api/app/server-version${refresh ? '?refresh=1' : ''}`, { noCache: true, timeoutMs: 45_000 })
+export type UpdateChannel = 'stable' | 'beta'
+
+/** 检查服务端/Web 是否有新版本；refresh=true 时绕过服务端 GitHub 缓存；channel=beta 包含预发布。 */
+export function serverUpdate(refresh = false, channel: UpdateChannel = 'stable'): Promise<ServerUpdateInfo> {
+  const qs = new URLSearchParams()
+  if (refresh) qs.set('refresh', '1')
+  if (channel === 'beta') qs.set('channel', 'beta')
+  const q = qs.toString()
+  return api(`/api/app/server-version${q ? `?${q}` : ''}`, { noCache: true, timeoutMs: 45_000 })
+}
+
+export interface ServerUpdateApplyResult {
+  ok: boolean
+  restarting?: boolean
+  message?: string
+  signature?: string
+  previousVersion?: string
+  newVersion?: string
+  version?: string
+}
+
+/** 让服务端校验并应用更新包（本机/GitHub）：写助手脚本 → 服务端退出 → 替换 exe 并重启。 */
+export function applyServerUpdate(source: string, fileName: string): Promise<ServerUpdateApplyResult> {
+  return api('/api/app/server/apply', {
+    method: 'POST',
+    body: { source, fileName },
+    timeoutMs: 180_000,
+  })
+}
+
+/** 回滚到应用更新前的上一版本并重启。 */
+export function rollbackServerUpdate(): Promise<ServerUpdateApplyResult> {
+  return api('/api/app/server/rollback', { method: 'POST', body: {}, timeoutMs: 30_000 })
+}
+
+export interface ServerCleanupResult {
+  ok: boolean
+  removed: string[]
+  kept: { name: string; version: string; dir: string }[]
+  freed: number
+  message: string
+}
+
+/** 清理本机 release 目录中的旧版更新包（每个目录保留最新 2 个版本）。 */
+export function cleanupServerReleases(): Promise<ServerCleanupResult> {
+  return api('/api/app/server/cleanup', { method: 'POST', body: {}, timeoutMs: 60_000 })
 }
 
 export interface ServerUpdateDownload {
@@ -279,4 +330,196 @@ export async function downloadServerUpdate(
   }
   const blob = new Blob([merged], { type: 'application/vnd.microsoft.portable-executable' })
   return { blob, fileName, sha256, bytes: loaded }
+}
+
+export interface DownloadSessionProgress {
+  loaded: number
+  total: number
+  resumed: boolean
+}
+
+/**
+ * 可暂停/继续的服务端更新包下载会话：
+ * - 暂停时 abort 当前请求并保留已收字节；继续时带 Range: bytes=<loaded>- 请求，服务端返回 206 后追加；
+ * - 若服务端忽略 Range 返回 200，则自动清空已收字节从头重下；
+ * - 网络抖动时自动从断点重试 2 次（暂停/取消不重试）；
+ * - 完成后合并字节、计算 SHA-256 并返回与 downloadServerUpdate 相同结构。
+ */
+export class ServerUpdateDownloadSession {
+  private chunks: Uint8Array[] = []
+  private loaded = 0
+  private total = 0
+  private paused = false
+  private cancelled = false
+  private running = false
+  private ctrl: AbortController | null = null
+  private fileName = 'linNasPro-server.exe'
+
+  constructor(
+    private readonly url: string,
+    private readonly onProgress?: (loaded: number, total: number, resumed: boolean) => void,
+  ) {}
+
+  get bytes(): number {
+    return this.loaded
+  }
+
+  get totalBytes(): number {
+    return this.total
+  }
+
+  get isPaused(): boolean {
+    return this.paused
+  }
+
+  get isRunning(): boolean {
+    return this.running
+  }
+
+  pause(): void {
+    if (!this.running) return
+    this.paused = true
+    this.ctrl?.abort()
+  }
+
+  cancel(): void {
+    this.cancelled = true
+    this.paused = false
+    this.ctrl?.abort()
+    this.chunks = []
+    this.loaded = 0
+    this.total = 0
+  }
+
+  async start(): Promise<ServerUpdateDownload> {
+    if (this.cancelled) throw new DOMException('Aborted', 'AbortError')
+    if (this.running) throw new Error('下载已在进行中')
+    this.paused = false
+    let attempt = 0
+    for (;;) {
+      try {
+        return await this.runOnce()
+      } catch (e) {
+        if (this.paused || this.cancelled) throw e
+        // 非主动中断的网络错误：从已收字节处自动重试（最多 2 次）。
+        if (!(e instanceof ApiError) || e.status !== 0 || attempt >= 2) throw e
+        attempt++
+        await new Promise((r) => setTimeout(r, 500 * attempt))
+      }
+    }
+  }
+
+  private async readErrorMessage(res: Response): Promise<string> {
+    let msg = `下载更新包失败（HTTP ${res.status}）`
+    try {
+      const j = (await res.json()) as { error?: unknown }
+      if (j && typeof j.error === 'string' && j.error) msg = j.error
+    } catch {
+      /* 非 JSON 错误体时使用默认文案 */
+    }
+    return msg
+  }
+
+  private mergeChunks(): Uint8Array {
+    const merged = new Uint8Array(this.loaded)
+    let offset = 0
+    for (const c of this.chunks) {
+      merged.set(c, offset)
+      offset += c.length
+    }
+    return merged
+  }
+
+  private async runOnce(): Promise<ServerUpdateDownload> {
+    this.running = true
+    const ctrl = new AbortController()
+    this.ctrl = ctrl
+    try {
+      const headers: Record<string, string> = { ...authHeaders(), Accept: 'application/octet-stream' }
+      const offset = this.loaded
+      if (offset > 0) headers.Range = `bytes=${offset}-`
+      let res: Response
+      try {
+        res = await fetch(this.url, { headers, signal: ctrl.signal })
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') throw e
+        throw new ApiError(0, '下载失败，请检查与服务端的连接')
+      }
+      if (res.status === 401) throw new ApiError(401, '登录状态已失效，请重新登录')
+      if (res.status === 416 && offset > 0) {
+        // 断点超出服务端文件范围（文件被替换等）：清空进度，交给上层提示重新下载。
+        this.chunks = []
+        this.loaded = 0
+        this.total = 0
+        throw new ApiError(416, '续传断点已失效，请重新下载更新包')
+      }
+      if (!res.ok) throw new ApiError(res.status, await this.readErrorMessage(res))
+
+      const resumed = offset > 0 && res.status === 206
+      if (offset > 0 && res.status === 200) {
+        // 服务端未支持 Range：丢弃已收字节，从头开始。
+        this.chunks = []
+        this.loaded = 0
+      }
+      const clen = Number(res.headers.get('Content-Length') || 0)
+      if (res.status === 206) {
+        if (clen > 0) this.total = this.loaded + clen
+      } else if (clen > 0) {
+        this.total = clen
+      }
+      const cd = res.headers.get('Content-Disposition') || ''
+      const m = /filename\*=UTF-8''([^;]+)/i.exec(cd)
+      if (m) {
+        try {
+          this.fileName = decodeURIComponent(m[1])
+        } catch {
+          /* 保留默认文件名 */
+        }
+      }
+
+      this.onProgress?.(this.loaded, this.total, resumed)
+      if (res.body) {
+        const reader = res.body.getReader()
+        try {
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            if (value && value.length > 0) {
+              this.chunks.push(value)
+              this.loaded += value.length
+              this.onProgress?.(this.loaded, this.total, resumed)
+            }
+          }
+        } catch (e) {
+          if (e instanceof DOMException && e.name === 'AbortError') throw e
+          throw new ApiError(0, '下载连接中断')
+        }
+      } else {
+        const buf = new Uint8Array(await res.arrayBuffer())
+        if (buf.length > 0) {
+          this.chunks.push(buf)
+          this.loaded += buf.length
+          this.onProgress?.(this.loaded, this.total, resumed)
+        }
+      }
+
+      const merged = this.mergeChunks()
+      let sha256 = ''
+      try {
+        if (globalThis.crypto?.subtle) {
+          const digest = await crypto.subtle.digest('SHA-256', merged)
+          sha256 = Array.from(new Uint8Array(digest))
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('')
+        }
+      } catch {
+        /* 非安全上下文没有 subtle 时留空 */
+      }
+      const blob = new Blob([merged], { type: 'application/vnd.microsoft.portable-executable' })
+      return { blob, fileName: this.fileName, sha256, bytes: this.loaded }
+    } finally {
+      this.ctrl = null
+      this.running = false
+    }
+  }
 }

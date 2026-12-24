@@ -7,6 +7,7 @@ import LockOverlay from './LockOverlay.vue'
 import CommandPalette from './CommandPalette.vue'
 import TaskCenter from '@/components/taskcenter/TaskCenter.vue'
 import { useTaskStore } from '@/stores/tasks'
+import { useUpdateStore } from '@/stores/update'
 import PlayerModal from '@/features/player/PlayerModal.vue'
 import MiniPlayer from '@/components/player/MiniPlayer.vue'
 import ImageViewer from '@/features/image/ImageViewer.vue'
@@ -30,6 +31,7 @@ const app = useAppStore()
 const auth = useAuthStore()
 const ui = useUiStore()
 const tasks = useTaskStore()
+const updateStore = useUpdateStore()
 const route = useRoute()
 // /tasks 是整页任务中心、/space 底部是输入框,fab 在这两处会盖住操作
 const hideTaskFab = computed(() => route.path === '/tasks' || route.path === '/space')
@@ -117,6 +119,7 @@ onMounted(() => {
   void app.refreshNotifications()
   app.startPolling()
   tasks.start()
+  updateStore.start()
 })
 onBeforeUnmount(() => {
   window.removeEventListener('online', syncOnline)
@@ -125,6 +128,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   app.stopPolling()
   tasks.stopStream()
+  updateStore.stop()
 })
 </script>
 

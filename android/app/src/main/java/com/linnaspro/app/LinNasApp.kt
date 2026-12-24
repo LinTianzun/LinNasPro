@@ -80,6 +80,9 @@ class LinNasProApp : Application(), ImageLoaderFactory {
                     .build(),
             )
         }
+        // 后台定时检查更新(每 12 小时):发现新版本发通知,点击进入检查更新页。
+        UpdateCheckWorker.schedule(applicationContext)
+
         Prefs.init(applicationContext)
 
         // 评审安全 #6:把旧密钥加密的密文升级到"设备已解锁才能使用"的新密钥。

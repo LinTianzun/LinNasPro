@@ -94,7 +94,7 @@ class TrashUiState {
     /** 当前排序方式(A-07);切换后由宿主重排 [rows]。 */
     var sort by mutableStateOf(TrashSort.TIME)
     /** 服务端回收站保留天数(GET /api/settings 的 trashRetentionDays,缺省 30;0 = 不自动清理)。 */
-    var retentionDays by mutableStateOf(30)
+    var retentionDays by androidx.compose.runtime.mutableIntStateOf(30)
     /** 当前筛选:库 id(空串 = 全部库)与删除时间窗。 */
     var libFilter by mutableStateOf("")
     var timeFilter by mutableStateOf(TrashTimeRange.ALL)

@@ -57,6 +57,8 @@ type ghRelease struct {
 	Body        string    `json:"body"`
 	HTMLURL     string    `json:"html_url"`
 	PublishedAt string    `json:"published_at"`
+	Draft       bool      `json:"draft"`
+	Prerelease  bool      `json:"prerelease"`
 	Assets      []ghAsset `json:"assets"`
 }
 
@@ -242,6 +244,12 @@ func releaseAssetURL(base, repo string, a *ghAsset) string {
 // openGitHubAsset 以 octet-stream 打开 GitHub 资产流；私有仓库由服务端附带 Token，
 // 重定向到 objects.githubusercontent.com 时 Go 会自动剥离 Authorization。
 func (s *Server) openGitHubAsset(ctx context.Context, a *ghAsset) (*http.Response, error) {
+	return s.openGitHubAssetRange(ctx, a, "")
+}
+
+// openGitHubAssetRange 以 octet-stream 打开 GitHub 资产流；rangeHeader 非空时透传 Range（断点续传）。
+// 私有仓库由服务端附带 Token，重定向到 objects.githubusercontent.com 时 Go 会自动剥离 Authorization。
+func (s *Server) openGitHubAssetRange(ctx context.Context, a *ghAsset, rangeHeader string) (*http.Response, error) {
 	if a == nil {
 		return nil, errors.New("缺少资产信息")
 	}
@@ -256,6 +264,9 @@ func (s *Server) openGitHubAsset(ctx context.Context, a *ghAsset) (*http.Respons
 		}
 		req.Header.Set("Accept", "application/octet-stream")
 		req.Header.Set("User-Agent", "LinNasPro-UpdateChecker")
+		if rangeHeader != "" {
+			req.Header.Set("Range", rangeHeader)
+		}
 		if tok != "" {
 			req.Header.Set("Authorization", "Bearer "+tok)
 		}
@@ -437,7 +448,9 @@ type serverUpdateCheck struct {
 	LatestVersion  string `json:"latestVersion"`
 	HasUpdate      bool   `json:"hasUpdate"`
 	// Source: local（本机 release 目录） / github（GitHub Release） / none（未发现更新源）
-	Source      string `json:"source"`
+	Source string `json:"source"`
+	// Channel: stable（正式版，默认） / beta（抢先版，包含 GitHub prerelease）
+	Channel     string `json:"channel,omitempty"`
 	DownloadURL string `json:"downloadUrl,omitempty"`
 	FileName    string `json:"fileName,omitempty"`
 	Sha256      string `json:"sha256,omitempty"`
@@ -448,6 +461,12 @@ type serverUpdateCheck struct {
 	Repo        string `json:"repo,omitempty"`
 	Message     string `json:"message,omitempty"`
 	CheckedAt   int64  `json:"checkedAt"`
+	// SignatureState: verified（已验签）/ signed（GitHub 提供 .sig，应用时校验）/ unsigned（未配置发布公钥）/ missing（缺少 .sig）/ invalid（签名不通过）
+	SignatureState  string `json:"signatureState,omitempty"`
+	ApplySupported  bool   `json:"applySupported,omitempty"`
+	CanRollback     bool   `json:"canRollback,omitempty"`
+	RollbackVersion string `json:"rollbackVersion,omitempty"`
+	RollbackFile    string `json:"rollbackFile,omitempty"`
 }
 
 type localServerArtifact struct {
@@ -557,6 +576,8 @@ func (s *Server) writeLocalServerUpdate(w http.ResponseWriter, r *http.Request, 
 	if resp.HasUpdate {
 		resp.DownloadURL = downloadLink(r, "/api/app/server", url.Values{"file": {art.File}})
 	}
+	s.decorateServerUpdate(r, &resp)
+	s.decorateLocalSignature(&resp, art.Path+"")
 	writeJSON(w, 200, resp)
 }
 
@@ -576,6 +597,8 @@ func (s *Server) writeGitHubServerUpdate(w http.ResponseWriter, r *http.Request,
 	if hasUpdate && cand.FileName != "" {
 		cand.DownloadURL = downloadLink(r, "/api/app/server", url.Values{"source": {"github"}, "name": {cand.FileName}})
 	}
+	s.decorateServerUpdate(r, &cand)
+	s.decorateGithubSignature(&cand, rel)
 	writeJSON(w, 200, cand)
 }
 
@@ -621,6 +644,7 @@ func (s *Server) githubServerCandidate(ctx context.Context, rel *ghRelease) serv
 // 本地没有可用更新时才查询 GitHub Release 最新版本；本机与 GitHub 都没有则返回当前版本 + 原因。
 func (s *Server) handleAppServerVersion(w http.ResponseWriter, r *http.Request) {
 	refresh := r.URL.Query().Get("refresh") == "1"
+	channel := requestedUpdateChannel(r)
 	cur := Version
 	local, hasLocal := findLocalServerArtifact(localServerReleaseDirs())
 
@@ -630,8 +654,8 @@ func (s *Server) handleAppServerVersion(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// 2) 本地没有更新 → 查询 GitHub Release。
-	rel, ghErr := s.githubLatestRelease(r.Context(), refresh)
+	// 2) 本地没有更新 → 查询 GitHub Release（抢先通道包含 prerelease）。
+	rel, ghErr := s.githubReleaseForChannel(r.Context(), refresh, channel)
 	if ghErr == nil {
 		cand := s.githubServerCandidate(r.Context(), rel)
 		if cand.LatestVersion != "" {
@@ -664,7 +688,7 @@ func (s *Server) handleAppServerVersion(w http.ResponseWriter, r *http.Request) 
 		if ghErr != nil {
 			msg += "；GitHub 检测失败：" + ghErr.Error()
 		}
-		writeJSON(w, 200, serverUpdateCheck{
+		resp := serverUpdateCheck{
 			CurrentVersion: cur,
 			LatestVersion:  cur,
 			HasUpdate:      false,
@@ -672,7 +696,9 @@ func (s *Server) handleAppServerVersion(w http.ResponseWriter, r *http.Request) 
 			Repo:           updateRepo(),
 			Message:        msg,
 			CheckedAt:      time.Now().Unix(),
-		})
+		}
+		s.decorateServerUpdate(r, &resp)
+		writeJSON(w, 200, resp)
 		return
 	}
 
@@ -681,7 +707,7 @@ func (s *Server) handleAppServerVersion(w http.ResponseWriter, r *http.Request) 
 	if ghErr != nil {
 		msg = "无法检测更新：" + ghErr.Error()
 	}
-	writeJSON(w, 200, serverUpdateCheck{
+	resp := serverUpdateCheck{
 		CurrentVersion: cur,
 		LatestVersion:  cur,
 		HasUpdate:      false,
@@ -689,7 +715,9 @@ func (s *Server) handleAppServerVersion(w http.ResponseWriter, r *http.Request) 
 		Repo:           updateRepo(),
 		Message:        msg,
 		CheckedAt:      time.Now().Unix(),
-	})
+	}
+	s.decorateServerUpdate(r, &resp)
+	writeJSON(w, 200, resp)
 }
 
 func safeReleaseFileName(name string) bool {
@@ -718,13 +746,19 @@ func (s *Server) proxyGitHubAsset(w http.ResponseWriter, r *http.Request, kind, 
 		writeErr(w, 404, "GitHub Release 中不存在该文件")
 		return
 	}
-	resp, err := s.openGitHubAsset(r.Context(), asset)
+	rangeHdr := strings.TrimSpace(r.Header.Get("Range"))
+	// 仅透传单段字节范围，避免把异常的多段 Range 原样带给 GitHub。
+	if rangeHdr != "" && (!strings.HasPrefix(strings.ToLower(rangeHdr), "bytes=") || strings.Contains(rangeHdr, ",")) {
+		writeErr(w, 416, "不支持的 Range 请求")
+		return
+	}
+	resp, err := s.openGitHubAssetRange(r.Context(), asset, rangeHdr)
 	if err != nil {
 		writeErr(w, 502, "下载 GitHub 更新包失败")
 		return
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
 		writeErr(w, 502, fmt.Sprintf("GitHub 更新包下载失败（HTTP %d）", resp.StatusCode))
 		return
 	}
@@ -734,10 +768,20 @@ func (s *Server) proxyGitHubAsset(w http.ResponseWriter, r *http.Request, kind, 
 		w.Header().Set("Content-Type", "application/vnd.microsoft.portable-executable")
 	}
 	w.Header().Set("Content-Disposition", "attachment; filename*=UTF-8''"+url.PathEscape(name))
-	if asset.Size > 0 {
+	w.Header().Set("Accept-Ranges", "bytes")
+	status := http.StatusOK
+	if resp.StatusCode == http.StatusPartialContent {
+		status = http.StatusPartialContent
+		if cr := resp.Header.Get("Content-Range"); cr != "" {
+			w.Header().Set("Content-Range", cr)
+		}
+	}
+	if resp.ContentLength > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(resp.ContentLength, 10))
+	} else if resp.StatusCode == http.StatusOK && asset.Size > 0 {
 		w.Header().Set("Content-Length", strconv.FormatInt(asset.Size, 10))
 	}
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(status)
 	_, _ = io.Copy(w, resp.Body)
 }
 

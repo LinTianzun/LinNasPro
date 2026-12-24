@@ -66,9 +66,9 @@ class FilesHeaderState {
     /** 列表为空是因为筛选把结果滤空了(A-14):空态改说「没有匹配的文件」并给出清除筛选。 */
     var filtered by mutableStateOf(false)
     /** 根视图:存储库总数与可写数量(用于页头副标题)。 */
-    var libCount by mutableStateOf(0)
-    var writableCount by mutableStateOf(0)
-    var selectionCount by mutableStateOf(0)
+    var libCount by androidx.compose.runtime.mutableIntStateOf(0)
+    var writableCount by androidx.compose.runtime.mutableIntStateOf(0)
+    var selectionCount by androidx.compose.runtime.mutableIntStateOf(0)
 }
 
 /** 排序按钮文案:"名称 ↑"、"大小 ↓ ·筛"(有筛选时追加)。 */

@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -36,6 +37,22 @@ func setupUpdateTestEnv(t *testing.T) *updateTestEnv {
 		}
 		writeJSON(w, 200, env.releasePayload())
 	})
+	mux.HandleFunc("/repos/test/repo/releases", func(w http.ResponseWriter, r *http.Request) {
+		env.meta.Add(1)
+		stable := env.releasePayload()
+		beta := env.releasePayload()
+		beta["tag_name"] = "v9.9.10"
+		beta["prerelease"] = true
+		beta["name"] = "LinNasPro v9.9.10 beta"
+		beta["assets"] = []map[string]any{
+			{"id": 14, "name": "linNasPro-server-9.9.10-windows-amd64.exe", "size": 18, "url": env.mock.URL + "/assets/linNasPro-server-9.9.10-windows-amd64.exe"},
+		}
+		writeJSON(w, 200, []map[string]any{
+			beta,
+			stable,
+			{"tag_name": "v9.9.11", "draft": true, "assets": []any{}},
+		})
+	})
 	mux.HandleFunc("/assets/", func(w http.ResponseWriter, r *http.Request) {
 		env.assets.Add(1)
 		if env.rejectAuthed.Load() && r.Header.Get("Authorization") != "" {
@@ -51,7 +68,25 @@ func setupUpdateTestEnv(t *testing.T) *updateTestEnv {
 		case "linNasPro-9.9.9-release.apk.sha256":
 			_, _ = w.Write([]byte(testAPKHash + "  linNasPro-9.9.9-release.apk\n"))
 		case "linNasPro-server-9.9.9-windows-amd64.exe":
-			_, _ = w.Write([]byte("MZ-fake-exe-bytes"))
+			body := "MZ-fake-exe-bytes"
+			if rng := strings.TrimSpace(r.Header.Get("Range")); strings.HasPrefix(rng, "bytes=") {
+				start := 0
+				for _, c := range strings.TrimSuffix(strings.TrimPrefix(rng, "bytes="), "-") {
+					if c < '0' || c > '9' {
+						break
+					}
+					start = start*10 + int(c-'0')
+				}
+				if start >= 0 && start < len(body) {
+					w.Header().Set("Content-Range", "bytes "+strconv.Itoa(start)+"-"+strconv.Itoa(len(body)-1)+"/"+strconv.Itoa(len(body)))
+					w.WriteHeader(http.StatusPartialContent)
+					_, _ = w.Write([]byte(body[start:]))
+					return
+				}
+			}
+			_, _ = w.Write([]byte(body))
+		case "linNasPro-server-9.9.10-windows-amd64.exe":
+			_, _ = w.Write([]byte("MZ-beta-exe-bytes"))
 		case "linNasPro-server-9.9.9-windows-amd64.exe.sha256":
 			_, _ = w.Write([]byte(testExeHash + "  linNasPro-server-9.9.9-windows-amd64.exe\n"))
 		default:

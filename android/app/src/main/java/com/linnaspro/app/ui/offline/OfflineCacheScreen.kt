@@ -66,8 +66,8 @@ class OfflineCacheState {
     var dirName by mutableStateOf("")
 
     /** 容量条:已用字节 / 上限 MB(0 表示不限)。 */
-    var usedBytes by mutableStateOf(0L)
-    var limitMb by mutableStateOf(0)
+    var usedBytes by androidx.compose.runtime.mutableLongStateOf(0L)
+    var limitMb by androidx.compose.runtime.mutableIntStateOf(0)
 
     /** 下载设置。 */
     var wifiOnly by mutableStateOf(true)

@@ -1,3 +1,14 @@
+## 服务端 2.0.74 / Web 2.5.133 / Android 2.4.155 vc366（2026-12-24）
+
+更新体验增强、更新安全与治理、GitHub 通道权限引导、Android lint 告警清理：
+
+- **服务端更新治理**：新增 `server/app_update_governance.go`，`GET /api/app/server-version` 支持抢先通道 `channel=beta`（读取 `/releases` 选最高版本，含 prerelease；也可用 `LINNAS_UPDATE_CHANNEL=beta`）与可选 Ed25519 验签（`LINNAS_UPDATE_PUBKEY` + `.sig` 资产，状态 `verified/signed/unsigned/missing/invalid`）；`/api/app/server` 代理支持单段 `Range` 续传（206 透传、多段 416）；新增管理员接口 `POST /api/app/server/apply`（校验文件名/版本/SHA-256/签名后写 PowerShell 助手，退出托盘 → 备份 `.bak` → 替换 exe → 以原参数重启）、`/api/app/server/rollback`（恢复上一版本并重启）、`/api/app/server/cleanup`（每个 release 目录保留最新 2 个版本并清理 `update/` 残留）。新增 `server/tools/signupdate` 与 `scripts/release.ps1` 可选签名步骤（存在 `LINNAS_UPDATE_SIGNING_KEY` 或 `release/update-signing.key` 时生成 `.sig`）；Windows 助手脚本在 `app_update_helper_windows.go`，非 Windows 为不支持桩；`GET /api/app/version` 增加 `repo` 字段供客户端权限引导。
+- **Web 更新体验**：`system.ts` 新增可暂停/继续/取消的 `ServerUpdateDownloadSession`（继续带 `Range`，服务端忽略 Range 时自动归零重下，断线自动重试 2 次，完成后计算 SHA-256）及 `applyServerUpdate` / `rollbackServerUpdate` / `cleanupServerReleases`；`UpdatePanel.vue` 支持抢先版开关、暂停/继续/取消、应用到服务端并重启（等待重启后刷新版本）、回滚、清理旧更新包、签名状态展示与 GitHub 权限引导（含仓库设置/Token 权限链接）；修复暂停状态未置位导致被当作取消清空断点、以及清理成功提示被后续静默刷新清空两处问题。新增后台更新检查 store（启动 6 秒后检查、每 6 小时或窗口重新聚焦且距上次超过 1 小时再查），顶栏显示「发现新版本」徽标，点击跳到系统设置 → 系统信息。
+- **Android 更新体验与安全**：`VersionCheckActivity` 安装前增加 APK 签名证书 SHA-256 与本机比对（`ui/version/ApkSigner.kt`，明确不一致时拦截并删除，读取失败放行），新增 `UpdateCheckWorker` 每 12 小时后台检查更新并发送通知（同一版本只提醒一次，打开检查更新页清除）；检查更新页在 GitHub 403/私有仓库/令牌缺 `Contents: Read` 时展示权限引导与仓库设置入口；`/api/app/version` JSON 解析抽到 `ui/version/VersionApi.kt` 并支持 `source/message/repo` 字段，404 错误保留服务端可读原因。
+- **Android lint 清理**：剩余 6 条 `PluralsCandidate` 误报（英文反馈文案）加 `tools:ignore`；21 处 `mutableStateOf(0/0L/30)` 转为 `mutableIntStateOf` / `mutableLongStateOf`；重新生成 `lint-baseline.xml`（414 → 407 条），`LintGateTest.BASELINE_CEILING` 同步下调到 407；`:app:lintDebug` 0 error。
+- **测试与验证**：新增 `server/app_update_governance_test.go`（抢先通道、Ed25519 签名状态、apply/回滚、篡改包拒绝、GitHub Range 代理、旧包清理）；Web `system.update.test.ts` 扩充到 7 项（抢先通道、治理接口、暂停/继续 Range 206、200 回退）并新增 Playwright 3 条（暂停继续、权限引导/应用/回滚/清理、顶栏徽标）；Android 新增 `ApkSignerTest`（签名比对、权限提示、版本解析、后台通知判断）。Go `go vet` + 全量测试、Web ESLint / vue-tsc / Vitest / `build:embed` / Playwright `settings.spec.ts` 15 项、Android 全量单测与 `:app:lintDebug` 均通过；服务端 2.0.74 与 Android 2.4.155 APK 已产出。
+- **提示**：更新包签名默认可选（未配置 `LINNAS_UPDATE_PUBKEY` 时状态为 unsigned，仅 SHA-256 + TLS 校验）；`POST /api/app/server/apply|rollback|cleanup` 仅管理员可调用；私有仓库需给更新 Token 增加 `Contents: Read` 或设置 `LINNAS_UPDATE_TOKEN`，仓库公开后即可匿名读取 Release。
+
 ## 服务端 2.0.73 / Web 2.5.132 / Android 2.4.154 vc365（2026-12-24）
 
 检查更新（本地优先 + GitHub Release 回退）：

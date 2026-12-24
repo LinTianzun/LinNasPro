@@ -466,6 +466,7 @@ class LoginActivity : AppCompatActivity() {
         }
         SpaceNotifyConfig.setAccount(this, account)
         if (SpaceNotifyConfig.enabled(this)) SpaceNotifyScheduler.schedule(this)
+        UpdateCheckWorker.schedule(this)
     }
 
     companion object {

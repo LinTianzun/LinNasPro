@@ -178,8 +178,11 @@ LinNasPro 是一套**局域网内的本地云盘 / NAS**：找一台常开的 Wi
 ### 检查更新
 
 - **本地优先 + GitHub Release 兜底**：Web「系统设置 → 系统信息」与 Android「我的 → 检查更新」都会先看服务端 `release/` 目录里有没有比当前更新的包，有就直接给出本地更新包；没有时由服务端代理查询 GitHub 最新 Release（私有仓库用内置/环境变量 Token，公开仓库自动匿名回退），客户端不直接访问 GitHub。
-- **下载与校验**：Web 端流式下载新版服务端 exe（带进度、可取消，清单提供 SHA-256 时在浏览器本地校验后再保存）；Android 端展示更新来源与更新日志、下载 APK 并校验 SHA-256 后调起系统安装。服务端提供 `GET /api/app/server-version`、`GET /api/app/server`，并扩展 `GET /api/app/version`、`GET /api/app/apk` 支持 `source=github` 代理下载。
-- **替换说明**：Windows 运行中的 exe 不能被自身覆盖，Web 下载完成后退出托盘并替换重启即可，数据目录与配置不受影响。
+- **下载与校验**：Web 端支持可暂停/继续/取消的断点续传（`Range` 206 续传，服务端忽略 Range 时自动归零重下，断线自动重试 2 次，合并后再做 SHA-256 校验才保存）；Android 端展示更新来源与更新日志、下载 APK 并校验 SHA-256 与 APK 签名证书指纹（与本机不一致直接拦截删除）后调起系统安装。服务端提供 `GET /api/app/server-version`、`GET /api/app/server`，并扩展 `GET /api/app/version`、`GET /api/app/apk` 支持 `source=github` 代理下载。
+- **更新体验**：Web 端可「应用到服务端并重启」——服务端校验 SHA-256（配置公钥时同时验签）后写 PowerShell 助手，退出托盘 → 备份当前 exe 为 `.bak` → 替换 → 以原参数重启；支持「回滚到上一版本」与「清理旧更新包」（每个 release 目录保留最新 2 个版本）。Web 顶栏会在后台检查发现新版本时显示徽标（启动 6 秒后检查，每 6 小时或重新聚焦且距上次超过 1 小时再查）；Android 由 WorkManager 每 12 小时后台检查并发送通知（同一版本只提醒一次，打开检查更新页即清除）。
+- **更新安全与通道**：`channel=beta`（或环境变量 `LINNAS_UPDATE_CHANNEL=beta`）可纳入 GitHub prerelease 抢先版；可选 Ed25519 验签：设置 `LINNAS_UPDATE_PUBKEY`（base64/hex）后检查响应带 `signatureState`（`verified/signed/unsigned/missing/invalid`），缺失或无效签名时拒绝应用；发布时设置 `LINNAS_UPDATE_SIGNING_KEY`（或放置 `release/update-signing.key`）会在 `release.ps1` 中自动调用 `go run ./tools/signupdate` 生成 `.sig`。`POST /api/app/server/apply|rollback|cleanup` 仅管理员可调用。
+- **GitHub 通道权限引导**：遇到私有仓库 / 403 / 令牌缺 `Contents: Read` 时，Web 检查更新面板与 Android 检查更新页都会展示权限引导（Web 附仓库设置与 Token 管理链接，Android 附仓库设置入口）；可给 `LINNAS_UPDATE_TOKEN` 配置只读 Token、用 `LINNAS_UPDATE_REPO` 覆盖仓库，或把仓库设为公开（公开后无需 Token 即可匿名读取 Release 与资产）。
+- **替换说明**：Windows 运行中的 exe 不能被自身覆盖，Web 下载完成后可交给「应用并重启」自动替换；也可手动退出托盘替换后重启，数据目录与配置不受影响。
 
 ### 连接与生活化能力
 
@@ -306,11 +309,11 @@ LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `us
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | **2.0.73** | `server/config.go` 的 `const Version` |
-| Android 客户端 | **2.4.154**（`versionCode` 365） | `android/app/build.gradle.kts` |
-| Web 管理端 | **2.5.132** | `web/package.json` 的 `version` |
+| Windows 服务端 | **2.0.74** | `server/config.go` 的 `const Version` |
+| Android 客户端 | **2.4.155**（`versionCode` 366） | `android/app/build.gradle.kts` |
+| Web 管理端 | **2.5.133** | `web/package.json` 的 `version` |
 
-三个组件独立演进，版本号互不推算。最近一轮（2.0.73 / 2.5.132 / 2.4.154）的主要变化：
+三个组件独立演进，版本号互不推算。最近一轮（2.0.74 / 2.5.133 / 2.4.155）的主要变化：
 
 - **Web 检查更新**：系统设置 → 系统信息新增「检查更新」面板，自动静默检查并展示当前/最新版本、更新来源（本机更新包 / GitHub Release / 未发现更新源）、更新日志与包大小；支持手动刷新、流式下载进度与取消，下载后在浏览器本地校验 SHA-256 再由用户替换服务端 exe。
 - **Android 检查更新升级**：更新来源提示区分为「本地更新包（优先）」与「GitHub Release」；手动检查带 `refresh=1` 绕缓存；GitHub 回退缺少 `versionCode` 时按语义版本名判断是否有更新，同时保留下载前的版本码防降级校验。

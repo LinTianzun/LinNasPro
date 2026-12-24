@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setAuthBridge } from '../client'
-import { downloadServerUpdate, serverUpdate } from './system'
+import {
+  applyServerUpdate,
+  cleanupServerReleases,
+  downloadServerUpdate,
+  rollbackServerUpdate,
+  serverUpdate,
+  ServerUpdateDownloadSession,
+} from './system'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -81,5 +88,122 @@ describe('downloadServerUpdate', () => {
       ),
     )
     await expect(downloadServerUpdate('/api/app/server?file=x.exe')).rejects.toThrow('服务端安装包不存在')
+  })
+})
+
+describe('serverUpdate beta 与更新治理接口', () => {
+  it('抢先通道带 channel=beta，刷新与通道可同时携带', async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ hasUpdate: false, source: 'none' }), { status: 200 })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    await serverUpdate(false, 'stable')
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/app/server-version')
+    await serverUpdate(true, 'beta')
+    expect(String(fetchMock.mock.calls[1][0])).toBe('/api/app/server-version?refresh=1&channel=beta')
+  })
+
+  it('应用/回滚/清理旧包都走 POST 且带 X-Token', async () => {
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({ ok: true, message: 'ok' }), { status: 200 })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    setAuthBridge({ getToken: () => 'tok-9', onUnauthorized: () => {} })
+    await applyServerUpdate('local', 'linNasPro-server-2.0.74-windows-amd64.exe')
+    await rollbackServerUpdate()
+    await cleanupServerReleases()
+    const calls = fetchMock.mock.calls
+    expect(String(calls[0][0])).toBe('/api/app/server/apply')
+    expect(calls[0][1].method).toBe('POST')
+    expect(JSON.parse(String(calls[0][1].body))).toEqual({ source: 'local', fileName: 'linNasPro-server-2.0.74-windows-amd64.exe' })
+    expect((calls[0][1].headers as Record<string, string>)['X-Token']).toBe('tok-9')
+    expect(String(calls[1][0])).toBe('/api/app/server/rollback')
+    expect(String(calls[2][0])).toBe('/api/app/server/cleanup')
+  })
+})
+
+describe('ServerUpdateDownloadSession', () => {
+  const full = new Uint8Array([1, 2, 3, 4, 5, 6])
+
+  function abortableFirstResponse(signal: AbortSignal): Response {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(full.slice(0, 3))
+        signal.addEventListener('abort', () => {
+          try {
+            controller.error(new DOMException('aborted', 'AbortError'))
+          } catch {
+            /* 流已关闭 */
+          }
+        })
+      },
+    })
+    return new Response(stream, { status: 200, headers: { 'Content-Length': '6' } })
+  }
+
+  it('暂停保留已收字节，继续时带 Range 并从 206 追加，最终 SHA-256 与整包一致', async () => {
+    const fetchMock = vi.fn().mockImplementation((_url: string, init: RequestInit) => {
+      if (fetchMock.mock.calls.length === 1) {
+        return Promise.resolve(abortableFirstResponse(init.signal as AbortSignal))
+      }
+      return Promise.resolve(
+        new Response(full.slice(3), {
+          status: 206,
+          headers: {
+            'Content-Length': '3',
+            'Content-Range': 'bytes 3-5/6',
+            'Content-Disposition': "attachment; filename*=UTF-8''linNasPro-server-2.0.74-windows-amd64.exe",
+          },
+        }),
+      )
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    let markLoaded!: () => void
+    const loaded3 = new Promise<void>((r) => {
+      markLoaded = r
+    })
+    const events: Array<{ loaded: number; total: number; resumed: boolean }> = []
+    const session = new ServerUpdateDownloadSession('/api/app/server?file=x', (loaded, total, resumed) => {
+      events.push({ loaded, total, resumed })
+      if (loaded === 3) markLoaded()
+    })
+    const first = session.start()
+    await loaded3
+    session.pause()
+    await expect(first).rejects.toBeTruthy()
+    expect(session.bytes).toBe(3)
+    expect(session.isPaused).toBe(true)
+
+    const done = await session.start()
+    const secondHeaders = fetchMock.mock.calls[1][1].headers as Record<string, string>
+    expect(secondHeaders.Range).toBe('bytes=3-')
+    expect(new Uint8Array(await done.blob.arrayBuffer())).toEqual(full)
+    expect(done.bytes).toBe(6)
+    expect(done.fileName).toBe('linNasPro-server-2.0.74-windows-amd64.exe')
+    expect(events[events.length - 1]).toEqual({ loaded: 6, total: 6, resumed: true })
+  })
+
+  it('服务端忽略 Range 返回 200 时自动归零重下，不拼接重复字节', async () => {
+    const fetchMock = vi.fn().mockImplementation((_url: string, init: RequestInit) => {
+      if (fetchMock.mock.calls.length === 1) {
+        return Promise.resolve(abortableFirstResponse(init.signal as AbortSignal))
+      }
+      return Promise.resolve(new Response(full, { status: 200, headers: { 'Content-Length': '6' } }))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    let markLoaded!: () => void
+    const loaded3 = new Promise<void>((r) => {
+      markLoaded = r
+    })
+    const session = new ServerUpdateDownloadSession('/api/app/server?file=x', (loaded) => {
+      if (loaded === 3) markLoaded()
+    })
+    const first = session.start()
+    await loaded3
+    session.pause()
+    await expect(first).rejects.toBeTruthy()
+    const done = await session.start()
+    expect(new Uint8Array(await done.blob.arrayBuffer())).toEqual(full)
+    expect(done.bytes).toBe(6)
   })
 })

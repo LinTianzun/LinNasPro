@@ -231,6 +231,7 @@ func appVersionPayload(r *http.Request, info appVersionInfo, source, htmlURL str
 		"url":         link,
 		"notes":       info.Notes,
 		"source":      source,
+		"repo":        updateRepo(),
 	}
 	if htmlURL != "" {
 		resp["htmlUrl"] = htmlURL

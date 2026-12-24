@@ -82,10 +82,10 @@ class PlayerUiState {
     var title by mutableStateOf("")
 
     /** 底栏:已播进度(毫秒)。 */
-    var positionMs by mutableStateOf(0L)
+    var positionMs by androidx.compose.runtime.mutableLongStateOf(0L)
 
     /** 底栏:总时长(毫秒),转码流用的是逻辑时长。 */
-    var durationMs by mutableStateOf(0L)
+    var durationMs by androidx.compose.runtime.mutableLongStateOf(0L)
 
     /** 底栏:清晰度文案(自动 / 720P / 1080P / 4K ...)。 */
     var quality by mutableStateOf("自动")
@@ -110,7 +110,7 @@ class PlayerUiState {
     var filterParams by mutableStateOf(defaultFilterParams())
     var filterApplying by mutableStateOf(false)
     var filterError by mutableStateOf("")
-    var filterRequestId by mutableStateOf(0)
+    var filterRequestId by androidx.compose.runtime.mutableIntStateOf(0)
     var lowDataHintShown by mutableStateOf(false)
 
     /** 底栏:画面比例文案(适应 / 裁剪 / 拉伸)。 */
@@ -123,10 +123,10 @@ class PlayerUiState {
     var showEpisodes by mutableStateOf(false)
 
     /** 底栏:需额外补齐的底部 inset(px),横屏全屏时让内容避开手势条。 */
-    var bottomInsetPx by mutableStateOf(0)
+    var bottomInsetPx by androidx.compose.runtime.mutableIntStateOf(0)
 
     /** 「更多」面板:定时关闭选中段(0 不开启 / 1 15 分钟 / 2 30 分钟 / 3 60 分钟 / 4 自定义;-1 = 均未选中,即播完本集)。 */
-    var sleepSeg by mutableStateOf(0)
+    var sleepSeg by androidx.compose.runtime.mutableIntStateOf(0)
 
     /** 「更多」面板:自动连播开关。 */
     var autoNext by mutableStateOf(true)
@@ -473,7 +473,7 @@ internal fun PlayerScrubber(
     // 拖动中的比例:只在本次手势内生效,松手后回到播放位置(否则拇指与松手 seek 都会落后一拍)
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val drawn = dragFraction ?: shown
-    var widthPx by remember { mutableStateOf(0) }
+    var widthPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     fun fractionAt(x: Float): Float = if (widthPx <= 0) 0f else (x / widthPx).coerceIn(0f, 1f)
 
     Canvas(

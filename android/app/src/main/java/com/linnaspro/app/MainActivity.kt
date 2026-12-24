@@ -684,7 +684,7 @@ class MainActivity : AppCompatActivity(), TabHost {
     internal val meVersion = androidx.compose.runtime.mutableStateOf("")
     private val meUsed = androidx.compose.runtime.mutableStateOf("")
     private val meTotal = androidx.compose.runtime.mutableStateOf("")
-    private val meUsedPercent = androidx.compose.runtime.mutableStateOf(0)
+    private val meUsedPercent = androidx.compose.runtime.mutableIntStateOf(0)
     internal val meConnected = androidx.compose.runtime.mutableStateOf(false)
     private val meFree = androidx.compose.runtime.mutableStateOf("")
     internal val meDisks = androidx.compose.runtime.mutableStateOf<List<com.linnaspro.app.ui.me.MeDiskRow>>(emptyList())

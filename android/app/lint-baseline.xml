@@ -470,7 +470,7 @@
         errorLine2="                                                                                  ^">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="2472"
+            line="2473"
             column="83"/>
     </issue>
 
@@ -481,7 +481,7 @@
         errorLine2="                                                                         ^">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="2616"
+            line="2617"
             column="74"/>
     </issue>
 
@@ -548,144 +548,12 @@
     <issue
         id="AutoboxingStateCreation"
         message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    private val unreadState = mutableStateOf(0)"
-        errorLine2="                              ~~~~~~~~~~~~~~">
+        errorLine1="    var reloadKey by remember { mutableStateOf(0) }"
+        errorLine2="                                ~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/linnaspro/app/AlertsActivity.kt"
-            line="54"
-            column="31"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    private val unreadState = mutableStateOf(0)"
-        errorLine2="                              ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/DevicesActivity.kt"
-            line="58"
-            column="31"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var libCount by mutableStateOf(0)"
-        errorLine2="                    ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/files/FilesHeader.kt"
-            line="69"
-            column="21"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var writableCount by mutableStateOf(0)"
-        errorLine2="                         ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/files/FilesHeader.kt"
-            line="70"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var selectionCount by mutableStateOf(0)"
-        errorLine2="                          ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/files/FilesHeader.kt"
-            line="71"
-            column="27"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    private val stripIndex = androidx.compose.runtime.mutableStateOf(0)"
-        errorLine2="                                                      ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ImageActivity.kt"
-            line="142"
-            column="55"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    private val meUsedPercent = androidx.compose.runtime.mutableStateOf(0)"
-        errorLine2="                                                         ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/MainActivity.kt"
-            line="687"
-            column="58"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
-        errorLine1="    var usedBytes by mutableStateOf(0L)"
-        errorLine2="                     ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/offline/OfflineCacheScreen.kt"
-            line="69"
-            column="22"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var limitMb by mutableStateOf(0)"
-        errorLine2="                   ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/offline/OfflineCacheScreen.kt"
-            line="70"
-            column="20"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
-        errorLine1="    var positionMs by mutableStateOf(0L)"
-        errorLine2="                      ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerDetailPane.kt"
-            line="65"
-            column="23"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
-        errorLine1="    var durationMs by mutableStateOf(0L)"
-        errorLine2="                      ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerDetailPane.kt"
-            line="66"
-            column="23"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
-        errorLine1="    var positionMs by mutableStateOf(0L)"
-        errorLine2="                      ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="85"
-            column="23"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
-        errorLine1="    var durationMs by mutableStateOf(0L)"
-        errorLine2="                      ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="88"
-            column="23"/>
+            file="src/main/java/com/linnaspro/app/ui/feedback/FeedbackScreen.kt"
+            line="105"
+            column="33"/>
     </issue>
 
     <issue
@@ -697,39 +565,6 @@
             file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
             line="105"
             column="31"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var filterRequestId by mutableStateOf(0)"
-        errorLine2="                           ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="113"
-            column="28"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var bottomInsetPx by mutableStateOf(0)"
-        errorLine2="                         ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="126"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var sleepSeg by mutableStateOf(0)"
-        errorLine2="                    ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="129"
-            column="21"/>
     </issue>
 
     <issue
@@ -755,25 +590,113 @@
     </issue>
 
     <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var widthPx by remember { mutableStateOf(0) }"
-        errorLine2="                              ~~~~~~~~~~~~~~">
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="            unreadState.value = resp.optInt(&quot;unread&quot;)"
+        errorLine2="                        ~~~~~">
         <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="476"
+            file="src/main/java/com/linnaspro/app/AlertsActivity.kt"
+            line="80"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="        val unread = unreadState.value"
+        errorLine2="                                 ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/AlertsActivity.kt"
+            line="90"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="        if (unreadState.value &lt;= 0) {"
+        errorLine2="                        ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/AlertsActivity.kt"
+            line="193"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="            unreadState.value = unread"
+        errorLine2="                        ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/DevicesActivity.kt"
+            line="98"
+            column="25"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="        val unread = unreadState.value"
+        errorLine2="                                 ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/DevicesActivity.kt"
+            line="107"
+            column="34"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="        stripIndex.value = currentIndex"
+        errorLine2="                   ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ImageActivity.kt"
+            line="198"
+            column="20"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="                    stripIndex.value = position"
+        errorLine2="                               ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ImageActivity.kt"
+            line="209"
+            column="32"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="                                    selected = stripIndex.value,"
+        errorLine2="                                                          ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ImageActivity.kt"
+            line="249"
+            column="59"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="                meUsedPercent.value = ov.usedPercent"
+        errorLine2="                              ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/MainActivity.kt"
+            line="791"
             column="31"/>
     </issue>
 
     <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var retentionDays by mutableStateOf(30)"
-        errorLine2="                         ~~~~~~~~~~~~~~">
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="                            usedPercent = meUsedPercent.value,"
+        errorLine2="                                                        ~~~~~">
         <location
-            file="src/main/java/com/linnaspro/app/ui/trash/TrashScreen.kt"
-            line="97"
-            column="26"/>
+            file="src/main/java/com/linnaspro/app/MainActivity.kt"
+            line="840"
+            column="57"/>
     </issue>
 
     <issue
@@ -4281,7 +4204,7 @@
         errorLine2="                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="2139"
+            line="2140"
             column="50"/>
     </issue>
 
@@ -4292,7 +4215,7 @@
         errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="2341"
+            line="2342"
             column="38"/>
     </issue>
 
@@ -4303,7 +4226,7 @@
         errorLine2="                                     ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2341"
+            line="2342"
             column="38"/>
     </issue>
 
@@ -4314,7 +4237,7 @@
         errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="2737"
+            line="2738"
             column="38"/>
     </issue>
 
@@ -4325,7 +4248,7 @@
         errorLine2="                                     ~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2737"
+            line="2738"
             column="38"/>
     </issue>
 

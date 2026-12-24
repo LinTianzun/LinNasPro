@@ -139,7 +139,7 @@ class ImageActivity : AppCompatActivity() {
     private var pager0: ViewPager2? = null
 
     /** 胶片条当前页(Compose state,和 pager 双向同步)。 */
-    private val stripIndex = androidx.compose.runtime.mutableStateOf(0)
+    private val stripIndex = androidx.compose.runtime.mutableIntStateOf(0)
     private var stripData: List<Any> = emptyList()
 
     // chrome 全部交给 Compose:标题/计数/可否保存都是 state,顶栏不再有 View 引用。

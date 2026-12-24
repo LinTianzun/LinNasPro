@@ -62,8 +62,8 @@ class PlayerDetailState {
     var intro by mutableStateOf("")
     /** 简介是否展开;收起时详情区只留标题 + 折叠条 + 进度 + 操作行。 */
     var expanded by mutableStateOf(false)
-    var positionMs by mutableStateOf(0L)
-    var durationMs by mutableStateOf(0L)
+    var positionMs by androidx.compose.runtime.mutableLongStateOf(0L)
+    var durationMs by androidx.compose.runtime.mutableLongStateOf(0L)
     /** 设备支持画中画时才显示「画中画」卡(对应原 act_pip 的 visibility)。 */
     var showPip by mutableStateOf(false)
 }

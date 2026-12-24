@@ -317,6 +317,10 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/app/apk", accessUser, (*Server).handleAppApk},
 	{http.MethodGet, "/api/app/server-version", accessUser, (*Server).handleAppServerVersion},
 	{http.MethodGet, "/api/app/server", accessUser, (*Server).handleAppServer},
+	// 更新治理（仅管理员）：应用本地/GitHub 更新包并自动重启、回滚上一版本、清理旧更新包
+	{http.MethodPost, "/api/app/server/apply", accessAdmin, (*Server).handleAppServerApply},
+	{http.MethodPost, "/api/app/server/rollback", accessAdmin, (*Server).handleAppServerRollback},
+	{http.MethodPost, "/api/app/server/cleanup", accessAdmin, (*Server).handleAppServerCleanup},
 
 	// 相册备份偏好(按账号):目录 + 已备份指纹,重装 App 后可恢复,避免目录变化 / 重复备份
 	{http.MethodGet, "/api/backup/prefs", accessUser, (*Server).handleBackupPrefsGet},

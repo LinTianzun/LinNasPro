@@ -51,6 +51,10 @@ internal data class ServerVer(
     val history: List<Pair<String, List<String>>> = emptyList(),
     /** 更新来源:local（本机 release）/ github（GitHub Release）；旧服务端为空。 */
     val source: String = "",
+    /** 服务端附带的说明(例如为何回退失败/权限不足);旧服务端为空。 */
+    val message: String = "",
+    /** 更新通道所用 GitHub 仓库(owner/name);旧服务端为空。 */
+    val repo: String = "",
 )
 
 /** 检查更新页的界面状态(Activity 持有,Composable 只读)。 */
@@ -65,6 +69,9 @@ internal class VersionUiState {
     var progress by mutableStateOf<Float?>(null)
     var remote by mutableStateOf<ServerVer?>(null)
     var errorLine by mutableStateOf("")
+    /** GitHub 通道权限不足时的引导文案与设置页链接;空串表示不显示引导。 */
+    var guideLine by mutableStateOf("")
+    var guideUrl by mutableStateOf("")
 }
 
 /** 按版本名比较形如 2.4.154 的语义版本;解析失败时返回 0。 */
@@ -100,6 +107,7 @@ internal fun VersionScreen(
     onDownload: (ServerVer) -> Unit,
     onOpenWeb: () -> Unit,
     onCopyLink: () -> Unit,
+    onOpenGuide: () -> Unit = {},
 ) {
     SubColumn {
         val ph = ui.phase
@@ -172,6 +180,15 @@ internal fun VersionScreen(
                 SubNote(ui.errorLine)
             }
             VersionPhase.IDLE -> Unit
+        }
+        if (ui.guideLine.isNotBlank()) {
+            SubSection(stringResource(R.string.vc_github_guide_title))
+            SubCard {
+                SubNote(ui.guideLine)
+                if (ui.guideUrl.isNotBlank()) {
+                    SubAction(stringResource(R.string.vc_open_github_settings), onClick = onOpenGuide)
+                }
+            }
         }
         SubSection(stringResource(R.string.vc_changelog))
         val ver = ui.remote

@@ -55,7 +55,7 @@ import kotlinx.coroutines.withContext
 class DevicesActivity : ScreenScaffold() {
 
     private val devicesState = mutableStateOf<List<Device>>(emptyList())
-    private val unreadState = mutableStateOf(0)
+    private val unreadState = androidx.compose.runtime.mutableIntStateOf(0)
     private val myIpState = mutableStateOf<String?>(null)
     private val loadingState = mutableStateOf(true)
     private val errorState = mutableStateOf<String?>(null)

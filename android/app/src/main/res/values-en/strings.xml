@@ -3003,10 +3003,10 @@
     <string name="feedback_cat_experience_desc">Interaction feel, visuals and wording</string>
     <string name="feedback_cat_other_desc">Anything else you want to tell the developers</string>
     <string name="feedback_title_label">Title</string>
-    <string name="feedback_title_hint">%1$d–%2$d characters; one sentence describing the issue or idea</string>
+    <string name="feedback_title_hint" tools:ignore="PluralsCandidate">%1$d–%2$d characters; one sentence describing the issue or idea</string>
     <string name="feedback_title_placeholder">e.g. Player controls cover subtitles in fullscreen</string>
     <string name="feedback_content_label">Details</string>
-    <string name="feedback_content_hint">%1$d–%2$d characters; for bugs include steps, expected and actual results</string>
+    <string name="feedback_content_hint" tools:ignore="PluralsCandidate">%1$d–%2$d characters; for bugs include steps, expected and actual results</string>
     <string name="feedback_content_placeholder">What happened? On which screen? What did you expect?</string>
     <string name="feedback_contact_label">Contact (optional)</string>
     <string name="feedback_contact_hint">GitHub handle, email or other contact; visible publicly with the Issue</string>
@@ -3018,13 +3018,20 @@
     <string name="feedback_submitting">Submitting…</string>
     <string name="feedback_submit_note">Feedback is posted publicly to GitHub under your account name</string>
     <string name="feedback_success_title">Feedback submitted — thank you for improving LinNasPro</string>
-    <string name="feedback_success_desc">GitHub Issue #%1$d was created. Follow progress and replies on GitHub.</string>
+    <string name="feedback_success_desc" tools:ignore="PluralsCandidate">GitHub Issue #%1$d was created. Follow progress and replies on GitHub.</string>
     <string name="feedback_open_issue">View Issue #%1$d on GitHub</string>
     <string name="feedback_again">Write another</string>
     <string name="feedback_retry">Retry</string>
     <string name="feedback_err_load">Failed to load feedback channel status</string>
     <string name="feedback_err_category">Invalid feedback category</string>
-    <string name="feedback_err_title_range">Title must be %1$d–%2$d characters</string>
-    <string name="feedback_err_content_range">Details must be %1$d–%2$d characters; include steps or your suggestion</string>
-    <string name="feedback_err_contact_long">Contact must be at most %1$d characters</string>
+    <string name="feedback_err_title_range" tools:ignore="PluralsCandidate">Title must be %1$d–%2$d characters</string>
+    <string name="feedback_err_content_range" tools:ignore="PluralsCandidate">Details must be %1$d–%2$d characters; include steps or your suggestion</string>
+    <string name="feedback_err_contact_long" tools:ignore="PluralsCandidate">Contact must be at most %1$d characters</string>
+    <string name="vc_apk_signer_mismatch">Update package signature does not match this app; blocked and deleted. Download again from a trusted source.</string>
+    <string name="vc_github_guide_title">GitHub update channel access</string>
+    <string name="vc_github_guide">Could not read updates from GitHub: the repository may be private, or the current token cannot read releases.\nMake the repository public, or grant Contents: Read to the token in LINNAS_UPDATE_TOKEN; you can also set LINNAS_UPDATE_REPO to another repository.\nDetails: %1$s</string>
+    <string name="vc_open_github_settings">Open GitHub repository settings</string>
+    <string name="notify_update_channel">App updates</string>
+    <string name="notify_update_title">New version v%1$s available</string>
+    <string name="notify_update_body">Tap to view release notes and install</string>
 </resources>

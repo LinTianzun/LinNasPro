@@ -3027,4 +3027,11 @@
     <string name="feedback_err_title_range">标题需为 %1$d–%2$d 个字</string>
     <string name="feedback_err_content_range">描述需为 %1$d–%2$d 个字，请写清复现步骤或你的建议</string>
     <string name="feedback_err_contact_long">联系方式不能超过 %1$d 个字</string>
+    <string name="vc_apk_signer_mismatch">安装包签名与本机应用不一致，已拦截并删除，请从可信来源重新下载</string>
+    <string name="vc_github_guide_title">GitHub 更新通道权限</string>
+    <string name="vc_github_guide">无法从 GitHub 读取更新：仓库可能是私有的，或当前令牌缺少读取 Release 的权限。\n请将仓库设为公开，或给服务端 LINNAS_UPDATE_TOKEN 对应的令牌增加 Contents: Read；也可通过 LINNAS_UPDATE_REPO 指定其他仓库。\n详情：%1$s</string>
+    <string name="vc_open_github_settings">打开 GitHub 仓库设置</string>
+    <string name="notify_update_channel">应用更新</string>
+    <string name="notify_update_title">发现新版本 v%1$s</string>
+    <string name="notify_update_body">点击查看更新说明并安装</string>
 </resources>

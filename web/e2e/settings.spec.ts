@@ -395,6 +395,135 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
     await expect(panel.getByText(/SHA-256 校验失败/)).toBeVisible()
     expect(downloadEvents).toBe(0)
   })
+
+  test('检查更新：下载中可暂停并继续，完成后自动保存', async ({ page }) => {
+    const bytes = Buffer.from('MZ-pause-resume-payload-074')
+    const sha = createHash('sha256').update(bytes).digest('hex')
+    const fileName = 'linNasPro-server-2.0.74-windows-amd64.exe'
+    await page.route('**/api/app/server-version*', (route) =>
+      route.fulfill({
+        json: {
+          currentVersion: '2.0.73',
+          latestVersion: '2.0.74',
+          hasUpdate: true,
+          source: 'local',
+          fileName,
+          size: bytes.length,
+          sha256: sha,
+          downloadUrl: `/api/app/server?file=${fileName}`,
+          checkedAt: 1766563200,
+        },
+      }),
+    )
+    let calls = 0
+    await page.route('**/api/app/server?*', async (route) => {
+      calls++
+      if (calls === 1) await new Promise((r) => setTimeout(r, 450))
+      try {
+        await route.fulfill({
+          status: 200,
+          headers: {
+            'Content-Type': 'application/vnd.microsoft.portable-executable',
+            'Content-Length': String(bytes.length),
+            'Content-Disposition': `attachment; filename*=UTF-8''${fileName}`,
+          },
+          body: bytes,
+        })
+      } catch {
+        /* 暂停时请求已被浏览器中断 */
+      }
+    })
+    await page.goto('/#/settings?section=system')
+    const panel = page.getByTestId('update-panel')
+    await expect(panel.getByText('发现新版本 v2.0.74')).toBeVisible()
+    await page.getByTestId('update-download').click()
+    await expect(page.getByTestId('update-pause')).toBeVisible()
+    await page.getByTestId('update-pause').click()
+    await expect(page.getByTestId('update-resume')).toBeVisible()
+    const dlPromise = page.waitForEvent('download')
+    await page.getByTestId('update-resume').click()
+    const dl = await dlPromise
+    expect(dl.suggestedFilename()).toBe(fileName)
+    await expect(panel.getByText(/SHA-256 校验通过/)).toBeVisible()
+  })
+
+  test('检查更新：权限引导、应用到服务端并重启、回滚与清理旧包', async ({ page }) => {
+    const fileName = 'linNasPro-server-2.0.74-windows-amd64.exe'
+    await page.route('**/api/app/server-version*', (route) =>
+      route.fulfill({
+        json: {
+          currentVersion: '2.0.73',
+          latestVersion: '2.0.74',
+          hasUpdate: true,
+          source: 'github',
+          fileName,
+          sha256: 'a'.repeat(64),
+          size: 1024,
+          notes: '- 新增自更新',
+          downloadUrl: `/api/app/server?source=github&name=${fileName}`,
+          repo: 'LinTianzun/LinNasPro',
+          channel: 'stable',
+          signatureState: 'unsigned',
+          applySupported: true,
+          canRollback: true,
+          rollbackVersion: '2.0.72',
+          message: 'GitHub 403 Forbidden: 令牌缺少 Contents: Read 权限',
+          checkedAt: 1766563200,
+        },
+      }),
+    )
+    const posts: string[] = []
+    await page.route('**/api/app/server/**', async (route) => {
+      const url = route.request().url()
+      posts.push(url)
+      if (url.includes('/apply') || url.includes('/rollback')) {
+        await route.fulfill({ json: { ok: true, message: url.includes('/apply') ? '更新助手已启动' : '回滚助手已启动' } })
+        return
+      }
+      await route.fulfill({ json: { ok: true, removed: ['old.exe'], kept: [], freed: 10, message: '已清理 1 个旧版本' } })
+    })
+    await page.goto('/#/settings?section=system')
+    const panel = page.getByTestId('update-panel')
+    await expect(page.getByTestId('update-permission-guide')).toBeVisible()
+    await expect(page.getByTestId('update-permission-guide').getByText('Contents: Read')).toBeVisible()
+    await expect(page.getByTestId('update-signature')).toContainText('未配置发布公钥')
+    await expect(page.getByTestId('update-apply')).toBeVisible()
+    await expect(page.getByTestId('update-rollback')).toContainText('回滚到 v2.0.72')
+
+    await page.getByTestId('update-cleanup').click()
+    await page.getByTestId('confirm-ok').click()
+    await expect(panel.getByText('已清理 1 个旧版本')).toBeVisible()
+
+    await page.getByTestId('update-apply').click()
+    await page.getByTestId('confirm-ok').click()
+    await expect(panel.getByText('更新助手已启动')).toBeVisible()
+    expect(posts.some((u) => u.includes('/api/app/server/cleanup'))).toBe(true)
+    expect(posts.some((u) => u.includes('/api/app/server/apply'))).toBe(true)
+  })
+
+  test('顶栏更新徽标：后台检查发现新版本后出现，点击跳到检查更新', async ({ page }) => {
+    await page.route('**/api/app/server-version*', (route) =>
+      route.fulfill({
+        json: {
+          currentVersion: '2.0.73',
+          latestVersion: '2.0.80',
+          hasUpdate: true,
+          source: 'local',
+          fileName: 'linNasPro-server-2.0.80-windows-amd64.exe',
+          downloadUrl: '/api/app/server?file=x.exe',
+          applySupported: true,
+          checkedAt: 1766563200,
+        },
+      }),
+    )
+    await page.goto('/#/browse')
+    const badge = page.getByTestId('topbar-update')
+    await expect(badge).toBeVisible({ timeout: 12_000 })
+    await expect(badge).toHaveAttribute('title', /v2\.0\.80/)
+    await badge.click()
+    await expect(page).toHaveURL(/settings/)
+    await expect(page).toHaveURL(/section=system/)
+  })
 })
 
 /** 单独再注册一次,拿到本次测试的 patches 数组(路由后注册覆盖先注册)。 */

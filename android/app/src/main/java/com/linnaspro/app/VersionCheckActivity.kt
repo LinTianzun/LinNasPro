@@ -3,6 +3,11 @@ package com.linnaspro.app
 import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.ui.version.VersionPhase
 import com.linnaspro.app.ui.version.isRemoteNewer
+import com.linnaspro.app.ui.version.ApkSigner
+import com.linnaspro.app.ui.version.isGithubPermissionHint
+import com.linnaspro.app.ui.version.parseServerVersion
+import com.linnaspro.app.ui.version.parseServerError
+import com.linnaspro.app.ui.version.githubRepoSettingsUrl
 import com.linnaspro.app.ui.sheet.SheetHost
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
@@ -26,7 +31,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URLEncoder
@@ -139,8 +143,10 @@ class VersionCheckActivity : ScreenScaffold() {
                 onDownload = { downloadUpdate(it) },
                 onOpenWeb = { openWebUpdate() },
                 onCopyLink = { copyDirectLink() },
+                onOpenGuide = { openGuide() },
             )
         }
+        UpdateCheckWorker.dismiss(this)
         load()
     }
 
@@ -162,6 +168,7 @@ class VersionCheckActivity : ScreenScaffold() {
             if (manifest != null) {
                 ui.remote = manifest
                 ui.channelLine = channelLabel(manifest.source)
+                if (isGithubPermissionHint(manifest.message)) showGuide(manifest.message, manifest.repo)
                 if (isRemoteNewer(ui.localName, ui.localCode, manifest) && ui.phase == VersionPhase.IDLE) {
                     ui.phase = VersionPhase.AVAILABLE
                 }
@@ -279,6 +286,8 @@ class VersionCheckActivity : ScreenScaffold() {
             } catch (e: Exception) {
                 ui.errorLine = ErrorText.friendlyText(applicationContext, e, R.string.vc_check_failed)
                 ui.phase = VersionPhase.ERROR
+                val raw = e.message.orEmpty()
+                if (isGithubPermissionHint(raw)) showGuide(raw, "")
             }
         }
     }
@@ -440,6 +449,12 @@ class VersionCheckActivity : ScreenScaffold() {
             toast(getString(R.string.vc_apk_package_mismatch, info.packageName))
             return
         }
+        // 签名证书指纹与本机不一致:安装器也会拒绝,提前拦下并给出明确提示。
+        if (!ApkSigner.verify(this, file, packageName)) {
+            file.delete()
+            toast(getString(R.string.vc_apk_signer_mismatch))
+            return
+        }
         val mismatch = if (expected.code > 0) {
             info.versionCode != expected.code
         } else {
@@ -568,34 +583,29 @@ class VersionCheckActivity : ScreenScaffold() {
         http.newCall(req).execute().use { resp ->
             val body = resp.body?.string() ?: ""
             when {
-                resp.code == 404 -> throw ApiException(getString(R.string.vc_server_unsupported))
+                resp.code == 404 -> throw ApiException(parseServerError(body).ifBlank { getString(R.string.vc_server_unsupported) })
                 resp.code == 401 -> throw ApiException(getString(R.string.vc_session_expired))
-                !resp.isSuccessful -> throw ApiException(getString(R.string.vc_http_failed, resp.code))
+                !resp.isSuccessful -> throw ApiException(
+                    getString(R.string.vc_http_failed, resp.code) + parseServerError(body).takeIf { it.isNotBlank() }?.let { ":$it" }.orEmpty(),
+                )
             }
-            val o = JSONObject(body)
-            val history = mutableListOf<Pair<String, List<String>>>()
-            o.optJSONArray("history")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val item = arr.optJSONObject(i) ?: continue
-                    val ver = item.optString("version", "")
-                    val pts = mutableListOf<String>()
-                    item.optJSONArray("notes")?.let { na ->
-                        for (j in 0 until na.length()) {
-                            na.optString(j).takeIf { it.isNotBlank() }?.let { pts.add(it) }
-                        }
-                    }
-                    if (ver.isNotBlank() && pts.isNotEmpty()) history.add(ver to pts)
-                }
-            }
-            return com.linnaspro.app.ui.version.ServerVer(
-                code = o.optLong("versionCode", -1L),
-                name = o.optString("versionName", ""),
-                url = o.optString("url", ""),
-                notes = o.optString("notes", ""),
-                sha256 = o.optString("sha256", ""),
-                history = history,
-                source = o.optString("source", ""),
-            )
+            return parseServerVersion(body)
+        }
+    }
+
+    /** GitHub 通道权限不足时的引导:说明原因并给出仓库设置页链接。 */
+    private fun showGuide(raw: String, repo: String) {
+        if (ui.guideLine.isNotBlank()) return
+        ui.guideLine = getString(R.string.vc_github_guide, raw.take(240))
+        ui.guideUrl = githubRepoSettingsUrl(repo)
+    }
+
+    private fun openGuide() {
+        val url = ui.guideUrl.ifBlank { githubRepoSettingsUrl("") }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            toast(getString(R.string.vc_cannot_open_browser, ErrorText.friendlyText(applicationContext, e, R.string.vc_unknown)))
         }
     }
 }
