@@ -7,7 +7,7 @@ import (
 )
 
 // Version of LinNasPro server.
-const Version = "2.0.69"
+const Version = "2.0.70"
 
 // DefaultPort is the port LinNasPro listens on by default.
 //
@@ -97,6 +97,12 @@ type Config struct {
 	WolHosts []WolHost `json:"wolHosts,omitempty"`
 	// ServerName 用户自定义的服务器显示名(如「客厅NAS」),空 = 默认 "LinNasPro"。
 	ServerName string `json:"serverName,omitempty"`
+	// FeedbackRepo / FeedbackToken 是「用户反馈 → GitHub Issues」通道配置。
+	// 仓库格式 owner/repo;Token 为有该仓库 Issues 写权限的 GitHub Token。
+	// 环境变量 LINNAS_FEEDBACK_REPO / LINNAS_FEEDBACK_TOKEN 优先于这里的配置;
+	// 接口只回传是否已设置,绝不回传 Token 明文。
+	FeedbackRepo  string `json:"feedbackRepo,omitempty"`
+	FeedbackToken string `json:"feedbackToken,omitempty"`
 }
 
 // globalTokenExpired 报告全局访问口令是否已超过绝对寿命上限。

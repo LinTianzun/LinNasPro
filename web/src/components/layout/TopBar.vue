@@ -7,6 +7,7 @@ import LnBtn from '@/components/ui/LnBtn.vue'
 import SessionsModal from '@/components/settings/SessionsModal.vue'
 import PasswordModal from '@/components/settings/PasswordModal.vue'
 import NotificationBell from './NotificationBell.vue'
+import FeedbackDialog from '@/components/feedback/FeedbackDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useUiStore, THEME_META } from '@/stores/ui'
 
@@ -17,6 +18,7 @@ const ui = useUiStore()
 
 const sessionsOpen = ref(false)
 const pwOpen = ref(false)
+const fbOpen = ref(false)
 const pwForced = computed(() => auth.mustChangePassword)
 
 // 默认 admin/admin(或管理员重置密码)登录后强制弹出改密,避免一直使用弱密码。
@@ -97,6 +99,11 @@ async function onLogout() {
   userOpen.value = false
   await auth.doLogout()
   router.push('/login')
+}
+
+function onFeedback() {
+  userOpen.value = false
+  fbOpen.value = true
 }
 
 function onLock() {
@@ -211,6 +218,16 @@ function onProfile() {
           <LnIcon name="info" :size="18" />
         </button>
 
+        <LnBtn
+          class="topbar__btn topbar__fb-btn"
+          variant="ghost"
+          icon="chat"
+          title="反馈与建议"
+          aria-label="反馈与建议"
+          data-testid="topbar-feedback"
+          @click="onFeedback"
+        />
+
         <NotificationBell />
 
         <button class="topbar__btn" type="button" title="系统设置" @click="onSettings">
@@ -233,6 +250,7 @@ function onProfile() {
             </div>
             <LnBtn class="topbar__pop-item ln-pop__item" variant="ghost" size="sm" icon="user" data-testid="topbar-profile" @click="onProfile">个人中心</LnBtn>
             <button class="topbar__pop-item ln-pop__item" type="button" @click="onPw"><LnIcon name="key" :size="15" class="ln-pop__icon" /><span class="ln-pop__label">修改密码</span></button>
+            <LnBtn class="topbar__pop-item ln-pop__item" variant="ghost" size="sm" icon="chat" data-testid="topbar-feedback-menu" @click="onFeedback">反馈与建议</LnBtn>
             <button class="topbar__pop-item ln-pop__item" type="button" @click="onSessions"><LnIcon name="monitor" :size="15" class="ln-pop__icon" /><span class="ln-pop__label">活跃会话</span></button>
             <button class="topbar__pop-item ln-pop__item" type="button" @click="onLock"><LnIcon name="lock" :size="15" class="ln-pop__icon" /><span class="ln-pop__label">锁定屏幕</span></button>
             <button class="topbar__pop-item ln-pop__item ln-pop__item--danger" type="button" @click="onLogout">
@@ -243,6 +261,7 @@ function onProfile() {
       </div>
     </div>
 
+    <FeedbackDialog v-model:open="fbOpen" />
     <SessionsModal :open="sessionsOpen" @update:open="sessionsOpen = $event" />
     <PasswordModal v-model:open="pwOpen" :forced="pwForced" />
   </header>
@@ -305,6 +324,8 @@ function onProfile() {
 .topbar__group--theme { flex: none; }
 /* ② 纯图标组:统一命中区 = --touch-target、18px 图标、10px 圆角 */
 .topbar__group--icons { gap: 2px; }
+.topbar__fb-btn { min-height: var(--icon-hit); height: var(--icon-hit); width: var(--icon-hit); padding: 0; border-radius: var(--radius-md); color: var(--l-text-dim); }
+.topbar__fb-btn:hover { color: var(--l-primary); background: var(--l-surface-high); }
 .topbar__btn {
   width: var(--touch-target);
   height: var(--touch-target);

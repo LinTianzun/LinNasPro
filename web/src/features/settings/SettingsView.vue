@@ -11,6 +11,7 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import SettingsPanel from '@/components/settings/SettingsPanel.vue'
 import QualitySettings from '@/components/settings/QualitySettings.vue'
 import ToolsSettings from '@/components/settings/ToolsSettings.vue'
+import FeedbackSettings from './FeedbackSettings.vue'
 import SettingsNav from './SettingsNav.vue'
 import { findSettingsNavItem, settingsNavGroupOf, visibleSettingsNav, type SettingsNavItem } from './settingsNav'
 import { useAuthStore } from '@/stores/auth'
@@ -25,6 +26,7 @@ const activeKey = ref('general')
 const dirty = ref(false)
 const saving = ref(false)
 const panel = ref<{ save: () => Promise<void> } | null>(null)
+const feedbackPanel = ref<{ save: () => Promise<void> } | null>(null)
 
 const activeItem = computed<SettingsNavItem | null>(() => findSettingsNavItem(activeKey.value, auth.isAdmin))
 const activeGroup = computed(() => settingsNavGroupOf(activeKey.value, auth.isAdmin))
@@ -64,7 +66,8 @@ async function pick(item: SettingsNavItem) {
 
 async function save() {
   if (saving.value) return
-  await panel.value?.save()
+  if (activeKey.value === 'feedback') await feedbackPanel.value?.save()
+  else await panel.value?.save()
 }
 
 /** Ctrl/⌘ + S：有未保存修改时直接触发当前页保存。 */
@@ -140,8 +143,14 @@ watch(
       />
       <!-- 面板不再套一层卡片:分节卡片本身就是容器,少一层描边更干净 -->
       <div class="settings-page__main">
+        <FeedbackSettings
+          v-if="activeKey === 'feedback'"
+          ref="feedbackPanel"
+          @dirty="dirty = $event"
+          @saving="saving = $event"
+        />
         <SettingsPanel
-          v-if="activeKey !== 'quality' && activeKey !== 'tools'"
+          v-else-if="activeKey !== 'quality' && activeKey !== 'tools'"
           ref="panel"
           :view="activeKey"
           @dirty="dirty = $event"

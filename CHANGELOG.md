@@ -1,3 +1,11 @@
+## 服务端 2.0.70 / Web 2.5.129 / Android 2.4.151 vc362（2026-12-24）
+
+用户反馈 → GitHub Issues（双端入口 + 服务端代理）：
+- **服务端**：新增 `server/feedback.go` 与 `GET /api/feedback/status`、`POST /api/feedback`：校验分类（bug / feature / experience / other）、标题 2–100 字、描述 10–4000 字、联系方式与诊断信息长度，按账号限流（15 秒 1 条、每小时 10 条，超限 429 + `Retry-After`），经 GitHub REST API 创建带 `[用户反馈][分类]` 标题的 Issue；`LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` 优先于 config 的 `feedbackRepo` / `feedbackToken`，仓库支持 `owner/repo` / GitHub URL / `.git` / SSH 形式规范化，Token 只存服务端、日志与响应不回显，GitHub 错误映射为中文提示且不泄露响应体；所有登录角色（含 viewer）均可查看状态并提交。`server/settings.go` 支持管理员配置仓库与 Token（留空保持、可清除，非法仓库预校验不会部分写入）；新增 `feedback_test.go` 覆盖配置优先级、校验、限流、Issue 组装与错误映射。
+- **Web**：新增 `FeedbackForm.vue` / `FeedbackDialog.vue` 与 `api/modules/feedback.ts`（自动附带 Web 诊断信息，成功展示 Issue 编号与 GitHub 链接）；顶栏图标与用户菜单新增「反馈与建议」入口；系统设置新增「反馈与建议」独立页（`FeedbackSettings.vue`，管理员可配置仓库 / Token / 清除 Token，所有角色可提交，接入保存条与 Ctrl+S）；新增 `web/e2e/feedback.spec.ts` 3 条用例。
+- **Android**：新增 `ClientFeedback.kt`、`FeedbackActivity.kt`、`ui/feedback/FeedbackScreen.kt` 与 `FeedbackLogic.kt`（Compose 页面，沿用 Help 页顶栏 / 卡片体系与十套主题，分类胶囊、字数计数、诊断信息开关、成功 Issue 链接与「再写一条」）；「我的 → 关于」新增「反馈与建议」入口；新增 `FeedbackLogicTest` 5 例与中英文案。
+- **验证**：Go `go vet ./...` + `go test -count=1 ./...` 通过；Web `npm run lint` 0 错误、Vitest 139 文件 / 1081 项通过、`npm run build:embed` 通过、Playwright `feedback.spec.ts` 3 项通过；Android `:app:testDebugUnitTest :app:lintDebug` 通过；服务端 `linNasPro-server-2.0.70-windows-amd64.exe`（GUI 子系统校验通过）与 Android `linNasPro-2.4.151-release.apk` 已产出。
+
 ## 服务端 2.0.69 / Web 2.5.128 / Android 2.4.150 vc361（2026-12-24）
 
 书单管理 / 导出导入 / EPUB 内嵌图片 + Android lint 告警大清理：

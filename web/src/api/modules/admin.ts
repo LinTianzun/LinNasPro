@@ -44,6 +44,11 @@ export interface SettingsInfo {
   backupIntervalHours?: number
   backupKeep?: number
   backupPasswordSet?: boolean
+  /** 用户反馈 → GitHub Issues 通道配置(只读状态;Token 永不回传)。 */
+  feedbackRepo?: string
+  feedbackTokenSet?: boolean
+  feedbackTokenSource?: 'env' | 'config' | ''
+  feedbackConfigured?: boolean
   /** 同时上传数(0 视为默认 3) */
   maxUploads?: number
   /** 同时下载数(0 视为默认 3) */

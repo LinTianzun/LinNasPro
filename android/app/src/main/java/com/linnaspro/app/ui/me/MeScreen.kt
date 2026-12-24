@@ -62,7 +62,7 @@ enum class MeItem(val adminOnly: Boolean = false) {
     Appearance, Theme, DarkMode, Language,
     BackupPrefs, DownloadDir, OfflineCache,
     Profile,
-    VersionCheck, About, Help,
+    VersionCheck, About, Help, Feedback,
     Alerts, Audit, Users(true),
     NotifyCenter, Guide,
 }
@@ -117,6 +117,7 @@ fun buildGroups(isAdmin: Boolean): List<MeGroup> = listOf(
         MeRow(MeItem.Guide, R.string.me_item_guide),
         // P2-2:帮助页改为真实静态说明页,不再置灰占位。
         MeRow(MeItem.Help, R.string.me_item_help),
+        MeRow(MeItem.Feedback, R.string.me_item_feedback),
     )),
 ).map { g -> if (isAdmin) g else g.copy(rows = g.rows.filter { !it.item.adminOnly }) }
 
@@ -147,6 +148,7 @@ private fun iconOf(item: MeItem): Int = when (item) {
     MeItem.VersionCheck -> R.drawable.ic_update
     MeItem.About -> R.drawable.ic_info
     MeItem.Help -> R.drawable.ic_manual
+    MeItem.Feedback -> R.drawable.ic_chat
     MeItem.Alerts -> R.drawable.ic_info
     MeItem.Audit -> R.drawable.ic_list
     MeItem.Users -> R.drawable.ic_users

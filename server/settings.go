@@ -12,14 +12,15 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 	// 回收站当前占用:设置页要在「容量上限」旁边直接显示,避免用户填了个数字
 	// 却不知道离上限还有多远。
 	_, trashUsedBytes := s.trashUsage()
+	feedbackRepo, feedbackToken, feedbackTokenSource := s.feedbackEndpointConfig()
 	info := map[string]any{
-		"version":                Version,
-		"serverName":             s.cfg.ServerName,
-		"port":                   s.cfg.Port,
-		"tray":                   s.cfg.Tray,
-		"host":                   s.cfg.Host,
-		"dataDir":                s.cfg.DataDir,
-		"tokenSet":               s.cfg.Token != "",
+		"version":    Version,
+		"serverName": s.cfg.ServerName,
+		"port":       s.cfg.Port,
+		"tray":       s.cfg.Tray,
+		"host":       s.cfg.Host,
+		"dataDir":    s.cfg.DataDir,
+		"tokenSet":   s.cfg.Token != "",
 		// tokenSetAt / tokenExpiresAt 让设置页能显示「这把口令什么时候设的、
 		// 什么时候到期」,免得用户被 401 了才知道口令有寿命。
 		"tokenSetAt":             s.cfg.TokenSetAt,
@@ -58,6 +59,10 @@ func (s *Server) handleSettingsInfo(w http.ResponseWriter, r *http.Request) {
 		"backupKeep":             s.cfg.BackupKeep,
 		"backupDrillDays":        s.cfg.BackupDrillDays,
 		"backupPasswordSet":      s.cfg.BackupPassword != "",
+		"feedbackRepo":           feedbackRepo,
+		"feedbackTokenSet":       feedbackToken != "",
+		"feedbackTokenSource":    feedbackTokenSource,
+		"feedbackConfigured":     feedbackRepo != "" && feedbackToken != "",
 	}
 	if s.index != nil {
 		st := s.index.Status()
@@ -126,9 +131,30 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		BackupDrillDays        *int    `json:"backupDrillDays"`
 		BackupPassword         *string `json:"backupPassword"`
 		ClearBackupPassword    bool    `json:"clearBackupPassword"`
+		FeedbackRepo           *string `json:"feedbackRepo"`
+		FeedbackToken          *string `json:"feedbackToken"`
+		ClearFeedbackToken     bool    `json:"clearFeedbackToken"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, "请求格式错误")
+		return
+	}
+	// 反馈通道配置先校验再改内存,避免一个字段非法却把前面的改动留在内存里。
+	var feedbackRepoNorm *string
+	if req.FeedbackRepo != nil {
+		raw := strings.TrimSpace(*req.FeedbackRepo)
+		if raw == "" {
+			empty := ""
+			feedbackRepoNorm = &empty
+		} else if normalized, ok := normalizeFeedbackRepo(raw); ok {
+			feedbackRepoNorm = &normalized
+		} else {
+			writeErr(w, 400, "GitHub 仓库格式应为 owner/repo（例如 LinTianzun/LinNasPro）")
+			return
+		}
+	}
+	if req.FeedbackToken != nil && runeLen(strings.TrimSpace(*req.FeedbackToken)) > 512 {
+		writeErr(w, 400, "GitHub Token 过长")
 		return
 	}
 	// P0-2:写 cfg 可变字段的整段(改字段 + SaveConfig)必须持 cfgMu 写锁,
@@ -402,10 +428,21 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 			s.cfg.BackupPassword = pw
 		}
 	}
+	if feedbackRepoNorm != nil {
+		s.cfg.FeedbackRepo = *feedbackRepoNorm
+	}
+	if req.ClearFeedbackToken {
+		s.cfg.FeedbackToken = ""
+	} else if req.FeedbackToken != nil {
+		if tok := strings.TrimSpace(*req.FeedbackToken); tok != "" {
+			s.cfg.FeedbackToken = tok
+		}
+	}
 	if err := s.cfg.SaveConfig(); err != nil {
 		writeErr(w, 500, "保存配置失败: "+err.Error())
 		return
 	}
+	fbRepo, fbToken, fbSource := s.feedbackEndpointConfigLocked()
 	writeJSON(w, 200, map[string]any{
 		"ok":                   true,
 		"serverName":           s.cfg.DisplayName(),
@@ -434,6 +471,10 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		"backupKeep":           s.cfg.BackupKeep,
 		"backupDrillDays":      s.cfg.BackupDrillDays,
 		"backupPasswordSet":    s.cfg.BackupPassword != "",
+		"feedbackRepo":         fbRepo,
+		"feedbackTokenSet":     fbToken != "",
+		"feedbackTokenSource":  fbSource,
+		"feedbackConfigured":   fbRepo != "" && fbToken != "",
 	})
 }
 

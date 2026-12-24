@@ -170,6 +170,13 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         keywords: ['版本', '系统信息', '数据目录', '端口', '平台', 'ffmpeg', '关于', '诊断'],
       },
       {
+        key: 'feedback',
+        label: '反馈与建议',
+        desc: '提交反馈到 GitHub Issues，管理员可配置通道',
+        icon: 'chat',
+        keywords: ['反馈', '建议', '意见', 'bug', '缺陷', '问题', 'issue', 'github', '反馈通道', '提交'],
+      },
+      {
         key: 'users',
         label: '用户与权限',
         desc: '账号、角色与禁用',

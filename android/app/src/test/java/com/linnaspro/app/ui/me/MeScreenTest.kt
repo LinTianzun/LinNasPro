@@ -41,6 +41,7 @@ class MeScreenTest {
         val items = rows.map { it.item }
         assertTrue(items.contains(MeItem.NewDeviceAlert))
         assertTrue(items.contains(MeItem.Help))
+        assertTrue(items.contains(MeItem.Feedback))
         assertFalse("未实现的后台任务入口不应出现在成品列表中", items.contains(MeItem.Tasks))
     }
 

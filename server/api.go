@@ -134,6 +134,13 @@ type Server struct {
 	playGauge *activityGauge
 	// startedAt 服务启动时间,用于总览 uptime。
 	startedAt time.Time
+	// feedbackMu / feedbackHits 是用户反馈提交的账号级限流状态(内存)。
+	feedbackMu   sync.Mutex
+	feedbackHits map[string][]time.Time
+	// feedbackHTTP / feedbackAPIBase / feedbackNow 供单测替换 GitHub 客户端与时钟。
+	feedbackHTTP    *http.Client
+	feedbackAPIBase string
+	feedbackNow     func() time.Time
 }
 
 // NewServer creates the HTTP mux with all routes registered.
@@ -523,7 +530,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/files/by-kind":   true,
 	"/api/counts":          true,
 	"/api/content/status":  true, "/api/media": true, "/api/media/stats": true, "/api/media/doc": true, "/api/media/doc/asset": true, "/api/doc/progress": true, "/api/doc/saved": true, "/api/index/status": true,
-	"/api/upload/status": true, "/api/settings": true,
+	"/api/upload/status": true, "/api/settings": true, "/api/feedback/status": true,
 	"/api/devices": true, "/api/remote": true, "/api/autostart": true,
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
 	"/api/zip/list": true, "/api/zip/extract/status": true,
@@ -551,8 +558,8 @@ var nonAdminWritePaths = map[string]bool{
 	"/api/mkdir": true, "/api/rename": true, "/api/delete": true,
 	"/api/move": true, "/api/copy": true, "/api/hotspot": true,
 	"/api/shares": true, "/api/shares/update": true, "/api/users/password": true, "/api/alerts/ack": true,
-	"/api/notifications/ack": true,
-	"/api/inbox":             true, "/api/inbox/archive": true, "/api/inbox/discard": true,
+	"/api/notifications/ack": true, "/api/feedback": true,
+	"/api/inbox": true, "/api/inbox/archive": true, "/api/inbox/discard": true,
 	"/api/inbox/update": true, "/api/inbox/restore": true,
 	"/api/zip/extract": true, "/api/zip/extract/cancel": true,
 	"/api/quality/activate": true, "/api/quality/filters/apply": true, "/api/quality/superres/generate": true,
@@ -634,6 +641,10 @@ func (s *Server) authorize(sess *Session, r *http.Request) bool {
 	}
 	// 文档 / 小说阅读进度、书签与书单同样是账号私有数据,任意登录角色(含 viewer)都可以读写。
 	if p == "/api/doc/progress" || p == "/api/doc/saved" {
+		return true
+	}
+	// 用户反馈:任意登录角色(含 viewer)都可以向管理员配置的 GitHub 仓库提交 Issue。
+	if p == "/api/feedback" || p == "/api/feedback/status" {
 		return true
 	}
 	// 媒体合集是每个账号自己的数据,任意登录角色(含 viewer)都可以管理自己的合集。

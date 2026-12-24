@@ -753,6 +753,7 @@ class MainActivity : AppCompatActivity(), TabHost {
             // P2-2：新设备提醒复用告警中心（含新设备/空间/健康告警）；帮助页为静态说明 + 引导入口。
             com.linnaspro.app.ui.me.MeItem.NewDeviceAlert -> startActivity(Intent(this, AlertsActivity::class.java))
             com.linnaspro.app.ui.me.MeItem.Help -> HelpActivity.start(this)
+            com.linnaspro.app.ui.me.MeItem.Feedback -> FeedbackActivity.start(this)
             com.linnaspro.app.ui.me.MeItem.Password ->
                 com.linnaspro.app.ui.settings.ChangePasswordActivity.start(this)
             else -> toast(getString(R.string.me_soon))

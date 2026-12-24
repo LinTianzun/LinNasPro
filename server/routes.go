@@ -70,7 +70,7 @@ var apiRoutes = []apiRoute{
 	{http.MethodPost, "/api/favfolders/delete", accessUser, (*Server).handleFavFoldersDelete},
 	{http.MethodPost, "/api/favfolders/entries", accessUser, (*Server).handleFavFoldersEntriesAdd},
 	{http.MethodPost, "/api/favfolders/entries/remove", accessUser, (*Server).handleFavFoldersEntriesRemove},
-			{http.MethodPost, "/api/favfolders/entries/move", accessUser, (*Server).handleFavFoldersEntriesMove},
+	{http.MethodPost, "/api/favfolders/entries/move", accessUser, (*Server).handleFavFoldersEntriesMove},
 	{http.MethodGet, "/api/favfolders/entries", accessUser, (*Server).handleFavFoldersEntriesGet},
 	{http.MethodPost, "/api/collections/entries", accessUser, (*Server).handleCollectionsEntriesAdd},
 	{http.MethodPost, "/api/collections/entries/remove", accessUser, (*Server).handleCollectionsEntriesRemove},
@@ -188,6 +188,9 @@ var apiRoutes = []apiRoute{
 	// 系统设置(GET 任意登录角色,写仅管理员)
 	{http.MethodGet, "/api/settings", accessUser, (*Server).handleSettingsInfo},
 	{http.MethodPost, "/api/settings", accessAdmin, (*Server).handleSettingsUpdate},
+	// 用户反馈 → GitHub Issues(任意登录角色可提交,含 viewer)
+	{http.MethodGet, "/api/feedback/status", accessUser, (*Server).handleFeedbackStatus},
+	{http.MethodPost, "/api/feedback", accessUser, (*Server).handleFeedbackSubmit},
 
 	// 隐私保险箱(隐藏目录 + 密码门禁)
 	{http.MethodGet, "/api/vault/status", accessUser, (*Server).handleVaultStatus},

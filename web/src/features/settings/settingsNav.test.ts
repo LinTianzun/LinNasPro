@@ -10,16 +10,16 @@ import {
 const KEYS = SETTINGS_NAV.flatMap((g) => g.items.map((it) => it.key))
 
 describe('settingsNav', () => {
-  it('分组与条目不重复,且覆盖 4 个分组 / 17 项', () => {
-    expect(KEYS).toHaveLength(17)
-    expect(new Set(KEYS).size).toBe(17)
+  it('分组与条目不重复,且覆盖 4 个分组 / 18 项', () => {
+    expect(KEYS).toHaveLength(18)
+    expect(new Set(KEYS).size).toBe(18)
     expect(SETTINGS_NAV.map((g) => g.title)).toEqual(['通用', '存储', '访问', '系统'])
   })
 
-  it('管理员看到全部 17 项,普通用户看不到「用户与权限」「画质增强」与「外置工具」', () => {
-    expect(visibleSettingsNav(true).flatMap((g) => g.items)).toHaveLength(17)
+  it('管理员看到全部 18 项,普通用户看不到「用户与权限」「画质增强」与「外置工具」', () => {
+    expect(visibleSettingsNav(true).flatMap((g) => g.items)).toHaveLength(18)
     const viewer = visibleSettingsNav(false).flatMap((g) => g.items)
-    expect(viewer).toHaveLength(14)
+    expect(viewer).toHaveLength(15)
     expect(viewer.some((it) => it.key === 'users')).toBe(false)
     expect(viewer.some((it) => it.key === 'quality')).toBe(false)
     expect(viewer.some((it) => it.key === 'tools')).toBe(false)
@@ -44,7 +44,7 @@ describe('settingsNav', () => {
     expect(searchSettingsNav('WOL', true).map((it) => it.key)).toEqual(['wol'])
     expect(searchSettingsNav('指纹', true).map((it) => it.key)).toEqual(['tls'])
     expect(searchSettingsNav('外观', true).map((it) => it.key)).toEqual(['appearance'])
-    expect(searchSettingsNav('   ', true)).toHaveLength(17)
+    expect(searchSettingsNav('   ', true)).toHaveLength(18)
     expect(searchSettingsNav('不存在的词', true)).toHaveLength(0)
   })
 
@@ -69,6 +69,15 @@ describe('settingsNav', () => {
     expect(searchSettingsNav('预设', true).map((it) => it.key)).toEqual(['tools'])
     expect(searchSettingsNav('外置工具', false)).toHaveLength(0)
     expect(settingsNavGroupOf('tools', true)).toBe('存储')
+  })
+
+  it('反馈与建议对所有角色可见,且可按反馈/issue/GitHub 关键词搜到', () => {
+    expect(findSettingsNavItem('feedback', true)?.adminOnly).toBeFalsy()
+    expect(findSettingsNavItem('feedback', false)?.label).toBe('反馈与建议')
+    expect(searchSettingsNav('反馈', false).map((it) => it.key)).toEqual(['feedback'])
+    expect(searchSettingsNav('issue', false).map((it) => it.key)).toEqual(['feedback'])
+    expect(searchSettingsNav('GitHub', true).map((it) => it.key)).toEqual(['feedback'])
+    expect(settingsNavGroupOf('feedback', false)).toBe('系统')
   })
 
   it('findSettingsNavItem 能按 key 取到条目,非管理员取管理项为 null', () => {
