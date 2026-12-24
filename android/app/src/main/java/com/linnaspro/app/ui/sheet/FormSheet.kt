@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.sheet
 
+import androidx.compose.runtime.mutableIntStateOf
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -108,7 +110,7 @@ fun FormPanel(state: FormSheetState, onDismiss: () -> Unit) {
     val errors = remember(state) {
         mutableStateListOf<String?>().apply { addAll(state.fields.map { null }) }
     }
-    var segment by remember(state) { mutableStateOf(state.selectedSegment) }
+    var segment by remember(state) { mutableIntStateOf(state.selectedSegment) }
     var formError by remember(state) { mutableStateOf<String?>(null) }
 
     PanelColumn(drag = drag) {

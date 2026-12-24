@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.vault
 
+import androidx.compose.runtime.mutableIntStateOf
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -270,7 +272,7 @@ fun VaultSeriesDetail(
     // working = 当前显示顺序(拖拽过程中会变);items 变化(切系列 / 刷新)时重置。
     var working by remember(items, q) { mutableStateOf(filtered) }
     var draggingKey by remember { mutableStateOf<String?>(null) }
-    var draggingIndex by remember { mutableStateOf(-1) }
+    var draggingIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var pointer by remember { mutableStateOf(Offset.Zero) }
     LazyColumn(

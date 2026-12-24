@@ -522,7 +522,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/pair/qr/connect": true,
 	"/api/files/by-kind":   true,
 	"/api/counts":          true,
-	"/api/content/status":  true, "/api/media": true, "/api/media/stats": true, "/api/media/doc": true, "/api/doc/progress": true, "/api/doc/saved": true, "/api/index/status": true,
+	"/api/content/status":  true, "/api/media": true, "/api/media/stats": true, "/api/media/doc": true, "/api/media/doc/asset": true, "/api/doc/progress": true, "/api/doc/saved": true, "/api/index/status": true,
 	"/api/upload/status": true, "/api/settings": true,
 	"/api/devices": true, "/api/remote": true, "/api/autostart": true,
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,

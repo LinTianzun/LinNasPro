@@ -1,5 +1,5 @@
 // 文档阅读辅助:听书(speechSynthesis)与自动滚动。纯逻辑集中在这里,组件只负责调度与 DOM 高亮。
-import type { DocChapterLike, DocPage } from './docPaging'
+import { docImageId, type DocChapterLike, type DocPage } from './docPaging'
 
 export type ReadAssistMode = 'scroll' | 'novel' | 'paged'
 
@@ -48,7 +48,7 @@ export function buildSpeechSegments(opts: {
       const paras = opts.chapterParas[ci] || []
       paras.forEach((p, pi) => {
         const text = p.trim()
-        if (!text) return
+        if (!text || docImageId(text)) return
         out.push({
           key: `n-${ci}-${pi}`,
           text,
@@ -65,7 +65,7 @@ export function buildSpeechSegments(opts: {
   for (const p of opts.pages) {
     p.paras.forEach((raw, i) => {
       const text = raw.trim()
-      if (!text) return
+      if (!text || docImageId(text)) return
       out.push({
         key: `s-${p.page}-${i}`,
         text,

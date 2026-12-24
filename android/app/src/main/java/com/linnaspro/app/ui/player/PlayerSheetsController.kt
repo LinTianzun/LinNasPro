@@ -5,6 +5,8 @@
 
 package com.linnaspro.app
 
+import androidx.compose.runtime.mutableIntStateOf
+
 import android.annotation.SuppressLint
 
 import android.app.PictureInPictureParams
@@ -257,7 +259,7 @@ internal fun PlayerController.showEpisodeSheet() {
         }
         // 阶段3c:内容改 Compose 渲染(与横屏面板共用 PlayerEpisodeRow),
         // 抽屉高度上限由列表自身 heightIn 控制,不再手调 RecyclerView 高度。
-        val navPx = mutableStateOf(0)
+        val navPx = mutableIntStateOf(0)
         val episodes = playlist
         val current = playIdx
         val content = ComposeView(activity).apply {
@@ -463,7 +465,7 @@ internal fun PlayerController.showMorePanel() {
      */
 internal fun PlayerController.showPortraitMoreSheet() {
         syncMoreState()
-        val navPx = mutableStateOf(0)
+        val navPx = mutableIntStateOf(0)
         val content = ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             installHostOwners()
@@ -646,7 +648,7 @@ internal fun PlayerController.showFilterSheet() {
         moreSheet = null
         sheetPanel?.dismiss()
         sheetPanel = null
-        val navPx = mutableStateOf(0)
+        val navPx = mutableIntStateOf(0)
         val content = ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             installHostOwners()
@@ -786,7 +788,7 @@ internal fun PlayerController.showOptionSheet(title: String, options: List<Strin
         moreSheet = null
         sheetPanel?.dismiss()
         sheetPanel = null
-        val navPx = mutableStateOf(0)
+        val navPx = mutableIntStateOf(0)
         val content = ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             installHostOwners()

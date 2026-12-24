@@ -70,6 +70,17 @@ export function paragraphsOf(s: string): string[] {
   return s.split(/\n+/).map((x) => x.trim()).filter(Boolean)
 }
 
+const DOC_IMAGE_MARKER_RE = /^\[\[img:([A-Za-z0-9_-]{1,80})\]\]$/
+
+/**
+ * 服务端 EPUB 解析出的图片占位段落(单独成段)返回 assetID;普通段落返回空串。
+ * 客户端按 assetID 通过 /api/media/doc/asset 拉取图片,听书 / 搜索会跳过这些段落。
+ */
+export function docImageId(para: string): string {
+  const m = DOC_IMAGE_MARKER_RE.exec((para || '').trim())
+  return m ? m[1] : ''
+}
+
 export function chaptersOf(doc: { name: string; text?: string; chapters?: DocChapterLike[] } | null | undefined): DocChapterLike[] {
   if (!doc) return []
   if (doc.chapters?.length) return doc.chapters

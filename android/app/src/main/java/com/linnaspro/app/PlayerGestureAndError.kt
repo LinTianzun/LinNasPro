@@ -5,6 +5,8 @@
 
 package com.linnaspro.app
 
+import androidx.compose.runtime.mutableIntStateOf
+
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.Context
@@ -205,7 +207,7 @@ import org.json.JSONObject
             return
         }
         // 竖屏:与倍速/字幕同一套底部玻璃弹层
-        val navPx = mutableStateOf(0)
+        val navPx = mutableIntStateOf(0)
         val content = ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             installHostOwners()

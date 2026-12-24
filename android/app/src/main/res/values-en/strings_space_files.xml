@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Conversation "Files" aggregate view strings. -->
 <resources>
-    <string name="space_files_open">Files</string>
     <string name="space_files_title">Conversation files</string>
     <string name="space_files_group_image">Images</string>
     <string name="space_files_group_video">Videos</string>

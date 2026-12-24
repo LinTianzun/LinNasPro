@@ -1,25 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English strings for the storage "cleanup suggestions" card (prefix storage_suggest_). -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="storage_suggest_section">Suggestions</string>
     <string name="storage_suggest_title">One-tap cleanup</string>
     <string name="storage_suggest_reclaim">%1$s reclaimable</string>
     <string name="storage_suggest_error">Failed to load. Tap refresh to retry.</string>
     <string name="storage_suggest_empty">No cleanup suggestions</string>
     <string name="storage_suggest_clean">Clean</string>
-    <string name="storage_suggest_row_meta">%1$s · %2$d items</string>
-    <string name="storage_suggest_more_paths">%1$d more…</string>
+    <string name="storage_suggest_row_meta" tools:ignore="PluralsCandidate">%1$s · %2$d items</string>
+    <string name="storage_suggest_more_paths" tools:ignore="PluralsCandidate">%1$d more…</string>
     <string name="storage_suggest_confirm_title">Confirm cleanup</string>
-    <string name="storage_suggest_confirm_text">Move %1$d files (%2$s) to Trash? You can restore them later.</string>
+    <string name="storage_suggest_confirm_text" tools:ignore="PluralsCandidate">Move %1$d files (%2$s) to Trash? You can restore them later.</string>
     <string name="storage_suggest_confirm_ok">Move to Trash</string>
-    <string name="storage_suggest_cleaned">Moved %1$d items to Trash</string>
-    <string name="storage_suggest_clean_partial">Moved %1$d items, %2$d failed</string>
+    <string name="storage_suggest_cleaned" tools:ignore="PluralsCandidate">Moved %1$d items to Trash</string>
+    <string name="storage_suggest_clean_partial" tools:ignore="PluralsCandidate">Moved %1$d items, %2$d failed</string>
     <!-- Multi-select: entry / toolbar / summary (prefix storage_suggest_). -->
     <string name="storage_suggest_select">Select</string>
     <string name="storage_suggest_select_done">Done</string>
     <string name="storage_suggest_select_all">All</string>
     <string name="storage_suggest_invert">Invert</string>
-    <string name="storage_suggest_selected_summary">%1$d selected · %2$s reclaimable</string>
+    <string name="storage_suggest_selected_summary" tools:ignore="PluralsCandidate">%1$d selected · %2$s reclaimable</string>
     <string name="storage_suggest_reclaim_note">Large files aren\'t counted as reclaimable</string>
     <string name="storage_suggest_clean_selected">Clean selected</string>
 </resources>

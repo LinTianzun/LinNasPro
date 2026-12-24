@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.doc
 
+import androidx.compose.runtime.mutableFloatStateOf
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -111,7 +113,7 @@ fun DocReaderScreen(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var mode by remember { mutableStateOf(ReaderMode.Scroll) }
-    var fontScale by remember { mutableStateOf(1f) }
+    var fontScale by remember { mutableFloatStateOf(1f) }
     var lineIdx by remember { mutableIntStateOf(1) }
     var serif by remember { mutableStateOf(true) }
     var theme by remember { mutableStateOf(PaperTheme.Paper) }

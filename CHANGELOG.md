@@ -1,3 +1,12 @@
+## 服务端 2.0.69 / Web 2.5.128 / Android 2.4.150 vc361（2026-12-24）
+
+书单管理 / 导出导入 / EPUB 内嵌图片 + Android lint 告警大清理：
+- **Web 小说阅读空间完整书单管理**（不做独立整页）：`DocShelfModal` 保留继续阅读、统计、搜索 / 筛选 / 排序与书单筛选，新增内嵌「管理书单」面板——新建、内联重命名（`renameBookList`，空名 / 重名拒绝）、删除（确认 + 墓碑同步）、书单内文档列表与「移出」、从全量文档搜索并「加入」（候选不再受当前选中书单 chip 过滤）；底栏新增「导出 JSON」（与 `/api/doc/saved` 同形，可被 Web / Android 导入合并）、「导出 Markdown」与「导入」（`docExport.ts`：`savedExportJson` / `booklistsToMarkdown` / `parseSavedImport` + `applyImportedSaved` 按 `at` / `updatedAt` LWW 合并）。
+- **Android 书单与书签导出**：新增 `DocSavedExport.kt`（JSON 与 Markdown 同属纯逻辑 + 6 例 Robolectric 单测），书架顶栏新增导出按钮，写两份文件到 `cacheDir/share` 后经 `FileProvider` + 系统分享保存 / 发送；新增中英文案 `novel_export*`。
+- **EPUB 内嵌图片（服务端 + Web）**：`server/doc_epub_images.go` 在章节正文按 `<img>` / `<image>` 生成独立占位段 `[[img:<assetID>]]`（仅 jpeg/png/gif/webp，单张 ≤5MB、单本 ≤200 张，跳过 SVG / 外链 / `data:`）；`/api/media/doc?...&assets=1` 才输出占位（旧客户端行为不变）；新增 `GET /api/media/doc/asset?vpath=&id=`（登录可读、`ETag` / `If-None-Match` 304、`nosniff`、`Cache-Control: private`），复用 manifest 解析并拒绝路径穿越；Web `DocReader` 三模式按占位渲染 `<figure>`，听书分段自动跳过图片占位；新增 Go 专项测试与 Playwright EPub 图片 e2e。
+- **Android lint 告警清理**：删除 142 个未使用资源（12 个 `bg_*` drawable、`layout/item_server.xml`、遗留 `IconCircle` / `RowIcon` 样式、`tile_md`、未用色值 / 字符串 / 样式）并给 162 条 `values-en` 含数量英文文案加 `tools:ignore="PluralsCandidate"`（本轮报告 97 条 + 旧基线 65 条）；另外把 37 处 `mutableStateOf(0 / 0f / 0L)` 改为 `mutableIntStateOf` / `mutableFloatStateOf` / `mutableLongStateOf`；删除旧基线后重新生成 `lint-baseline.xml`：**486 → 414 条**，同步把 `LintGateTest.BASELINE_CEILING` 从 487 下调到 414；`colorsXml组件专用色仍在` 改守仍在使用的 `scrim` / `novel_on_cover`；`:app:lintDebug` 0 error。
+- **验证**：Go `go vet ./...` + `go test -count=1 ./...` 通过；Web ESLint 0 错误、Vitest 139 文件 / 1080 项通过、`build:embed` 通过、全量 Playwright 322 项通过（含新增书单管理 / 导出与 EPUB 图片 e2e）；Android 全量单测 1296 项通过、`:app:lintDebug` 0 error（414 条旧告警归档在新基线，无新增）、release APK `linNasPro-2.4.150-release.apk` 构建成功；服务端 `linNasPro-server-2.0.69-windows-amd64.exe`（GUI 子系统校验通过）已产出。
+
 ## 服务端 2.0.68 / Web 2.5.127 / Android 2.4.149 vc360（2026-12-24）
 
 全项目核对：Web 小说书架跨设备闭环 + Android lint 门禁修复 + 细节修正：

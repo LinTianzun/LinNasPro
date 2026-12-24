@@ -25,7 +25,5 @@
 
     <!-- 「我的」入口 -->
     <string name="me_item_notify">通知中心</string>
-    <string name="me_item_notify_sub">磁盘 · 索引 · 备份 · 上传</string>
     <string name="me_item_guide">新手引导</string>
-    <string name="me_item_guide_sub">重新查看首启向导</string>
 </resources>

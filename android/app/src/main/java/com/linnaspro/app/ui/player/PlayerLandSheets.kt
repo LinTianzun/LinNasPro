@@ -1,4 +1,6 @@
 package com.linnaspro.app.ui.player
+
+import androidx.compose.runtime.mutableIntStateOf
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.ui.loadThumb
 import com.linnaspro.app.ui.common.EmptyKind
@@ -137,7 +139,7 @@ class LandSheetState {
 class LandEpisodesState {
     var items by mutableStateOf<List<Pair<String, String>>>(emptyList())
         private set
-    var selected by mutableStateOf(-1)
+    var selected by mutableIntStateOf(-1)
         private set
     var onPick by mutableStateOf<(Int) -> Unit>({})
         internal set

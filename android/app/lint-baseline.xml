@@ -2,63 +2,25 @@
 <issues format="6" by="lint 8.5.2" type="baseline" client="gradle" dependencies="false" name="AGP (8.5.2)" variant="all" version="8.5.2">
 
     <issue
-        id="CutPasteId"
-        message="The id `R.id.imagePager` has already been looked up in this method; possible cut &amp; paste error?"
-        errorLine1="        val pager = findViewById&lt;ViewPager2>(R.id.imagePager)"
-        errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ImageActivity.kt"
-            line="206"
-            column="21"/>
-        <location
-            file="src/main/java/com/linnaspro/app/ImageActivity.kt"
-            line="188"
-            column="25"
-            message="First usage here"/>
-    </issue>
-
-    <issue
         id="UnusedAttribute"
         message="Attribute `localeConfig` is only used in API level 33 and higher (current min is 24)"
         errorLine1="        android:localeConfig=&quot;@xml/locales_config&quot;"
         errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="36"
+            line="38"
             column="9"/>
     </issue>
 
     <issue
         id="UnusedAttribute"
-        message="Attribute `clipToOutline` is only used in API level 31 and higher (current min is 24)"
-        errorLine1="                        android:clipToOutline=&quot;true&quot;>"
-        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_main.xml"
-            line="642"
-            column="25"/>
-    </issue>
-
-    <issue
-        id="SelectedPhotoAccess"
-        message="Your app is currently not handling Selected Photos Access introduced in Android 14+"
-        errorLine1="    &lt;uses-permission android:name=&quot;android.permission.READ_MEDIA_VIDEO&quot; />"
-        errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        message="Attribute `enableOnBackInvokedCallback` is only used in API level 33 and higher (current min is 24)"
+        errorLine1="            android:enableOnBackInvokedCallback=&quot;true&quot;"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="19"
-            column="36"/>
-    </issue>
-
-    <issue
-        id="SelectedPhotoAccess"
-        message="Your app is currently not handling Selected Photos Access introduced in Android 14+"
-        errorLine1="    &lt;uses-permission android:name=&quot;android.permission.READ_MEDIA_IMAGES&quot; />"
-        errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/AndroidManifest.xml"
-            line="20"
-            column="36"/>
+            line="110"
+            column="13"/>
     </issue>
 
     <issue
@@ -68,8 +30,162 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="205"
+            line="278"
             column="13"/>
+    </issue>
+
+    <issue
+        id="ComposableNaming"
+        message="Composable functions that return Unit should start with an uppercase letter"
+        errorLine1="internal fun SpaceActivity.render(modifier: Modifier) {"
+        errorLine2="                           ~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/SpaceMessageList.kt"
+            line="113"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ComposableNaming"
+        message="Composable functions that return Unit should start with an uppercase letter"
+        errorLine1="internal fun SpaceActivity.dayDivider(sec: Long) {"
+        errorLine2="                           ~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/SpaceMessageList.kt"
+            line="191"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ComposableNaming"
+        message="Composable functions that return Unit should start with an uppercase letter"
+        errorLine1="internal fun SpaceActivity.messageRow(m: SpaceMessage) {"
+        errorLine2="                           ~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/SpaceMessageList.kt"
+            line="209"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ComposableNaming"
+        message="Composable functions that return Unit should start with an uppercase letter"
+        errorLine1="internal fun SpaceActivity.replyQuoteView(m: SpaceMessage) {"
+        errorLine2="                           ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/SpaceMessageList.kt"
+            line="320"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ComposableNaming"
+        message="Composable functions that return Unit should start with an uppercase letter"
+        errorLine1="internal fun SpaceActivity.pendingRow(p: SpaceActivity.PendingSend) {"
+        errorLine2="                           ~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/SpaceMessageList.kt"
+            line="347"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ComposableNaming"
+        message="Composable functions that return Unit should start with an uppercase letter"
+        errorLine1="internal fun SpaceActivity.sourceChip(m: SpaceMessage, mine: Boolean) {"
+        errorLine2="                           ~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/SpaceMessageList.kt"
+            line="397"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ComposableNaming"
+        message="Composable functions that return Unit should start with an uppercase letter"
+        errorLine1="internal fun SpaceActivity.attachmentView(a: SpaceAttachment, mine: Boolean) {"
+        errorLine2="                           ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/SpaceMessageList.kt"
+            line="414"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ComposableNaming"
+        message="Composable functions that return Unit should start with an uppercase letter"
+        errorLine1="internal fun SpaceActivity.renderSearchResults(modifier: Modifier) {"
+        errorLine2="                           ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/SpaceMessageList.kt"
+            line="546"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ComposableNaming"
+        message="Composable functions that return Unit should start with an uppercase letter"
+        errorLine1="internal fun SpaceActivity.searchResultRow(m: SpaceMessage) {"
+        errorLine2="                           ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/SpaceMessageList.kt"
+            line="588"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ModifierFactoryExtensionFunction"
+        message="Modifier factory functions should be extensions on Modifier"
+        errorLine1="fun linCardTopHighlight(): Modifier {"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/compose/LinNasDesign.kt"
+            line="156"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierFactoryExtensionFunction"
+        message="Modifier factory functions should be extensions on Modifier"
+        errorLine1="internal fun SpaceActivity.bubbleBackground(mine: Boolean): Modifier {"
+        errorLine2="                           ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/SpaceMessageList.kt"
+            line="500"
+            column="28"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/collections/CollectionsScreen.kt"
+            line="391"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/common/EmptyState.kt"
+            line="174"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="        modifier: Modifier = Modifier,"
+        errorLine2="        ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/FavColCards.kt"
+            line="505"
+            column="9"/>
     </issue>
 
     <issue
@@ -79,29 +195,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/files/FilesHeader.kt"
-            line="101"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be the first optional parameter"
-        errorLine1="private fun ThumbImage(url: String, contentDescription: String? = null, modifier: Modifier = Modifier) {"
-        errorLine2="                                                                        ~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/files/FilesList.kt"
-            line="797"
-            column="73"/>
-    </issue>
-
-    <issue
-        id="ModifierParameter"
-        message="Modifier parameter should be the first optional parameter"
-        errorLine1="    modifier: Modifier = Modifier,"
-        errorLine2="    ~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheets.kt"
-            line="163"
+            line="107"
             column="5"/>
     </issue>
 
@@ -111,8 +205,8 @@
         errorLine1="    modifier: Modifier = Modifier,"
         errorLine2="    ~~~~~~~~">
         <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheets.kt"
-            line="232"
+            file="src/main/java/com/linnaspro/app/ui/files/FilesListRows.kt"
+            line="444"
             column="5"/>
     </issue>
 
@@ -122,8 +216,8 @@
         errorLine1="    modifier: Modifier = Modifier,"
         errorLine2="    ~~~~~~~~">
         <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheets.kt"
-            line="269"
+            file="src/main/java/com/linnaspro/app/ui/inbox/InboxScreen.kt"
+            line="73"
             column="5"/>
     </issue>
 
@@ -133,7 +227,51 @@
         errorLine1="    modifier: Modifier = Modifier,"
         errorLine2="    ~~~~~~~~">
         <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheets.kt"
+            file="src/main/java/com/linnaspro/app/ui/inbox/InboxScreen.kt"
+            line="509"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/doc/NovelComponents.kt"
+            line="380"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerDetailPane.kt"
+            line="116"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerLandSheets.kt"
+            line="179"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
             line="363"
             column="5"/>
     </issue>
@@ -144,8 +282,107 @@
         errorLine1="    modifier: Modifier = Modifier,"
         errorLine2="    ~~~~~~~~">
         <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetOptions.kt"
+            line="130"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetRows.kt"
+            line="111"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
             file="src/main/java/com/linnaspro/app/ui/player/PlayerSheets.kt"
-            line="458"
+            line="140"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheets.kt"
+            line="183"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheets.kt"
+            line="308"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/settings/SettingsConnectionScreen.kt"
+            line="76"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/settings/SettingsScreen.kt"
+            line="165"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/share/ShareStatsChart.kt"
+            line="40"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/space/SpaceProtoComponents.kt"
+            line="47"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/space/SpaceProtoComponents.kt"
+            line="74"
             column="5"/>
     </issue>
 
@@ -156,7 +393,29 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/trash/TrashScreen.kt"
-            line="127"
+            line="296"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/vault/VaultScreen.kt"
+            line="261"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="ModifierParameter"
+        message="Modifier parameter should be the first optional parameter"
+        errorLine1="    modifier: Modifier = Modifier,"
+        errorLine2="    ~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/vault/VaultSeriesScreens.kt"
+            line="233"
             column="5"/>
     </issue>
 
@@ -167,7 +426,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="205"
+            line="278"
             column="13"/>
     </issue>
 
@@ -178,7 +437,7 @@
         errorLine2="                                                       ^">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="1379"
+            line="1539"
             column="56"/>
     </issue>
 
@@ -189,7 +448,7 @@
         errorLine2="                                       ^">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="1430"
+            line="1590"
             column="40"/>
     </issue>
 
@@ -200,712 +459,30 @@
         errorLine2="                                       ^">
         <location
             file="src/main/res/values/strings.xml"
-            line="1430"
+            line="1590"
             column="40"/>
     </issue>
 
     <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;selected&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;files_selected_count&quot;>%1$d selected&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        id="Typos"
+        message="Did you mean &quot;lib!&quot; instead of &quot;lib1&quot;?"
+        errorLine1="    &lt;string name=&quot;share_act_brand_cover_edit&quot;>Cover image path (in storage, e.g. /lib1/cover.jpg)&lt;/string>"
+        errorLine2="                                                                                  ^">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="120"
-            column="5"/>
+            line="2472"
+            column="83"/>
     </issue>
 
     <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;selected&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;batch_selected&quot;>%1$d selected&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        id="Typos"
+        message="Did you mean &quot;lib!&quot; instead of &quot;lib1&quot;?"
+        errorLine1="    &lt;string name=&quot;inbox_field_target&quot;>Target folder (virtual path, e.g. /lib1/Inbox)&lt;/string>"
+        errorLine2="                                                                         ^">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="125"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;item&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;batch_done_count&quot;>%1$s completed: %2$d item(s)&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="131"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;failed&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;batch_failed_count&quot;>%1$d failed&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="132"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;libraries&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;files_root_sub&quot;>%1$d libraries · %2$d writable&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="137"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;deleted&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;trash_count_hint&quot;>%1$d deleted items&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="157"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;days&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;trash_hint_title&quot;>Deleted files are kept for %1$d days&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="158"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;days&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;trash_row_meta&quot;>%1$s · Deleted %2$s · %3$d days left&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="162"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;trash_restore_all_done&quot;>Restored %1$d items&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="170"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;trash_emptied&quot;>Emptied %1$d items&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="173"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;selected&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_selected_count&quot;>%1$d selected&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="227"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;selected&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_delete_selected_hint&quot;>Delete the %1$d selected items from the vault? Vault items are deleted permanently and do not go to the recycle bin.&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="271"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_deleted_count&quot;>Deleted %1$d items&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="273"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;files&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_uploaded_count&quot;>Uploaded %1$d files&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="294"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_task_done_partial&quot;>%1$s finished, %2$d items failed&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="299"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;files&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_file_count&quot;>%1$d files&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="309"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_zip_count&quot;>Downloading %1$d items as zip&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="320"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_exporting_count&quot;>Exporting %1$d items…&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="324"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;files&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_downloaded_to&quot;>Downloaded %1$d/%2$d files to \&quot;%3$s\&quot;&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="328"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_verb_done&quot;>%1$s: %2$d items done&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="341"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_moved_partial&quot;>Moved %1$d items, %2$d failed&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="342"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_moved_all&quot;>Moved %1$d items into the vault&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="343"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;selected&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;vault_picked_count&quot;>%1$d selected (files or folders)&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="348"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;active&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;alerts_summary&quot;>%1$d in total · %2$d active&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="367"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;unread&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;alerts_unread_count&quot;>%1$d unread&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="368"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;total&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;lib_hint&quot;>%1$d total · tap to edit, long-press to delete\nCapacity is the whole disk holding the library&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="426"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;users&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;user_hint&quot;>%1$d users · tap to edit, long-press to delete&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="445"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;total&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;devices_summary&quot;>%1$d total · %2$d online · %3$d blocked&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="473"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;unread&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;devices_unread_count&quot;>%1$d unread alerts&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="475"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;sessions&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;devices_kicked&quot;>Signed out %1$d sessions&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="501"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;days&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;maint_trash_cache_summary&quot;>Recycle bin %1$d days · Transcode cache up to %2$d MB&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="534"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;from&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;maint_cleanup_done&quot;>Cleanup done: %1$d from the recycle bin, %2$d from the transcode cache, %3$s MB freed&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="548"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;files&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;storage_lib_line&quot;>%1$s · %2$d files&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="558"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;files&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;storage_large_sub&quot;>≥ 100 MB · %1$d files · %2$s in total&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="570"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;groups&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;storage_dup_groups_sub&quot;>%1$d groups; clean them up in the web console&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="591"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;copies&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;storage_dup_row&quot;>%1$d copies · %2$s&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="592"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;groups&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;storage_dup_limit&quot;>Only the first %1$d groups are shown; see the web console for all&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="593"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;uploaded&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;backup_entry_sub_state&quot;>Photo backup · %1$s · %2$d uploaded&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="708"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;files&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;upload_concurrency_hint&quot;>Uploading %1$d files at once&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="726"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ft_batch_ok&quot;>Done: %1$d items&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="762"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ft_batch_ok_failed&quot;>Done: %1$d items, %2$d failed&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="763"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;files&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ft_extract_done&quot;>Extracted %1$d files&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="769"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;files&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ft_contains_value&quot;>%1$d files / %2$d folders&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="773"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;matching&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ft_search_hits&quot;>%1$d matching files&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="796"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ft_batch_delete_title&quot;>Delete %1$d items?&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="816"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ft_added_offline_n&quot;>Added %1$d items to the offline cache&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="822"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ft_vault_move_sub&quot;>Move %1$d items into the vault folder %2$s and encrypt them? The originals will be deleted.&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="829"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ft_vault_queued&quot;>Queued %1$d items for the vault; encrypting in the background&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="838"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ft_vault_import_failed_partial&quot;>Vault import finished, %1$d items failed&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="840"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;this&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ui_paused_controlled_by_another_device_2&quot;>Paused (controlled by another device); uploaded %d this time, skipped %d&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1011"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;files&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;ui_uploaded_d_skipped_d_failed&quot;>Uploaded %d, skipped %d, failed %d; recorded %d files (%s)&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1119"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;media_group_count&quot;>%1$d items&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1257"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;media_page_sub_count&quot;>%1$s · %2$d items&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1258"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;tasks&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;home_tasks_active&quot;>%1$d tasks in progress&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1300"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;photos&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;home_backup_sub&quot;>%1$d photos backed up&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1301"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;libraries&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;me_storage_libs&quot;>%1$d libraries&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1356"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;photos&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;backup_last&quot;>Last %1$s · %2$d photos&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1397"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;active&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;transfer_status_fmt&quot;>%1$d active · uploads %2$d · offline %3$d · downloads %4$d · server %5$d&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1437"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;items&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;media_offline_count&quot;>%1$d items offline&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1450"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;results&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;search_result_count&quot;>%1$d results&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1504"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;rules&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;lib_mediahide_count&quot;>%1$d rules&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1601"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;groups&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;storage_cleanup_dup_sub&quot;>%1$d groups · %2$s reclaimable&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1680"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;more&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;home_backup_others&quot;>%1$d more devices&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1691"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="PluralsCandidate"
-        message="Formatting %d followed by words (&quot;sessions&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;sessions_count_hint&quot;>%1$d sessions · tap to revoke&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-en/strings.xml"
-            line="1692"
-            column="5"/>
+            line="2616"
+            column="74"/>
     </issue>
 
     <issue
@@ -915,11 +492,11 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="1576"
+            line="1732"
             column="5"/>
         <location
             file="src/main/res/values/strings.xml"
-            line="1576"
+            line="1732"
             column="5"
             message="Conflicting number of arguments (0) here"/>
     </issue>
@@ -936,58 +513,36 @@
     </issue>
 
     <issue
-        id="UseCompoundDrawables"
-        message="This tag and its children can be replaced by one `&lt;TextView/>` and a compound drawable"
-        errorLine1="                    &lt;LinearLayout"
-        errorLine2="                     ~~~~~~~~~~~~">
+        id="CustomX509TrustManager"
+        message="Implementing a custom `X509TrustManager` is error-prone and likely to be insecure. It is likely to disable certificate validation altogether, and is non-trivial to implement correctly without calling Android&apos;s default implementation."
+        errorLine1="    fun trustManager(hostPortProvider: () -> String): X509TrustManager = object : X509TrustManager {"
+        errorLine2="                                                                         ~~~~~~">
         <location
-            file="src/main/res/layout/activity_main.xml"
-            line="763"
-            column="22"/>
+            file="src/main/java/com/linnaspro/app/TlsTrust.kt"
+            line="81"
+            column="74"/>
     </issue>
 
     <issue
-        id="UseCompoundDrawables"
-        message="This tag and its children can be replaced by one `&lt;TextView/>` and a compound drawable"
-        errorLine1="                    &lt;LinearLayout"
-        errorLine2="                     ~~~~~~~~~~~~">
+        id="CustomX509TrustManager"
+        message="Implementing a custom `X509TrustManager` is error-prone and likely to be insecure. It is likely to disable certificate validation altogether, and is non-trivial to implement correctly without calling Android&apos;s default implementation."
+        errorLine1="    fun trustManagerFor(expectedFingerprint: String): X509TrustManager = object : X509TrustManager {"
+        errorLine2="                                                                         ~~~~~~">
         <location
-            file="src/main/res/layout/activity_main.xml"
-            line="803"
-            column="22"/>
+            file="src/main/java/com/linnaspro/app/TlsTrust.kt"
+            line="106"
+            column="74"/>
     </issue>
 
     <issue
-        id="UseCompoundDrawables"
-        message="This tag and its children can be replaced by one `&lt;TextView/>` and a compound drawable"
-        errorLine1="                    &lt;LinearLayout"
-        errorLine2="                     ~~~~~~~~~~~~">
+        id="DataExtractionRules"
+        message="The attribute `android:allowBackup` is deprecated from Android 12 and higher and may be removed in future versions. Consider adding the attribute `android:dataExtractionRules` specifying an `@xml` resource which configures cloud backups and device transfers on Android 12 and higher."
+        errorLine1="        android:allowBackup=&quot;false&quot;"
+        errorLine2="                             ~~~~~">
         <location
-            file="src/main/res/layout/activity_main.xml"
-            line="886"
-            column="22"/>
-    </issue>
-
-    <issue
-        id="UseCompoundDrawables"
-        message="This tag and its children can be replaced by one `&lt;TextView/>` and a compound drawable"
-        errorLine1="                    &lt;LinearLayout"
-        errorLine2="                     ~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_main.xml"
-            line="927"
-            column="22"/>
-    </issue>
-
-    <issue
-        id="UseCompoundDrawables"
-        message="This tag and its children can be replaced by one `&lt;TextView/>` and a compound drawable"
-        errorLine1="    &lt;LinearLayout"
-        errorLine2="     ~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_transfer.xml"
-            line="14"
-            column="6"/>
+            file="src/main/AndroidManifest.xml"
+            line="42"
+            column="30"/>
     </issue>
 
     <issue
@@ -997,7 +552,7 @@
         errorLine2="                              ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/AlertsActivity.kt"
-            line="27"
+            line="54"
             column="31"/>
     </issue>
 
@@ -1008,7 +563,7 @@
         errorLine2="                              ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/DevicesActivity.kt"
-            line="27"
+            line="58"
             column="31"/>
     </issue>
 
@@ -1019,7 +574,7 @@
         errorLine2="                    ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/files/FilesHeader.kt"
-            line="63"
+            line="69"
             column="21"/>
     </issue>
 
@@ -1030,7 +585,7 @@
         errorLine2="                         ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/files/FilesHeader.kt"
-            line="64"
+            line="70"
             column="26"/>
     </issue>
 
@@ -1041,7 +596,7 @@
         errorLine2="                          ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/files/FilesHeader.kt"
-            line="65"
+            line="71"
             column="27"/>
     </issue>
 
@@ -1052,7 +607,7 @@
         errorLine2="                                                      ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ImageActivity.kt"
-            line="121"
+            line="142"
             column="55"/>
     </issue>
 
@@ -1063,7 +618,7 @@
         errorLine2="                                                         ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/MainActivity.kt"
-            line="463"
+            line="687"
             column="58"/>
     </issue>
 
@@ -1074,7 +629,7 @@
         errorLine2="                     ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/offline/OfflineCacheScreen.kt"
-            line="68"
+            line="69"
             column="22"/>
     </issue>
 
@@ -1085,63 +640,8 @@
         errorLine2="                   ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/offline/OfflineCacheScreen.kt"
-            line="69"
+            line="70"
             column="20"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="        val navPx = mutableStateOf(0)"
-        errorLine2="                    ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/PlayerController.kt"
-            line="824"
-            column="21"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="        val navPx = mutableStateOf(0)"
-        errorLine2="                    ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/PlayerController.kt"
-            line="1092"
-            column="21"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="        val navPx = mutableStateOf(0)"
-        errorLine2="                    ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/PlayerController.kt"
-            line="1236"
-            column="21"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="        val navPx = mutableStateOf(0)"
-        errorLine2="                    ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/PlayerController.kt"
-            line="1312"
-            column="21"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="        val navPx = mutableStateOf(0)"
-        errorLine2="                    ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/PlayerController.kt"
-            line="1586"
-            column="21"/>
     </issue>
 
     <issue
@@ -1173,7 +673,7 @@
         errorLine2="                      ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="77"
+            line="85"
             column="23"/>
     </issue>
 
@@ -1184,8 +684,30 @@
         errorLine2="                      ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="80"
+            line="88"
             column="23"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateCreation"
+        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
+        errorLine1="    var vaultExportPercent by mutableStateOf(-1)"
+        errorLine2="                              ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
+            line="105"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateCreation"
+        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
+        errorLine1="    var filterRequestId by mutableStateOf(0)"
+        errorLine2="                           ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
+            line="113"
+            column="28"/>
     </issue>
 
     <issue
@@ -1195,7 +717,7 @@
         errorLine2="                         ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="95"
+            line="126"
             column="26"/>
     </issue>
 
@@ -1206,7 +728,7 @@
         errorLine2="                    ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="98"
+            line="129"
             column="21"/>
     </issue>
 
@@ -1217,7 +739,7 @@
         errorLine2="                        ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="129"
+            line="160"
             column="25"/>
     </issue>
 
@@ -1228,30 +750,8 @@
         errorLine2="                       ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="150"
+            line="181"
             column="24"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var gestureSens by mutableStateOf(1)"
-        errorLine2="                       ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="153"
-            column="24"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var subtitleScale by mutableStateOf(1)"
-        errorLine2="                         ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="156"
-            column="26"/>
     </issue>
 
     <issue
@@ -1261,19 +761,8 @@
         errorLine2="                              ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/player/PlayerOverlay.kt"
-            line="416"
+            line="476"
             column="31"/>
-    </issue>
-
-    <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var selected by mutableStateOf(-1)"
-        errorLine2="                    ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheets.kt"
-            line="906"
-            column="21"/>
     </issue>
 
     <issue
@@ -1283,52 +772,195 @@
         errorLine2="                         ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ui/trash/TrashScreen.kt"
-            line="65"
+            line="97"
             column="26"/>
     </issue>
 
     <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
-        errorLine1="    private val localCode = mutableStateOf(0L)"
-        errorLine2="                            ~~~~~~~~~~~~~~">
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="                        bottomInsetPx = navPx.value,"
+        errorLine2="                                              ~~~~~">
         <location
-            file="src/main/java/com/linnaspro/app/VersionCheckActivity.kt"
-            line="114"
+            file="src/main/java/com/linnaspro/app/PlayerGestureAndError.kt"
+            line="227"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="        content.post { navPx.value = navBottomPx(content) }"
+        errorLine2="                             ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/PlayerGestureAndError.kt"
+            line="233"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="                        bottomInsetPx = navPx.value,"
+        errorLine2="                                              ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetsController.kt"
+            line="281"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="        content.post { navPx.value = navBottomPx(content) }"
+        errorLine2="                             ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetsController.kt"
+            line="286"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="                        bottomInsetPx = navPx.value,"
+        errorLine2="                                              ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetsController.kt"
+            line="478"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="        content.post { navPx.value = navBottomPx(content) }"
+        errorLine2="                             ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetsController.kt"
+            line="505"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="                            bottomInsetPx = navPx.value,"
+        errorLine2="                                                  ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetsController.kt"
+            line="661"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="                            bottomInsetPx = navPx.value,"
+        errorLine2="                                                  ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetsController.kt"
+            line="672"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="                            bottomInsetPx = navPx.value,"
+        errorLine2="                                                  ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetsController.kt"
+            line="694"
+            column="51"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="        content.post { navPx.value = navBottomPx(content) }"
+        errorLine2="                             ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetsController.kt"
+            line="700"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="                        bottomInsetPx = navPx.value,"
+        errorLine2="                                              ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetsController.kt"
+            line="803"
+            column="47"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `intValue` to avoid unnecessary allocations."
+        errorLine1="        content.post { navPx.value = navBottomPx(content) }"
+        errorLine2="                             ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ui/player/PlayerSheetsController.kt"
+            line="811"
+            column="30"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `floatValue` to avoid unnecessary allocations."
+        errorLine1="                cropZoom.value = 1f"
+        errorLine2="                         ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ProfileActivity.kt"
+            line="119"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `floatValue` to avoid unnecessary allocations."
+        errorLine1="        cropZoom.value = 1f"
+        errorLine2="                 ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ProfileActivity.kt"
+            line="195"
+            column="18"/>
+    </issue>
+
+    <issue
+        id="AutoboxingStateValueProperty"
+        message="Reading `value` will cause an autoboxing operation. Use `floatValue` to avoid unnecessary allocations."
+        errorLine1="        val zoom = cropZoom.value"
+        errorLine2="                            ~~~~~">
+        <location
+            file="src/main/java/com/linnaspro/app/ProfileActivity.kt"
+            line="903"
             column="29"/>
     </issue>
 
     <issue
-        id="DisableBaselineAlignment"
-        message="Set `android:baselineAligned=&quot;false&quot;` on this element for better performance"
-        errorLine1="                        &lt;LinearLayout"
-        errorLine2="                         ~~~~~~~~~~~~">
+        id="AutoboxingStateValueProperty"
+        message="Assigning `value` will cause an autoboxing operation. Use `floatValue` to avoid unnecessary allocations."
+        errorLine1="                    onValueChange = { cropZoom.value = it },"
+        errorLine2="                                               ~~~~~">
         <location
-            file="src/main/res/layout/activity_main.xml"
-            line="644"
-            column="26"/>
+            file="src/main/java/com/linnaspro/app/ProfileActivity.kt"
+            line="928"
+            column="48"/>
     </issue>
 
     <issue
-        id="Overdraw"
-        message="Possible overdraw: Root element paints background `?attr/lInk` with a theme that also paints a background (inferred theme is `@style/Theme.LinNasPro`)"
-        errorLine1="    android:background=&quot;?attr/lInk&quot;"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        id="FrequentlyChangedStateReadInComposition"
+        message="Frequently changing state should not be directly read in composable function"
+        errorLine1="    val firstVisible = listState.firstVisibleItemIndex"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/layout/activity_crash.xml"
-            line="7"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="Overdraw"
-        message="Possible overdraw: Root element paints background `?attr/lInk` with a theme that also paints a background (inferred theme is `@style/Theme.LinNasPro`)"
-        errorLine1="    android:background=&quot;?attr/lInk&quot;"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_login.xml"
-            line="10"
-            column="5"/>
+            file="src/main/java/com/linnaspro/app/ui/doc/DocReaderScreen.kt"
+            line="285"
+            column="24"/>
     </issue>
 
     <issue
@@ -1344,23 +976,12 @@
 
     <issue
         id="Overdraw"
-        message="Possible overdraw: Root element paints background `?attr/lInk` with a theme that also paints a background (inferred theme is `@style/Theme.LinNasPro`)"
+        message="Possible overdraw: Root element paints background `?attr/lInk` with a theme that also paints a background (inferred theme is `@style/Theme_LinNasPro_Child`)"
         errorLine1="    android:background=&quot;?attr/lInk&quot;>"
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/layout/activity_shares.xml"
             line="7"
-            column="5"/>
-    </issue>
-
-    <issue
-        id="Overdraw"
-        message="Possible overdraw: Root element paints background `?attr/lSurface` with a theme that also paints a background (inferred theme is `@style/Theme.LinNasPro`)"
-        errorLine1="    android:background=&quot;?attr/lSurface&quot;"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/item_media_list.xml"
-            line="9"
             column="5"/>
     </issue>
 
@@ -1465,17 +1086,6 @@
 
     <issue
         id="UnusedResources"
-        message="The resource `R.color.ic_bg` appears to be unused"
-        errorLine1="    &lt;color name=&quot;ic_bg&quot;>#0B1220&lt;/color>"
-        errorLine2="           ~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/colors.xml"
-            line="21"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
         message="The resource `R.color.ic_accent` appears to be unused"
         errorLine1="    &lt;color name=&quot;ic_accent&quot;>#F5A524&lt;/color>"
         errorLine2="           ~~~~~~~~~~~~~~~~">
@@ -1492,7 +1102,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="33"
+            line="98"
             column="12"/>
     </issue>
 
@@ -1503,7 +1113,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="34"
+            line="99"
             column="12"/>
     </issue>
 
@@ -1514,7 +1124,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="45"
+            line="110"
             column="12"/>
     </issue>
 
@@ -1525,7 +1135,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="46"
+            line="111"
             column="12"/>
     </issue>
 
@@ -1536,7 +1146,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="57"
+            line="122"
             column="12"/>
     </issue>
 
@@ -1547,7 +1157,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="58"
+            line="123"
             column="12"/>
     </issue>
 
@@ -1558,7 +1168,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="69"
+            line="134"
             column="12"/>
     </issue>
 
@@ -1569,7 +1179,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="70"
+            line="135"
             column="12"/>
     </issue>
 
@@ -1580,7 +1190,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="81"
+            line="146"
             column="12"/>
     </issue>
 
@@ -1591,7 +1201,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="82"
+            line="147"
             column="12"/>
     </issue>
 
@@ -1602,7 +1212,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="93"
+            line="158"
             column="12"/>
     </issue>
 
@@ -1613,7 +1223,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="94"
+            line="159"
             column="12"/>
     </issue>
 
@@ -1624,7 +1234,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="105"
+            line="170"
             column="12"/>
     </issue>
 
@@ -1635,7 +1245,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="106"
+            line="171"
             column="12"/>
     </issue>
 
@@ -1646,7 +1256,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="117"
+            line="182"
             column="12"/>
     </issue>
 
@@ -1657,7 +1267,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="118"
+            line="183"
             column="12"/>
     </issue>
 
@@ -1668,7 +1278,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="129"
+            line="194"
             column="12"/>
     </issue>
 
@@ -1679,7 +1289,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="130"
+            line="195"
             column="12"/>
     </issue>
 
@@ -1690,7 +1300,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="141"
+            line="206"
             column="12"/>
     </issue>
 
@@ -1701,7 +1311,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="142"
+            line="207"
             column="12"/>
     </issue>
 
@@ -1712,7 +1322,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="157"
+            line="222"
             column="12"/>
     </issue>
 
@@ -1723,7 +1333,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="158"
+            line="223"
             column="12"/>
     </issue>
 
@@ -1734,7 +1344,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/colors.xml"
-            line="159"
+            line="224"
             column="12"/>
     </issue>
 
@@ -1844,7 +1454,7 @@
         errorLine2="           ~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/dimens.xml"
-            line="44"
+            line="43"
             column="12"/>
     </issue>
 
@@ -1855,7 +1465,7 @@
         errorLine2="           ~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/dimens.xml"
-            line="46"
+            line="44"
             column="12"/>
     </issue>
 
@@ -1866,7 +1476,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/dimens.xml"
-            line="49"
+            line="47"
             column="12"/>
     </issue>
 
@@ -1877,7 +1487,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/dimens.xml"
-            line="50"
+            line="48"
             column="12"/>
     </issue>
 
@@ -1888,30 +1498,8 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/dimens.xml"
-            line="52"
+            line="50"
             column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.drawable.ic_fg` appears to be unused"
-        errorLine1="&lt;vector xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;"
-        errorLine2="^">
-        <location
-            file="src/main/res/drawable/ic_fg.xml"
-            line="9"
-            column="1"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.mipmap.ic_launcher` appears to be unused"
-        errorLine1="&lt;adaptive-icon xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;>"
-        errorLine2="^">
-        <location
-            file="src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
-            line="2"
-            column="1"/>
     </issue>
 
     <issue
@@ -1943,7 +1531,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="23"
+            line="31"
             column="13"/>
     </issue>
 
@@ -1954,7 +1542,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="121"
+            line="191"
             column="13"/>
     </issue>
 
@@ -1965,7 +1553,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="143"
+            line="214"
             column="13"/>
     </issue>
 
@@ -1976,7 +1564,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="149"
+            line="220"
             column="13"/>
     </issue>
 
@@ -1987,7 +1575,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="150"
+            line="221"
             column="13"/>
     </issue>
 
@@ -1998,7 +1586,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="217"
+            line="304"
             column="13"/>
     </issue>
 
@@ -2009,7 +1597,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="367"
+            line="536"
             column="13"/>
     </issue>
 
@@ -2020,7 +1608,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="368"
+            line="537"
             column="13"/>
     </issue>
 
@@ -2031,7 +1619,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="403"
+            line="571"
             column="13"/>
     </issue>
 
@@ -2042,18 +1630,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="473"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.devices_unread_count` appears to be unused"
-        errorLine1="    &lt;string name=&quot;devices_unread_count&quot;>有 %1$d 条未读告警&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="475"
+            line="640"
             column="13"/>
     </issue>
 
@@ -2064,7 +1641,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="628"
+            line="789"
             column="13"/>
     </issue>
 
@@ -2075,7 +1652,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="636"
+            line="797"
             column="13"/>
     </issue>
 
@@ -2086,7 +1663,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="643"
+            line="804"
             column="13"/>
     </issue>
 
@@ -2097,18 +1674,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="644"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.vc_retry` appears to be unused"
-        errorLine1="    &lt;string name=&quot;vc_retry&quot;>重试&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="650"
+            line="805"
             column="13"/>
     </issue>
 
@@ -2119,7 +1685,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="672"
+            line="835"
             column="13"/>
     </issue>
 
@@ -2130,7 +1696,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="684"
+            line="846"
             column="13"/>
     </issue>
 
@@ -2141,7 +1707,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="814"
+            line="979"
             column="13"/>
     </issue>
 
@@ -2152,7 +1718,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="828"
+            line="993"
             column="13"/>
     </issue>
 
@@ -2163,7 +1729,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="842"
+            line="1005"
             column="13"/>
     </issue>
 
@@ -2174,7 +1740,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="843"
+            line="1006"
             column="13"/>
     </issue>
 
@@ -2185,7 +1751,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="844"
+            line="1007"
             column="13"/>
     </issue>
 
@@ -2196,7 +1762,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="846"
+            line="1009"
             column="13"/>
     </issue>
 
@@ -2207,7 +1773,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="859"
+            line="1018"
             column="13"/>
     </issue>
 
@@ -2218,7 +1784,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="860"
+            line="1019"
             column="13"/>
     </issue>
 
@@ -2229,7 +1795,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="863"
+            line="1022"
             column="13"/>
     </issue>
 
@@ -2240,29 +1806,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="864"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_mac_address` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_mac_address&quot;>MAC 地址&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="866"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_mac_e_g_aa_bb` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_mac_e_g_aa_bb&quot;>MAC(如 AA:BB:CC:DD:EE:FF)&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="867"
+            line="1023"
             column="13"/>
     </issue>
 
@@ -2273,7 +1817,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="869"
+            line="1028"
             column="13"/>
     </issue>
 
@@ -2284,18 +1828,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="870"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_lilac` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_lilac&quot;>丁香&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="871"
+            line="1029"
             column="13"/>
     </issue>
 
@@ -2306,7 +1839,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="872"
+            line="1031"
             column="13"/>
     </issue>
 
@@ -2317,7 +1850,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="874"
+            line="1033"
             column="13"/>
     </issue>
 
@@ -2328,7 +1861,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="877"
+            line="1040"
             column="13"/>
     </issue>
 
@@ -2339,7 +1872,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="878"
+            line="1041"
             column="13"/>
     </issue>
 
@@ -2350,7 +1883,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="879"
+            line="1042"
             column="13"/>
     </issue>
 
@@ -2361,7 +1894,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="880"
+            line="1043"
             column="13"/>
     </issue>
 
@@ -2372,7 +1905,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="881"
+            line="1044"
             column="13"/>
     </issue>
 
@@ -2383,7 +1916,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="883"
+            line="1046"
             column="13"/>
     </issue>
 
@@ -2394,7 +1927,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="884"
+            line="1047"
             column="13"/>
     </issue>
 
@@ -2405,7 +1938,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="885"
+            line="1048"
             column="13"/>
     </issue>
 
@@ -2416,7 +1949,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="888"
+            line="1051"
             column="13"/>
     </issue>
 
@@ -2427,18 +1960,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="889"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_cloud_white` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_cloud_white&quot;>云白&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="891"
+            line="1052"
             column="13"/>
     </issue>
 
@@ -2449,7 +1971,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="894"
+            line="1062"
             column="13"/>
     </issue>
 
@@ -2460,7 +1982,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="900"
+            line="1068"
             column="13"/>
     </issue>
 
@@ -2471,7 +1993,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="902"
+            line="1070"
             column="13"/>
     </issue>
 
@@ -2482,7 +2004,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="905"
+            line="1073"
             column="13"/>
     </issue>
 
@@ -2493,7 +2015,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="906"
+            line="1074"
             column="13"/>
     </issue>
 
@@ -2504,7 +2026,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="907"
+            line="1075"
             column="13"/>
     </issue>
 
@@ -2515,7 +2037,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="915"
+            line="1083"
             column="13"/>
     </issue>
 
@@ -2526,7 +2048,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="917"
+            line="1085"
             column="13"/>
     </issue>
 
@@ -2537,18 +2059,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="919"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_delete_host` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_delete_host&quot;>删除主机&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="920"
+            line="1087"
             column="13"/>
     </issue>
 
@@ -2559,7 +2070,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="927"
+            line="1095"
             column="13"/>
     </issue>
 
@@ -2570,7 +2081,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="929"
+            line="1097"
             column="13"/>
     </issue>
 
@@ -2581,7 +2092,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="938"
+            line="1105"
             column="13"/>
     </issue>
 
@@ -2592,7 +2103,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="939"
+            line="1106"
             column="13"/>
     </issue>
 
@@ -2603,7 +2114,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="940"
+            line="1107"
             column="13"/>
     </issue>
 
@@ -2614,7 +2125,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="941"
+            line="1108"
             column="13"/>
     </issue>
 
@@ -2625,7 +2136,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="942"
+            line="1109"
             column="13"/>
     </issue>
 
@@ -2636,7 +2147,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="947"
+            line="1114"
             column="13"/>
     </issue>
 
@@ -2647,18 +2158,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="948"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_name_e_g_living_room` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_name_e_g_living_room&quot;>名称(如 客厅电脑)&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="954"
+            line="1115"
             column="13"/>
     </issue>
 
@@ -2669,7 +2169,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="955"
+            line="1122"
             column="13"/>
     </issue>
 
@@ -2680,7 +2180,7 @@
         errorLine2="            ~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="957"
+            line="1124"
             column="13"/>
     </issue>
 
@@ -2691,18 +2191,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="958"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_wake_host` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_wake_host&quot;>唤醒主机&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="959"
+            line="1125"
             column="13"/>
     </issue>
 
@@ -2713,7 +2202,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="961"
+            line="1128"
             column="13"/>
     </issue>
 
@@ -2724,7 +2213,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="963"
+            line="1130"
             column="13"/>
     </issue>
 
@@ -2735,29 +2224,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="966"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_pine_green` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_pine_green&quot;>墨绿&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="967"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_ink_blue` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_ink_blue&quot;>墨蓝&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="968"
+            line="1133"
             column="13"/>
     </issue>
 
@@ -2768,7 +2235,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="971"
+            line="1138"
             column="13"/>
     </issue>
 
@@ -2779,7 +2246,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="972"
+            line="1139"
             column="13"/>
     </issue>
 
@@ -2790,7 +2257,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="974"
+            line="1141"
             column="13"/>
     </issue>
 
@@ -2801,7 +2268,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="975"
+            line="1142"
             column="13"/>
     </issue>
 
@@ -2812,7 +2279,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="977"
+            line="1144"
             column="13"/>
     </issue>
 
@@ -2823,7 +2290,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="982"
+            line="1149"
             column="13"/>
     </issue>
 
@@ -2834,7 +2301,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="983"
+            line="1150"
             column="13"/>
     </issue>
 
@@ -2845,7 +2312,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="985"
+            line="1152"
             column="13"/>
     </issue>
 
@@ -2856,7 +2323,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="987"
+            line="1154"
             column="13"/>
     </issue>
 
@@ -2867,7 +2334,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="988"
+            line="1155"
             column="13"/>
     </issue>
 
@@ -2878,7 +2345,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="989"
+            line="1156"
             column="13"/>
     </issue>
 
@@ -2889,7 +2356,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="990"
+            line="1157"
             column="13"/>
     </issue>
 
@@ -2900,7 +2367,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="993"
+            line="1160"
             column="13"/>
     </issue>
 
@@ -2911,7 +2378,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="997"
+            line="1164"
             column="13"/>
     </issue>
 
@@ -2922,7 +2389,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1000"
+            line="1167"
             column="13"/>
     </issue>
 
@@ -2933,7 +2400,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1001"
+            line="1168"
             column="13"/>
     </issue>
 
@@ -2944,7 +2411,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1002"
+            line="1169"
             column="13"/>
     </issue>
 
@@ -2955,7 +2422,7 @@
         errorLine2="            ~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1003"
+            line="1170"
             column="13"/>
     </issue>
 
@@ -2966,7 +2433,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1005"
+            line="1172"
             column="13"/>
     </issue>
 
@@ -2977,7 +2444,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1006"
+            line="1173"
             column="13"/>
     </issue>
 
@@ -2988,7 +2455,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1008"
+            line="1175"
             column="13"/>
     </issue>
 
@@ -2999,7 +2466,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1009"
+            line="1176"
             column="13"/>
     </issue>
 
@@ -3010,7 +2477,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1010"
+            line="1177"
             column="13"/>
     </issue>
 
@@ -3021,7 +2488,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1011"
+            line="1178"
             column="13"/>
     </issue>
 
@@ -3032,7 +2499,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1012"
+            line="1179"
             column="13"/>
     </issue>
 
@@ -3043,7 +2510,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1019"
+            line="1186"
             column="13"/>
     </issue>
 
@@ -3054,7 +2521,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1020"
+            line="1187"
             column="13"/>
     </issue>
 
@@ -3065,7 +2532,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1023"
+            line="1190"
             column="13"/>
     </issue>
 
@@ -3076,7 +2543,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1025"
+            line="1192"
             column="13"/>
     </issue>
 
@@ -3087,7 +2554,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1029"
+            line="1196"
             column="13"/>
     </issue>
 
@@ -3098,7 +2565,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1032"
+            line="1199"
             column="13"/>
     </issue>
 
@@ -3109,7 +2576,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1033"
+            line="1200"
             column="13"/>
     </issue>
 
@@ -3120,7 +2587,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1036"
+            line="1203"
             column="13"/>
     </issue>
 
@@ -3131,7 +2598,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1040"
+            line="1207"
             column="13"/>
     </issue>
 
@@ -3142,7 +2609,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1042"
+            line="1209"
             column="13"/>
     </issue>
 
@@ -3153,7 +2620,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1043"
+            line="1210"
             column="13"/>
     </issue>
 
@@ -3164,7 +2631,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1044"
+            line="1211"
             column="13"/>
     </issue>
 
@@ -3175,7 +2642,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1047"
+            line="1214"
             column="13"/>
     </issue>
 
@@ -3186,18 +2653,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1049"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_playback_error_retrying` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_playback_error_retrying&quot;>播放出错,正在重试…&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1058"
+            line="1216"
             column="13"/>
     </issue>
 
@@ -3208,7 +2664,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1059"
+            line="1226"
             column="13"/>
     </issue>
 
@@ -3219,7 +2675,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1062"
+            line="1229"
             column="13"/>
     </issue>
 
@@ -3230,7 +2686,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1063"
+            line="1230"
             column="13"/>
     </issue>
 
@@ -3241,7 +2697,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1064"
+            line="1231"
             column="13"/>
     </issue>
 
@@ -3252,7 +2708,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1066"
+            line="1233"
             column="13"/>
     </issue>
 
@@ -3263,7 +2719,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1068"
+            line="1235"
             column="13"/>
     </issue>
 
@@ -3274,7 +2730,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1072"
+            line="1239"
             column="13"/>
     </issue>
 
@@ -3285,7 +2741,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1073"
+            line="1240"
             column="13"/>
     </issue>
 
@@ -3296,7 +2752,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1074"
+            line="1241"
             column="13"/>
     </issue>
 
@@ -3307,7 +2763,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1075"
+            line="1242"
             column="13"/>
     </issue>
 
@@ -3318,7 +2774,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1076"
+            line="1243"
             column="13"/>
     </issue>
 
@@ -3329,7 +2785,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1077"
+            line="1244"
             column="13"/>
     </issue>
 
@@ -3340,7 +2796,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1079"
+            line="1246"
             column="13"/>
     </issue>
 
@@ -3351,7 +2807,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1081"
+            line="1248"
             column="13"/>
     </issue>
 
@@ -3362,18 +2818,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1083"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_couldn_t_load_the_wake` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_couldn_t_load_the_wake&quot;>无法获取唤醒主机列表&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1086"
+            line="1250"
             column="13"/>
     </issue>
 
@@ -3384,7 +2829,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1089"
+            line="1256"
             column="13"/>
     </issue>
 
@@ -3395,7 +2840,7 @@
         errorLine2="            ~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1090"
+            line="1257"
             column="13"/>
     </issue>
 
@@ -3406,7 +2851,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1091"
+            line="1258"
             column="13"/>
     </issue>
 
@@ -3417,18 +2862,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1093"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_warm_sand` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_warm_sand&quot;>暖沙&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1094"
+            line="1260"
             column="13"/>
     </issue>
 
@@ -3439,7 +2873,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1096"
+            line="1263"
             column="13"/>
     </issue>
 
@@ -3450,7 +2884,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1097"
+            line="1264"
             column="13"/>
     </issue>
 
@@ -3461,7 +2895,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1100"
+            line="1267"
             column="13"/>
     </issue>
 
@@ -3472,7 +2906,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1101"
+            line="1268"
             column="13"/>
     </issue>
 
@@ -3483,7 +2917,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1102"
+            line="1269"
             column="13"/>
     </issue>
 
@@ -3494,7 +2928,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1103"
+            line="1270"
             column="13"/>
     </issue>
 
@@ -3505,7 +2939,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1104"
+            line="1271"
             column="13"/>
     </issue>
 
@@ -3516,7 +2950,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1105"
+            line="1272"
             column="13"/>
     </issue>
 
@@ -3527,7 +2961,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1106"
+            line="1273"
             column="13"/>
     </issue>
 
@@ -3538,7 +2972,7 @@
         errorLine2="            ~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1107"
+            line="1274"
             column="13"/>
     </issue>
 
@@ -3549,7 +2983,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1108"
+            line="1275"
             column="13"/>
     </issue>
 
@@ -3560,7 +2994,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1109"
+            line="1276"
             column="13"/>
     </issue>
 
@@ -3571,7 +3005,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1110"
+            line="1277"
             column="13"/>
     </issue>
 
@@ -3582,7 +3016,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1111"
+            line="1278"
             column="13"/>
     </issue>
 
@@ -3593,7 +3027,7 @@
         errorLine2="            ~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1113"
+            line="1280"
             column="13"/>
     </issue>
 
@@ -3604,7 +3038,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1114"
+            line="1281"
             column="13"/>
     </issue>
 
@@ -3615,7 +3049,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1118"
+            line="1285"
             column="13"/>
     </issue>
 
@@ -3626,7 +3060,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1119"
+            line="1286"
             column="13"/>
     </issue>
 
@@ -3637,7 +3071,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1120"
+            line="1287"
             column="13"/>
     </issue>
 
@@ -3648,18 +3082,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1121"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_peach` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_peach&quot;>桃粉&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1122"
+            line="1288"
             column="13"/>
     </issue>
 
@@ -3670,7 +3093,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1123"
+            line="1290"
             column="13"/>
     </issue>
 
@@ -3681,7 +3104,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1124"
+            line="1291"
             column="13"/>
     </issue>
 
@@ -3692,7 +3115,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1126"
+            line="1293"
             column="13"/>
     </issue>
 
@@ -3703,7 +3126,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1127"
+            line="1294"
             column="13"/>
     </issue>
 
@@ -3714,7 +3137,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1132"
+            line="1299"
             column="13"/>
     </issue>
 
@@ -3725,7 +3148,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1143"
+            line="1310"
             column="13"/>
     </issue>
 
@@ -3736,18 +3159,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1145"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_deep_lake` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_deep_lake&quot;>深湖&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1148"
+            line="1312"
             column="13"/>
     </issue>
 
@@ -3758,29 +3170,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1149"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_add_wake_host` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_add_wake_host&quot;>添加唤醒主机&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1150"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_add_library` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_add_library&quot;>添加存储库&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1151"
+            line="1316"
             column="13"/>
     </issue>
 
@@ -3791,7 +3181,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1152"
+            line="1319"
             column="13"/>
     </issue>
 
@@ -3802,18 +3192,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1156"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_tap_add_at_the_top` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_tap_add_at_the_top&quot;>点右上角「添加」,保存名称与 MAC 地址&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1158"
+            line="1323"
             column="13"/>
     </issue>
 
@@ -3824,29 +3203,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1159"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_rose` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_rose&quot;>玫紫&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1160"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_amber` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_amber&quot;>琥珀&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1161"
+            line="1326"
             column="13"/>
     </issue>
 
@@ -3857,7 +3214,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1162"
+            line="1329"
             column="13"/>
     </issue>
 
@@ -3868,7 +3225,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1164"
+            line="1331"
             column="13"/>
     </issue>
 
@@ -3879,7 +3236,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1165"
+            line="1332"
             column="13"/>
     </issue>
 
@@ -3890,7 +3247,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1166"
+            line="1333"
             column="13"/>
     </issue>
 
@@ -3901,7 +3258,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1167"
+            line="1334"
             column="13"/>
     </issue>
 
@@ -3912,7 +3269,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1169"
+            line="1336"
             column="13"/>
     </issue>
 
@@ -3923,7 +3280,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1170"
+            line="1337"
             column="13"/>
     </issue>
 
@@ -3934,7 +3291,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1171"
+            line="1338"
             column="13"/>
     </issue>
 
@@ -3945,7 +3302,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1173"
+            line="1339"
             column="13"/>
     </issue>
 
@@ -3956,7 +3313,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1174"
+            line="1340"
             column="13"/>
     </issue>
 
@@ -3967,7 +3324,7 @@
         errorLine2="            ~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1175"
+            line="1341"
             column="13"/>
     </issue>
 
@@ -3978,7 +3335,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1180"
+            line="1347"
             column="13"/>
     </issue>
 
@@ -3989,7 +3346,7 @@
         errorLine2="            ~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1181"
+            line="1348"
             column="13"/>
     </issue>
 
@@ -4000,7 +3357,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1182"
+            line="1349"
             column="13"/>
     </issue>
 
@@ -4011,7 +3368,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1183"
+            line="1350"
             column="13"/>
     </issue>
 
@@ -4022,7 +3379,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1185"
+            line="1352"
             column="13"/>
     </issue>
 
@@ -4033,7 +3390,7 @@
         errorLine2="            ~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1186"
+            line="1353"
             column="13"/>
     </issue>
 
@@ -4044,7 +3401,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1187"
+            line="1354"
             column="13"/>
     </issue>
 
@@ -4055,7 +3412,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1189"
+            line="1355"
             column="13"/>
     </issue>
 
@@ -4066,7 +3423,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1190"
+            line="1356"
             column="13"/>
     </issue>
 
@@ -4077,7 +3434,7 @@
         errorLine2="            ~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1192"
+            line="1358"
             column="13"/>
     </issue>
 
@@ -4088,7 +3445,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1193"
+            line="1359"
             column="13"/>
     </issue>
 
@@ -4099,7 +3456,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1194"
+            line="1360"
             column="13"/>
     </issue>
 
@@ -4110,7 +3467,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1195"
+            line="1361"
             column="13"/>
     </issue>
 
@@ -4121,7 +3478,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1196"
+            line="1362"
             column="13"/>
     </issue>
 
@@ -4132,7 +3489,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1197"
+            line="1363"
             column="13"/>
     </issue>
 
@@ -4143,7 +3500,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1200"
+            line="1366"
             column="13"/>
     </issue>
 
@@ -4154,18 +3511,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1201"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_enter_the_mac_address` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_enter_the_mac_address&quot;>请填写 MAC&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1205"
+            line="1367"
             column="13"/>
     </issue>
 
@@ -4176,7 +3522,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1207"
+            line="1373"
             column="13"/>
     </issue>
 
@@ -4187,7 +3533,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1208"
+            line="1374"
             column="13"/>
     </issue>
 
@@ -4198,7 +3544,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1210"
+            line="1376"
             column="13"/>
     </issue>
 
@@ -4209,7 +3555,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1211"
+            line="1377"
             column="13"/>
     </issue>
 
@@ -4220,7 +3566,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1212"
+            line="1378"
             column="13"/>
     </issue>
 
@@ -4231,7 +3577,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1213"
+            line="1379"
             column="13"/>
     </issue>
 
@@ -4242,18 +3588,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1215"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_no_wake_hosts_saved_yet` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_no_wake_hosts_saved_yet&quot;>还没有保存的唤醒主机&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1218"
+            line="1380"
             column="13"/>
     </issue>
 
@@ -4264,7 +3599,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1221"
+            line="1386"
             column="13"/>
     </issue>
 
@@ -4275,7 +3610,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1224"
+            line="1389"
             column="13"/>
     </issue>
 
@@ -4286,7 +3621,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1228"
+            line="1393"
             column="13"/>
     </issue>
 
@@ -4297,7 +3632,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1229"
+            line="1394"
             column="13"/>
     </issue>
 
@@ -4308,7 +3643,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1230"
+            line="1395"
             column="13"/>
     </issue>
 
@@ -4319,7 +3654,7 @@
         errorLine2="            ~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1231"
+            line="1396"
             column="13"/>
     </issue>
 
@@ -4330,7 +3665,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1232"
+            line="1397"
             column="13"/>
     </issue>
 
@@ -4341,7 +3676,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1236"
+            line="1401"
             column="13"/>
     </issue>
 
@@ -4352,18 +3687,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1237"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ui_celadon` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ui_celadon&quot;>青瓷&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1245"
+            line="1402"
             column="13"/>
     </issue>
 
@@ -4374,7 +3698,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1247"
+            line="1412"
             column="13"/>
     </issue>
 
@@ -4385,7 +3709,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1250"
+            line="1415"
             column="13"/>
     </issue>
 
@@ -4396,7 +3720,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1251"
+            line="1416"
             column="13"/>
     </issue>
 
@@ -4407,7 +3731,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1258"
+            line="1423"
             column="13"/>
     </issue>
 
@@ -4418,7 +3742,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1264"
+            line="1429"
             column="13"/>
     </issue>
 
@@ -4429,18 +3753,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1286"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.home_retry` appears to be unused"
-        errorLine1="    &lt;string name=&quot;home_retry&quot;>重试&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1291"
+            line="1451"
             column="13"/>
     </issue>
 
@@ -4451,7 +3764,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1292"
+            line="1457"
             column="13"/>
     </issue>
 
@@ -4462,7 +3775,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1297"
+            line="1461"
             column="13"/>
     </issue>
 
@@ -4473,7 +3786,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1306"
+            line="1470"
             column="13"/>
     </issue>
 
@@ -4484,7 +3797,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1308"
+            line="1472"
             column="13"/>
     </issue>
 
@@ -4495,18 +3808,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1317"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.me_item_backup_devices` appears to be unused"
-        errorLine1="    &lt;string name=&quot;me_item_backup_devices&quot;>照片备份设备&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/strings.xml"
-            line="1321"
+            line="1481"
             column="13"/>
     </issue>
 
@@ -4517,7 +3819,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1328"
+            line="1491"
             column="13"/>
     </issue>
 
@@ -4528,7 +3830,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1329"
+            line="1492"
             column="13"/>
     </issue>
 
@@ -4539,7 +3841,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1335"
+            line="1497"
             column="13"/>
     </issue>
 
@@ -4550,7 +3852,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1339"
+            line="1499"
             column="13"/>
     </issue>
 
@@ -4561,7 +3863,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1343"
+            line="1503"
             column="13"/>
     </issue>
 
@@ -4572,7 +3874,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1344"
+            line="1504"
             column="13"/>
     </issue>
 
@@ -4583,7 +3885,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1345"
+            line="1505"
             column="13"/>
     </issue>
 
@@ -4594,7 +3896,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1349"
+            line="1509"
             column="13"/>
     </issue>
 
@@ -4605,7 +3907,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1352"
+            line="1512"
             column="13"/>
     </issue>
 
@@ -4616,7 +3918,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1355"
+            line="1515"
             column="13"/>
     </issue>
 
@@ -4627,7 +3929,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1388"
+            line="1547"
             column="13"/>
     </issue>
 
@@ -4638,7 +3940,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1394"
+            line="1553"
             column="13"/>
     </issue>
 
@@ -4649,7 +3951,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1436"
+            line="1596"
             column="13"/>
     </issue>
 
@@ -4660,7 +3962,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1437"
+            line="1597"
             column="13"/>
     </issue>
 
@@ -4671,7 +3973,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1451"
+            line="1608"
             column="13"/>
     </issue>
 
@@ -4682,7 +3984,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1452"
+            line="1609"
             column="13"/>
     </issue>
 
@@ -4693,7 +3995,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1545"
+            line="1701"
             column="13"/>
     </issue>
 
@@ -4704,7 +4006,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1643"
+            line="1799"
             column="13"/>
     </issue>
 
@@ -4715,7 +4017,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1652"
+            line="1808"
             column="13"/>
     </issue>
 
@@ -4809,23 +4111,12 @@
 
     <issue
         id="UnusedResources"
-        message="The resource `R.style.IconCircle` appears to be unused"
-        errorLine1="    &lt;style name=&quot;IconCircle&quot;>"
-        errorLine2="           ~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/styles.xml"
-            line="63"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
         message="The resource `R.style.TextTitle` appears to be unused"
         errorLine1="    &lt;style name=&quot;TextTitle&quot;>"
         errorLine2="           ~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="308"
+            line="323"
             column="12"/>
     </issue>
 
@@ -4836,7 +4127,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="319"
+            line="329"
             column="12"/>
     </issue>
 
@@ -4847,7 +4138,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="323"
+            line="333"
             column="12"/>
     </issue>
 
@@ -4858,18 +4149,7 @@
         errorLine2="           ~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="345"
-            column="12"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.style.RowIcon` appears to be unused"
-        errorLine1="    &lt;style name=&quot;RowIcon&quot;>"
-        errorLine2="           ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values/themes.xml"
-            line="359"
+            line="342"
             column="12"/>
     </issue>
 
@@ -4880,7 +4160,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="367"
+            line="356"
             column="12"/>
     </issue>
 
@@ -4891,7 +4171,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="375"
+            line="364"
             column="12"/>
     </issue>
 
@@ -4902,7 +4182,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="383"
+            line="372"
             column="12"/>
     </issue>
 
@@ -4913,7 +4193,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="398"
+            line="380"
             column="12"/>
     </issue>
 
@@ -4924,7 +4204,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="408"
+            line="390"
             column="12"/>
     </issue>
 
@@ -4935,7 +4215,7 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="416"
+            line="398"
             column="12"/>
     </issue>
 
@@ -4946,41 +4226,8 @@
         errorLine2="           ~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/themes.xml"
-            line="427"
+            line="409"
             column="12"/>
-    </issue>
-
-    <issue
-        id="UselessParent"
-        message="This `ScrollView` layout or its `LinearLayout` parent is unnecessary; transfer the `background` attribute to the other view"
-        errorLine1="        &lt;ScrollView"
-        errorLine2="         ~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_crash.xml"
-            line="35"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="UselessParent"
-        message="This `LinearLayout` layout or its `FrameLayout` parent is unnecessary; transfer the `background` attribute to the other view"
-        errorLine1="                        &lt;LinearLayout"
-        errorLine2="                         ~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_main.xml"
-            line="644"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="TooManyViews"
-        message="`activity_main.xml` has more than 80 views, bad for performance"
-        errorLine1="                            &lt;LinearLayout"
-        errorLine2="                             ~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_main.xml"
-            line="651"
-            column="30"/>
     </issue>
 
     <issue
@@ -4990,7 +4237,7 @@
         errorLine2="                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="545"
+            line="708"
             column="41"/>
     </issue>
 
@@ -5001,7 +4248,7 @@
         errorLine2="                                        ~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="545"
+            line="708"
             column="41"/>
     </issue>
 
@@ -5012,7 +4259,7 @@
         errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-en/strings.xml"
-            line="546"
+            line="709"
             column="37"/>
     </issue>
 
@@ -5023,41 +4270,200 @@
         errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="546"
+            line="709"
             column="37"/>
     </issue>
 
     <issue
-        id="SmallSp"
-        message="Avoid using sizes smaller than `11sp`: `10.5sp`"
-        errorLine1="                                    android:textSize=&quot;10.5sp&quot; />"
-        errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        id="TypographyDashes"
+        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
+        errorLine1="    &lt;string name=&quot;settings_server_transfer_desc&quot;>Server-wide, shared by web and phone. Concurrency 1-16; 0 means unlimited.&lt;/string>"
+        errorLine2="                                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/layout/activity_main.xml"
-            line="674"
-            column="37"/>
+            file="src/main/res/values-en/strings.xml"
+            line="2139"
+            column="50"/>
     </issue>
 
     <issue
-        id="SmallSp"
-        message="Avoid using sizes smaller than `11sp`: `10.5sp`"
-        errorLine1="                                    android:textSize=&quot;10.5sp&quot; />"
-        errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        id="TypographyEllipsis"
+        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
+        errorLine1="    &lt;string name=&quot;space_search_hint&quot;>Search text, paths, filenames, links...&lt;/string>"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/layout/activity_main.xml"
-            line="700"
-            column="37"/>
+            file="src/main/res/values-en/strings.xml"
+            line="2341"
+            column="38"/>
     </issue>
 
     <issue
-        id="SmallSp"
-        message="Avoid using sizes smaller than `11sp`: `10.5sp`"
-        errorLine1="                                    android:textSize=&quot;10.5sp&quot; />"
-        errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        id="TypographyEllipsis"
+        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
+        errorLine1="    &lt;string name=&quot;space_search_hint&quot;>搜索正文、路径、文件名、链接...&lt;/string>"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/res/layout/activity_main.xml"
-            line="726"
-            column="37"/>
+            file="src/main/res/values/strings.xml"
+            line="2341"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="TypographyEllipsis"
+        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
+        errorLine1="    &lt;string name=&quot;novel_search_hint&quot;>Search title or author...&lt;/string>"
+        errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values-en/strings.xml"
+            line="2737"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="TypographyEllipsis"
+        message="Replace &quot;...&quot; with ellipsis character (…, &amp;#8230;) ?"
+        errorLine1="    &lt;string name=&quot;novel_search_hint&quot;>搜索书名或作者...&lt;/string>"
+        errorLine2="                                     ~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="2737"
+            column="38"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-hdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-mdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xxhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icons should not fill every pixel of their square region; see the design guide for details">
+        <location
+            file="src/main/res/mipmap-xxxhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/main/res/mipmap-hdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/main/res/mipmap-mdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/main/res/mipmap-xhdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/main/res/mipmap-xxhdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="IconLauncherShape"
+        message="Launcher icon used as round icon did not have a circular shape">
+        <location
+            file="src/main/res/mipmap-xxxhdpi/ic_launcher_round.png"/>
+    </issue>
+
+    <issue
+        id="MonochromeLauncherIcon"
+        message="The application adaptive icon is missing a monochrome tag"
+        errorLine1="&lt;adaptive-icon xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;>"
+        errorLine2="^">
+        <location
+            file="src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
+            line="10"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="MonochromeLauncherIcon"
+        message="The application adaptive roundIcon is missing a monochrome tag"
+        errorLine1="&lt;adaptive-icon xmlns:android=&quot;http://schemas.android.com/apk/res/android&quot;>"
+        errorLine2="^">
+        <location
+            file="src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml"
+            line="10"
+            column="1"/>
+    </issue>
+
+    <issue
+        id="IconDuplicates"
+        message="The following unrelated icon files have identical contents: ic_launcher.png, ic_launcher_round.png">
+        <location
+            file="src/main/res/mipmap-hdpi/ic_launcher_round.png"/>
+        <location
+            file="src/main/res/mipmap-hdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconDuplicates"
+        message="The following unrelated icon files have identical contents: ic_launcher.png, ic_launcher_round.png">
+        <location
+            file="src/main/res/mipmap-mdpi/ic_launcher_round.png"/>
+        <location
+            file="src/main/res/mipmap-mdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconDuplicates"
+        message="The following unrelated icon files have identical contents: ic_launcher.png, ic_launcher_round.png">
+        <location
+            file="src/main/res/mipmap-xhdpi/ic_launcher_round.png"/>
+        <location
+            file="src/main/res/mipmap-xhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconDuplicates"
+        message="The following unrelated icon files have identical contents: ic_launcher.png, ic_launcher_round.png">
+        <location
+            file="src/main/res/mipmap-xxhdpi/ic_launcher_round.png"/>
+        <location
+            file="src/main/res/mipmap-xxhdpi/ic_launcher.png"/>
+    </issue>
+
+    <issue
+        id="IconDuplicates"
+        message="The following unrelated icon files have identical contents: ic_launcher.png, ic_launcher_round.png">
+        <location
+            file="src/main/res/mipmap-xxxhdpi/ic_launcher_round.png"/>
+        <location
+            file="src/main/res/mipmap-xxxhdpi/ic_launcher.png"/>
     </issue>
 
     <issue
@@ -5067,228 +4473,19 @@
         errorLine2="                     ~~~~~~~~~~~~">
         <location
             file="src/main/java/com/linnaspro/app/ImageActivity.kt"
-            line="666"
+            line="678"
             column="22"/>
     </issue>
 
     <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="            h.meta.text = &quot;${c.entries.size} 项 · 更新于 ${fmtTs(c.updatedAt)}&quot;"
-        errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        id="ConstantLocale"
+        message="Assigning `Locale.getDefault()` to a final static field is suspicious; this code will not work correctly if the user changes locale while the app is running"
+        errorLine1="private val spaceFileTimeFmt = SimpleDateFormat(&quot;MM-dd HH:mm&quot;, Locale.getDefault())"
+        errorLine2="                                                               ~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/linnaspro/app/CollectionsActivity.kt"
-            line="201"
-            column="27"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="            text = &quot;共 ${media.size} 个${typeLabel(currentType)}&quot;"
-        errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/CollectionsActivity.kt"
-            line="335"
-            column="20"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="            crumb.text = ctx.getString(R.string.ft_location_prefix) + path.ifEmpty { ctx.getString(R.string.vault_root) }"
-        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/tabs/FileTabController.kt"
-            line="1289"
-            column="26"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="        tvIndex.text = &quot;${currentIndex + 1} / ${urls.size}&quot;"
-        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ImageActivity.kt"
-            line="278"
-            column="24"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="        tvIndex.text = &quot;${currentIndex + 1} / ${urls.size}&quot;"
-        errorLine2="                          ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ImageActivity.kt"
-            line="278"
-            column="27"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                        error.text = &quot;尝试次数过多,请在 $left 秒后重试&quot;"
-        errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/LoginActivity.kt"
-            line="125"
-            column="38"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                    error.text = &quot;登录失败: ${e.message}&quot;"
-        errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/LoginActivity.kt"
-            line="134"
-            column="34"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                    status.text = &quot;找到 ${found.size} 台服务器,点击填入&quot;"
-        errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/LoginActivity.kt"
-            line="424"
-            column="35"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                    status.text = &quot;找到 ${shown.size} 台服务器,点一下连接&quot;"
-        errorLine2="                                  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/tabs/SettingsTabController.kt"
-            line="532"
-            column="35"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                    row.findViewById&lt;TextView>(com.linnaspro.app.R.id.srvName).text = s.name + &quot; · &quot; + s.ip"
-        errorLine2="                                                                                      ~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/tabs/SettingsTabController.kt"
-            line="536"
-            column="87"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                    row.findViewById&lt;TextView>(com.linnaspro.app.R.id.srvName).text = s.name + &quot; · &quot; + s.ip"
-        errorLine2="                                                                                      ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/tabs/SettingsTabController.kt"
-            line="536"
-            column="87"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                        (if (s.version.isNotBlank()) &quot;v${s.version}  ·  &quot; else &quot;&quot;) + &quot;点击连接&quot;"
-        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/tabs/SettingsTabController.kt"
-            line="538"
-            column="25"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="String literal in `setText` can not be translated. Use Android resources instead."
-        errorLine1="                    status.text = &quot;没找到服务器。确认电脑端已启动、手机连的是同一个 WiFi;也可点「扫码配对」扫电脑上的二维码。&quot;"
-        errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/tabs/SettingsTabController.kt"
-            line="550"
-            column="36"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="        backupStatus.text = &quot;上次 ${BackupConfig.lastResult(c)}  ·  累计 ${BackupConfig.uploadedCount(c)} 张  详情 ›&quot;"
-        errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/tabs/SettingsTabController.kt"
-            line="694"
-            column="29"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="                text = &quot;当前: &quot; + current.ifEmpty { &quot;电脑(选择磁盘)&quot; }"
-        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/ui/tabs/SettingsTabController.kt"
-            line="791"
-            column="24"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="            hint.text = &quot;共 ${items.size} 个分享链接&quot;"
-        errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/SharesActivity.kt"
-            line="101"
-            column="25"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="        if (selecting) selectLabel.text = &quot;已选 ${selectedSeqs.size} 条&quot;"
-        errorLine2="                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/SpaceActivity.kt"
-            line="1053"
-            column="43"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="        progressText.text = &quot;正在上传 $name&quot;"
-        errorLine2="                            ~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/SpaceActivity.kt"
-            line="1414"
-            column="29"/>
-    </issue>
-
-    <issue
-        id="SetTextI18n"
-        message="Do not concatenate text displayed with `setText`. Use resource string with placeholders."
-        errorLine1="            tv.text = (if (on) &quot;✓ &quot; else &quot;&quot;) + label"
-        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/linnaspro/app/VaultActivity.kt"
-            line="1147"
-            column="23"/>
-    </issue>
-
-    <issue
-        id="HardcodedText"
-        message="Hardcoded string &quot;LinNasPro&quot;, should use `@string` resource"
-        errorLine1="            android:text=&quot;LinNasPro&quot;"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_login.xml"
-            line="39"
-            column="13"/>
+            file="src/main/java/com/linnaspro/app/ui/space/SpaceFilesSheet.kt"
+            line="246"
+            column="64"/>
     </issue>
 
     <issue
@@ -5300,50 +4497,6 @@
             file="src/main/res/layout/activity_main.xml"
             line="32"
             column="21"/>
-    </issue>
-
-    <issue
-        id="HardcodedText"
-        message="Hardcoded string &quot;0&quot;, should use `@string` resource"
-        errorLine1="                                    android:text=&quot;0&quot;"
-        errorLine2="                                    ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_main.xml"
-            line="661"
-            column="37"/>
-    </issue>
-
-    <issue
-        id="HardcodedText"
-        message="Hardcoded string &quot;0&quot;, should use `@string` resource"
-        errorLine1="                                    android:text=&quot;0&quot;"
-        errorLine2="                                    ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_main.xml"
-            line="687"
-            column="37"/>
-    </issue>
-
-    <issue
-        id="HardcodedText"
-        message="Hardcoded string &quot;0&quot;, should use `@string` resource"
-        errorLine1="                                    android:text=&quot;0&quot;"
-        errorLine2="                                    ~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_main.xml"
-            line="713"
-            column="37"/>
-    </issue>
-
-    <issue
-        id="RtlSymmetry"
-        message="When you define `paddingEnd` you should probably also define `paddingStart` for right-to-left symmetry"
-        errorLine1="                        android:paddingEnd=&quot;8dp&quot;"
-        errorLine2="                        ~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/layout/activity_main.xml"
-            line="990"
-            column="25"/>
     </issue>
 
     <issue

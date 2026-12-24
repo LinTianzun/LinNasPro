@@ -8,7 +8,7 @@ import LnIcon from '@/components/ui/LnIcon.vue'
 import LnSpinner from '@/components/ui/LnSpinner.vue'
 import LnEmptyState from '@/components/ui/LnEmptyState.vue'
 import LnModal from '@/components/ui/LnModal.vue'
-import { mediaDoc, docProgressList, docProgressSet, type DocProgress, type DocRead } from '@/api/modules/media'
+import { mediaDoc, docAssetUrl, docProgressList, docProgressSet, type DocProgress, type DocRead } from '@/api/modules/media'
 import { rawDownloadUrl } from '@/api/modules/files'
 import { lsGet, lsSet } from '@/lib/safeStorage'
 import { askConfirm } from '@/lib/confirm'
@@ -31,7 +31,7 @@ import {
   type DocBookmark,
   type DocListEntry,
 } from './docBookLists'
-import { buildDocPages, chaptersOf, materializeDocPages, type DocChapterLike, type DocPage, type DocPagedIndex, type DocPagedResult } from './docPaging'
+import { buildDocPages, chaptersOf, docImageId, materializeDocPages, type DocChapterLike, type DocPage, type DocPagedIndex, type DocPagedResult } from './docPaging'
 import { buildTocView, tocChapterCount, type TocCatalogItem } from './docToc'
 import {
   DOC_APPEARANCE_DEFAULTS,
@@ -88,6 +88,8 @@ const emit = defineEmits<{
 }>()
 
 const row = computed(() => props.rows[props.index] ?? null)
+/** EPUB 内嵌图片直链(走媒体 Cookie 鉴权;assetID 由服务端 manifest 派生)。 */
+const assetUrl = (id: string) => (row.value ? docAssetUrl(row.value.path, id) : '')
 const loading = ref(false)
 const error = ref('')
 const doc = ref<DocRead | null>(null)
@@ -675,7 +677,8 @@ async function loadDoc() {
   loading.value = true
   try {
     // 正文、云端续读进度与跨设备书签 / 书单并行拉取:失败静默回退本机,不阻塞正文打开。
-    const [res] = await Promise.all([mediaDoc(r.path), syncCloudProgress(), syncDocSaved()])
+    // 请求 assets=1 让服务端在 EPUB 章节里输出图片占位段落(非 EPUB / 旧服务端自动忽略)。
+    const [res] = await Promise.all([mediaDoc(r.path, { assets: true }), syncCloudProgress(), syncDocSaved()])
     if (row.value?.path !== r.path) return
     // 分章 / 分页 / 段落索引放 Web Worker,超大 TXT 打开时主线程不卡死;失败回退主线程同步分页。
     const chapters = chaptersOf(res)
@@ -1386,20 +1389,24 @@ onBeforeUnmount(() => {
                 </header>
                 <h2 class="doc-paper__title">{{ p.title }}</h2>
                 <p class="doc-paper__sub">{{ p.chapter }} · 共 {{ totalPages }} 页</p>
-                <p
-                  v-for="(para, i) in p.paras"
-                  :key="i"
-                  class="doc-paper__text"
-                  :class="{ 'dr__tts-active': ttsActiveKey === `s-${p.page}-${i}` }"
-                  :data-tts-key="`s-${p.page}-${i}`"
-                >
-                  <template v-if="keyword">
-                    <template v-for="(seg, j) in splitHighlight(para, keyword)" :key="j">
-                      <mark v-if="seg.hit" class="dr__mark">{{ seg.t }}</mark><template v-else>{{ seg.t }}</template>
+                <template v-for="(para, i) in p.paras" :key="i">
+                  <figure v-if="docImageId(para)" class="dr__fig">
+                    <img class="dr__fig-img" :src="assetUrl(docImageId(para))" :alt="`插图 ${i + 1}`" loading="lazy" decoding="async">
+                  </figure>
+                  <p
+                    v-else
+                    class="doc-paper__text"
+                    :class="{ 'dr__tts-active': ttsActiveKey === `s-${p.page}-${i}` }"
+                    :data-tts-key="`s-${p.page}-${i}`"
+                  >
+                    <template v-if="keyword">
+                      <template v-for="(seg, j) in splitHighlight(para, keyword)" :key="j">
+                        <mark v-if="seg.hit" class="dr__mark">{{ seg.t }}</mark><template v-else>{{ seg.t }}</template>
+                      </template>
                     </template>
-                  </template>
-                  <template v-else>{{ para }}</template>
-                </p>
+                    <template v-else>{{ para }}</template>
+                  </p>
+                </template>
                 <footer class="doc-paper__foot">
                   <span>{{ row?.path }}</span><span>第 {{ p.page }} / {{ totalPages }} 页</span>
                 </footer>
@@ -1419,19 +1426,23 @@ onBeforeUnmount(() => {
                   :class="{ 'novel-chapter__vol': ch.level === 1, 'dr__tts-active': ttsActiveKey === `n-${ci}-t` }"
                   :data-tts-key="`n-${ci}-t`"
                 >{{ ch.title || '正文' }}</h3>
-                <p
-                  v-for="(para, pi) in chapterParas[ci] || []"
-                  :key="pi"
-                  :class="{ 'novel-dialog': isDialog(para), 'dr__tts-active': ttsActiveKey === `n-${ci}-${pi}` }"
-                  :data-tts-key="`n-${ci}-${pi}`"
-                >
-                  <template v-if="keyword">
-                    <template v-for="(seg, j) in splitHighlight(para, keyword)" :key="j">
-                      <mark v-if="seg.hit" class="dr__mark">{{ seg.t }}</mark><template v-else>{{ seg.t }}</template>
+                <template v-for="(para, pi) in chapterParas[ci] || []" :key="pi">
+                  <figure v-if="docImageId(para)" class="dr__fig">
+                    <img class="dr__fig-img" :src="assetUrl(docImageId(para))" :alt="`插图 ${pi + 1}`" loading="lazy" decoding="async">
+                  </figure>
+                  <p
+                    v-else
+                    :class="{ 'novel-dialog': isDialog(para), 'dr__tts-active': ttsActiveKey === `n-${ci}-${pi}` }"
+                    :data-tts-key="`n-${ci}-${pi}`"
+                  >
+                    <template v-if="keyword">
+                      <template v-for="(seg, j) in splitHighlight(para, keyword)" :key="j">
+                        <mark v-if="seg.hit" class="dr__mark">{{ seg.t }}</mark><template v-else>{{ seg.t }}</template>
+                      </template>
                     </template>
-                  </template>
-                  <template v-else>{{ para }}</template>
-                </p>
+                    <template v-else>{{ para }}</template>
+                  </p>
+                </template>
               </section>
               <div v-if="novelLimit < rawChapters.length" class="dr__novel-more">
                 <LnBtn variant="tonal" @click="novelLimit = Math.min(rawChapters.length, novelLimit + 10)">继续加载章节（已显示 {{ Math.min(novelLimit, rawChapters.length) }} / {{ rawChapters.length }} 章）</LnBtn>
@@ -1446,20 +1457,24 @@ onBeforeUnmount(() => {
                 </header>
                 <h2 class="doc-paper__title">{{ p.title }}</h2>
                 <p class="doc-paper__sub">{{ p.chapter }} · 共 {{ totalPages }} 页</p>
-                <p
-                  v-for="(para, i) in p.paras"
-                  :key="i"
-                  class="doc-paper__text"
-                  :class="{ 'dr__tts-active': ttsActiveKey === `s-${p.page}-${i}` }"
-                  :data-tts-key="`s-${p.page}-${i}`"
-                >
-                  <template v-if="keyword">
-                    <template v-for="(seg, j) in splitHighlight(para, keyword)" :key="j">
-                      <mark v-if="seg.hit" class="dr__mark">{{ seg.t }}</mark><template v-else>{{ seg.t }}</template>
+                <template v-for="(para, i) in p.paras" :key="i">
+                  <figure v-if="docImageId(para)" class="dr__fig">
+                    <img class="dr__fig-img" :src="assetUrl(docImageId(para))" :alt="`插图 ${i + 1}`" loading="lazy" decoding="async">
+                  </figure>
+                  <p
+                    v-else
+                    class="doc-paper__text"
+                    :class="{ 'dr__tts-active': ttsActiveKey === `s-${p.page}-${i}` }"
+                    :data-tts-key="`s-${p.page}-${i}`"
+                  >
+                    <template v-if="keyword">
+                      <template v-for="(seg, j) in splitHighlight(para, keyword)" :key="j">
+                        <mark v-if="seg.hit" class="dr__mark">{{ seg.t }}</mark><template v-else>{{ seg.t }}</template>
+                      </template>
                     </template>
-                  </template>
-                  <template v-else>{{ para }}</template>
-                </p>
+                    <template v-else>{{ para }}</template>
+                  </p>
+                </template>
                 <footer class="doc-paper__foot">
                   <span>{{ row?.path }}</span><span>第 {{ p.page }} / {{ totalPages }} 页</span>
                 </footer>
@@ -1739,6 +1754,9 @@ onBeforeUnmount(() => {
 .doc-paper__title { margin: 0 0 6px; font-size: 1.55em; line-height: 1.3; }
 .doc-paper__sub { margin: 0 0 18px; font-size: .78em; opacity: .6; }
 .doc-paper__text { margin: 0 0 var(--dr-para-gap, 0.9em); white-space: pre-wrap; word-break: break-word; }
+.dr__fig { margin: 0 0 var(--dr-para-gap, 0.9em); display: flex; justify-content: center; }
+.dr__fig-img { max-width: 100%; max-height: 68vh; object-fit: contain; border-radius: var(--radius-md); background: var(--l-surface-high); }
+.dr__stage--paged .dr__fig-img { max-height: 52vh; }
 .doc-paper__foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 22px; padding-top: 10px; border-top: 1px solid rgb(15 23 42 / 10%); font-family: system-ui, sans-serif; font-size: var(--fs-xs); opacity: .55; overflow: hidden; }
 .doc-paper__foot span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dr__more { font-size: var(--fs-caption); color: var(--l-text-dim); padding: 4px 12px; border-radius: var(--radius-pill); background: rgb(255 255 255 / 70%); }

@@ -22,7 +22,6 @@
     <color name="ic_accent">#F5A524</color>
 
     <!-- 组件专用色(非主题化):输入框描边、固定强调色、遮罩等,来源 androidComponentColors -->
-    <color name="space_input_stroke">#4DFFFFFF</color>
     <color name="accent_blue">#6EA8FE</color>
     <color name="accent_green">#59D3A6</color>
     <color name="accent_amber">#F2C879</color>
@@ -34,17 +33,6 @@
     <color name="scrim_strong">#CC000000</color>
     <color name="on_hero">#FFFFFF</color>
     <color name="novel_on_cover">#FFFFFF</color>
-    <color name="novel_shelf_bg">#F6F2EC</color>
-    <color name="novel_shelf_card">#FFFDF9</color>
-    <color name="novel_shelf_alt">#EFE7DC</color>
-    <color name="novel_shelf_outline">#E6DBCC</color>
-    <color name="novel_shelf_text">#2A241F</color>
-    <color name="novel_shelf_dim">#8C8072</color>
-    <color name="novel_accent">#B4663F</color>
-    <color name="novel_accent_soft">#F4E3D8</color>
-    <color name="novel_gold">#C08A4E</color>
-    <color name="novel_green">#6F8F72</color>
-    <color name="novel_chip_bg">#EEE8E0</color>
     <color name="novel_cover_0a">#F6A96B</color>
     <color name="novel_cover_0b">#D9603B</color>
     <color name="novel_cover_1a">#8E7CF7</color>

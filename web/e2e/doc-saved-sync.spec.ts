@@ -1,6 +1,7 @@
 // 书签 / 书单跨设备同步门禁:
 // 1. 打开阅读器拉取远端快照(含 Web / Android 两种书签),本机新增与删除走 POST 推送;
 // 2. 小说阅读空间打开时同步远端书签与书单并刷新统计。
+import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from './fixtures'
 import { setupDataMock } from './mock/data'
 import { login } from './helpers'
@@ -240,5 +241,75 @@ test.describe('媒体文档书签 / 书单跨设备同步', () => {
     await expect(shelf.locator('.ds__hero')).toContainText('书101.txt')
     await expect(shelf.locator('.ds__hero')).toContainText('已读 37%')
     await expect(shelf).toContainText('书101.txt')
+  })
+
+  test('书架书单管理:新建 / 重命名 / 加文档 / 移出 / 导出 JSON', async ({ page }) => {
+    const { posts } = await mockSaved(page)
+    await mockDoc(page)
+    const second = {
+      libId: 'lib1',
+      path: OTHER,
+      name: '另一本.txt',
+      size: 2048,
+      modTime: 1707000000,
+      kind: 'doc',
+    }
+    await page.route(/\/api\/media\?/, (route) => {
+      const u = new URL(route.request().url())
+      if (u.searchParams.get('type') !== 'doc') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+      }
+      const offset = Number(u.searchParams.get('offset') || 0)
+      const limit = Number(u.searchParams.get('limit') || 50)
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([HIT, second].slice(offset, offset + limit)),
+      })
+    })
+    await page.goto('/#/media?type=doc')
+    await page.getByTestId('media-doc-shelf').click()
+    const shelf = page.getByTestId('doc-shelf')
+    await expect(shelf).toBeVisible()
+    await shelf.getByTestId('doc-shelf-manage').click()
+    const mgr = page.getByTestId('doc-shelf-manager')
+    await expect(mgr).toBeVisible()
+
+    // 新建书单(自动选中)
+    await mgr.getByTestId('doc-shelf-newlist').fill('我的玄幻')
+    await mgr.getByTestId('doc-shelf-create').click()
+    await expect(mgr.getByTestId('doc-shelf-pick').filter({ hasText: '我的玄幻' })).toBeVisible()
+
+    // 重命名
+    await mgr.getByTestId('doc-shelf-rename').last().click()
+    await mgr.getByTestId('doc-shelf-rename-input').fill('玄幻精选')
+    await mgr.getByTestId('doc-shelf-rename-save').click()
+    await expect(mgr.getByTestId('doc-shelf-pick').filter({ hasText: '玄幻精选' })).toBeVisible()
+
+    // 加入一本 → 书单条目出现,候选自动隐藏该书
+    await mgr.getByTestId('doc-shelf-add').filter({ hasText: '测试小说.txt' }).click()
+    await expect(mgr.locator('.ds__mgr-doc')).toContainText('测试小说.txt')
+    await expect(mgr.getByTestId('doc-shelf-add').filter({ hasText: '测试小说.txt' })).toHaveCount(0)
+    await expect
+      .poll(() => posts.flatMap((p) => p.booklists || []).some((l) => !l.deleted && l.name === '玄幻精选' && (l.items || []).some((i) => i.path === HIT.path)))
+      .toBe(true)
+
+    // 选中书单 chip → 网格只展示书单内文档;此时打开管理面板,候选仍应来自全量库
+    await shelf.locator('.ds__listchip').filter({ hasText: '玄幻精选' }).click()
+    await expect(shelf.locator('.ds__card')).toHaveCount(1)
+    await expect(mgr.getByTestId('doc-shelf-add').filter({ hasText: '另一本.txt' })).toBeVisible()
+
+    // 移出文档
+    await mgr.getByTestId('doc-shelf-remove').first().click()
+    await expect(mgr.getByTestId('doc-shelf-add').filter({ hasText: '测试小说.txt' })).toBeVisible()
+
+    // 导出 JSON 下载,内容与 Web 导入协议同形
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByTestId('doc-shelf-export-json').click()
+    const download = await downloadPromise
+    expect(download.suggestedFilename()).toMatch(/^linNasPro-doc-saved-\d{8}\.json$/)
+    const exported = JSON.parse(readFileSync(await download.path(), 'utf8')) as { booklists: Array<{ name: string }>; bookmarks: unknown[] }
+    expect(exported.booklists.some((l) => l.name === '玄幻精选')).toBe(true)
+    expect(Array.isArray(exported.bookmarks)).toBe(true)
   })
 })

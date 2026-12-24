@@ -1,5 +1,9 @@
 package com.linnaspro.app.ui.favcol
 
+import androidx.compose.runtime.mutableFloatStateOf
+
+import androidx.compose.runtime.mutableIntStateOf
+
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -129,9 +133,9 @@ private fun FavColActivity.CollectionDetailList(
     val baseBlocks = remember(nodes) { collectionBlocks(nodes) }
     var working by remember(baseBlocks) { mutableStateOf(baseBlocks) }
     var draggingOwner by remember { mutableStateOf<String?>(null) }
-    var draggingIndex by remember { mutableStateOf(-1) }
-    var dragOffsetY by remember { mutableStateOf(0f) }
-    var pointerY by remember { mutableStateOf(0f) }
+    var draggingIndex by remember { mutableIntStateOf(-1) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    var pointerY by remember { mutableFloatStateOf(0f) }
 
     fun resetDrag() {
         draggingOwner = null

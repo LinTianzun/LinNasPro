@@ -10,6 +10,7 @@ import {
   pickLatestSavedPage,
   removeDocBookmark,
   removeDocFromList,
+  renameBookList,
   syncProgressInLists,
   toggleDocBookmarkAt,
   type DocBookList,
@@ -53,6 +54,21 @@ describe('docBookLists', () => {
     expect(lists[0].items).toHaveLength(1)
     expect(lists[0].items[0].page).toBe(8)
     expect(listsContaining(lists, '/lib1/a.txt')).toHaveLength(1)
+  })
+
+  it('renames a list, rejects empty or duplicate names, and bumps updatedAt', () => {
+    const lists: DocBookList[] = [
+      { id: 'l1', name: 'A', createdAt: 1, updatedAt: 2, items: [] },
+      { id: 'l2', name: 'B', createdAt: 1, updatedAt: 2, items: [] },
+    ]
+    const next = renameBookList(lists, 'l1', '  新名字  ', 50)
+    expect(next?.[0].name).toBe('新名字')
+    expect(next?.[0].updatedAt).toBe(50)
+    expect(next?.[1].name).toBe('B')
+    expect(renameBookList(lists, 'l1', '   ', 50)).toBeNull()
+    expect(renameBookList(lists, 'l1', 'b', 50)).toBeNull()
+    expect(renameBookList(lists, 'l1', 'A', 50)).toBeNull()
+    expect(renameBookList(lists, 'missing', 'C', 50)).toBeNull()
   })
 
   it('removes doc from selected list and deletes a list', () => {

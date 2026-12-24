@@ -443,6 +443,37 @@ export function mergeRemoteSaved(
 function emitSavedChanged(): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(SAVED_CHANGED_EVENT))
 }
+/** 本机书签 / 书单被直接改写过本地存储后调用:通知订阅方刷新,并安排一次同步回推。 */
+export function notifySavedChanged(): void {
+  emitSavedChanged()
+  scheduleDocSavedSync()
+}
+
+export interface ImportSavedResult {
+  ok: boolean
+  lists: number
+  bookmarks: number
+}
+
+/**
+ * 导入书单 / 书签 JSON(导出文件或同格式备份):按现有 LWW 规则合并进本机,不整包覆盖。
+ * 不认识的字段忽略;没有任何有效条目时返回 ok=false。
+ */
+export function applyImportedSaved(raw: unknown): ImportSavedResult {
+  const remote = normalizeRemoteSaved(raw)
+  if (!remote.booklists.length && !remote.bookmarks.length) {
+    return { ok: false, lists: 0, bookmarks: 0 }
+  }
+  const local = { bookmarks: loadActiveBookmarks(), lists: loadActiveBookLists() }
+  const merged = mergeRemoteSaved(local, loadTombstones(), remote)
+  saveActiveBookmarks(merged.bookmarks)
+  saveActiveBookLists(merged.lists)
+  saveTombstones(merged.tombstones)
+  emitSavedChanged()
+  scheduleDocSavedSync()
+  return { ok: true, lists: merged.lists.length, bookmarks: merged.bookmarks.length }
+}
+
 export function onSavedChanged(cb: () => void): () => void {
   if (typeof window === 'undefined') return () => {}
   window.addEventListener(SAVED_CHANGED_EVENT, cb)

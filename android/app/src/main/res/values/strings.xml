@@ -95,8 +95,6 @@
     <string name="player_filter_status_on">已应用</string>
     <string name="player_filter_status_off">未应用</string>
     <string name="player_filter_clear">恢复原画</string>
-    <string name="player_filter_apply">应用</string>
-    <string name="player_filter_applying">应用中…</string>
     <string name="player_filter_reset">重置</string>
     <string name="player_filter_presets">预设</string>
     <string name="player_filter_adjust">调节</string>
@@ -122,7 +120,6 @@
     <string name="player_filter_preset_noir">暗黑</string>
     <string name="player_filter_preset_vintage">怀旧</string>
     <string name="player_filter_custom_label">自定义滤镜</string>
-    <string name="player_filter_empty">请先调整滤镜参数再应用</string>
     <string name="player_filter_error_invalid">滤镜参数不合法，请重置后重试</string>
     <string name="player_filter_error_generic">应用滤镜失败，请稍后重试</string>
     <string name="player_filter_low_data_hint">当前为蜂窝网络且码率较高，可在清晰度中切换省流档位</string>
@@ -314,7 +311,6 @@
     <string name="vault_root_unavailable">不可用</string>
     <string name="vault_open_store">查看</string>
     <string name="vault_hero_unlocked">已解锁 · %1$d 项</string>
-    <string name="vault_hero_hint">内容仅在本机加密保存</string>
     <string name="vault_search_hint">在保险箱内搜索</string>
     <string name="vault_search_clear">清空搜索</string>
     <string name="vault_search_count">找到 %1$d 项</string>
@@ -360,7 +356,6 @@
     <string name="vault_series_deleted">已删除系列「%1$s」</string>
     <string name="vault_series_delete_confirm">删除系列「%1$s」?保险箱里的文件不会受影响。</string>
     <string name="vault_series_added">已加入「%1$s」(%2$d 项)</string>
-    <string name="vault_series_added_partial">已加入「%1$s」%2$d 项,跳过 %3$d 项</string>
     <string name="vault_series_add_here">加入系列</string>
     <string name="vault_series_remove">从系列中移除</string>
     <string name="vault_series_removed">已从「%1$s」移除 %2$d 项</string>
@@ -538,7 +533,6 @@
     <string name="alerts_ack_all">全部已读</string>
     <string name="alerts_read_failed_body">无法获取告警列表</string>
     <string name="alerts_overview">概览</string>
-    <string name="alerts_status">告警状态</string>
     <string name="alerts_summary">共 %1$d 条 · 生效中 %2$d 条</string>
     <string name="alerts_unread_count">未读 %1$d</string>
     <string name="alerts_list">告警列表</string>
@@ -561,7 +555,6 @@
     <string name="alerts_no_unread">暂无未读告警</string>
     <string name="alerts_all_acked">已全部标记为已读</string>
     <string name="audit_title">操作日志</string>
-    <string name="audit_filter">筛选</string>
     <string name="audit_read_failed_body">无法获取操作日志</string>
     <string name="audit_empty">暂无日志记录</string>
     <string name="audit_empty_hint">服务器上的操作会显示在这里</string>
@@ -582,7 +575,6 @@
     <string name="audit_request">请求</string>
     <string name="audit_target">对象</string>
     <string name="audit_status">状态</string>
-    <string name="audit_filter_title">筛选日志</string>
     <string name="audit_filter_all">全部</string>
     <string name="audit_filter_fail">失败</string>
     <string name="audit_filter_login">登录</string>
@@ -653,7 +645,6 @@
     <string name="devices_empty_hint">有客户端访问过服务器后,会在这里留下记录</string>
     <string name="devices_this_device">(本机)</string>
     <string name="devices_blocked">已禁止</string>
-    <string name="devices_online">● 在线</string>
     <string name="devices_last_seen">最近 %1$s</string>
     <string name="devices_client">客户端</string>
     <string name="devices_first_visit">首次访问</string>
@@ -667,19 +658,16 @@
     <string name="devices_unblocked">已解除禁止</string>
     <string name="devices_block">禁止访问</string>
     <string name="devices_kick">踢下线</string>
-    <string name="devices_action_failed">操作失败:%1$s</string>
     <string name="devices_block_title">禁止该设备访问?</string>
     <string name="devices_block_body">被禁止的设备将无法再访问本服务器;可随时在此页解除。</string>
     <string name="devices_blocked_toast">已禁止</string>
     <string name="devices_kick_title">踢下线?</string>
     <string name="devices_kick_body">将注销该设备 IP 上的全部登录会话(不会影响本机当前会话)。</string>
     <string name="devices_kicked">已注销 %1$d 个会话</string>
-    <string name="devices_kick_failed">踢下线失败:%1$s</string>
     <string name="devices_clear_title">清空设备记录?</string>
     <string name="devices_clear_body">仅清除访问记录,不影响别名与禁止名单。</string>
     <string name="devices_clear_action">清空</string>
     <string name="devices_cleared">已清空</string>
-    <string name="devices_clear_failed">清空失败:%1$s</string>
     <string name="devices_unknown">未知设备</string>
     <string name="devices_unknown_short">未知</string>
     <string name="devices_platform_android">Android 手机</string>
@@ -721,9 +709,7 @@
     <string name="maint_cache_hint">转码缓存上限 MB(0-1048576)</string>
     <string name="maint_number_required">请输入数字</string>
     <string name="maint_cleanup_done">清理完成:回收站 %1$d 项,转码缓存 %2$d 项,释放 %3$s MB</string>
-    <string name="maint_cleanup_failed">清理失败:%1$s</string>
     <string name="maint_reindex_started">已开始重建索引</string>
-    <string name="maint_reindex_failed">无法重建:%1$s</string>
     <string name="storage_title">存储分析</string>
     <string name="storage_card_title">存储占用</string>
     <string name="storage_card_sub">按存储库汇总</string>
@@ -856,7 +842,6 @@
     <string name="crash_title">LinNasPro 出错了</string>
     <string name="crash_hint">请截图或复制下面的信息发给开发者</string>
     <string name="crash_copy">复制错误信息</string>
-    <string name="action_share">分享</string>
     <string name="action_detail">详情</string>
     <string name="image_gesture_hint">双指缩放 · 双击放大 · 点击屏幕切换界面</string>
     <string name="login_logo_desc">LinNasPro 图标</string>
@@ -884,12 +869,7 @@
     <string name="backup_entry_title">备份与恢复</string>
     <string name="backup_entry_sub">照片备份 · 尚未备份</string>
     <string name="backup_entry_sub_state">照片备份 · %1$s · 已备份 %2$d 张</string>
-    <string name="backup_sub">自动备份照片 / 视频</string>
-    <string name="backup_target_dir">目标目录</string>
-    <string name="backup_pick_dir">在媒体库中选择文件夹</string>
-    <string name="backup_wifi_only">仅在 WiFi 下备份</string>
     <string name="backup_save">保存设置</string>
-    <string name="backup_now">立即备份</string>
     <string name="transfer_upload_queue">上传队列</string>
     <string name="transfer_clear_done">清除已完成</string>
     <string name="transfer_no_uploads">暂无上传任务</string>
@@ -907,15 +887,11 @@
     <string name="offline_title">离线缓存</string>
     <string name="offline_empty">暂无离线缓存</string>
     <string name="transfer_downloads">下载</string>
-    <string name="transfer_download_dir">下载位置</string>
     <string name="transfer_download_dir_sub">下载保存位置</string>
     <string name="settings_title">设置</string>
     <string name="transfer_no_downloads">暂无下载任务</string>
-    <string name="settings_back">返回设置</string>
     <string name="shares_title">分享管理</string>
     <string name="shares_hint">已创建的分享链接,可复制链接、查看二维码或取消。</string>
-    <string name="media_cover_desc">封面</string>
-    <string name="server_connect">连接</string>
     <string name="transfer_save_as">另存</string>
     <string name="action_clear">清除</string>
     <string name="ft_pick_first">请先选择文件</string>
@@ -1021,8 +997,6 @@
     <string name="ft_enter_password">请输入密码</string>
     <string name="ft_wrong_password">密码不正确</string>
     <string name="ft_pick_vault_dir">选择保险箱文件夹</string>
-    <string name="ft_pick_vault_dir_sub">移入后文件会加密保存在这里</string>
-    <string name="ft_location_prefix">位置: </string>
     <string name="ft_import_here">导入到这里</string>
     <string name="ft_vault_queued">已加入保险箱导入队列(%1$d 项),后台加密中</string>
     <string name="ft_vault_move_failed">移入失败: %1$s</string>
@@ -1041,8 +1015,6 @@
     <string name="ft_disk_free">%1$s · 剩余 %2$s</string>
     <string name="ft_total_free">共剩余 %1$s</string>
     <string name="ft_remove_word">移除</string>
-    <string name="ui_downloadable">  ·  可下载</string>
-    <string name="ui_password_protected">  ·  密码保护</string>
     <string name="ui_recent">  ·  最近 </string>
     <string name="ui_remaining"> · 剩余 </string>
     <string name="ui_couldn_t_create_qr_code">(二维码生成失败,可用「复制链接」)</string>
@@ -1127,7 +1099,6 @@
     <string name="ui_send_to_space">发送到对话空间</string>
     <string name="ui_send_failed_tap_to_retry">发送失败 · 点击重试</string>
     <string name="ui_send_failed_kept_in_the">发送失败，已保留在列表，可点击重试</string>
-    <string name="ui_send_file">发送文件</string>
     <string name="ui_cancel_download">取消下载</string>
     <string name="ui_cancel_sharing">取消分享</string>
     <string name="ui_cancel_offline_cache">取消离线缓存</string>
@@ -1249,7 +1220,6 @@
     <string name="ui_try_another_keyword_message_text">换个关键词试试，可搜索消息正文与附件名。</string>
     <string name="ui_queued">排队中</string>
     <string name="ui_search_history">搜索历史…</string>
-    <string name="ui_search_messages_or_attachment_names">搜索消息或附件名…</string>
     <string name="ui_play_all">播放全部</string>
     <string name="ui_playback_error_retrying">播放出错,正在重试…</string>
     <string name="ui_playback_filter_disabled">滤镜已暂时关闭，正在恢复播放</string>
@@ -1366,7 +1336,6 @@
     <string name="ui_drive">盘</string>
     <string name="ui_direct_playback_failed_switching_to">直连播放失败,切换转码播放</string>
     <string name="ui_sleep_timer_reached_paused">睡眠定时已到，已暂停</string>
-    <string name="ui_got_it">知道了</string>
     <string name="ui_confirm_password">确认口令</string>
     <string name="ui_confirm_new_password">确认新密码</string>
     <string name="ui_disk">磁盘 </string>
@@ -1383,7 +1352,6 @@
     <string name="ui_network">网络</string>
     <string name="ui_auto">自动</string>
     <string name="ui_couldn_t_save_the_fingerprint">自动保存指纹解锁密码失败,下次进入仍需输入密码</string>
-    <string name="ui_automatically_discover_linnaspro_servers">自动发现同一 WiFi 下的 LinNasPro 服务器</string>
     <string name="ui_automatically_search_for_computers_on">自动搜索同一 WiFi 下的电脑</string>
     <string name="ui_at_least_4_characters_leave">至少 4 位;两项都留空 = 取消口令</string>
     <string name="ui_virtual_path_e_g_movie">虚拟路径(如 /movie/intro.mkv)</string>
@@ -1409,7 +1377,6 @@
     <string name="ui_the_file_read_ended_early">读取文件提前结束</string>
     <string name="ui_the_path_doesn_t_exist">路径不存在或不可读</string>
     <string name="ui_transcoding_cache_limit">转码缓存上限</string>
-    <string name="ui_type_a_message">输入消息…</string>
     <string name="ui_enter_the_address_of_the">输入电脑上 LinNasPro 服务的地址</string>
     <string name="ui_up_one_level">返回上级</string>
     <string name="ui_no_saved_sign_in_yet">还没有保存登录信息,请先用账号密码登录一次</string>
@@ -1488,7 +1455,6 @@
     <string name="home_empty_recent">还没有最近文件</string>
     <string name="home_retry">重试</string>
     <string name="home_loading_failed">首页数据加载失败</string>
-    <string name="home_soon">即将到来</string>
     <string name="home_view_all">全部</string>
     <string name="home_server_fallback">LinNasPro 服务器</string>
     <string name="home_greeting_sep">，%1$s</string>
@@ -1521,7 +1487,6 @@
     <string name="me_item_library_admin">存储库管理</string>
     <string name="me_item_storage">存储分析</string>
     <string name="me_item_maintenance">存储巡检</string>
-    <string name="me_item_tasks">后台任务</string>
     <string name="me_item_password">修改密码</string>
     <string name="me_item_sessions">活跃会话</string>
     <string name="me_item_devices">已登录设备</string>
@@ -1529,10 +1494,7 @@
     <string name="me_item_new_device">新设备提醒</string>
     <string name="prefs_saved_to">下载将保存到「%1$s」</string>
     <string name="prefs_dir_failed">无法使用该文件夹:%1$s</string>
-    <string name="me_item_theme">主题</string>
     <string name="me_item_dark">深色模式</string>
-    <string name="me_item_language">语言</string>
-    <string name="me_item_backup_prefs">相册备份设置</string>
     <string name="me_item_download_dir">下载保存位置</string>
     <string name="me_item_offline">离线缓存</string>
     <string name="me_item_version_check">检查更新</string>
@@ -1579,7 +1541,6 @@
     <string name="backup_physical_path">服务端物理路径：%1$s</string>
     <string name="backup_device_name">本机设备名称</string>
     <string name="backup_device_name_hint">显示在备份记录里的设备名，默认使用机型名称</string>
-    <string name="backup_device_name_default">默认：%1$s</string>
     <string name="backup_pick_change">选择目录</string>
     <string name="backup_pick_title">选择备份目录</string>
     <string name="backup_pick_libs">选择存储库</string>
@@ -1639,9 +1600,6 @@
     <string name="transfer_state_paused">已暂停</string>
     <string name="transfer_state_done">已完成</string>
     <string name="transfer_state_failed">失败</string>
-    <string name="transfer_pause">暂停任务</string>
-    <string name="transfer_resume">继续任务</string>
-    <string name="transfer_cancel">取消任务</string>
     <string name="transfer_cancelled">任务已取消</string>
     <string name="transfer_paused_toast">已暂停任务</string>
     <string name="transfer_resumed_toast">已恢复任务</string>
@@ -1834,8 +1792,6 @@
     <string name="files_quick_favcol_meta">收藏的媒体 / 合集列表</string>
     <string name="files_quick_vault">保险箱</string>
     <string name="files_quick_vault_meta">加密保存的私密文件与我的系列</string>
-    <string name="files_favcol_favorites">我的收藏</string>
-    <string name="files_favcol_collections">合集</string>
     <string name="me_item_connection">连接服务器</string>
     <string name="lib_patrol_row">校验巡检</string>
     <string name="lib_patrol_loading">读取中…</string>
@@ -1893,9 +1849,7 @@
     <string name="vc_log_149">1.9.47 · 媒体封面方形、图片查看器胶片条、我的账号与入口整理</string>
     <string name="vc_log_148">1.9.46 · 图片查看器与分享页按 v6 重绘、存储库管理与存储分析改版</string>
     <string name="vc_log_147">1.9.45 · 文件网格方形化、媒体网格/列表切换崩溃修复</string>
-    <string name="prefs_section_security">安全与登录</string>
     <string name="prefs_biometric_unavailable">本机未录入指纹或不可用</string>
-    <string name="prefs_sessions_sub">查看并吊销已登录设备</string>
     <string name="home_backup_others">另有 %1$d 台设备</string>
     <string name="sessions_count_hint">共 %1$d 个会话 · 点按可吊销</string>
     <string name="sessions_revoke_confirm">吊销「%1$s」在 %2$s 上的会话?</string>
@@ -2043,7 +1997,6 @@
     <string name="favcol_folder_empty">这个收藏夹还是空的</string>
     <string name="favcol_folder_empty_hint">在「我的收藏」页长按条目，选择「移入收藏夹」</string>
     <string name="favcol_folder_removed">已移出收藏夹</string>
-    <string name="favcol_all_favorites">全部 %1$d</string>
     <string name="favcol_move_to">移入收藏夹</string>
     <string name="favcol_move_done">已移入「%1$s」</string>
     <string name="favcol_remove_fav">取消收藏</string>
@@ -2091,7 +2044,6 @@
     <string name="favcol_open_in_files">在文件页打开</string>
     <string name="favcol_view_grid">切换为网格视图</string>
     <string name="favcol_view_list">切换为列表视图</string>
-    <string name="favcol_media_section">合集里的内容</string>
 
     <string name="favcol_search_hint">搜索名称</string>
     <string name="favcol_no_match">没有匹配的内容</string>
@@ -2121,7 +2073,6 @@
 
     <string name="profile_title">个人中心</string>
     <string name="profile_me_item">个人资料与头像</string>
-    <string name="profile_avatar_change">更换头像</string>
     <string name="profile_avatar_reset">恢复默认</string>
     <string name="profile_name_edit">修改显示名</string>
     <string name="profile_name_hint">显示名（1–32 个字符）</string>
@@ -2203,13 +2154,9 @@
     <string name="inbox_empty_title">还没有收集箱</string>
     <string name="inbox_empty_hint">新建一个收集箱,把链接或二维码发给访客,让他们只上传、不浏览。</string>
     <string name="inbox_load_failed">加载收集箱失败:%1$s</string>
-    <string name="inbox_target">目标目录</string>
-    <string name="inbox_expires">有效期</string>
-    <string name="inbox_received">已接收 %1$d 个</string>
     <string name="inbox_pending">待审核 %1$d 个 · %2$s</string>
     <string name="inbox_no_pending">暂无待审核文件</string>
     <string name="inbox_has_password">已设密码</string>
-    <string name="inbox_no_password">无密码</string>
     <string name="inbox_forever">永久有效</string>
     <string name="inbox_expired">已过期</string>
     <string name="inbox_expires_in">剩 %1$s</string>
@@ -2234,11 +2181,9 @@
     <string name="inbox_discard_body">丢弃选中的 %1$d 个文件?此操作不可撤销。</string>
     <string name="inbox_discarded">已丢弃 %1$d 个文件</string>
     <string name="inbox_action_failed">操作失败:%1$s</string>
-    <string name="inbox_select_none">请先选择文件</string>
     <string name="inbox_pending_title">待审核 · %1$s</string>
     <string name="inbox_create_title">新建收集箱</string>
     <string name="inbox_pick_dir">选择目标目录</string>
-    <string name="inbox_pick_dir_none">请先选择目标目录</string>
     <string name="inbox_libraries">存储库</string>
     <string name="inbox_up">上一级</string>
     <string name="inbox_field_name">名称(默认「上传收集箱」)</string>
@@ -2261,7 +2206,6 @@
     <string name="inbox_dur_hm">%1$d 小时 %2$d 分</string>
     <string name="inbox_dur_m">%1$d 分</string>
     <string name="inbox_pending_selected">已选 %1$d 项</string>
-    <string name="inbox_expires_value">有效期剩余</string>
     <string name="inbox_need_name">请填写收集箱名称</string>
     <!-- 会话列表 / 新建会话 / 会话管理 -->
     <string name="space_conversations_title">会话</string>
@@ -2292,16 +2236,13 @@
     <string name="space_conv_delete_done">已删除会话</string>
     <string name="space_conv_op_failed">操作失败：%1$s</string>
     <!-- 消息多选批量下载 / 复制图片 -->
-    <string name="space_bulk_download">下载</string>
     <string name="space_bulk_downloading">正在下载 %1$d/%2$d：%3$s</string>
-    <string name="space_bulk_summary">下载完成：成功 %1$d，失败 %2$d</string>
     <string name="space_bulk_nothing">没有可下载的附件</string>
     <string name="space_copied_image">已复制图片</string>
     <string name="space_copy_image_failed">复制图片失败，已复制链接</string>
     <!-- 新建会话分组 / 多选转发 / 批量删除 / 打包下载 -->
     <string name="space_conv_group_accounts">账号</string>
     <string name="space_bulk_forward">转发</string>
-    <string name="space_bulk_delete">删除</string>
     <string name="space_bulk_forward_title">转发到</string>
     <string name="space_bulk_forward_done">已转发</string>
     <string name="space_bulk_forward_failed">转发失败：%1$s</string>
@@ -2312,8 +2253,6 @@
     <string name="space_bulk_zip_failed">下载失败：%1$s</string>
     <string name="space_page_title">对话空间</string>
     <string name="space_action_search">搜索</string>
-    <string name="space_action_manage">管理</string>
-    <string name="space_action_refresh">刷新</string>
     <string name="space_action_copy">复制</string>
     <string name="space_selected_count">已选 %1$d 条</string>
     <string name="space_copied_one">已复制</string>
@@ -2338,7 +2277,6 @@
     <string name="space_upload_attachment">发送附件</string>
     <string name="login_welcome">欢迎,%1$s(%2$s)</string>
     <string name="login_too_many_attempts">尝试次数过多,请在 %1$d 秒后重试</string>
-    <string name="login_failed_msg">登录失败: %1$s</string>
     <string name="login_fingerprint_user">指纹登录 · %1$s</string>
     <string name="login_saved_user">使用已保存的登录信息进入 · %1$s</string>
     <string name="login_servers_found">找到 %1$d 台服务器</string>
@@ -2372,8 +2310,6 @@
     <string name="space_delete_undo">消息已删除</string>
     <string name="space_drop_dir_label">附件落盘：%1$s</string>
     <string name="space_drop_dir_title">附件落盘目录</string>
-    <string name="space_drop_dir_hint">相对数据目录 space/drop。发送的图片/文件另存一份，Windows 可见但不进 Nas 文件索引。</string>
-    <string name="space_drop_dir_field">相对目录（留空恢复默认）</string>
     <string name="space_drop_dir_saved">落盘目录已设为 %1$s</string>
     <string name="space_drop_dir_pick_hint">当前：%1$s · 在 space/drop 下选择新目录</string>
     <string name="space_drop_dir_use_current">使用此目录</string>
@@ -2399,11 +2335,9 @@
     <string name="space_action_export">导出</string>
     <string name="space_action_export_all">导出全部</string>
     <string name="space_action_unstar">取消收藏</string>
-    <string name="space_action_theme">切换主题</string>
     <string name="space_action_settings">空间设置</string>
     <string name="space_online_count">%1$d 台在线</string>
     <string name="space_member_count">%1$d 位成员</string>
-    <string name="space_chat_subtitle">%1$s · 附件自动落盘</string>
     <string name="space_search_hint">搜索正文、路径、文件名、链接...</string>
     <string name="space_search_filter_all">全部</string>
     <string name="space_search_filter_text">文本</string>
@@ -2412,16 +2346,13 @@
     <string name="space_search_filter_starred">收藏</string>
     <string name="space_search_no_result">没有匹配的消息，试试切换筛选条件</string>
     <string name="space_multi_select_all">全选</string>
-    <string name="space_multi_unselect_all">取消全选</string>
     <string name="space_multi_merge_forward">合并转发</string>
     <string name="space_multi_archive">归档</string>
     <string name="space_composer_sensitive">疑似敏感凭据，勿明文发送</string>
-    <string name="space_composer_to_vault">转入保险箱</string>
     <string name="space_composer_hint_proto">输入消息，支持 @提及、/命令</string>
     <string name="space_composer_burn">阅后即焚</string>
     <string name="space_composer_burn_on">阅后即焚已开启</string>
     <string name="space_composer_burn_off">阅后即焚已关闭</string>
-    <string name="space_composer_sensitive_moved">已转入隐私保险箱，明文未发送</string>
     <string name="space_status_sending">发送中</string>
     <string name="space_status_saved">已落盘</string>
     <string name="space_status_synced">已同步</string>
@@ -2437,11 +2368,9 @@
     <string name="space_more_system_hide">折叠系统消息</string>
     <string name="space_more_system_show">显示系统消息</string>
     <string name="space_more_stars_archives">收藏与归档</string>
-    <string name="space_more_merge_forward">合并转发（即将上线）</string>
     <string name="space_members_title">成员与在线设备</string>
     <string name="space_members_online">在线</string>
     <string name="space_members_offline">离线</string>
-    <string name="space_members_current">当前设备</string>
     <string name="space_members_empty">暂无成员信息</string>
     <string name="space_members_section">会话成员</string>
     <string name="space_devices_section">在线互通设备</string>
@@ -2460,14 +2389,11 @@
     <string name="space_clear_messages_done">已清空 %1$d 条消息</string>
     <string name="space_history_export_done">已导出聊天记录到 %1$s</string>
     <string name="space_selected_export_done">已导出 %1$d 条消息到 %2$s</string>
-    <string name="space_mention_hint">提及成员</string>
     <string name="space_slash_status" formatted="false">NAS 状态：CPU 18% · 内存 42% · 存储 56%</string>
     <string name="space_slash_backup">增量备份：%1$s → 备份库</string>
     <string name="space_slash_share">分享链接：https://nas.local/s/chat-%1$s</string>
-    <string name="space_unsupported_message">该消息类型暂不支持此操作</string>
     <string name="space_archive_title">归档合集 %1$d 条</string>
     <string name="space_export_stars_header">收藏消息</string>
-    <string name="space_export_archives_header">归档记录</string>
     <string name="space_history_export_name">%1$s_聊天记录.md</string>
     <string name="space_count_messages">%1$d 条消息</string>
     <string name="space_count_items">%1$d 条</string>
@@ -2604,26 +2530,22 @@
     <string name="doc_page_of">第 %1$d / %2$d 页</string>
     <string name="doc_bookmark">书签</string>
     <string name="doc_bookmarked">已加书签</string>
-    <string name="doc_loading">正在读取文档…</string>
     <string name="doc_error">文档读取失败</string>
     <string name="doc_too_large">文档过大，手机内存不足，可下载后在本地阅读</string>
     <string name="doc_retry">重试</string>
     <string name="doc_unsupported">此格式暂不支持在线提取正文</string>
     <string name="doc_unsupported_hint">可在文件页下载或本地打开查看</string>
     <string name="doc_empty">文档为空</string>
-    <string name="doc_words">约 %1$d 字</string>
     <string name="doc_siblings">同批文档</string>
     <string name="doc_matches">找到 %1$d 处</string>
     <string name="doc_no_matches">未找到匹配内容</string>
     <string name="doc_next_match">下一处</string>
     <string name="doc_pages">%1$d 页</string>
     <string name="doc_progress">阅读进度 %1$d%%</string>
-    <string name="doc_in_directory">同目录</string>
     <string name="doc_shelf">书单</string>
     <string name="doc_add_shelf">加入书单</string>
     <string name="doc_in_shelf">已在书单</string>
     <string name="doc_bookmarks">书签</string>
-    <string name="doc_empty_shelf">书单还是空的，点顶部的书单图标即可加入当前文档。</string>
     <string name="doc_empty_bookmarks">还没有书签，阅读时点星标可记录当前页。</string>
     <string name="doc_single_page">单页</string>
     <string name="doc_double_page">双页</string>
@@ -2698,7 +2620,6 @@
     <string name="inbox_seg_manual_pause">人工审核·暂停</string>
     <string name="inbox_seg_auto">自动归档·正常</string>
     <string name="inbox_seg_auto_pause">自动归档·暂停</string>
-    <string name="inbox_save">保存</string>
     <string name="inbox_updated">已保存收集箱</string>
     <string name="inbox_pw_cleared">已清除访问密码</string>
     <string name="inbox_bad_target">请填写以 / 开头的目标目录</string>
@@ -2763,7 +2684,6 @@
     <string name="audit_sort_latest">最新优先</string>
     <string name="audit_sort_earliest">最早优先</string>
     <string name="audit_filter_clear">清除筛选</string>
-    <string name="audit_total_count">共 %1$d 条</string>
     <string name="audit_export">导出 CSV</string>
     <string name="audit_export_failed">导出操作日志失败</string>
     <string name="share_act_edit">编辑分享</string>
@@ -2800,7 +2720,6 @@
     <string name="alerts_filter_all">全部</string>
     <string name="alerts_no_match">当前筛选下没有告警</string>
     <string name="alerts_no_match_hint">切换上方筛选查看其它状态的告警</string>
-    <string name="alerts_detail_mark_read">已标记为已读</string>
     <string-array name="search_hot_words">
         <item>照片</item>
         <item>文档</item>
@@ -2819,17 +2738,12 @@
     <string name="novel_sort_recent">最近阅读</string>
     <string name="novel_sort_added">最近添加</string>
     <string name="novel_sort_name">按书名</string>
-    <string name="novel_stat_week">本周阅读</string>
     <string name="novel_stat_today">今日已读</string>
     <string name="novel_stat_streak_label">阅读打卡</string>
     <string name="novel_stat_bookmarks_label">已加书签</string>
     <string name="novel_stat_books">%1$d 本</string>
-    <string name="novel_stat_words">累计阅读</string>
-    <string name="novel_stat_streak">连续打卡</string>
     <string name="novel_stat_minutes">%1$d 分钟</string>
     <string name="novel_stat_hours">%1$d.%2$d 小时</string>
-    <string name="novel_stat_words_wan">%1$s 万字</string>
-    <string name="novel_stat_words_raw">%1$d 字</string>
     <string name="novel_stat_days">%1$d 天</string>
     <string name="novel_continue_label">继续阅读 · LAST READ</string>
     <string name="novel_continue_no_progress">尚未开始 · 点击开始阅读</string>
@@ -2869,9 +2783,7 @@
     <string name="novel_action_reset">重置阅读进度</string>
     <string name="novel_action_reset_done">已重置阅读进度</string>
     <string name="novel_action_removed_shelf">已移出书架</string>
-    <string name="novel_action_restore_shelf">加入书架</string>
     <string name="novel_filter_all">全部</string>
-    <string name="novel_filter_reading">在读</string>
     <string name="novel_filter_recent">最近阅读</string>
     <string name="novel_filter_bookmarked">我的书签</string>
     <string name="novel_filter_finished">已完结</string>
@@ -2879,7 +2791,6 @@
     <string name="novel_empty_title">没有匹配的书籍</string>
     <string name="novel_empty_hint">试试换个关键词或筛选条件，也可以从文档页进入阅读</string>
     <string name="novel_empty_shelf_title">书架还是空的</string>
-    <string name="novel_empty_shelf_hint">上传 TXT / EPUB 等文档后会自动出现在这里</string>
     <string name="novel_loading">正在加载书架…</string>
     <string name="novel_load_error">书架加载失败</string>
     <string name="novel_retry">重试</string>
@@ -2889,9 +2800,28 @@
     <string name="novel_continue_read">继续读</string>
     <string name="novel_book_action">书籍操作</string>
     <string name="novel_import">导入文档</string>
+    <string name="novel_export">导出书单与书签</string>
+    <string name="novel_export_done">已生成书单与书签导出文件</string>
+    <string name="novel_export_failed">导出失败，请重试</string>
+    <string name="doc_export_md_title">LinNasPro 书单与书签导出</string>
+    <string name="doc_export_md_summary">导出时间：%1$s · %2$d 个书单 · %3$d 个书签</string>
+    <string name="doc_export_md_list_heading">书单</string>
+    <string name="doc_export_md_list_empty">暂无书单</string>
+    <string name="doc_export_md_list_title">### %1$d. %2$s（%3$d 本）</string>
+    <string name="doc_export_md_list_items_empty">书单内暂无文档</string>
+    <string name="doc_export_md_path">- 路径：`%1$s`</string>
+    <string name="doc_export_md_progress">- 进度：%1$s · 大小：%2$s</string>
+    <string name="doc_export_md_bookmark_heading">书签</string>
+    <string name="doc_export_md_bookmark_empty">暂无书签</string>
+    <string name="doc_export_md_doc_heading">### 《%1$s》</string>
+    <string name="doc_export_md_bookmark_path">&gt; 路径：`%1$s`</string>
+    <string name="doc_export_md_read_done">已读完</string>
+    <string name="doc_export_md_read_pct_page">已读 %1$d%% · 第 %2$d 页</string>
+    <string name="doc_export_md_read_pct">已读 %1$d%%</string>
+    <string name="doc_export_md_page_only">第 %1$d 页</string>
+    <string name="doc_export_md_not_started">未开始</string>
+    <string name="doc_export_md_bookmark">书签</string>
     <string name="novel_cover_tag">NOVEL</string>
-    <string name="novel_book_meta_fallback">%1$s · %2$s</string>
-    <string name="novel_book_meta_reading">已读 %1$d%%</string>
     <string name="novel_back">返回</string>
     <string name="novel_toggle_layout">切换网格或列表</string>
     <string name="novel_import_hint">把 TXT / EPUB 等文档放到 NAS 的文档目录后，点击刷新即可自动出现在书架。</string>
@@ -2902,12 +2832,9 @@
     <string name="novel_action_remove_shelf">移出书架</string>
     <string name="novel_sort_title">排序方式</string>
     <string name="novel_book_size">%1$s · %2$s</string>
-    <string name="novel_continue_pct">已读 %1$d%%</string>
     <string name="novel_booklist_default_icon">书</string>
 
     <!-- 小说阅读器 -->
-    <string name="novel_reader_resume_other">在其他设备上续读</string>
-    <string name="novel_reader_sync_unavailable">阅读进度会自动同步到同一账号的 Web 与 Android 设备，离线时先保存在本机</string>
     <string name="novel_reader_sync_desc">阅读进度会自动同步到同一账号的 Web 与 Android 设备，离线时先保存在本机</string>
     <string name="novel_double_page_desc">横排翻页时每屏并排显示两页，适合平板或横屏</string>
     <string name="novel_prev_chapter">上一章 · %1$s</string>
@@ -2916,10 +2843,6 @@
     <string name="novel_reader_loading">正在读取文档…</string>
     <string name="novel_reader_unsupported">此格式暂不支持在线提取正文</string>
     <string name="novel_reader_empty">文档为空</string>
-    <string name="novel_reader_prev_chapter">上一章</string>
-    <string name="novel_reader_next_chapter">下一章</string>
-    <string name="novel_reader_chapter_of">第 %1$d / %2$d 章</string>
-    <string name="novel_reader_page_of">第 %1$d / %2$d 页</string>
     <string name="novel_reader_prev">上一页</string>
     <string name="novel_reader_next">下一页</string>
     <string name="novel_dock_toc">目录</string>
@@ -2938,8 +2861,6 @@
     <string name="novel_bookmark_added">已添加书签</string>
     <string name="novel_bookmark_removed">已移除书签</string>
     <string name="novel_bookmark_exists">该位置已有书签</string>
-    <string name="novel_tts_voice_label">朗读段落</string>
-    <string name="novel_search_scope">查找范围</string>
     <string name="novel_value_pt">%1$d pt</string>
     <string name="novel_value_px">%1$d px</string>
     <string name="novel_save_current_position">保存当前位置</string>
@@ -3025,7 +2946,6 @@
     <string name="novel_audio_zh_voice">中文</string>
     <string name="novel_audio_auto_voice">跟随系统</string>
     <string name="novel_warning_count">目录解析有 %1$d 条提示</string>
-    <string name="novel_toc_volume">卷</string>
     <string name="novel_next_chapter">下一章 · %1$s</string>
     <string name="novel_book_end">已读完全书</string>
     <string name="novel_theme_selected">使用中</string>

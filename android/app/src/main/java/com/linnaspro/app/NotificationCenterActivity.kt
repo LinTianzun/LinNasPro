@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import androidx.compose.runtime.mutableIntStateOf
+
 import android.content.Intent
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.getValue
@@ -25,7 +27,7 @@ import kotlinx.coroutines.withContext
 class NotificationCenterActivity : ScreenScaffold() {
 
     private var items by mutableStateOf<List<NotifyItem>>(emptyList())
-    private var unread by mutableStateOf(0)
+    private var unread by mutableIntStateOf(0)
     private var loading by mutableStateOf(true)
     private var error by mutableStateOf<String?>(null)
     private var filter by mutableStateOf(NotifyFilter.All)

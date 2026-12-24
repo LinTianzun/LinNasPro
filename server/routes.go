@@ -134,6 +134,8 @@ var apiRoutes = []apiRoute{
 	{http.MethodGet, "/api/media", accessUser, (*Server).handleMedia},
 	{http.MethodGet, "/api/media/stats", accessUser, (*Server).handleMediaStats},
 	{http.MethodGet, "/api/media/doc", accessUser, (*Server).handleDocRead},
+	// EPUB 内嵌图片(assetID 由 OPF manifest 派生,不拼接文件路径;仅登录角色可读)。
+	{http.MethodGet, "/api/media/doc/asset", accessUser, (*Server).handleDocAsset},
 	// 文档 / 小说阅读进度跨设备同步(按账号隔离,last-write-wins by at)。
 	{http.MethodGet, "/api/doc/progress", accessUser, (*Server).handleDocProgressGet},
 	{http.MethodPost, "/api/doc/progress", accessUser, (*Server).handleDocProgressSet},

@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.inbox
 
+import androidx.compose.runtime.mutableLongStateOf
+
 import android.content.res.Resources
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -185,7 +187,7 @@ internal class InboxUiState {
 
     /** 原始收集箱列表与当前时间,用于统一收件与审核面板。 */
     var items by mutableStateOf<List<InboxItem>>(emptyList())
-    var nowSec by mutableStateOf(0L)
+    var nowSec by mutableLongStateOf(0L)
     var reviewQuery by mutableStateOf("")
     var reviewStatus by mutableStateOf<InboxReviewStatus?>(null)
     var filterInboxId by mutableStateOf("")

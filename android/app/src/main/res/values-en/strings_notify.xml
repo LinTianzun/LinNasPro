@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Notification center -->
     <string name="notify_center_title">Notifications</string>
     <string name="notify_filter_all">All</string>
@@ -8,7 +8,7 @@
     <string name="notify_filter_index">Index</string>
     <string name="notify_filter_backup">Backup</string>
     <string name="notify_filter_upload">Upload</string>
-    <string name="notify_summary">%1$d total · %2$d unread</string>
+    <string name="notify_summary" tools:ignore="PluralsCandidate">%1$d total · %2$d unread</string>
     <string name="notify_empty">No notifications</string>
     <string name="notify_empty_hint">Disk, index, backup and upload activity will appear here</string>
     <string name="notify_empty_filter">No notifications in this filter</string>
@@ -25,7 +25,5 @@
 
     <!-- Me entries -->
     <string name="me_item_notify">Notifications</string>
-    <string name="me_item_notify_sub">Disk · Index · Backup · Upload</string>
     <string name="me_item_guide">Setup guide</string>
-    <string name="me_item_guide_sub">Replay the onboarding guide</string>
 </resources>

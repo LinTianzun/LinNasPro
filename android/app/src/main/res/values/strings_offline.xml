@@ -4,7 +4,6 @@
     <string name="offline_banner_offline">当前离线，正在显示缓存内容；恢复后自动刷新</string>
     <string name="offline_banner_offline_cached">当前离线，正在显示缓存内容（数据来自%1$s）；恢复后自动刷新</string>
     <string name="offline_banner_degraded">连接不稳定，部分内容可能不是最新；恢复后会自动刷新</string>
-    <string name="offline_cache_served">数据来自%1$s</string>
     <string name="offline_just_now">刚刚</string>
     <string name="offline_age_minutes">%1$d 分钟前</string>
     <string name="offline_age_hours">%1$d 小时前</string>

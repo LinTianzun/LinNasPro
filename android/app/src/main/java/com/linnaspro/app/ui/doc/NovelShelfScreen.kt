@@ -1,6 +1,8 @@
 package com.linnaspro.app.ui.doc
 
 import androidx.activity.compose.BackHandler
+import android.content.Intent
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,6 +79,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.linnaspro.app.Entry
+import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.Haptics
 import com.linnaspro.app.R
 import com.linnaspro.app.Snack
@@ -85,6 +88,9 @@ import com.linnaspro.app.compose.linPressScale
 import com.linnaspro.app.compose.rememberPressSource
 import com.linnaspro.app.share.ShareIntake
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.max
 
 /** 书架页的所有弹层(同一时间只开一个)。 */
@@ -143,6 +149,36 @@ fun NovelShelfScreen(
 
     fun toast(msg: String) {
         Snack.show(ctx, msg)
+    }
+
+    /** 导出书单 + 书签:生成 JSON(Web 可直接导入)与 Markdown 两份文件,经系统分享保存 / 发送。 */
+    fun exportSaved() {
+        val now = System.currentTimeMillis()
+        val json = DocSavedExport.exportJson(booklists, bookmarks, now)
+        val md = DocSavedExport.exportMarkdown(booklists, bookmarks, DocSavedExport.labels(ctx), now)
+        val tag = DocSavedExport.dateTag(now)
+        scope.launch {
+            try {
+                val (jsonFile, mdFile) = withContext(Dispatchers.IO) {
+                    val dir = java.io.File(ctx.cacheDir, "share").apply { mkdirs() }
+                    java.io.File(dir, "linNasPro-doc-saved-$tag.json").apply { writeText(json, Charsets.UTF_8) } to
+                        java.io.File(dir, "linNasPro-booklists-$tag.md").apply { writeText(md, Charsets.UTF_8) }
+                }
+                val pkg = ctx.packageName
+                val jsonUri = FileProvider.getUriForFile(ctx, "$pkg.fileprovider", jsonFile)
+                val mdUri = FileProvider.getUriForFile(ctx, "$pkg.fileprovider", mdFile)
+                val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "*/*"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(jsonUri, mdUri))
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                ctx.startActivity(Intent.createChooser(send, ctx.getString(R.string.novel_export)))
+                toast(ctx.getString(R.string.novel_export_done))
+            } catch (e: Exception) {
+                ErrorText.logError(e)
+                toast(ctx.getString(R.string.novel_export_failed))
+            }
+        }
     }
 
     fun saveFlags(next: NovelShelfFlags) {
@@ -293,6 +329,15 @@ fun NovelShelfScreen(
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
+                NovelCircleButton(
+                    iconRes = R.drawable.ic_download,
+                    contentDescription = stringResource(R.string.novel_export),
+                    onClick = { exportSaved() },
+                    container = colors.card,
+                    tint = colors.text,
+                    borderColor = colors.outline,
+                )
+                Spacer(Modifier.width(8.dp))
                 NovelCircleButton(
                     iconRes = if (flags.view == "grid") R.drawable.ic_list else R.drawable.ic_grid,
                     contentDescription = stringResource(R.string.novel_toggle_layout),

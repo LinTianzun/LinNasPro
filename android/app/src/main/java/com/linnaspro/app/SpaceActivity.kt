@@ -5,6 +5,12 @@
 
 package com.linnaspro.app
 
+import androidx.compose.runtime.mutableLongStateOf
+
+import androidx.compose.runtime.mutableFloatStateOf
+
+import androidx.compose.runtime.mutableIntStateOf
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -84,7 +90,7 @@ class SpaceActivity : AppCompatActivity() {
 
     // ---- 聊天页交互态 ----
     internal var searchFilter by mutableStateOf(SpaceSearchFilter.ALL)
-    internal var currentMatchIndex by mutableStateOf(0)
+    internal var currentMatchIndex by mutableIntStateOf(0)
     internal var burnMode by mutableStateOf(false)
     internal var showSystemMessages by mutableStateOf(true)
     /** 发送中的本地气泡文案;成功/失败后清空,列表据此展示「发送中」。 */
@@ -126,7 +132,7 @@ class SpaceActivity : AppCompatActivity() {
 
     // ---- 上传进度(空名 = 隐藏;uploadLabel 非空时优先显示,用于批量下载) ----
     internal var uploadName by mutableStateOf("")
-    internal var uploadRatio by mutableStateOf(0f)
+    internal var uploadRatio by mutableFloatStateOf(0f)
     internal var uploadLabel by mutableStateOf("")
 
     // ---- 文件聚合面板 ----
@@ -135,7 +141,7 @@ class SpaceActivity : AppCompatActivity() {
     /** 消息列表滚动状态:revealMessage / 自动滚底都经它驱动。 */
     internal val listState = LazyListState()
     /** 从收藏/搜索结果待定位的消息 seq:由消息列表在真实行集合上消费,避免与自动滚底竞态。 */
-    internal var pendingRevealSeq by mutableStateOf(0L)
+    internal var pendingRevealSeq by mutableLongStateOf(0L)
 
     /** 发送失败待重试:复用同一 clientId,服务端按 clientId 幂等。 */
     internal class PendingSend(

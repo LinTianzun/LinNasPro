@@ -197,9 +197,11 @@ class LinNasComposeThemeTest {
 
     @Test
     fun `colorsXml组件专用色仍在`() {
-        // 原先手写进 colors.xml 的 space_input_stroke 已归口到 tokens.json 的 androidComponentColors;
-        // drawable/bg_space_input.xml 与 SpaceActivity 都引用它,缺了会编译失败,这里提前给出可读错误。
-        assertTrue("colors.xml 缺少 space_input_stroke", readColorsXml().containsKey("space_input_stroke"))
+        // 组件专用色(非主题化)由 tokens.json 的 androidComponentColors 生成;space_input_stroke 与
+        // bg_space_input.xml 已随 lint 清理一并删除,这里改守仍在使用的遮罩与小说封面组件色。
+        val xml = readColorsXml()
+        assertTrue("colors.xml 缺少 scrim", xml.containsKey("scrim"))
+        assertTrue("colors.xml 缺少 novel_on_cover", xml.containsKey("novel_on_cover"))
     }
 
     @Test

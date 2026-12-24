@@ -1,4 +1,6 @@
 package com.linnaspro.app.ui.settings
+
+import androidx.compose.runtime.mutableIntStateOf
 import com.linnaspro.app.compose.LinNasType
 
 import androidx.compose.foundation.background
@@ -78,10 +80,10 @@ class SettingsUiState {
 
 /** 服务端传输策略的可编辑副本(Compose 状态)。 */
 class ServerTransferState {
-    var maxUploads by mutableStateOf(3)
-    var maxDownloads by mutableStateOf(3)
-    var uploadLimitKBps by mutableStateOf(0)
-    var downloadLimitKBps by mutableStateOf(0)
+    var maxUploads by mutableIntStateOf(3)
+    var maxDownloads by mutableIntStateOf(3)
+    var uploadLimitKBps by mutableIntStateOf(0)
+    var downloadLimitKBps by mutableIntStateOf(0)
     var throttleDuringPlayback by mutableStateOf(true)
 
     fun toValues() = SettingsLogic.ServerTransferValues(

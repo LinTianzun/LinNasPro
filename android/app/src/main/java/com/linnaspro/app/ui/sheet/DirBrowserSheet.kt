@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.sheet
 
+import androidx.compose.runtime.mutableIntStateOf
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -127,7 +129,7 @@ fun DirBrowserSheet(state: DirBrowserState, onDismiss: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val picked = remember { mutableStateListOf<String>() }
     val scope = rememberCoroutineScope()
-    var reload by remember { mutableStateOf(0) }
+    var reload by remember { mutableIntStateOf(0) }
     var newName by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
 

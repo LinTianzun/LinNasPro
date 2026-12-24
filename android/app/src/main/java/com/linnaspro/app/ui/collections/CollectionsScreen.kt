@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.collections
 
+import androidx.compose.runtime.mutableIntStateOf
+
 import android.widget.ImageView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -251,7 +253,7 @@ fun CollectionDetailScreen(
     val haptic = LocalHapticFeedback.current
     var working by remember(media) { mutableStateOf(media) }
     var draggingKey by remember { mutableStateOf<String?>(null) }
-    var draggingIndex by remember { mutableStateOf(-1) }
+    var draggingIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var pointer by remember { mutableStateOf(Offset.Zero) }
     fun keyOf(e: Entry): String = e.vpath ?: e.name

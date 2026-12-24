@@ -92,7 +92,9 @@ func (s *Server) handleDocRead(w http.ResponseWriter, r *http.Request) {
 	resp.ModTime = info.ModTime().Unix()
 
 	if ext == "epub" {
-		chapters, rerr := extractEPUBChapters(abs)
+		// assets=1 时把内嵌图片替换成占位标记(Web 阅读器使用);老客户端不带该参数,行为不变。
+		withImages := r.URL.Query().Get("assets") == "1"
+		chapters, rerr := extractEPUBChapters(abs, withImages)
 		if rerr != nil {
 			resp.Reason = "read-error: " + rerr.Error()
 			writeJSON(w, 200, resp)
@@ -352,7 +354,9 @@ type epubItem struct {
 
 // extractEPUBChapters 读取 EPUB:解析 container.xml -> OPF -> spine 顺序,
 // 每个 spine 文档作为一章,去除 HTML 标签后保留段落换行。
-func extractEPUBChapters(abs string) ([]docChapter, error) {
+// withImages 为 true 时把内嵌位图替换成 [[img:<assetID>]] 占位段落(见 doc_epub_images.go)。
+func extractEPUBChapters(abs string, withImages ...bool) ([]docChapter, error) {
+	wantImages := len(withImages) > 0 && withImages[0]
 	zr, err := zip.OpenReader(abs)
 	if err != nil {
 		return nil, err
@@ -492,6 +496,12 @@ func extractEPUBChapters(abs string) ([]docChapter, error) {
 			parseEPUBNav(raw, tocBase, toc)
 		}
 	}
+	var imageByPath map[string]string
+	var usedImages map[string]bool
+	if wantImages {
+		imageByPath = epubImageByPath(manifest, baseDir)
+		usedImages = map[string]bool{}
+	}
 	var out []docChapter
 	for i, id := range pick {
 		it, ok := manifest[id]
@@ -507,7 +517,12 @@ func extractEPUBChapters(abs string) ([]docChapter, error) {
 		if err != nil {
 			continue
 		}
-		text, htmlTitle := htmlToChaptersText(string(raw))
+		var text, htmlTitle string
+		if wantImages && len(imageByPath) > 0 {
+			text, htmlTitle = htmlToChaptersTextWithImages(string(raw), normEPUBPath(full), imageByPath, usedImages)
+		} else {
+			text, htmlTitle = htmlToChaptersText(string(raw))
+		}
 		if strings.TrimSpace(text) == "" {
 			continue
 		}

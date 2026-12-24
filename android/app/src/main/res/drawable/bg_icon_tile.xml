@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- v1.9.32 行内图标砖（圆角浅底，用于传输页备份入口等）。 -->
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <corners android:radius="10dp" />
-    <solid android:color="?attr/lSurfaceHigh" />
-</shape>

@@ -1,5 +1,5 @@
 // 媒体库 / 搜索 / 播放进度 / 字幕接口(与 server/api_index.go、content.go、playback.go、subtitle.go 契约对应)。
-import { api } from '../client'
+import { api, streamUrl } from '../client'
 
 export interface IndexHit {
   libId: string
@@ -70,8 +70,14 @@ export interface DocRead {
   words: number
 }
 
-export function mediaDoc(vpath: string): Promise<DocRead> {
-  return api(`/api/media/doc?vpath=${encodeURIComponent(vpath)}`)
+export function mediaDoc(vpath: string, opts?: { assets?: boolean }): Promise<DocRead> {
+  const suffix = opts?.assets ? '&assets=1' : ''
+  return api(`/api/media/doc?vpath=${encodeURIComponent(vpath)}${suffix}`)
+}
+
+/** EPUB 内嵌图片地址(<img src> 直链,鉴权走 HttpOnly 媒体 Cookie)。 */
+export function docAssetUrl(vpath: string, id: string): string {
+  return streamUrl(`/api/media/doc/asset?vpath=${encodeURIComponent(vpath)}&id=${encodeURIComponent(id)}`)
 }
 
 /** 文档 / 小说阅读进度(跨设备同步,按账号隔离,at 为客户端毫秒时间戳)。 */

@@ -229,4 +229,59 @@ test.describe('媒体库文档阅读器', () => {
     await expect(bar).toHaveCount(0)
     await expect(page.locator('.dr__tts-active')).toHaveCount(0)
   })
+
+  test('EPUB 内嵌图片按资源接口渲染,图注不进入正文段落', async ({ page }) => {
+    const PNG =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+9pL0AAAAASUVORK5CYII='
+    const docRequests: string[] = []
+    const assetRequests: string[] = []
+    await page.route(/\/api\/media\?/, (route) => {
+      const u = new URL(route.request().url())
+      const t = u.searchParams.get('type')
+      const body = t === 'doc' ? [HIT] : []
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+    })
+    await page.route('**/api/media/doc*', (route) => {
+      if (route.request().url().includes('/api/media/doc/asset')) return route.fallback()
+      docRequests.push(route.request().url())
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          name: '插图.epub',
+          supported: true,
+          format: 'epub',
+          size: 8192,
+          modTime: HIT.modTime,
+          words: 120,
+          text: '',
+          chapters: [
+            {
+              title: '第一章 卷首插图',
+              level: 2,
+              text: '开场白段落。\n[[img:pic1-abc123]]\n插图后的段落。',
+            },
+          ],
+        }),
+      })
+    })
+    // 在通用文档路由之后注册,优先命中资源接口
+    await page.route('**/api/media/doc/asset*', (route) => {
+      assetRequests.push(route.request().url())
+      return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(PNG, 'base64') })
+    })
+    await page.goto('/#/media?type=doc')
+    await page.getByTestId('media-card').first().click()
+    await expect(page.getByTestId('media-doc-reader')).toBeVisible()
+    const fig = page.locator('.dr__fig img')
+    await expect(fig).toBeVisible()
+    await expect.poll(() => fig.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+    const src = await fig.getAttribute('src')
+    expect(src).toContain('/api/media/doc/asset')
+    expect(src).toContain('id=pic1-abc123')
+    expect(docRequests.some((u) => u.includes('assets=1'))).toBe(true)
+    expect(assetRequests.length).toBeGreaterThan(0)
+    // 占位标记不会被当成正文渲染出来
+    await expect(page.getByTestId('doc-stage')).not.toContainText('[[img:')
+  })
 })

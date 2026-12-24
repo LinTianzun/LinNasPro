@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.doc
 
+import androidx.compose.runtime.mutableIntStateOf
+
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -24,7 +26,7 @@ class NovelTtsEngine(context: Context) {
     var speaking by mutableStateOf(false)
         private set
     /** 当前朗读到段内的字符偏移(绝对位置,已包含起始偏移),用于 ±15 秒精确跳转。 */
-    var charOffset by mutableStateOf(0)
+    var charOffset by mutableIntStateOf(0)
         private set
     var onDone: (() -> Unit)? = null
     var onError: (() -> Unit)? = null

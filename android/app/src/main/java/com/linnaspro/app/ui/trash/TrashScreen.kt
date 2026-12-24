@@ -1,4 +1,6 @@
 package com.linnaspro.app.ui.trash
+
+import androidx.compose.runtime.mutableIntStateOf
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LinNasAccents
 
@@ -99,7 +101,7 @@ class TrashUiState {
     /** 只列出回收站里实际有内容的库(避免选了某库后下拉塌成只剩一项)。 */
     var libOptions by mutableStateOf<List<TrashLibOption>>(emptyList())
     /** 筛选前总条目数,用于「已删除 · 可见 / 总数」。 */
-    var totalCount by mutableStateOf(0)
+    var totalCount by mutableIntStateOf(0)
     /** 原始回收站为空(未筛选时没有任何条目)。 */
     var empty by mutableStateOf(false)
     /** 原始有内容但被筛选条件排除干净。 */

@@ -1,5 +1,7 @@
 package com.linnaspro.app.ui.version
 
+import androidx.compose.runtime.mutableLongStateOf
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,7 +55,7 @@ internal data class ServerVer(
 internal class VersionUiState {
     var phase by mutableStateOf(VersionPhase.IDLE)
     var localLine by mutableStateOf("")
-    var localCode by mutableStateOf(0L)
+    var localCode by mutableLongStateOf(0L)
     var serverLine by mutableStateOf("")
     var statusLine by mutableStateOf("")
     var progress by mutableStateOf<Float?>(null)

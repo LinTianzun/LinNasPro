@@ -1,4 +1,6 @@
 package com.linnaspro.app.ui.player
+
+import androidx.compose.runtime.mutableIntStateOf
 import com.linnaspro.app.compose.LinNasType
 import com.linnaspro.app.compose.LocalLinNasColors
 import com.linnaspro.app.player.FilterKind
@@ -179,19 +181,19 @@ class PlayerUiState {
     var seekStepSec by mutableStateOf(10)
 
     /** 播放设置:手势灵敏度档位(0 低 / 1 中 / 2 高)。 */
-    var gestureSens by mutableStateOf(1)
+    var gestureSens by mutableIntStateOf(1)
 
     /** 播放设置:字幕字号档位(0 小 / 1 中 / 2 大)。 */
-    var subtitleScale by mutableStateOf(1)
+    var subtitleScale by mutableIntStateOf(1)
 
     /** 播放设置:字幕背景档位(0 无底 / 1 半透明 / 2 实底)。 */
-    var subtitleBg by mutableStateOf(1)
+    var subtitleBg by mutableIntStateOf(1)
 
     /** 播放设置:亮度手势灵敏度档位(0 低 / 1 中 / 2 高),与音量分开。 */
-    var brightSens by mutableStateOf(1)
+    var brightSens by mutableIntStateOf(1)
 
     /** 播放设置:长按临时倍速档位(0 1.5x / 1 2x / 2 3x / 3 4x)。 */
-    var longPressIdx by mutableStateOf(1)
+    var longPressIdx by mutableIntStateOf(1)
 }
 
 /**

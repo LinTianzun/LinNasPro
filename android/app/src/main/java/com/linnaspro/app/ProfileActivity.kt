@@ -1,5 +1,7 @@
 package com.linnaspro.app
 
+import androidx.compose.runtime.mutableFloatStateOf
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -94,7 +96,7 @@ class ProfileActivity : ScreenScaffold() {
     private val loadError = mutableStateOf<String?>(null)
     private val pickerOpen = mutableStateOf(false)
     private val cropSource = mutableStateOf<Bitmap?>(null)
-    private val cropZoom = mutableStateOf(1f)
+    private val cropZoom = mutableFloatStateOf(1f)
     private val cropTarget = mutableStateOf("")
     private val editing = mutableStateOf(false)
     private val draft = mutableStateOf("")

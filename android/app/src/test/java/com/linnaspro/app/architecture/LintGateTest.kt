@@ -65,7 +65,7 @@ class LintGateTest {
     }
 
     private companion object {
-        /** 2.4.39 时的实测基线（487）。只允许往下改。 */
-        const val BASELINE_CEILING = 487
+        /** 2.4.150 清理未用资源 + PluralsCandidate + 部分 AutoboxingStateCreation 后的实测基线（414）。只允许往下改。 */
+        const val BASELINE_CEILING = 414
     }
 }

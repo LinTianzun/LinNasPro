@@ -1,4 +1,6 @@
 package com.linnaspro.app.ui.vault
+
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import com.linnaspro.app.ui.loadThumb
@@ -131,7 +133,7 @@ class VaultUiState {
      * [seriesMode]:0 = 浏览保险箱目录;1 = 系列列表;2 = 某个系列内部。
      * 系列视图复用同一个页面(顶栏 / 锁定 / 解锁逻辑完全不变),只把中间内容区换成系列列表或系列详情。
      */
-    var seriesMode by mutableStateOf(0)
+    var seriesMode by mutableIntStateOf(0)
 
     /** 正在看的系列 id(seriesMode == 2 时有效)。 */
     var seriesId by mutableStateOf("")
@@ -167,13 +169,13 @@ class VaultUiState {
     var rootName by mutableStateOf("")
 
     /** 保险箱体检视图:0 = 关闭,1 = 重复文件,2 = 损坏文件。 */
-    var scanMode by mutableStateOf(0)
+    var scanMode by mutableIntStateOf(0)
     var scanRunning by mutableStateOf(false)
     var scanDone by mutableStateOf(false)
-    var scanScanned by mutableStateOf(0)
-    var scanTotal by mutableStateOf(0)
+    var scanScanned by mutableIntStateOf(0)
+    var scanTotal by mutableIntStateOf(0)
     var scanCurrent by mutableStateOf("")
-    var scanFiles by mutableStateOf(0)
+    var scanFiles by mutableIntStateOf(0)
     var scanError by mutableStateOf("")
     var dupGroups by mutableStateOf<List<VaultDupGroup>>(emptyList())
     var damagedFiles by mutableStateOf<List<VaultDamagedFile>>(emptyList())

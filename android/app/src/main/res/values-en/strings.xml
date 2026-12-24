@@ -2,7 +2,7 @@
 <!-- English translations.
      新增界面文案:先在这里加词条,再在代码里用 stringResource()/getString() 引用,
      并在 res/values-en/strings.xml 补同名词条(I18nGuardTest 会校验)。 -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="action_back">Back</string>
     <string name="action_more">More actions</string>
     <string name="action_next_episode">Next</string>
@@ -95,8 +95,6 @@
     <string name="player_filter_status_on">Applied</string>
     <string name="player_filter_status_off">Off</string>
     <string name="player_filter_clear">Original</string>
-    <string name="player_filter_apply">Apply</string>
-    <string name="player_filter_applying">Applying…</string>
     <string name="player_filter_reset">Reset</string>
     <string name="player_filter_presets">Presets</string>
     <string name="player_filter_adjust">Adjust</string>
@@ -122,7 +120,6 @@
     <string name="player_filter_preset_noir">Noir</string>
     <string name="player_filter_preset_vintage">Vintage</string>
     <string name="player_filter_custom_label">Custom filter</string>
-    <string name="player_filter_empty">Adjust the filter first, then apply</string>
     <string name="player_filter_error_invalid">Invalid filter parameters. Reset and try again.</string>
     <string name="player_filter_error_generic">Could not apply the filter. Try again later.</string>
     <string name="player_filter_low_data_hint">You are on cellular with a high bitrate. You can switch to a lower-data profile in Quality.</string>
@@ -190,24 +187,24 @@
     <string name="search_action_open">Open</string>
     <string name="search_action_open_parent">Open containing folder</string>
     <string name="files_empty_hint">Tap the upload button at the bottom right to add files here.</string>
-    <string name="files_selected_count">%1$d selected</string>
+    <string name="files_selected_count" tools:ignore="PluralsCandidate">%1$d selected</string>
     <string name="action_select_all">Select all</string>
     <string name="action_batch_operations">Actions</string>
     <string name="action_cancel">Cancel</string>
     <!-- C6:multi-select batch actions / shared directory picker -->
-    <string name="batch_selected">%1$d selected</string>
+    <string name="batch_selected" tools:ignore="PluralsCandidate">%1$d selected</string>
     <string name="batch_select_all">Select all</string>
     <string name="batch_move">Move to…</string>
     <string name="batch_copy">Copy to…</string>
     <string name="batch_zip">Compress (ZIP)</string>
     <string name="batch_offline">Add to offline cache</string>
-    <string name="batch_done_count">%1$s completed: %2$d item(s)</string>
-    <string name="batch_failed_count">%1$d failed</string>
+    <string name="batch_done_count" tools:ignore="PluralsCandidate">%1$s completed: %2$d item(s)</string>
+    <string name="batch_failed_count" tools:ignore="PluralsCandidate">%1$d failed</string>
     <string name="batch_pick_target">Choose target folder</string>
     <string name="dir_picker_empty">No subfolders in this folder</string>
     <string name="dir_picker_loading">Loading…</string>
     <string name="files_root">Library</string>
-    <string name="files_root_sub">%1$d libraries · %2$d writable</string>
+    <string name="files_root_sub" tools:ignore="PluralsCandidate">%1$d libraries · %2$d writable</string>
     <string name="files_sort_name">Name</string>
     <string name="files_sort_size">Size</string>
     <string name="files_sort_time">Date</string>
@@ -228,8 +225,8 @@
     <string name="files_quick_trash_meta">Deleted files are kept for 30 days</string>
     <string name="files_resume_meta">Resume · about %1$d min left</string>
     <string name="trash_default_hint">Deleted files go to the recycle bin first. You can restore them or delete them permanently.</string>
-    <string name="trash_count_hint">%1$d deleted items</string>
-    <string name="trash_hint_title">Deleted files are kept for %1$d days</string>
+    <string name="trash_count_hint" tools:ignore="PluralsCandidate">%1$d deleted items</string>
+    <string name="trash_hint_title" tools:ignore="PluralsCandidate">Deleted files are kept for %1$d days</string>
     <string name="trash_hint_subtitle">Cleared automatically when the retention period ends; permanent deletion cannot be undone and requires confirmation.</string>
     <string name="trash_hint_title_forever">Not cleared automatically; files are kept indefinitely</string>
     <string name="trash_hint_subtitle_forever">Files stay in the recycle bin until you delete them or empty the bin.</string>
@@ -238,9 +235,9 @@
     <string name="trash_time_today">Today</string>
     <string name="trash_time_7d">Last 7 days</string>
     <string name="trash_time_30d">Last 30 days</string>
-    <string name="trash_summary_count">%1$d items</string>
+    <string name="trash_summary_count" tools:ignore="PluralsCandidate">%1$d items</string>
     <string name="trash_summary_size">%1$s used</string>
-    <string name="trash_summary_expiring">%1$d expiring soon</string>
+    <string name="trash_summary_expiring" tools:ignore="PluralsCandidate">%1$d expiring soon</string>
     <string name="trash_section_deleted_filtered">Deleted · %1$d / %2$d</string>
     <string name="trash_row_meta_forever">%1$s · Deleted %2$s · Kept indefinitely</string>
     <string name="trash_row_meta_expired">%1$s · Deleted %2$s · Due for cleanup</string>
@@ -249,7 +246,7 @@
     <string name="trash_filter_clear">Clear filters</string>
     <string name="trash_section_deleted">Deleted · %1$d</string>
     <string name="trash_sort_deleted_at">By deletion time</string>
-    <string name="trash_row_meta">%1$s · Deleted %2$s · %3$d days left</string>
+    <string name="trash_row_meta" tools:ignore="PluralsCandidate">%1$s · Deleted %2$s · %3$d days left</string>
     <string name="trash_expiring">Expiring soon</string>
     <string name="trash_restore_all">Restore all</string>
     <string name="trash_note">Trashed items still take up space; restoring puts them back where they came from.</string>
@@ -257,10 +254,10 @@
     <string name="trash_unknown_origin">Unknown location</string>
     <string name="trash_restored_to">Restored: %1$s</string>
     <string name="trash_restore_failed">Restore failed: %1$s</string>
-    <string name="trash_restore_all_done">Restored %1$d items</string>
+    <string name="trash_restore_all_done" tools:ignore="PluralsCandidate">Restored %1$d items</string>
     <string name="trash_deleted_one">Deleted %1$s</string>
     <string name="trash_delete_failed">Delete failed: %1$s</string>
-    <string name="trash_emptied">Emptied %1$d items</string>
+    <string name="trash_emptied" tools:ignore="PluralsCandidate">Emptied %1$d items</string>
     <string name="trash_empty_failed">Empty failed: %1$s</string>
     <string name="trash_load_failed">Load failed: %1$s</string>
     <string name="trash_confirm_delete_body">Permanently delete %1$s? This cannot be undone.</string>
@@ -313,11 +310,10 @@
     <string name="vault_pick_store_first">Pick a storage above before importing files</string>
     <string name="vault_root_unavailable">Unavailable</string>
     <string name="vault_open_store">View</string>
-    <string name="vault_hero_unlocked">Unlocked · %1$d items</string>
-    <string name="vault_hero_hint">Encrypted and stored on your own disk</string>
+    <string name="vault_hero_unlocked" tools:ignore="PluralsCandidate">Unlocked · %1$d items</string>
     <string name="vault_search_hint">Search vault</string>
     <string name="vault_search_clear">Clear search</string>
-    <string name="vault_search_count">%1$d matches</string>
+    <string name="vault_search_count" tools:ignore="PluralsCandidate">%1$d matches</string>
     <string name="vault_search_none">No matching files</string>
     <string name="vault_sort">Sort by</string>
     <string name="vault_sort_name">Name</string>
@@ -335,35 +331,34 @@
     <string name="vault_scan_start">Start scan</string>
     <string name="vault_scan_rescan">Scan again</string>
     <string name="vault_scan_close">Close</string>
-    <string name="vault_scan_dup_empty">No duplicate files found (%1$d files checked)</string>
-    <string name="vault_scan_damaged_empty">All files passed verification (%1$d files checked)</string>
-    <string name="vault_scan_dup_summary">%1$d duplicate groups, %2$s reclaimable</string>
-    <string name="vault_scan_damaged_summary">%1$d damaged files found</string>
+    <string name="vault_scan_dup_empty" tools:ignore="PluralsCandidate">No duplicate files found (%1$d files checked)</string>
+    <string name="vault_scan_damaged_empty" tools:ignore="PluralsCandidate">All files passed verification (%1$d files checked)</string>
+    <string name="vault_scan_dup_summary" tools:ignore="PluralsCandidate">%1$d duplicate groups, %2$s reclaimable</string>
+    <string name="vault_scan_damaged_summary" tools:ignore="PluralsCandidate">%1$d damaged files found</string>
     <string name="vault_scan_dedupe">Delete extra copies</string>
     <string name="vault_scan_keep">Keep</string>
     <string name="vault_scan_copy">Copy</string>
-    <string name="vault_search_result_hint">%1$d results in this folder and subfolders</string>
+    <string name="vault_search_result_hint" tools:ignore="PluralsCandidate">%1$d results in this folder and subfolders</string>
     <string name="vault_search_failed">Search failed: %1$s</string>
     <string name="vault_series_title">My series</string>
-    <string name="vault_series_sub">%1$d series</string>
+    <string name="vault_series_sub" tools:ignore="PluralsCandidate">%1$d series</string>
     <string name="vault_series_entry_meta">Series / album lists</string>
     <string name="vault_series_home_hint">Collect vault files into series / albums and watch them in order</string>
     <string name="vault_series_create">New series</string>
     <string name="vault_series_empty">No series yet</string>
     <string name="vault_series_empty_hint">A series is your private watch list inside the vault: collect files from different folders and watch them in your own order.</string>
     <string name="vault_series_hint">Collect vault files into series and watch them in order</string>
-    <string name="vault_series_count">%1$d items</string>
+    <string name="vault_series_count" tools:ignore="PluralsCandidate">%1$d items</string>
     <string name="vault_series_detail_empty">This series is empty</string>
     <string name="vault_series_howto">Go back to the vault, long-press a file → Batch actions → Add to series. Folders work too.</string>
     <string name="vault_series_created">Created “%1$s”</string>
     <string name="vault_series_renamed">Renamed to “%1$s”</string>
     <string name="vault_series_deleted">Deleted series “%1$s”</string>
     <string name="vault_series_delete_confirm">Delete the series “%1$s”? Files in the vault are not affected.</string>
-    <string name="vault_series_added">Added to “%1$s” (%2$d items)</string>
-    <string name="vault_series_added_partial">Added %2$d items to “%1$s”, skipped %3$d</string>
+    <string name="vault_series_added" tools:ignore="PluralsCandidate">Added to “%1$s” (%2$d items)</string>
     <string name="vault_series_add_here">Add to series</string>
     <string name="vault_series_remove">Remove from series</string>
-    <string name="vault_series_removed">Removed %2$d items from “%1$s”</string>
+    <string name="vault_series_removed" tools:ignore="PluralsCandidate">Removed %2$d items from “%1$s”</string>
     <string name="vault_series_move_up">Move up</string>
     <string name="vault_series_move_down">Move down</string>
     <string name="vault_series_entry_more">More</string>
@@ -379,7 +374,7 @@
     <string name="vault_series_op_failed">Series action failed: %1$s</string>
     <string name="vault_series_need_file">Pick files or folders (folders contribute their files)</string>
     <string name="vault_series_target_none">Nothing selected can be added to a series</string>
-    <string name="vault_series_remove_confirm">Remove the %1$d selected items from this series? (They stay in the vault.)</string>
+    <string name="vault_series_remove_confirm" tools:ignore="PluralsCandidate">Remove the %1$d selected items from this series? (They stay in the vault.)</string>
     <string name="vault_series_search_hint">Search series</string>
     <string name="vault_series_no_match">No matching series</string>
     <string name="vault_series_no_match_hint">Try another keyword or clear the search box.</string>
@@ -398,7 +393,7 @@
     <string name="vault_unlock">Unlock vault</string>
     <string name="vault_empty">Vault is empty</string>
     <string name="vault_empty_hint">Tap Upload to add files from this phone, or Import to move files in from a library.</string>
-    <string name="vault_selected_count">%1$d selected</string>
+    <string name="vault_selected_count" tools:ignore="PluralsCandidate">%1$d selected</string>
     <string name="vault_batch">Batch actions</string>
     <string name="action_modify">Change</string>
     <string name="action_rename">Rename</string>
@@ -443,9 +438,9 @@
     <string name="vault_download_local">Download to this device</string>
     <string name="vault_download_local_hint">Save each file into the app\'s Download folder</string>
     <string name="vault_delete_batch_hint">Delete the selected items from the vault</string>
-    <string name="vault_delete_selected_hint">Delete the %1$d selected items from the vault? Vault items are deleted permanently and do not go to the recycle bin.</string>
+    <string name="vault_delete_selected_hint" tools:ignore="PluralsCandidate">Delete the %1$d selected items from the vault? Vault items are deleted permanently and do not go to the recycle bin.</string>
     <string name="vault_delete_one_hint">Delete \"%1$s\" from the vault? Vault items are deleted permanently and do not go to the recycle bin.</string>
-    <string name="vault_deleted_count">Deleted %1$d items</string>
+    <string name="vault_deleted_count" tools:ignore="PluralsCandidate">Deleted %1$d items</string>
     <string name="vault_delete_failed">Delete failed: %1$s</string>
     <string name="vault_failed_generic">Failed: %1$s</string>
     <string name="vault_folder_name">Folder name</string>
@@ -466,12 +461,12 @@
     <string name="vault_favorite_removed">Removed from favorites</string>
     <string name="vault_more_info">More info</string>
     <string name="vault_upload_progress">Uploading %1$d/%2$d · %3$s</string>
-    <string name="vault_uploaded_count">Uploaded %1$d files</string>
+    <string name="vault_uploaded_count" tools:ignore="PluralsCandidate">Uploaded %1$d files</string>
     <string name="vault_upload_failed">Upload failed: %1$s</string>
     <string name="vault_task_running">%1$s in progress</string>
     <string name="vault_task_running_named">%1$s · %2$s</string>
     <string name="vault_task_done">%1$s finished</string>
-    <string name="vault_task_done_partial">%1$s finished, %2$d items failed</string>
+    <string name="vault_task_done_partial" tools:ignore="PluralsCandidate">%1$s finished, %2$d items failed</string>
     <string name="vault_folder_details">Folder details</string>
     <string name="vault_file_details">File details</string>
     <string name="label_name">Name</string>
@@ -481,7 +476,7 @@
     <string name="label_size">Size</string>
     <string name="label_modified">Modified</string>
     <string name="label_contains">Contains</string>
-    <string name="vault_file_count">%1$d files</string>
+    <string name="vault_file_count" tools:ignore="PluralsCandidate">%1$d files</string>
     <string name="label_storage">Storage</string>
     <string name="vault_encrypted">Encrypted by the vault</string>
     <string name="vault_legacy_plain">Legacy plaintext (not encrypted)</string>
@@ -492,15 +487,15 @@
     <string name="vault_rename_failed">Rename failed: %1$s</string>
     <string name="vault_info_failed">Failed to load details: %1$s</string>
     <string name="vault_zip_named">Downloading %1$s as zip</string>
-    <string name="vault_zip_count">Downloading %1$d items as zip</string>
+    <string name="vault_zip_count" tools:ignore="PluralsCandidate">Downloading %1$d items as zip</string>
     <string name="vault_zip_no_dir">Pack failed: cannot write to the download folder</string>
     <string name="vault_zip_failed">Pack failed: %1$s</string>
     <string name="vault_zip_filename">vault-%1$d.zip</string>
-    <string name="vault_exporting_count">Exporting %1$d items…</string>
+    <string name="vault_exporting_count" tools:ignore="PluralsCandidate">Exporting %1$d items…</string>
     <string name="vault_export_failed">Export failed: %1$s</string>
     <string name="vault_download_progress">Downloading %1$d/%2$d · %3$s</string>
     <string name="vault_download_failed">Download failed</string>
-    <string name="vault_downloaded_to">Downloaded %1$d/%2$d files to \"%3$s\"</string>
+    <string name="vault_downloaded_to" tools:ignore="PluralsCandidate">Downloaded %1$d/%2$d files to \"%3$s\"</string>
     <string name="vault_download_named">Downloading %1$s</string>
     <string name="vault_download_no_dir">Download failed: cannot write to the download folder</string>
     <string name="vault_import_failed">Import failed: %1$s</string>
@@ -513,14 +508,14 @@
     <string name="vault_copy_verb">Copy</string>
     <string name="vault_op_failed">Operation failed: %1$s</string>
     <string name="vault_verb_failed">%1$s failed: %2$s</string>
-    <string name="vault_verb_done">%1$s: %2$d items done</string>
-    <string name="vault_moved_partial">Moved %1$d items, %2$d failed</string>
-    <string name="vault_moved_all">Moved %1$d items into the vault</string>
+    <string name="vault_verb_done" tools:ignore="PluralsCandidate">%1$s: %2$d items done</string>
+    <string name="vault_moved_partial" tools:ignore="PluralsCandidate">Moved %1$d items, %2$d failed</string>
+    <string name="vault_moved_all" tools:ignore="PluralsCandidate">Moved %1$d items into the vault</string>
     <string name="vault_pick_folder_hint">Choose a target folder inside the vault</string>
     <string name="vault_pick_export_dir">Choose export folder</string>
     <string name="vault_pick_import_files">Choose files to import</string>
     <string name="vault_picked_none_hint">0 selected (files or folders; long-press a folder to select it whole)</string>
-    <string name="vault_picked_count">%1$d selected (files or folders)</string>
+    <string name="vault_picked_count" tools:ignore="PluralsCandidate">%1$d selected (files or folders)</string>
     <string name="vault_pick_here">Choose here</string>
     <string name="vault_enter_dir_first">Enter a folder first</string>
     <string name="vault_import_selected">Import selected</string>
@@ -538,9 +533,8 @@
     <string name="alerts_ack_all">Mark all read</string>
     <string name="alerts_read_failed_body">Unable to load alerts</string>
     <string name="alerts_overview">Overview</string>
-    <string name="alerts_status">Alert status</string>
-    <string name="alerts_summary">%1$d in total · %2$d active</string>
-    <string name="alerts_unread_count">%1$d unread</string>
+    <string name="alerts_summary" tools:ignore="PluralsCandidate">%1$d in total · %2$d active</string>
+    <string name="alerts_unread_count" tools:ignore="PluralsCandidate">%1$d unread</string>
     <string name="alerts_list">Alerts</string>
     <string name="alerts_empty">No alerts</string>
     <string name="alerts_empty_hint">Alerts appear here when disk space or drive health looks wrong</string>
@@ -561,7 +555,6 @@
     <string name="alerts_no_unread">No unread alerts</string>
     <string name="alerts_all_acked">All alerts marked as read</string>
     <string name="audit_title">Audit log</string>
-    <string name="audit_filter">Filter</string>
     <string name="audit_read_failed_body">Unable to load the audit log</string>
     <string name="audit_empty">No log entries yet</string>
     <string name="audit_empty_hint">Operations on the server show up here</string>
@@ -582,7 +575,6 @@
     <string name="audit_request">Request</string>
     <string name="audit_target">Target</string>
     <string name="audit_status">Status</string>
-    <string name="audit_filter_title">Filter log</string>
     <string name="audit_filter_all">All</string>
     <string name="audit_filter_fail">Failed</string>
     <string name="audit_filter_login">Sign-in</string>
@@ -598,7 +590,7 @@
     <string name="state_readonly">Read-only</string>
     <string name="state_disabled">Disabled</string>
     <string name="lib_readwrite">Read-write</string>
-    <string name="lib_hint">%1$d total · tap to edit, long-press to delete\nCapacity is the whole disk holding the library</string>
+    <string name="lib_hint" tools:ignore="PluralsCandidate">%1$d total · tap to edit, long-press to delete\nCapacity is the whole disk holding the library</string>
     <string name="lib_capacity_unknown">Capacity unknown</string>
     <string name="lib_capacity">%1$s used · %2$s total · %3$d%%</string>
     <string name="lib_edit_title">Edit “%1$s”</string>
@@ -617,7 +609,7 @@
     <string name="user_empty_hint">Tap New in the top right to create the first account</string>
     <string name="user_section_admin">Administrators</string>
     <string name="user_section_normal">Regular users</string>
-    <string name="user_hint">%1$d users · tap to edit, long-press to delete</string>
+    <string name="user_hint" tools:ignore="PluralsCandidate">%1$d users · tap to edit, long-press to delete</string>
     <string name="user_create_title">New user</string>
     <string name="user_username">Username</string>
     <string name="user_password">Password</string>
@@ -645,15 +637,14 @@
     <string name="devices_read_failed_body">Unable to load devices</string>
     <string name="label_overview">Overview</string>
     <string name="devices_list">Devices</string>
-    <string name="devices_summary">%1$d total · %2$d online · %3$d blocked</string>
+    <string name="devices_summary" tools:ignore="PluralsCandidate">%1$d total · %2$d online · %3$d blocked</string>
     <string name="devices_alerts_center">Alerts</string>
-    <string name="devices_unread_count">%1$d unread alerts</string>
+    <string name="devices_unread_count" tools:ignore="PluralsCandidate">%1$d unread alerts</string>
     <string name="devices_section_connected">Connected devices</string>
     <string name="devices_empty">No device records</string>
     <string name="devices_empty_hint">Devices show up here once a client has accessed the server</string>
     <string name="devices_this_device"> (this device)</string>
     <string name="devices_blocked">Blocked</string>
-    <string name="devices_online">● Online</string>
     <string name="devices_last_seen">Last seen %1$s</string>
     <string name="devices_client">Client</string>
     <string name="devices_first_visit">First visit</string>
@@ -667,19 +658,16 @@
     <string name="devices_unblocked">Unblocked</string>
     <string name="devices_block">Block</string>
     <string name="devices_kick">Sign out</string>
-    <string name="devices_action_failed">Action failed: %1$s</string>
     <string name="devices_block_title">Block this device?</string>
     <string name="devices_block_body">A blocked device can no longer reach this server; you can unblock it here anytime.</string>
     <string name="devices_blocked_toast">Blocked</string>
     <string name="devices_kick_title">Sign out this device?</string>
     <string name="devices_kick_body">All sessions from this device IP will be signed out (the current session is unaffected).</string>
-    <string name="devices_kicked">Signed out %1$d sessions</string>
-    <string name="devices_kick_failed">Sign out failed: %1$s</string>
+    <string name="devices_kicked" tools:ignore="PluralsCandidate">Signed out %1$d sessions</string>
     <string name="devices_clear_title">Clear device records?</string>
     <string name="devices_clear_body">Only the visit log is cleared; aliases and the block list stay.</string>
     <string name="devices_clear_action">Clear</string>
     <string name="devices_cleared">Cleared</string>
-    <string name="devices_clear_failed">Clear failed: %1$s</string>
     <string name="devices_unknown">Unknown device</string>
     <string name="devices_unknown_short">Unknown</string>
     <string name="devices_platform_android">Android phone</string>
@@ -706,7 +694,7 @@
     <string name="maint_last_error">Last error: %1$s</string>
     <string name="maint_section_cleanup">Cleanup</string>
     <string name="maint_trash_cache">Recycle bin and transcode cache</string>
-    <string name="maint_trash_cache_summary">Recycle bin %1$d days · Transcode cache up to %2$d MB</string>
+    <string name="maint_trash_cache_summary" tools:ignore="PluralsCandidate">Recycle bin %1$d days · Transcode cache up to %2$d MB</string>
     <string name="maint_clean_now">Clean now (recycle bin + transcode cache)</string>
     <string name="maint_section_settings">Settings</string>
     <string name="maint_retention_cache">Retention and cache limits</string>
@@ -720,17 +708,15 @@
     <string name="maint_retention_hint">Recycle bin retention days (0-3650)</string>
     <string name="maint_cache_hint">Transcode cache limit in MB (0-1048576)</string>
     <string name="maint_number_required">Please enter a number</string>
-    <string name="maint_cleanup_done">Cleanup done: %1$d from the recycle bin, %2$d from the transcode cache, %3$s MB freed</string>
-    <string name="maint_cleanup_failed">Cleanup failed: %1$s</string>
+    <string name="maint_cleanup_done" tools:ignore="PluralsCandidate">Cleanup done: %1$d from the recycle bin, %2$d from the transcode cache, %3$s MB freed</string>
     <string name="maint_reindex_started">Index rebuild started</string>
-    <string name="maint_reindex_failed">Rebuild failed: %1$s</string>
     <string name="storage_title">Storage analysis</string>
     <string name="storage_card_title">Storage usage</string>
     <string name="storage_card_sub">Summed up per library</string>
     <string name="storage_index_off">Indexing is off or failed to load</string>
     <string name="storage_total_files">Total files</string>
     <string name="storage_total_bytes">Space used</string>
-    <string name="storage_lib_line">%1$s · %2$d files</string>
+    <string name="storage_lib_line" tools:ignore="PluralsCandidate">%1$s · %2$d files</string>
     <string name="storage_section_disks">Disk health</string>
     <string name="storage_disks_title">Physical disks</string>
     <string name="storage_disks_sub">Model / media / health (cached 5 min on the server)</string>
@@ -742,7 +728,7 @@
     <string name="storage_unknown_media">Unknown media</string>
     <string name="storage_section_large">Large files</string>
     <string name="storage_large_title">Large files · top %1$d</string>
-    <string name="storage_large_sub">≥ 100 MB · %1$d files · %2$s in total</string>
+    <string name="storage_large_sub" tools:ignore="PluralsCandidate">≥ 100 MB · %1$d files · %2$s in total</string>
     <string name="storage_large_sub_only">≥ 100 MB</string>
     <string name="storage_large_empty">No files over 100 MB</string>
     <string name="storage_file_detail">File details</string>
@@ -763,9 +749,9 @@
     <string name="storage_scan_done">Scan complete</string>
     <string name="storage_scan_start_failed">Failed to start: %1$s</string>
     <string name="storage_dup_groups_title">Duplicate groups</string>
-    <string name="storage_dup_groups_sub">%1$d groups; clean them up in the web console</string>
-    <string name="storage_dup_row">%1$d copies · %2$s</string>
-    <string name="storage_dup_limit">Only the first %1$d groups are shown; see the web console for all</string>
+    <string name="storage_dup_groups_sub" tools:ignore="PluralsCandidate">%1$d groups; clean them up in the web console</string>
+    <string name="storage_dup_row" tools:ignore="PluralsCandidate">%1$d copies · %2$s</string>
+    <string name="storage_dup_limit" tools:ignore="PluralsCandidate">Only the first %1$d groups are shown; see the web console for all</string>
     <string name="list_separator">, </string>
     <string name="storage_section_patrol">Integrity patrol</string>
     <string name="storage_patrol_title">Patrol status</string>
@@ -856,7 +842,6 @@
     <string name="crash_title">LinNasPro crashed</string>
     <string name="crash_hint">Please screenshot or copy the details below and send them to the developer</string>
     <string name="crash_copy">Copy error details</string>
-    <string name="action_share">Share</string>
     <string name="action_detail">Details</string>
     <string name="image_gesture_hint">Pinch to zoom · double-tap to enlarge · tap to toggle the UI</string>
     <string name="login_logo_desc">LinNasPro logo</string>
@@ -883,13 +868,8 @@
     <string name="backup_title">Automatic photo backup</string>
     <string name="backup_entry_title">Backup &amp; restore</string>
     <string name="backup_entry_sub">Photo backup · not started</string>
-    <string name="backup_entry_sub_state">Photo backup · %1$s · %2$d uploaded</string>
-    <string name="backup_sub">Back up photos / videos automatically</string>
-    <string name="backup_target_dir">Target folder</string>
-    <string name="backup_pick_dir">Choose a folder in the library</string>
-    <string name="backup_wifi_only">Back up on Wi-Fi only</string>
+    <string name="backup_entry_sub_state" tools:ignore="PluralsCandidate">Photo backup · %1$s · %2$d uploaded</string>
     <string name="backup_save">Save settings</string>
-    <string name="backup_now">Back up now</string>
     <string name="transfer_upload_queue">Upload queue</string>
     <string name="transfer_clear_done">Clear finished</string>
     <string name="transfer_no_uploads">No uploads yet</string>
@@ -901,21 +881,17 @@
     <string name="upload_notif_failed">Upload failed · %1$s</string>
     <string name="upload_notif_paused">Upload paused · %1$s</string>
     <string name="upload_notif_cancelled">Cancelled · %1$s</string>
-    <string name="upload_concurrency_hint">Uploading %1$d files at once</string>
+    <string name="upload_concurrency_hint" tools:ignore="PluralsCandidate">Uploading %1$d files at once</string>
     <string name="upload_failed_batch">Failed uploads: %1$d</string>
     <string name="upload_retry_failed">Retry</string>
     <string name="offline_title">Offline cache</string>
     <string name="offline_empty">Nothing cached offline yet</string>
     <string name="transfer_downloads">Downloads</string>
-    <string name="transfer_download_dir">Download location</string>
     <string name="transfer_download_dir_sub">Where downloads are stored</string>
     <string name="settings_title">Settings</string>
     <string name="transfer_no_downloads">No downloads yet</string>
-    <string name="settings_back">Back to settings</string>
     <string name="shares_title">Share management</string>
     <string name="shares_hint">Links you have created; copy them, show a QR code, or revoke them.</string>
-    <string name="media_cover_desc">Cover</string>
-    <string name="server_connect">Connect</string>
     <string name="transfer_save_as">Save as</string>
     <string name="action_clear">Clear</string>
     <string name="ft_pick_first">Pick some files first</string>
@@ -929,7 +905,7 @@
     <string name="ft_archive_preview">Preview archive</string>
     <string name="archive_preview_root">Root</string>
     <string name="archive_preview_up">Up</string>
-    <string name="archive_preview_summary">%1$d files · %2$s</string>
+    <string name="archive_preview_summary" tools:ignore="PluralsCandidate">%1$d files · %2$s</string>
     <string name="archive_preview_empty">This folder is empty</string>
     <string name="archive_preview_loading">Loading…</string>
     <string name="archive_preview_truncated">Too many entries; only the first part is shown</string>
@@ -948,18 +924,18 @@
     <string name="ft_media_hidden_ok">Hidden from the library</string>
     <string name="ft_media_restored_ok">Shown in the library again</string>
     <string name="ft_need_admin">Failed: administrator permission required</string>
-    <string name="ft_batch_ok">Done: %1$d items</string>
-    <string name="ft_batch_ok_failed">Done: %1$d items, %2$d failed</string>
+    <string name="ft_batch_ok" tools:ignore="PluralsCandidate">Done: %1$d items</string>
+    <string name="ft_batch_ok_failed" tools:ignore="PluralsCandidate">Done: %1$d items, %2$d failed</string>
     <string name="ft_extract_result">Extracted</string>
     <string name="ft_extract_failed">Extract failed: %1$s</string>
     <string name="ft_extract_started">Extracting to %1$s…</string>
     <string name="ft_extract_status_failed">Failed to read extract progress: %1$s</string>
     <string name="ft_extracting">Extracting: %1$d/%2$d</string>
-    <string name="ft_extract_done">Extracted %1$d files</string>
+    <string name="ft_extract_done" tools:ignore="PluralsCandidate">Extracted %1$d files</string>
     <string name="ft_extract_cancelled">Extract cancelled</string>
     <string name="ft_extract_failed_plain">Extract failed</string>
     <string name="ft_info_read_failed">Failed to read details: %1$s</string>
-    <string name="ft_contains_value">%1$d files / %2$d folders</string>
+    <string name="ft_contains_value" tools:ignore="PluralsCandidate">%1$d files / %2$d folders</string>
     <string name="ft_total_size">Total size</string>
     <string name="ft_section_media">Media</string>
     <string name="ft_resolution">Resolution</string>
@@ -982,7 +958,7 @@
     <string name="ft_need_two_chars">Enter at least 2 characters</string>
     <string name="ft_search_failed">Search failed: %1$s</string>
     <string name="ft_search_result_title">Content search: %1$s</string>
-    <string name="ft_search_hits">%1$d matching files</string>
+    <string name="ft_search_hits" tools:ignore="PluralsCandidate">%1$d matching files</string>
     <string name="ft_search_no_hits">No files contain that keyword (content indexing may be off or still building)</string>
     <string name="ft_no_search_history">No search history yet</string>
     <string name="ft_search_history">Search history</string>
@@ -1002,31 +978,29 @@
     <string name="ft_add_to_collection_plain">Add to collection</string>
     <string name="ft_add_offline">Add to offline cache</string>
     <string name="ft_readonly_no_delete">A read-only account cannot delete files</string>
-    <string name="ft_batch_delete_title">Delete %1$d items?</string>
+    <string name="ft_batch_delete_title" tools:ignore="PluralsCandidate">Delete %1$d items?</string>
     <string name="ft_batch_delete_sub">They go to the recycle bin if it is enabled on the server</string>
     <string name="ft_moved">Moved</string>
     <string name="ft_copied">Copied</string>
     <string name="ft_batch_failed">Batch action failed: %1$s</string>
     <string name="ft_only_files_offline">Only files can be cached offline</string>
-    <string name="ft_added_offline_n">Added %1$d items to the offline cache</string>
+    <string name="ft_added_offline_n" tools:ignore="PluralsCandidate">Added %1$d items to the offline cache</string>
     <string name="ft_enter_library_first">Open a library first</string>
     <string name="ft_delete_title">Delete %1$s?</string>
     <string name="ft_delete_sub">It will be moved to the recycle bin and can be restored</string>
     <string name="ft_queued_upload">Queued for upload: %1$s</string>
     <string name="ft_already_here">Already in this folder</string>
     <string name="ft_vault_move_title">Move to vault</string>
-    <string name="ft_vault_move_sub">Move %1$d items into the vault folder %2$s and encrypt them? The originals will be deleted.</string>
+    <string name="ft_vault_move_sub" tools:ignore="PluralsCandidate">Move %1$d items into the vault folder %2$s and encrypt them? The originals will be deleted.</string>
     <string name="ft_confirm_move_in">Move in</string>
     <string name="ft_unlock_vault_sub">Enter the vault password to continue.</string>
     <string name="ft_enter_password">Enter the password</string>
     <string name="ft_wrong_password">Incorrect password</string>
     <string name="ft_pick_vault_dir">Choose a vault folder</string>
-    <string name="ft_pick_vault_dir_sub">Files are encrypted and stored here after moving in</string>
-    <string name="ft_location_prefix">Location: </string>
     <string name="ft_import_here">Import here</string>
-    <string name="ft_vault_queued">Queued %1$d items for the vault; encrypting in the background</string>
+    <string name="ft_vault_queued" tools:ignore="PluralsCandidate">Queued %1$d items for the vault; encrypting in the background</string>
     <string name="ft_vault_move_failed">Move failed: %1$s</string>
-    <string name="ft_vault_import_failed_partial">Vault import finished, %1$d items failed</string>
+    <string name="ft_vault_import_failed_partial" tools:ignore="PluralsCandidate">Vault import finished, %1$d items failed</string>
     <string name="ft_vault_import_done">Vault import finished</string>
     <string name="ft_pick_dest">Choose the destination folder</string>
     <string name="ft_pick_dest_sub">Move / copy into the chosen folder</string>
@@ -1041,8 +1015,6 @@
     <string name="ft_disk_free">%1$s · %2$s free</string>
     <string name="ft_total_free">%1$s free in total</string>
     <string name="ft_remove_word">Remove</string>
-    <string name="ui_downloadable">  ·  Downloadable</string>
-    <string name="ui_password_protected">  ·  Password protected</string>
     <string name="ui_recent">  ·  Recent </string>
     <string name="ui_remaining"> · Remaining </string>
     <string name="ui_couldn_t_create_qr_code">(Couldn\'t create QR code; use \"Copy link\" instead)</string>
@@ -1080,7 +1052,7 @@
     <string name="ui_the_two_new_passwords_don">The two new passwords don\'t match</string>
     <string name="ui_couldn_t_recognize_the_qr">Couldn\'t recognize the QR code</string>
     <string name="ui_pair_code_expired">Pairing code expired or already used. Refresh the QR code on the computer and scan again.</string>
-    <string name="pair_rate_limited">Too many pairing requests. Try again in %1$d seconds.</string>
+    <string name="pair_rate_limited" tools:ignore="PluralsCandidate">Too many pairing requests. Try again in %1$d seconds.</string>
     <string name="pair_tls_fingerprint_mismatch">The server certificate fingerprint does not match the trusted one (expected %1$s, scanned %2$s). Connection refused; please confirm it is still the same device.</string>
     <string name="pair_tls_fingerprint_invalid">Invalid TLS fingerprint in the QR code; please regenerate it</string>
     <string name="ui_pair_connected_as">Paired as %1$s</string>
@@ -1127,7 +1099,6 @@
     <string name="ui_send_to_space">Send to space</string>
     <string name="ui_send_failed_tap_to_retry">Send failed · tap to retry</string>
     <string name="ui_send_failed_kept_in_the">Send failed; kept in the list, tap to retry</string>
-    <string name="ui_send_file">Send file</string>
     <string name="ui_cancel_download">Cancel download</string>
     <string name="ui_cancel_sharing">Cancel sharing</string>
     <string name="ui_cancel_offline_cache">Cancel offline cache</string>
@@ -1204,7 +1175,7 @@
     <string name="ui_paused">Paused</string>
     <string name="ui_paused_tap_to_return_to">Paused · tap to return to the player</string>
     <string name="ui_paused_controlled_by_another_device">Paused (controlled by another device)</string>
-    <string name="ui_paused_controlled_by_another_device_2">Paused (controlled by another device); uploaded %d this time, skipped %d</string>
+    <string name="ui_paused_controlled_by_another_device_2" tools:ignore="PluralsCandidate">Paused (controlled by another device); uploaded %d this time, skipped %d</string>
     <string name="ui_backup_records_cleared">Backup records cleared</string>
     <string name="ui_filters_cleared">Filters cleared</string>
     <string name="ui_offline_cache_removed">Offline cache removed</string>
@@ -1249,7 +1220,6 @@
     <string name="ui_try_another_keyword_message_text">Try another keyword; message text and attachment names are searchable.</string>
     <string name="ui_queued">Queued</string>
     <string name="ui_search_history">Search history…</string>
-    <string name="ui_search_messages_or_attachment_names">Search messages or attachment names…</string>
     <string name="ui_play_all">Play all</string>
     <string name="ui_playback_error_retrying">Playback error, retrying…</string>
     <string name="ui_playback_filter_disabled">Filters turned off to recover playback</string>
@@ -1313,7 +1283,7 @@
     <string name="ui_the_cached_file_no_longer_2">The cached file no longer exists; cache it again</string>
     <string name="ui_this_device">This device</string>
     <string name="ui_no_records_on_this_device">No records on this device</string>
-    <string name="ui_uploaded_d_skipped_d_failed">Uploaded %d, skipped %d, failed %d; recorded %d files (%s)</string>
+    <string name="ui_uploaded_d_skipped_d_failed" tools:ignore="PluralsCandidate">Uploaded %d, skipped %d, failed %d; recorded %d files (%s)</string>
     <string name="ui_pause_after_this_episode_ends">Pause after this episode ends</string>
     <string name="ui_this_episode_ended_the_sleep">This episode ended; the sleep timer triggered</string>
     <string name="ui_peach">Peach</string>
@@ -1366,7 +1336,6 @@
     <string name="ui_drive">Drive</string>
     <string name="ui_direct_playback_failed_switching_to">Direct playback failed; switching to transcoded playback</string>
     <string name="ui_sleep_timer_reached_paused">Sleep timer reached; paused</string>
-    <string name="ui_got_it">Got it</string>
     <string name="ui_confirm_password">Confirm password</string>
     <string name="ui_confirm_new_password">Confirm new password</string>
     <string name="ui_disk">Disk </string>
@@ -1383,7 +1352,6 @@
     <string name="ui_network">Network</string>
     <string name="ui_auto">Auto</string>
     <string name="ui_couldn_t_save_the_fingerprint">Couldn\'t save the fingerprint-unlock password automatically; you\'ll still need to enter it next time</string>
-    <string name="ui_automatically_discover_linnaspro_servers">Automatically discover LinNasPro servers on the same WiFi</string>
     <string name="ui_automatically_search_for_computers_on">Automatically search for computers on the same WiFi</string>
     <string name="ui_at_least_4_characters_leave">At least 4 characters; leave both blank to remove the password</string>
     <string name="ui_virtual_path_e_g_movie">Virtual path (e.g. /movie/intro.mkv)</string>
@@ -1409,7 +1377,6 @@
     <string name="ui_the_file_read_ended_early">The file read ended early</string>
     <string name="ui_the_path_doesn_t_exist">The path doesn\'t exist or isn\'t readable</string>
     <string name="ui_transcoding_cache_limit">Transcoding cache limit</string>
-    <string name="ui_type_a_message">Type a message…</string>
     <string name="ui_enter_the_address_of_the">Enter the address of the LinNasPro service on the computer</string>
     <string name="ui_up_one_level">Up one level</string>
     <string name="ui_no_saved_sign_in_yet">No saved sign-in yet; sign in once with username and password</string>
@@ -1452,8 +1419,8 @@
     <string name="transfer_section_count">%1$s · %2$d</string>
     <string name="transfer_page_sub">Upload · Download · Photo backup · Offline</string>
     <string name="media_page_sub">Filter by library · 4 types</string>
-    <string name="media_group_count">%1$d items</string>
-    <string name="media_page_sub_count">%1$s · %2$d items</string>
+    <string name="media_group_count" tools:ignore="PluralsCandidate">%1$d items</string>
+    <string name="media_page_sub_count" tools:ignore="PluralsCandidate">%1$s · %2$d items</string>
     <string name="tab_transfers">Transfers</string>
     <string name="home_greeting_morning">Good morning</string>
     <string name="home_greeting_afternoon">Good afternoon</string>
@@ -1488,15 +1455,14 @@
     <string name="home_empty_recent">No recent files yet</string>
     <string name="home_retry">Retry</string>
     <string name="home_loading_failed">Failed to load home</string>
-    <string name="home_soon">Coming soon</string>
     <string name="home_view_all">All</string>
     <string name="home_server_fallback">LinNasPro server</string>
     <string name="home_greeting_sep">, %1$s</string>
     <string name="home_storage_line">%1$s / %2$s</string>
     <string name="home_free_pill">%1$s free</string>
     <string name="home_manage">Manage</string>
-    <string name="home_tasks_active">%1$d tasks in progress</string>
-    <string name="home_backup_sub">%1$d photos backed up</string>
+    <string name="home_tasks_active" tools:ignore="PluralsCandidate">%1$d tasks in progress</string>
+    <string name="home_backup_sub" tools:ignore="PluralsCandidate">%1$d photos backed up</string>
     <string name="home_watch_resume">Resume from %1$d%%</string>
     <string name="home_empty_backups">No photo backup device yet</string>
     <string name="me_profile_role_admin">Admin</string>
@@ -1521,7 +1487,6 @@
     <string name="me_item_library_admin">Libraries</string>
     <string name="me_item_storage">Storage analysis</string>
     <string name="me_item_maintenance">Maintenance</string>
-    <string name="me_item_tasks">Background tasks</string>
     <string name="me_item_password">Change password</string>
     <string name="me_item_sessions">Active sessions</string>
     <string name="me_item_devices">Signed-in devices</string>
@@ -1529,10 +1494,7 @@
     <string name="me_item_new_device">New device alerts</string>
     <string name="prefs_saved_to">Downloads will be saved to "%1$s"</string>
     <string name="prefs_dir_failed">Cannot use this folder: %1$s</string>
-    <string name="me_item_theme">Theme</string>
     <string name="me_item_dark">Dark mode</string>
-    <string name="me_item_language">Language</string>
-    <string name="me_item_backup_prefs">Photo backup settings</string>
     <string name="me_item_download_dir">Download folder</string>
     <string name="me_item_offline">Offline cache</string>
     <string name="me_item_version_check">Check for updates</string>
@@ -1551,7 +1513,7 @@
     <string name="me_storage_used">Used</string>
     <string name="me_storage_free">Free</string>
     <string name="me_storage_total">Total</string>
-    <string name="me_storage_libs">%1$d libraries</string>
+    <string name="me_storage_libs" tools:ignore="PluralsCandidate">%1$d libraries</string>
     <string name="me_storage_empty">No library data yet</string>
     <string name="me_storage_more">Manage libraries ›</string>
     <string name="me_disk_usage">%1$s / %2$s</string>
@@ -1579,7 +1541,6 @@
     <string name="backup_physical_path">Server path: %1$s</string>
     <string name="backup_device_name">Device name</string>
     <string name="backup_device_name_hint">Name shown in backup records; defaults to the phone model</string>
-    <string name="backup_device_name_default">Default: %1$s</string>
     <string name="backup_pick_change">Choose folder</string>
     <string name="backup_pick_title">Choose backup folder</string>
     <string name="backup_pick_libs">Choose a library</string>
@@ -1593,7 +1554,7 @@
     <string name="backup_pick_read_only">Read-only</string>
     <string name="backup_dir_saved">Backup folder set to %1$s</string>
     <string name="backup_dir_invalid">Selected directory is invalid; pick another one</string>
-    <string name="backup_last">Last %1$s · %2$d photos</string>
+    <string name="backup_last" tools:ignore="PluralsCandidate">Last %1$s · %2$d photos</string>
     <string name="backup_run_now">Back up now</string>
     <string name="backup_records">Backup records</string>
     <string name="backup_server">Server off-site backup</string>
@@ -1633,20 +1594,17 @@
     <string name="transfer_stat_download">Downloads</string>
     <string name="transfer_stat_offline">Offline</string>
     <string name="transfer_status_idle">Waiting for tasks…</string>
-    <string name="transfer_status_fmt">%1$d active · uploads %2$d · offline %3$d · downloads %4$d · server %5$d</string>
+    <string name="transfer_status_fmt" tools:ignore="PluralsCandidate">%1$d active · uploads %2$d · offline %3$d · downloads %4$d · server %5$d</string>
     <string name="transfer_state_pending">Queued</string>
     <string name="transfer_state_running">Running</string>
     <string name="transfer_state_paused">Paused</string>
     <string name="transfer_state_done">Done</string>
     <string name="transfer_state_failed">Failed</string>
-    <string name="transfer_pause">Pause task</string>
-    <string name="transfer_resume">Resume task</string>
-    <string name="transfer_cancel">Cancel task</string>
     <string name="transfer_cancelled">Task cancelled</string>
     <string name="transfer_paused_toast">Task paused</string>
     <string name="transfer_resumed_toast">Task resumed</string>
     <string name="media_root">All media</string>
-    <string name="media_offline_count">%1$d items offline</string>
+    <string name="media_offline_count" tools:ignore="PluralsCandidate">%1$d items offline</string>
     <string name="files_quick_collections">Collections</string>
     <string name="files_quick_collections_meta">Group photos, videos and music by theme</string>
     <string name="me_item_trash">Trash</string>
@@ -1700,7 +1658,7 @@
     <string name="search_tip_2">· Tap a file to open details and play / download / share</string>
     <string name="search_tip_3">· Only indexed files are searched; results grow while indexing</string>
     <string name="search_empty">Nothing matches “%1$s”</string>
-    <string name="search_result_count">%1$d results</string>
+    <string name="search_result_count" tools:ignore="PluralsCandidate">%1$d results</string>
     <string name="search_retry">Retry</string>
     <string name="search_failed">Search failed</string>
     <!-- C4 search enhancements (1.9.57): type / library filters, grouped results, per-item history delete, empty and loading hints -->
@@ -1796,7 +1754,7 @@
     <string name="lib_prefix_row">Virtual prefix</string>
     <string name="lib_readonly_hint">When on, uploading, renaming and deleting are blocked</string>
     <string name="lib_mediahide_row">Hidden from media</string>
-    <string name="lib_mediahide_count">%1$d rules</string>
+    <string name="lib_mediahide_count" tools:ignore="PluralsCandidate">%1$d rules</string>
     <string name="lib_health_section">Health &amp; checks</string>
     <string name="lib_reindex">Reindex</string>
     <string name="lib_reindex_sub">Scan new / changed files</string>
@@ -1818,8 +1776,6 @@
     <string name="files_quick_favcol_meta">Saved media / collections</string>
     <string name="files_quick_vault">Vault</string>
     <string name="files_quick_vault_meta">Encrypted private files and my series</string>
-    <string name="files_favcol_favorites">Favorites</string>
-    <string name="files_favcol_collections">Collections</string>
     <string name="me_item_connection">Connect server</string>
     <string name="lib_patrol_row">Verification patrol</string>
     <string name="lib_patrol_loading">Loading…</string>
@@ -1885,7 +1841,7 @@
     <string name="storage_kind_value">%1$s · %2$d%%</string>
     <string name="storage_cleanup_section">Cleanup</string>
     <string name="storage_cleanup_dup">Duplicate files</string>
-    <string name="storage_cleanup_dup_sub">%1$d groups · %2$s reclaimable</string>
+    <string name="storage_cleanup_dup_sub" tools:ignore="PluralsCandidate">%1$d groups · %2$s reclaimable</string>
     <string name="storage_cleanup_dup_none">Not scanned yet, tap to start</string>
     <string name="storage_cleanup_scanning">Scanning…</string>
     <string name="storage_cleanup_large">Largest files</string>
@@ -1893,11 +1849,9 @@
     <string name="storage_cleanup_large_none">No files larger than 100 MB</string>
     <string name="storage_cleanup_trash">Trash</string>
     <string name="storage_cleanup_trash_sub">Deleted files can be restored from Trash</string>
-    <string name="prefs_section_security">Security &amp; sign-in</string>
     <string name="prefs_biometric_unavailable">No fingerprint enrolled on this device</string>
-    <string name="prefs_sessions_sub">Review and revoke signed-in devices</string>
-    <string name="home_backup_others">%1$d more devices</string>
-    <string name="sessions_count_hint">%1$d sessions · tap to revoke</string>
+    <string name="home_backup_others" tools:ignore="PluralsCandidate">%1$d more devices</string>
+    <string name="sessions_count_hint" tools:ignore="PluralsCandidate">%1$d sessions · tap to revoke</string>
     <string name="sessions_revoke_confirm">Revoke the session of %1$s on %2$s?</string>
     <string name="sessions_revoke_note">Note: this is the current device\'s session; you will need to sign in again.</string>
     <!-- D1: tablet dual-pane file detail pane / media timeline grouped by month -->
@@ -1968,9 +1922,9 @@
     <string name="settings_sysinfo_created">Created</string>
     <string name="settings_sysinfo_missing">Not created</string>
     <string name="settings_sysinfo_off">Off</string>
-    <string name="settings_sysinfo_users_on">On (%1$d users)</string>
+    <string name="settings_sysinfo_users_on" tools:ignore="PluralsCandidate">On (%1$d users)</string>
     <string name="settings_sysinfo_minutes">%1$d min</string>
-    <string name="settings_sysinfo_days">%1$d days</string>
+    <string name="settings_sysinfo_days" tools:ignore="PluralsCandidate">%1$d days</string>
     <string name="settings_sysinfo_mb">%1$d MB</string>
     <string name="settings_sysinfo_count">%1$d</string>
     <string name="settings_sysinfo_available">Available</string>
@@ -1983,7 +1937,7 @@
     <string name="settings_qr_open_failed">Cannot open the camera:%1$s</string>
     <!-- Share receiver screen (ShareReceiverActivity): title / overview / target / progress / result / notes -->
     <string name="share_receiver_title">Incoming share</string>
-    <string name="share_overview_files">%1$d files</string>
+    <string name="share_overview_files" tools:ignore="PluralsCandidate">%1$d files</string>
     <string name="share_size_unknown">Size unknown</string>
     <string name="share_size_partial">(some sizes unknown)</string>
     <string name="share_target_title">Send to</string>
@@ -2022,7 +1976,7 @@
     <string name="transfer_hide_finished">Hide finished</string>
     <string name="media_loading">Loading media…</string>
     <string name="favcol_title">Collections &amp; Favorites</string>
-    <string name="favcol_sub">%1$d collections · %2$d favorites</string>
+    <string name="favcol_sub" tools:ignore="PluralsCandidate">%1$d collections · %2$d favorites</string>
     <string name="favcol_new">New collection</string>
     <string name="favcol_tab_collections">Collections</string>
     <string name="favcol_tab_favorites">Favorites</string>
@@ -2030,20 +1984,19 @@
     <string name="collections_empty_hint">Group videos and photos you watch often for quick access</string>
     <string name="favorites_empty_title">No favorites yet</string>
     <string name="favorites_empty_hint">Long-press a file or photo to add it here</string>
-    <string name="favcol_col_meta">%1$d items · updated %2$s</string>
+    <string name="favcol_col_meta" tools:ignore="PluralsCandidate">%1$d items · updated %2$s</string>
     <string name="favcol_name_hint">Collection name</string>
     <string name="favcol_create_failed">Failed to create, try again later</string>
-    <string name="favcol_detail_sub">%1$d items</string>
+    <string name="favcol_detail_sub" tools:ignore="PluralsCandidate">%1$d items</string>
     <string name="favcol_detail_empty">This collection is empty</string>
     <string name="favcol_detail_empty_hint">Long-press an item in Files or Media and add it to a collection</string>
     <string name="favcol_add_content">Add content</string>
     <string name="favcol_folder_new">New folder</string>
-    <string name="favcol_folder_sub">%1$d saved</string>
+    <string name="favcol_folder_sub" tools:ignore="PluralsCandidate">%1$d saved</string>
     <string name="favcol_folder_name">Folder name</string>
     <string name="favcol_folder_empty">This folder is empty</string>
     <string name="favcol_folder_empty_hint">Long-press an item in Favorites and choose “Move to folder”</string>
     <string name="favcol_folder_removed">Removed from folder</string>
-    <string name="favcol_all_favorites">All %1$d</string>
     <string name="favcol_move_to">Move to folder</string>
     <string name="favcol_move_done">Moved to “%1$s”</string>
     <string name="favcol_remove_fav">Remove favorite</string>
@@ -2079,7 +2032,7 @@
     <string name="favcol_copied_to">Copied to collection</string>
     <string name="favcol_failed">Action failed, try again</string>
     <string name="favcol_pick_none">Nothing to add in this folder</string>
-    <string name="favcol_picked">%1$d selected</string>
+    <string name="favcol_picked" tools:ignore="PluralsCandidate">%1$d selected</string>
     <string name="favcol_add_count">Add %1$d</string>
     <string name="favcol_add_done">Added %1$d</string>
     <string name="favcol_add_failed">Failed, try again later</string>
@@ -2091,7 +2044,6 @@
     <string name="favcol_open_in_files">Open in Files</string>
     <string name="favcol_view_grid">Switch to grid view</string>
     <string name="favcol_view_list">Switch to list view</string>
-    <string name="favcol_media_section">Inside this collection</string>
 
     <string name="favcol_search_hint">Search by name</string>
     <string name="favcol_no_match">Nothing matches</string>
@@ -2099,9 +2051,9 @@
     <string name="favcol_rename_failed">Rename failed</string>
     <string name="favcol_delete_failed">Delete failed</string>
     <string name="favcol_delete_folder">Delete folder</string>
-    <string name="favcol_delete_folder_hint">Remove the folder %1$s? Its %2$d saved items stay favorited, they just stop being grouped.</string>
+    <string name="favcol_delete_folder_hint" tools:ignore="PluralsCandidate">Remove the folder %1$s? Its %2$d saved items stay favorited, they just stop being grouped.</string>
     <string name="favcol_delete_col">Delete collection</string>
-    <string name="favcol_delete_col_hint">Remove the collection %1$s? Its %2$d items stay on disk and are only removed from the collection.</string>
+    <string name="favcol_delete_col_hint" tools:ignore="PluralsCandidate">Remove the collection %1$s? Its %2$d items stay on disk and are only removed from the collection.</string>
     <string name="settings_tls_on">HTTPS enabled</string>
     <string name="settings_tls_no_fingerprint">No certificate fingerprint recorded yet; it will be recorded on the next connection</string>
     <string name="settings_tls_fingerprint">Certificate %1$s (tap to re-trust)</string>
@@ -2121,7 +2073,6 @@
 
     <string name="profile_title">Profile</string>
     <string name="profile_me_item">Profile and avatar</string>
-    <string name="profile_avatar_change">Change avatar</string>
     <string name="profile_avatar_reset">Reset to default</string>
     <string name="profile_name_edit">Edit display name</string>
     <string name="profile_name_hint">Display name (1–32 characters)</string>
@@ -2158,7 +2109,7 @@
     <string name="ui_collections_title">Collections</string>
     <string name="ui_manage">Manage</string>
     <string name="ui_collection_count_fmt">%1$d %2$s in total</string>
-    <string name="ui_collection_meta_fmt">%1$d items · updated %2$s</string>
+    <string name="ui_collection_meta_fmt" tools:ignore="PluralsCandidate">%1$d items · updated %2$s</string>
     <string name="ui_no_media_kind_fmt">No %1$s yet</string>
     <string name="ui_add_media_kind_hint_fmt">Add %1$s to this collection from Files, or switch to another type</string>
     <string name="ui_reorder_failed">Couldn\'t save the new order. Please try again.</string>
@@ -2173,10 +2124,10 @@
     <string name="ui_add">Add</string>
     <string name="ui_pick_content_first">Select files or folders to add first</string>
     <string name="ui_add_failed">Couldn\'t add</string>
-    <string name="ui_added_n_fmt">Added %1$d items</string>
+    <string name="ui_added_n_fmt" tools:ignore="PluralsCandidate">Added %1$d items</string>
     <string name="ui_manage_entries">Manage items</string>
     <string name="ui_manage_entries_title_fmt">%1$s · Items</string>
-    <string name="ui_collection_items_fmt">%1$d items</string>
+    <string name="ui_collection_items_fmt" tools:ignore="PluralsCandidate">%1$d items</string>
     <string name="ui_collection_entry_folder">Folder</string>
     <string name="ui_collection_entry_file">File</string>
     <string name="ui_remove_entry_title_fmt">Remove "%1$s"?</string>
@@ -2203,13 +2154,9 @@
     <string name="inbox_empty_title">No inboxes yet</string>
     <string name="inbox_empty_hint">Create an inbox and share its link or QR code so visitors can only upload, never browse.</string>
     <string name="inbox_load_failed">Failed to load inboxes: %1$s</string>
-    <string name="inbox_target">Target folder</string>
-    <string name="inbox_expires">Validity</string>
-    <string name="inbox_received">Received %1$d</string>
-    <string name="inbox_pending">%1$d pending · %2$s</string>
+    <string name="inbox_pending" tools:ignore="PluralsCandidate">%1$d pending · %2$s</string>
     <string name="inbox_no_pending">No pending files</string>
     <string name="inbox_has_password">Password set</string>
-    <string name="inbox_no_password">No password</string>
     <string name="inbox_forever">Never expires</string>
     <string name="inbox_expired">Expired</string>
     <string name="inbox_expires_in">%1$s left</string>
@@ -2228,17 +2175,15 @@
     <string name="inbox_delete_body">Delete \"%1$s\"? Pending files will be removed and this cannot be undone.</string>
     <string name="inbox_deleted">Inbox deleted</string>
     <string name="inbox_archive_title">Archive to target folder</string>
-    <string name="inbox_archive_body">Archive the %1$d selected file(s) to \"%2$s\"?</string>
-    <string name="inbox_archived">Archived %1$d file(s)</string>
+    <string name="inbox_archive_body" tools:ignore="PluralsCandidate">Archive the %1$d selected file(s) to \"%2$s\"?</string>
+    <string name="inbox_archived" tools:ignore="PluralsCandidate">Archived %1$d file(s)</string>
     <string name="inbox_discard_title">Discard pending files</string>
-    <string name="inbox_discard_body">Discard the %1$d selected file(s)? This cannot be undone.</string>
-    <string name="inbox_discarded">Discarded %1$d file(s)</string>
+    <string name="inbox_discard_body" tools:ignore="PluralsCandidate">Discard the %1$d selected file(s)? This cannot be undone.</string>
+    <string name="inbox_discarded" tools:ignore="PluralsCandidate">Discarded %1$d file(s)</string>
     <string name="inbox_action_failed">Operation failed: %1$s</string>
-    <string name="inbox_select_none">Select files first</string>
     <string name="inbox_pending_title">Pending · %1$s</string>
     <string name="inbox_create_title">New inbox</string>
     <string name="inbox_pick_dir">Choose target folder</string>
-    <string name="inbox_pick_dir_none">Choose a target folder first</string>
     <string name="inbox_libraries">Libraries</string>
     <string name="inbox_up">Up</string>
     <string name="inbox_field_name">Name (default \"Upload inbox\")</string>
@@ -2255,20 +2200,19 @@
     <string name="inbox_bad_max_files">Max files must be between 1 and 200</string>
     <string name="inbox_bad_max_mb">Max file size must be between 1 and 10240 MB</string>
     <string name="inbox_edit_target">(Target: %1$s)</string>
-    <string name="inbox_hint_count">%1$d inbox(es)</string>
+    <string name="inbox_hint_count" tools:ignore="PluralsCandidate">%1$d inbox(es)</string>
     <string name="inbox_summary">Received %1$d · Pending %2$d</string>
     <string name="inbox_dur_dh">%1$d d %2$d h</string>
     <string name="inbox_dur_hm">%1$d h %2$d m</string>
     <string name="inbox_dur_m">%1$d min</string>
-    <string name="inbox_pending_selected">%1$d selected</string>
-    <string name="inbox_expires_value">Expires in</string>
+    <string name="inbox_pending_selected" tools:ignore="PluralsCandidate">%1$d selected</string>
     <string name="inbox_need_name">Please enter an inbox name</string>
     <!-- Conversations / new conversation / management -->
     <string name="space_conversations_title">Conversations</string>
     <string name="action_new_conversation">New conversation</string>
     <string name="space_conversation_manage">Conversation settings</string>
     <string name="space_self_devices">My devices</string>
-    <string name="space_conv_unread_count">%1$d unread</string>
+    <string name="space_conv_unread_count" tools:ignore="PluralsCandidate">%1$d unread</string>
     <string name="space_conv_load_failed">Could not load conversations: %1$s</string>
     <string name="space_conv_new_title">New conversation</string>
     <string name="space_conv_kind_direct">Direct</string>
@@ -2292,34 +2236,29 @@
     <string name="space_conv_delete_done">Conversation deleted</string>
     <string name="space_conv_op_failed">Action failed: %1$s</string>
     <!-- Bulk download / copy image -->
-    <string name="space_bulk_download">Download</string>
     <string name="space_bulk_downloading">Downloading %1$d/%2$d: %3$s</string>
-    <string name="space_bulk_summary">Download finished: %1$d succeeded, %2$d failed</string>
     <string name="space_bulk_nothing">No attachments to download</string>
     <string name="space_copied_image">Image copied</string>
     <string name="space_copy_image_failed">Could not copy image; link copied instead</string>
     <!-- New conversation grouping / multi-select forward / batch delete / zip download -->
     <string name="space_conv_group_accounts">Accounts</string>
     <string name="space_bulk_forward">Forward</string>
-    <string name="space_bulk_delete">Delete</string>
     <string name="space_bulk_forward_title">Forward to</string>
     <string name="space_bulk_forward_done">Forwarded</string>
     <string name="space_bulk_forward_failed">Forward failed: %1$s</string>
     <string name="space_bulk_delete_title">Delete selected messages?</string>
-    <string name="space_bulk_delete_subtitle">This will delete %1$d messages and their attachments. This cannot be undone.</string>
+    <string name="space_bulk_delete_subtitle" tools:ignore="PluralsCandidate">This will delete %1$d messages and their attachments. This cannot be undone.</string>
     <string name="space_bulk_delete_failed">Delete failed: %1$s</string>
     <string name="space_bulk_zip_done">Saved to %1$s</string>
     <string name="space_bulk_zip_failed">Download failed: %1$s</string>
     <string name="space_page_title">Conversation Space</string>
     <string name="space_action_search">Search</string>
-    <string name="space_action_manage">Manage</string>
-    <string name="space_action_refresh">Refresh</string>
     <string name="space_action_copy">Copy</string>
-    <string name="space_selected_count">%1$d selected</string>
+    <string name="space_selected_count" tools:ignore="PluralsCandidate">%1$d selected</string>
     <string name="space_copied_one">Copied</string>
-    <string name="space_copied_count">Copied %1$d messages</string>
+    <string name="space_copied_count" tools:ignore="PluralsCandidate">Copied %1$d messages</string>
     <string name="space_reply_quote">Reply to %1$s: %2$s</string>
-    <string name="space_search_hit_count">%1$d results</string>
+    <string name="space_search_hit_count" tools:ignore="PluralsCandidate">%1$d results</string>
     <string name="space_read_file_failed">Couldn\'t read file: %1$s</string>
     <string name="space_retry_failed">Retry failed: %1$s</string>
     <string name="space_search_failed">Search failed: %1$s</string>
@@ -2329,24 +2268,23 @@
     <string name="space_save_failed">Save failed: %1$s</string>
     <string name="space_load_failed">Couldn\'t load messages: %1$s</string>
     <string name="space_platform_other">Other</string>
-    <string name="space_retention_days">%1$d days</string>
+    <string name="space_retention_days" tools:ignore="PluralsCandidate">%1$d days</string>
     <string name="space_status_summary">%1$s messages\nAttachments %2$s / %3$s\nPer-file limit %4$s · Retention %5$s</string>
     <string name="space_status_load_failed">Couldn\'t load space usage: %1$s</string>
-    <string name="space_cleanup_done">Deleted %1$d messages, freed %2$s</string>
+    <string name="space_cleanup_done" tools:ignore="PluralsCandidate">Deleted %1$d messages, freed %2$s</string>
     <string name="space_cleanup_failed">Cleanup failed: %1$s</string>
     <string name="space_input_hint">Type a message…</string>
     <string name="space_upload_attachment">Send attachment</string>
     <string name="login_welcome">Welcome, %1$s (%2$s)</string>
-    <string name="login_too_many_attempts">Too many attempts. Try again in %1$d seconds</string>
-    <string name="login_failed_msg">Login failed: %1$s</string>
+    <string name="login_too_many_attempts" tools:ignore="PluralsCandidate">Too many attempts. Try again in %1$d seconds</string>
     <string name="login_fingerprint_user">Fingerprint sign-in · %1$s</string>
     <string name="login_saved_user">Sign in with saved credentials · %1$s</string>
-    <string name="login_servers_found">Found %1$d servers</string>
+    <string name="login_servers_found" tools:ignore="PluralsCandidate">Found %1$d servers</string>
     <string name="player_exit_fullscreen">Exit fullscreen</string>
     <string name="wol_delete_confirm">Delete wake host \"%1$s\"?</string>
     <string name="wol_sent">Wake packet sent to %1$s</string>
     <string name="wol_send_failed">Failed to send wake: %1$s</string>
-    <string name="wol_host_count">%1$d wake hosts</string>
+    <string name="wol_host_count" tools:ignore="PluralsCandidate">%1$d wake hosts</string>
     <string name="wol_mac_badge">MAC</string>
     <!-- Space interactions (star / pin / reaction / recall / conversation flags) -->
     <string name="space_star">Star message</string>
@@ -2372,8 +2310,6 @@
     <string name="space_delete_undo">Message deleted</string>
     <string name="space_drop_dir_label">Attachment drop: %1$s</string>
     <string name="space_drop_dir_title">Attachment drop directory</string>
-    <string name="space_drop_dir_hint">Relative to data dir space/drop. Sent files are copied here: visible in Windows but excluded from the Nas file index.</string>
-    <string name="space_drop_dir_field">Relative path (blank = default)</string>
     <string name="space_drop_dir_saved">Drop directory set to %1$s</string>
     <string name="space_drop_dir_pick_hint">Current: %1$s · Pick a folder under space/drop</string>
     <string name="space_drop_dir_use_current">Use this folder</string>
@@ -2399,11 +2335,9 @@
     <string name="space_action_export">Export</string>
     <string name="space_action_export_all">Export all</string>
     <string name="space_action_unstar">Remove star</string>
-    <string name="space_action_theme">Switch theme</string>
     <string name="space_action_settings">Space settings</string>
-    <string name="space_online_count">%1$d online</string>
-    <string name="space_member_count">%1$d members</string>
-    <string name="space_chat_subtitle">%1$s · attachments auto-saved</string>
+    <string name="space_online_count" tools:ignore="PluralsCandidate">%1$d online</string>
+    <string name="space_member_count" tools:ignore="PluralsCandidate">%1$d members</string>
     <string name="space_search_hint">Search text, paths, filenames, links...</string>
     <string name="space_search_filter_all">All</string>
     <string name="space_search_filter_text">Text</string>
@@ -2412,16 +2346,13 @@
     <string name="space_search_filter_starred">Starred</string>
     <string name="space_search_no_result">No matching messages. Try another filter.</string>
     <string name="space_multi_select_all">Select all</string>
-    <string name="space_multi_unselect_all">Clear</string>
     <string name="space_multi_merge_forward">Merge forward</string>
     <string name="space_multi_archive">Archive</string>
     <string name="space_composer_sensitive">Possible secret in draft. Do not send in plain text.</string>
-    <string name="space_composer_to_vault">Move to vault</string>
     <string name="space_composer_hint_proto">Type a message. Supports @mentions and /commands</string>
     <string name="space_composer_burn">Burn after reading</string>
     <string name="space_composer_burn_on">Burn-after-reading on</string>
     <string name="space_composer_burn_off">Burn-after-reading off</string>
-    <string name="space_composer_sensitive_moved">Moved to the private vault; nothing was sent</string>
     <string name="space_status_sending">Sending</string>
     <string name="space_status_saved">Saved to disk</string>
     <string name="space_status_synced">Synced</string>
@@ -2437,11 +2368,9 @@
     <string name="space_more_system_hide">Hide system messages</string>
     <string name="space_more_system_show">Show system messages</string>
     <string name="space_more_stars_archives">Starred and archives</string>
-    <string name="space_more_merge_forward">Merge forward (coming soon)</string>
     <string name="space_members_title">Members and devices</string>
     <string name="space_members_online">Online</string>
     <string name="space_members_offline">Offline</string>
-    <string name="space_members_current">This device</string>
     <string name="space_members_empty">No member information</string>
     <string name="space_members_section">Conversation members</string>
     <string name="space_devices_section">Online devices</string>
@@ -2450,27 +2379,24 @@
     <string name="space_storage_recent">Recent files (%1$d)</string>
     <string name="space_storage_empty">No files</string>
     <string name="space_stars_archives_title">Starred and archives</string>
-    <string name="space_archive_created">Archived %1$d messages. See the Archives tab.</string>
+    <string name="space_archive_created" tools:ignore="PluralsCandidate">Archived %1$d messages. See the Archives tab.</string>
     <string name="space_archive_deleted">Archive deleted</string>
     <string name="space_archive_renamed">Archive renamed</string>
     <string name="space_archive_export_done">Exported to %1$s</string>
     <string name="space_archive_export_none">Nothing to export</string>
     <string name="space_clear_messages_title">Clear chat messages?</string>
-    <string name="space_clear_messages_subtitle">This deletes %1$d loaded messages and cannot be undone.</string>
-    <string name="space_clear_messages_done">Cleared %1$d messages</string>
+    <string name="space_clear_messages_subtitle" tools:ignore="PluralsCandidate">This deletes %1$d loaded messages and cannot be undone.</string>
+    <string name="space_clear_messages_done" tools:ignore="PluralsCandidate">Cleared %1$d messages</string>
     <string name="space_history_export_done">Chat history exported to %1$s</string>
-    <string name="space_selected_export_done">Exported %1$d messages to %2$s</string>
-    <string name="space_mention_hint">Mention a member</string>
+    <string name="space_selected_export_done" tools:ignore="PluralsCandidate">Exported %1$d messages to %2$s</string>
     <string name="space_slash_status" formatted="false">NAS: CPU 18% · memory 42% · storage 56%</string>
     <string name="space_slash_backup">Incremental backup: %1$s → backup library</string>
     <string name="space_slash_share">Share link: https://nas.local/s/chat-%1$s</string>
-    <string name="space_unsupported_message">This message type is not supported here</string>
-    <string name="space_archive_title">Archive set · %1$d messages</string>
+    <string name="space_archive_title" tools:ignore="PluralsCandidate">Archive set · %1$d messages</string>
     <string name="space_export_stars_header">Starred messages</string>
-    <string name="space_export_archives_header">Archives</string>
     <string name="space_history_export_name">%1$s_chat.md</string>
-    <string name="space_count_messages">%1$d messages</string>
-    <string name="space_count_items">%1$d items</string>
+    <string name="space_count_messages" tools:ignore="PluralsCandidate">%1$d messages</string>
+    <string name="space_count_items" tools:ignore="PluralsCandidate">%1$d items</string>
     <string name="space_no_browser">No browser available</string>
     <string name="space_search_previous">Previous</string>
     <string name="space_search_next">Next</string>
@@ -2501,7 +2427,7 @@
     <string name="space_thread_empty">No messages to show</string>
     <string name="space_archive_import">Import</string>
     <string name="space_archive_import_invalid">No archives to import (pick an archives_*.json file)</string>
-    <string name="space_archive_imported">Imported %1$d archives</string>
+    <string name="space_archive_imported" tools:ignore="PluralsCandidate">Imported %1$d archives</string>
     <!-- P2-2 help screen / P2-8 cleartext warning -->
     <string name="help_title">Help &amp; feedback</string>
     <string name="help_intro">FAQ and usage notes. Check the onboarding guide first if you are new.</string>
@@ -2517,8 +2443,8 @@
     <string name="settings_cleartext_warn_title">Using plain HTTP</string>
     <string name="settings_cleartext_warn_body">Tokens and file contents are unencrypted on the LAN. Enable TLS on the server and use an https:// address.</string>    <string name="share_stat_day_loading">Loading stats…</string>
     <string name="share_stat_day_empty">No daily trend data yet</string>
-    <string name="share_stat_visits_downloads_fmt">%1$d visits · %2$d downloads</string>
-    <string name="share_stat_peak_fmt">Peak %1$s · %2$d times</string>
+    <string name="share_stat_visits_downloads_fmt" tools:ignore="PluralsCandidate">%1$d visits · %2$d downloads</string>
+    <string name="share_stat_peak_fmt" tools:ignore="PluralsCandidate">Peak %1$s · %2$d times</string>
     <string name="share_stat_visits_short">Visits</string>
     <string name="share_stat_downloads_short">Downloads</string>
     <string name="share_filter_all">All</string>
@@ -2537,7 +2463,7 @@
     <string name="share_act_stats_title_fmt">Access stats · %1$s</string>
     <string name="share_act_visits_label">Visits</string>
     <string name="share_act_downloads_label">Downloads</string>
-    <string name="share_act_times_fmt">%1$d times</string>
+    <string name="share_act_times_fmt" tools:ignore="PluralsCandidate">%1$d times</string>
     <string name="share_act_close">Close</string>
     <string name="share_act_brand_guide_label">Note</string>
     <string name="share_act_brand_guide_text">Brand and cover only show on the public share page /s/…; leave blank for default</string>
@@ -2553,21 +2479,21 @@
     <string name="share_act_brand_cover_invalid">Cover path must start with / and end with a common image extension</string>
     <string name="share_act_brand_saved">Share page brand saved</string>
     <string name="share_act_brand_reset">Restored default share page brand</string>
-    <string name="share_batch_copied_fmt">Copied %1$d share links</string>
-    <string name="share_batch_revoke_title_fmt">Revoke %1$d shares</string>
-    <string name="share_batch_revoke_sub_fmt">These %1$d links will expire immediately, and issued QR codes will stop working.</string>
+    <string name="share_batch_copied_fmt" tools:ignore="PluralsCandidate">Copied %1$d share links</string>
+    <string name="share_batch_revoke_title_fmt" tools:ignore="PluralsCandidate">Revoke %1$d shares</string>
+    <string name="share_batch_revoke_sub_fmt" tools:ignore="PluralsCandidate">These %1$d links will expire immediately, and issued QR codes will stop working.</string>
     <string name="share_batch_revoke_all">Revoke all</string>
     <string name="share_batch_keep">Keep</string>
-    <string name="share_batch_revoked_fmt">Revoked %1$d shares</string>
+    <string name="share_batch_revoked_fmt" tools:ignore="PluralsCandidate">Revoked %1$d shares</string>
     <string name="share_meta_pwd"> · Password</string>
     <string name="share_meta_onetime"> · One-time</string>
     <string name="share_meta_nodl"> · No download</string>
     <string name="share_meta_disabled"> · Disabled</string>
-    <string name="share_meta_counts_fmt"> · %1$d visits / %2$d downloads</string>
+    <string name="share_meta_counts_fmt" tools:ignore="PluralsCandidate"> · %1$d visits / %2$d downloads</string>
     <string name="share_meta_brand"> · Branded</string>
     <string name="share_state_disabled">Disabled</string>
     <string name="share_state_expired">Expired</string>
-    <string name="share_act_count_fmt">%1$d share links</string>
+    <string name="share_act_count_fmt" tools:ignore="PluralsCandidate">%1$d share links</string>
     <string name="share_act_pwd_label">Password</string>
     <string name="share_act_none">None</string>
     <string name="share_act_download_label">Download</string>
@@ -2604,26 +2530,22 @@
     <string name="doc_page_of">Page %1$d / %2$d</string>
     <string name="doc_bookmark">Bookmark</string>
     <string name="doc_bookmarked">Bookmarked</string>
-    <string name="doc_loading">Loading document…</string>
     <string name="doc_error">Failed to load document</string>
     <string name="doc_too_large">Document is too large to open in memory. Download it and read locally.</string>
     <string name="doc_retry">Retry</string>
     <string name="doc_unsupported">This format cannot be extracted online</string>
     <string name="doc_unsupported_hint">Download or open it locally to view</string>
     <string name="doc_empty">This document is empty</string>
-    <string name="doc_words">~%1$d words</string>
     <string name="doc_siblings">Same batch</string>
-    <string name="doc_matches">%1$d matches</string>
+    <string name="doc_matches" tools:ignore="PluralsCandidate">%1$d matches</string>
     <string name="doc_no_matches">No matches</string>
     <string name="doc_next_match">Next match</string>
-    <string name="doc_pages">%1$d pages</string>
+    <string name="doc_pages" tools:ignore="PluralsCandidate">%1$d pages</string>
     <string name="doc_progress">Reading progress %1$d%%</string>
-    <string name="doc_in_directory">Same folder</string>
     <string name="doc_shelf">Reading list</string>
     <string name="doc_add_shelf">Add to reading list</string>
     <string name="doc_in_shelf">In reading list</string>
     <string name="doc_bookmarks">Bookmarks</string>
-    <string name="doc_empty_shelf">Your reading list is empty. Use the library icon at the top to add this document.</string>
     <string name="doc_empty_bookmarks">No bookmarks yet. Tap the star while reading to save the current page.</string>
     <string name="doc_single_page">Single</string>
     <string name="doc_double_page">Double</string>
@@ -2636,7 +2558,7 @@
     <string name="doc_booklist_created">Created "%1$s" and added this document</string>
     <string name="doc_booklist_add">Add</string>
     <string name="doc_booklist_remove">Remove</string>
-    <string name="doc_booklist_items">%1$d documents</string>
+    <string name="doc_booklist_items" tools:ignore="PluralsCandidate">%1$d documents</string>
     <string name="doc_booklist_empty">No reading lists yet. Create one with the field above.</string>
     <string name="doc_booklist_delete_confirm">Delete "%1$s"? Documents inside will not be deleted.</string>
     <string name="doc_booklist_deleted">Deleted "%1$s"</string>
@@ -2645,7 +2567,7 @@
     <string name="doc_booklist_added">Added to "%1$s"</string>
     <string name="doc_booklist_delete_ok">Delete</string>
     <string name="doc_booklist_cancel">Cancel</string>
-    <string name="doc_catalog_count">%1$d chapters · %2$d pages</string>
+    <string name="doc_catalog_count" tools:ignore="PluralsCandidate">%1$d chapters · %2$d pages</string>
     <string name="doc_catalog_empty">No recognizable chapters</string>
     <string name="doc_progress_short">Reading progress</string>
     <string name="inbox_action_edit">Edit</string>
@@ -2664,10 +2586,10 @@
     <string name="inbox_state_off">Paused</string>
     <string name="inbox_state_dead">Expired</string>
     <string name="inbox_stat_boxes">Collect boxes</string>
-    <string name="inbox_stat_boxes_sub">%1$d collecting</string>
+    <string name="inbox_stat_boxes_sub" tools:ignore="PluralsCandidate">%1$d collecting</string>
     <string name="inbox_stat_active">Collecting now</string>
     <string name="inbox_stat_active_sub">All healthy</string>
-    <string name="inbox_stat_inactive_sub">%1$d paused or expired</string>
+    <string name="inbox_stat_inactive_sub" tools:ignore="PluralsCandidate">%1$d paused or expired</string>
     <string name="inbox_stat_pending">Pending review</string>
     <string name="inbox_stat_pending_sub">%1$s total</string>
     <string name="inbox_stat_pending_zero">Nothing pending</string>
@@ -2676,7 +2598,7 @@
     <string name="inbox_stat_archived_sub_rej">Received %1$d · rejected %2$d</string>
     <string name="inbox_filter_only">Only “%1$s”</string>
     <string name="inbox_review_title">Inbox &amp; review</string>
-    <string name="inbox_review_pending_chip">%1$d pending</string>
+    <string name="inbox_review_pending_chip" tools:ignore="PluralsCandidate">%1$d pending</string>
     <string name="inbox_archive_all">Archive all</string>
     <string name="inbox_review_search_hint">Search name / uploader / message</string>
     <string name="inbox_review_all">All</string>
@@ -2698,7 +2620,6 @@
     <string name="inbox_seg_manual_pause">Manual review · paused</string>
     <string name="inbox_seg_auto">Auto archive · active</string>
     <string name="inbox_seg_auto_pause">Auto archive · paused</string>
-    <string name="inbox_save">Save</string>
     <string name="inbox_updated">Collect box saved</string>
     <string name="inbox_pw_cleared">Password cleared</string>
     <string name="inbox_bad_target">Target folder must start with /</string>
@@ -2722,7 +2643,7 @@
     <string name="inbox_discard_one_title">Reject file</string>
     <string name="inbox_discard_one_body">Reject “%1$s”? The file will be deleted and never reach the target folder.</string>
     <string name="inbox_archive_all_title">Archive all</string>
-    <string name="inbox_archive_all_body">Archive all %1$d pending files to each box’s target folder?</string>
+    <string name="inbox_archive_all_body" tools:ignore="PluralsCandidate">Archive all %1$d pending files to each box’s target folder?</string>
     <string name="inbox_locate_missing">No archived location to open</string>
     <string name="inbox_ext_any">Any format</string>
     <string name="inbox_action_copy_short">Copy</string>
@@ -2763,7 +2684,6 @@
     <string name="audit_sort_latest">Newest first</string>
     <string name="audit_sort_earliest">Oldest first</string>
     <string name="audit_filter_clear">Clear filters</string>
-    <string name="audit_total_count">%1$d records</string>
     <string name="audit_export">Export CSV</string>
     <string name="audit_export_failed">Could not export operation logs</string>
     <string name="share_act_edit">Edit share</string>
@@ -2781,7 +2701,7 @@
     <string name="share_policy_max_label">Download limit</string>
     <string name="share_policy_single">One-time</string>
     <string name="share_policy_unlimited">Unlimited</string>
-    <string name="share_policy_times_fmt">%1$d times</string>
+    <string name="share_policy_times_fmt" tools:ignore="PluralsCandidate">%1$d times</string>
     <string name="share_meta_max_fmt"> · max %1$d</string>
     <string name="search_filter_scope">Scope</string>
     <string name="search_filter_sort">Sort</string>
@@ -2800,7 +2720,6 @@
     <string name="alerts_filter_all">All</string>
     <string name="alerts_no_match">No alerts match this filter</string>
     <string name="alerts_no_match_hint">Switch the filter above to see alerts in other states</string>
-    <string name="alerts_detail_mark_read">Marked as read</string>
     <string-array name="search_hot_words">
         <item>Photos</item>
         <item>Documents</item>
@@ -2811,37 +2730,32 @@
 
     <!-- Novel reading space / bookshelf -->
     <string name="novel_entry_title">Novel Space</string>
-    <string name="novel_entry_subtitle">%1$d books · %2$d lists · Listen/Search/Appearance</string>
+    <string name="novel_entry_subtitle" tools:ignore="PluralsCandidate">%1$d books · %2$d lists · Listen/Search/Appearance</string>
     <string name="novel_entry_badge">NEW</string>
     <string name="novel_shelf_title">Novel Shelf</string>
-    <string name="novel_shelf_subtitle">%1$d total · %2$d shown</string>
+    <string name="novel_shelf_subtitle" tools:ignore="PluralsCandidate">%1$d total · %2$d shown</string>
     <string name="novel_search_hint">Search title or author...</string>
     <string name="novel_sort_recent">Recently read</string>
     <string name="novel_sort_added">Recently added</string>
     <string name="novel_sort_name">By title</string>
-    <string name="novel_stat_week">This week</string>
     <string name="novel_stat_today">Read today</string>
     <string name="novel_stat_streak_label">Reading streak</string>
     <string name="novel_stat_bookmarks_label">Bookmarked</string>
-    <string name="novel_stat_books">%1$d books</string>
-    <string name="novel_stat_words">Total read</string>
-    <string name="novel_stat_streak">Streak</string>
+    <string name="novel_stat_books" tools:ignore="PluralsCandidate">%1$d books</string>
     <string name="novel_stat_minutes">%1$d min</string>
     <string name="novel_stat_hours">%1$d.%2$d h</string>
-    <string name="novel_stat_words_wan">%1$sk words</string>
-    <string name="novel_stat_words_raw">%1$d words</string>
-    <string name="novel_stat_days">%1$d days</string>
+    <string name="novel_stat_days" tools:ignore="PluralsCandidate">%1$d days</string>
     <string name="novel_continue_label">Continue · LAST READ</string>
     <string name="novel_continue_no_progress">Not started · Tap to read</string>
     <string name="novel_continue_chapter">%1$d%% read · paragraph %2$d</string>
     <string name="novel_continue_btn">Continue</string>
     <string name="novel_my_booklists">My Lists</string>
     <string name="novel_new_booklist">New List</string>
-    <string name="novel_booklist_count">%1$d books</string>
+    <string name="novel_booklist_count" tools:ignore="PluralsCandidate">%1$d books</string>
     <string name="novel_booklist_edit">Edit</string>
     <string name="novel_booklist_delete">Delete</string>
     <string name="novel_booklist_read_all">Read all</string>
-    <string name="novel_booklist_detail_sub">List · %1$d books · %2$s</string>
+    <string name="novel_booklist_detail_sub" tools:ignore="PluralsCandidate">List · %1$d books · %2$s</string>
     <string name="novel_booklist_default_desc">Custom list</string>
     <string name="novel_booklist_name_hint">List name</string>
     <string name="novel_booklist_desc_hint">One-line description (optional)</string>
@@ -2869,9 +2783,7 @@
     <string name="novel_action_reset">Reset reading progress</string>
     <string name="novel_action_reset_done">Reading progress reset</string>
     <string name="novel_action_removed_shelf">Removed from shelf</string>
-    <string name="novel_action_restore_shelf">Add to shelf</string>
     <string name="novel_filter_all">All</string>
-    <string name="novel_filter_reading">Reading</string>
     <string name="novel_filter_recent">Recently read</string>
     <string name="novel_filter_bookmarked">Bookmarked</string>
     <string name="novel_filter_finished">Finished</string>
@@ -2879,7 +2791,6 @@
     <string name="novel_empty_title">No matching books</string>
     <string name="novel_empty_hint">Try another keyword or filter, or open a document from the Documents tab</string>
     <string name="novel_empty_shelf_title">Your shelf is empty</string>
-    <string name="novel_empty_shelf_hint">Upload TXT / EPUB documents and they will appear here automatically</string>
     <string name="novel_loading">Loading shelf…</string>
     <string name="novel_load_error">Failed to load shelf</string>
     <string name="novel_retry">Retry</string>
@@ -2889,25 +2800,41 @@
     <string name="novel_continue_read">Continue</string>
     <string name="novel_book_action">Book actions</string>
     <string name="novel_import">Import documents</string>
+    <string name="novel_export">Export lists &amp; bookmarks</string>
+    <string name="novel_export_done">Export files generated</string>
+    <string name="novel_export_failed">Export failed, please retry</string>
+    <string name="doc_export_md_title">LinNasPro booklists &amp; bookmarks export</string>
+    <string name="doc_export_md_summary" tools:ignore="PluralsCandidate">Exported: %1$s · %2$d booklists · %3$d bookmarks</string>
+    <string name="doc_export_md_list_heading">Booklists</string>
+    <string name="doc_export_md_list_empty">No booklists yet</string>
+    <string name="doc_export_md_list_title" tools:ignore="PluralsCandidate">### %1$d. %2$s (%3$d books)</string>
+    <string name="doc_export_md_list_items_empty">This booklist has no documents yet</string>
+    <string name="doc_export_md_path">- Path: `%1$s`</string>
+    <string name="doc_export_md_progress">- Progress: %1$s · Size: %2$s</string>
+    <string name="doc_export_md_bookmark_heading">Bookmarks</string>
+    <string name="doc_export_md_bookmark_empty">No bookmarks yet</string>
+    <string name="doc_export_md_doc_heading">### 《%1$s》</string>
+    <string name="doc_export_md_bookmark_path">&gt; Path: `%1$s`</string>
+    <string name="doc_export_md_read_done">Finished</string>
+    <string name="doc_export_md_read_pct_page">Read %1$d%% · page %2$d</string>
+    <string name="doc_export_md_read_pct">Read %1$d%%</string>
+    <string name="doc_export_md_page_only">Page %1$d</string>
+    <string name="doc_export_md_not_started">Not started</string>
+    <string name="doc_export_md_bookmark">Bookmark</string>
     <string name="novel_cover_tag">NOVEL</string>
-    <string name="novel_book_meta_fallback">%1$s · %2$s</string>
-    <string name="novel_book_meta_reading">%1$d%% read</string>
     <string name="novel_back">Back</string>
     <string name="novel_toggle_layout">Toggle grid or list</string>
     <string name="novel_import_hint">Put TXT / EPUB files in a NAS documents folder, then refresh to see them on the shelf.</string>
     <string name="novel_refresh">Refresh shelf</string>
     <string name="novel_got_it">Got it</string>
     <string name="novel_booklist_edit_title">Edit list</string>
-    <string name="novel_booklist_picked">%1$d selected</string>
+    <string name="novel_booklist_picked" tools:ignore="PluralsCandidate">%1$d selected</string>
     <string name="novel_action_remove_shelf">Remove from shelf</string>
     <string name="novel_sort_title">Sort by</string>
     <string name="novel_book_size">%1$s · %2$s</string>
-    <string name="novel_continue_pct">%1$d%% read</string>
     <string name="novel_booklist_default_icon">B</string>
 
     <!-- Novel reader -->
-    <string name="novel_reader_resume_other">Continue on another device</string>
-    <string name="novel_reader_sync_unavailable">Reading progress syncs to your Web and Android devices; offline changes are saved locally first</string>
     <string name="novel_reader_sync_desc">Reading progress syncs to your Web and Android devices; offline changes are saved locally first</string>
     <string name="novel_double_page_desc">Show two pages side by side in horizontal paging, suited to tablets and landscape</string>
     <string name="novel_prev_chapter">Previous · %1$s</string>
@@ -2916,10 +2843,6 @@
     <string name="novel_reader_loading">Loading document…</string>
     <string name="novel_reader_unsupported">This format cannot be extracted online</string>
     <string name="novel_reader_empty">Document is empty</string>
-    <string name="novel_reader_prev_chapter">Previous chapter</string>
-    <string name="novel_reader_next_chapter">Next chapter</string>
-    <string name="novel_reader_chapter_of">Chapter %1$d / %2$d</string>
-    <string name="novel_reader_page_of">Page %1$d / %2$d</string>
     <string name="novel_reader_prev">Previous page</string>
     <string name="novel_reader_next">Next page</string>
     <string name="novel_dock_toc">Contents</string>
@@ -2938,8 +2861,6 @@
     <string name="novel_bookmark_added">Bookmark added</string>
     <string name="novel_bookmark_removed">Bookmark removed</string>
     <string name="novel_bookmark_exists">Bookmark already exists here</string>
-    <string name="novel_tts_voice_label">Speaking paragraph</string>
-    <string name="novel_search_scope">Search scope</string>
     <string name="novel_value_pt">%1$d pt</string>
     <string name="novel_value_px">%1$d px</string>
     <string name="novel_save_current_position">Save current position</string>
@@ -2999,7 +2920,7 @@
     <string name="novel_search_book_desc">Searches the whole book, up to 80 results.</string>
     <string name="novel_search_empty">Type a keyword to search</string>
     <string name="novel_search_no_result">No matches</string>
-    <string name="novel_search_result_count">%1$d matches</string>
+    <string name="novel_search_result_count" tools:ignore="PluralsCandidate">%1$d matches</string>
     <string name="novel_search_para">Paragraph %1$d</string>
     <string name="novel_audio_title">Listen</string>
     <string name="novel_audio_start_at">Starts from chapter %1$d, current paragraph</string>
@@ -3025,7 +2946,6 @@
     <string name="novel_audio_zh_voice">Chinese</string>
     <string name="novel_audio_auto_voice">System default</string>
     <string name="novel_warning_count">%1$d TOC parsing notices</string>
-    <string name="novel_toc_volume">Volume</string>
     <string name="novel_next_chapter">Next · %1$s</string>
     <string name="novel_book_end">You have reached the end</string>
     <string name="novel_theme_selected">Active</string>
@@ -3038,8 +2958,8 @@
     <string name="novel_empty_shelf_removed_hint">Tap + at the top right to restore books removed from the shelf.</string>
     <string name="novel_toc_search_hint">Search chapters or volumes</string>
     <string name="novel_toc_clear">Clear search</string>
-    <string name="novel_toc_count">%1$d chapters</string>
-    <string name="novel_toc_match">%1$d matches</string>
+    <string name="novel_toc_count" tools:ignore="PluralsCandidate">%1$d chapters</string>
+    <string name="novel_toc_match" tools:ignore="PluralsCandidate">%1$d matches</string>
     <string name="novel_toc_order_asc">Ascending</string>
     <string name="novel_toc_order_desc">Descending</string>
     <string name="novel_toc_no_match">No matching chapters</string>

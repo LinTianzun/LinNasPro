@@ -115,6 +115,21 @@ export function createBookList(
   return { lists: [...lists, list], list }
 }
 
+/** 重命名书单:去空白、限长、不允许与其他书单重名(忽略大小写);返回 null 表示非法/重名/不存在。 */
+export function renameBookList(
+  lists: DocBookList[],
+  listId: string,
+  rawName: string,
+  now = Date.now(),
+): DocBookList[] | null {
+  const name = rawName.trim().slice(0, DOC_BOOKLIST_NAME_MAX)
+  const cur = lists.find((l) => l.id === listId)
+  if (!cur || !name) return null
+  if (name === cur.name) return null
+  if (lists.some((l) => l.id !== listId && l.name.trim().toLowerCase() === name.toLowerCase())) return null
+  return lists.map((l) => (l.id === listId ? { ...l, name, updatedAt: Math.max(now, l.updatedAt || 0, l.createdAt || 0) } : l))
+}
+
 /** 把文档加入指定书单(已存在则刷新元信息并置顶);不修改原数组。 */
 export function addDocToList(lists: DocBookList[], listId: string, entry: DocListEntry, now = Date.now()): DocBookList[] {
   return lists.map((l) => {
