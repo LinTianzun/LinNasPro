@@ -1,13 +1,15 @@
-## 服务端 2.0.75 / Web 2.5.133 / Android 2.4.156 vc367（2026-12-24）
+## 服务端 2.0.76 / Web 2.5.133 / Android 2.4.156 vc367（2026-12-24）
 
 更新签名默认生效、升级失败自动回滚、灰度分批发布、Android EPUB 内嵌图片与 CI 门禁完善：
+
+- **修复自更新助手不执行（2.0.76）**：根因是写入 `update/apply-update.ps1` 时未带 UTF-8 BOM——Windows PowerShell 5.1 会把无 BOM 的 `.ps1` 按系统 ANSI（中文环境 GBK）解码，UTF-8 中文字节吞掉后续换行导致脚本语法错误、助手静默退出，表现为 apply 后服务端已退出但 exe 未被替换；现改为 UTF-8 with BOM 写入并新增单测锁定。同时助手改用 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` 启动（不再使用会让无控制台 PowerShell 5.1 静默退出的 `DETACHED_PROCESS`），替换 exe 改为带重试的 `Replace-File`（容忍进程退出瞬间的文件锁），并在替换/回滚异常时自动拉起当前 target，避免服务失联。从 2.0.74 首次升级需手动替换一次 exe，2.0.76 起自动更新/回滚可正常使用。
 
 - **更新包签名开箱即用**：`scripts/release.ps1` 在存在 `release/update-signing.key`（或 `LINNAS_UPDATE_SIGNING_KEY`）时推导 Ed25519 公钥并通过 `-ldflags -X main.updateBuiltinPubkey=...` 内置进服务端 exe；发布包默认即可校验官方更新包签名，`LINNAS_UPDATE_PUBKEY` 仍可覆盖。`server/tools/signupdate` 新增 `-pubkey` 仅打印公钥（不输出私钥），发布流程自动生成 `.sig` 资产。
 - **更新失败自动回滚**：自更新助手在替换并重启新版后轮询 `/api/health` 与期望版本号 45 秒；若新进程退出、端口不通或版本不符，自动停止新进程、恢复 `.bak` 并重启旧版，写入 `update/auto-rollback.txt` 标记，旧版启动后不再误报「可回滚」。手动回滚不触发二次自动回滚。
 - **灰度 / 分批发布**：GitHub Release 正文写入 `<!-- rollout: 30 -->` 表示仅向 30% 设备推送（正式通道生效，`beta` 抢先通道始终全量，`LINNAS_UPDATE_ROLLOUT_FORCE=1` 可强制命中）；设备分桶由主机名 + 仓库稳定哈希得到，`/api/app/server-version` 返回 `rolloutPercent/rolloutBucket/rolloutEligible` 并在未命中时给出可读说明。
 - **Android EPUB 内嵌图片**：`docRead` 对 EPUB 自动带 `assets=1`；浏览/阅读器「小说阅读空间」滚动模式与横竖分页模式渲染 `[[img:<assetID>]]` 占位为自适应图片块（`LinNasProClient.getBytes` 带 `X-Token` 请求 `/api/media/doc/asset`，`BitmapFactory` 解码 + 24 张 LRU 内存缓存与主题化边框/占位/失败提示），听书跳过图片段并顺延到下一段正文。
 - **CI / 发布门禁**：`ci.yml` 的 Windows 服务端构建补 `-H windowsgui`，Android 单测步骤增加 `:app:lintDebug`；`release.yml` 支持从 `UPDATE_SIGNING_KEY` / `LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` secrets 注入签名、内置公钥与反馈配置，并在上传前删除临时私钥。
-- **测试与验证**：新增服务端灰度解析/分桶、内置公钥回退、助手自动回滚脚本断言；Android 新增 `EpubImageMarkersTest`。完成隔离实例对公开 GitHub Release 的真实自更新（apply → 健康检查 → 回滚）回归。
+- **测试与验证**：Go `go vet ./...` 与全量测试通过（唯一一次失败是 `TestPairClaimRejectsDeadIssuer` 的 Windows TempDir 清理竞态，孤立复跑通过）；Android 全量单测 0 失败、`:app:lintDebug` 0 error / 0 warning（407 条基线过滤）；新增服务端灰度解析/分桶、内置公钥回退、助手自动回滚脚本断言、脚本 UTF-8 BOM 断言与进程创建参数断言；Android 新增 `EpubImageMarkersTest`。隔离实例实测真实自更新（GitHub 源经本地模拟 API：版本检测 → 验签 `verified` apply → `/api/health` 2.0.76 → 手动回滚 → `/api/health` 2.0.75，`apply.log` 记录替换与 health ok），并对公开 GitHub Release v2.0.76 实测版本检测与 `verified` 验签状态（本机网络将 `release-assets.githubusercontent.com` 解析为 127.0.0.1，GitHub 资产直连下载未在回归环境完成）。
 
 ## 服务端 2.0.74 / Web 2.5.133 / Android 2.4.155 vc366（2026-12-24）
 

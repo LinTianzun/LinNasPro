@@ -309,12 +309,13 @@ LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `us
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | **2.0.75** | `server/config.go` 的 `const Version` |
+| Windows 服务端 | **2.0.76** | `server/config.go` 的 `const Version` |
 | Android 客户端 | **2.4.156**（`versionCode` 367） | `android/app/build.gradle.kts` |
 | Web 管理端 | **2.5.133** | `web/package.json` 的 `version` |
 
-三个组件独立演进，版本号互不推算。最近一轮（2.0.75 / 2.5.133 / 2.4.156）的主要变化：
+三个组件独立演进，版本号互不推算。最近一轮（2.0.76 / 2.5.133 / 2.4.156）的主要变化：
 
+- **修复自更新助手不执行**：根因是写入 `update/apply-update.ps1` 时未带 UTF-8 BOM（Windows PowerShell 5.1 按 ANSI 解码，中文字节吞换行导致脚本语法错误静默退出），现改为 UTF-8 with BOM；助手同时改用 `CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP` 启动、替换 exe 带重试并在异常时拉起服务，2.0.76 起自动更新与回滚可正常完成，从 2.0.74 首次升级需手动替换一次 exe。
 - **更新签名默认生效**：官方发布包默认内置更新验签公钥并自动生成 `.sig` 资产；`LINNAS_UPDATE_PUBKEY` 仍可覆盖，自更新前校验版本、SHA-256 与 Ed25519 签名。
 - **升级失败自动回滚**：替换并重启后轮询 `/api/health` 与期望版本 45 秒，未就绪自动恢复 `.bak` 并重启旧版；手动回滚不触发二次自动回滚。
 - **灰度 / 分批发布**：GitHub Release 正文写 `<!-- rollout: 30 -->` 即可只向 30% 设备推送正式版（`beta` 抢先通道全量），设备分桶稳定且支持 `LINNAS_UPDATE_ROLLOUT_FORCE=1` 强制命中。

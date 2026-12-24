@@ -632,6 +632,16 @@ function Start-Target([string]$exe, [string]$argsText, [string]$wd) {
   }
   return Start-Process -FilePath $exe -WorkingDirectory $wd -PassThru
 }
+function Replace-File([string]$From, [string]$To) {
+  $last = $null
+  for ($t = 0; $t -lt 40; $t++) {
+    try { Copy-Item -LiteralPath $From -Destination $To -Force -ErrorAction Stop; return }
+    catch { $last = $_; Start-Sleep -Milliseconds 250 }
+  }
+  if ($last) { throw ("replace failed: " + $To + " : " + $last.Exception.Message) }
+  throw ("replace failed: " + $To)
+}
+$started = $false
 try {
   Log ("wait pid {0}" -f $WaitPid)
   for ($i = 0; $i -lt 240; $i++) {
@@ -643,15 +653,18 @@ try {
     Stop-Process -Id $WaitPid -Force -ErrorAction SilentlyContinue
     Start-Sleep -Milliseconds 800
   }
+  # 进程刚退出时 Windows 可能短暂仍锁住 exe（杀毒/索引器），留出一点时间并由 Replace-File 重试。
+  Start-Sleep -Milliseconds 300
   if (-not (Test-Path -LiteralPath $NewFile)) { throw "new file missing: $NewFile" }
   if (Test-Path -LiteralPath $Target) {
     Copy-Item -LiteralPath $Target -Destination $Backup -Force
     Log ("backup {0} -> {1}" -f $Target, $Backup)
   }
-  Copy-Item -LiteralPath $NewFile -Destination $Target -Force
+  Replace-File $NewFile $Target
   Log ("replaced {0}" -f $Target)
   $wd = Split-Path -Parent $Target
   $proc = Start-Target $Target $RestartArgs $wd
+  $started = $true
   Log ("restarted pid {0}" -f $proc.Id)
   if ($AllowRollback -eq 1 -and $HealthUrl -and $ExpectedVersion) {
     $healthy = $false
@@ -677,10 +690,12 @@ try {
     if (-not $healthy) {
       Log ("health check failed for version {0}; rolling back" -f $ExpectedVersion)
       try { if ($proc) { $proc.Refresh(); if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force } } } catch {}
+      $started = $false
       Start-Sleep -Milliseconds 800
       if (-not (Test-Path -LiteralPath $Backup)) { throw 'backup missing for auto rollback' }
-      Copy-Item -LiteralPath $Backup -Destination $Target -Force
+      Replace-File $Backup $Target
       $old = Start-Target $Target $RestartArgs $wd
+      $started = $true
       Log ("auto rollback restarted pid {0}" -f $old.Id)
       if ($RollbackMarker) {
         try { Set-Content -LiteralPath $RollbackMarker -Value ("[{0}] auto rollback from {1} to previous version (pid {2})" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $ExpectedVersion, $old.Id) -Encoding UTF8 } catch {}
@@ -693,9 +708,14 @@ try {
   Log ("ERROR: " + $_.Exception.Message)
   try {
     if ((Test-Path -LiteralPath $Backup) -and -not (Test-Path -LiteralPath $Target)) {
-      Copy-Item -LiteralPath $Backup -Destination $Target -Force
+      Replace-File $Backup $Target
+    }
+    # 任何一步失败都不能把服务留在「进程已退出、没人监听」的状态：能启动当前 target 就拉起。
+    if (-not $started -and (Test-Path -LiteralPath $Target)) {
       $wd = Split-Path -Parent $Target
-      Start-Target $Target $RestartArgs $wd
+      $rp = Start-Target $Target $RestartArgs $wd
+      $started = $true
+      Log ("error recovery restarted pid {0}" -f $rp.Id)
     }
   } catch {}
 }
@@ -713,10 +733,20 @@ func (s *Server) autoRollbackMarkerPath() string {
 	return filepath.Join(s.updateWorkDir(), "auto-rollback.txt")
 }
 
+// writeApplyHelperScript 以 UTF-8 with BOM 写入更新助手脚本。
+// Windows PowerShell 5.1 会把无 BOM 的 .ps1 按系统 ANSI（中文环境为 GBK）解码，UTF-8 中文字节可能吞掉后续换行，
+// 造成脚本语法错误、助手静默退出（服务端已退出但 exe 未替换），所以必须带 BOM。
+func writeApplyHelperScript(path string) error {
+	data := make([]byte, 0, len(applyHelperScript)+3)
+	data = append(data, 0xEF, 0xBB, 0xBF)
+	data = append(data, applyHelperScript...)
+	return os.WriteFile(path, data, 0o644)
+}
+
 func (s *Server) spawnApplyHelper(target, newFile, backup, expectedVersion string, allowRollback bool) error {
 	workDir := s.updateWorkDir()
 	scriptPath := filepath.Join(workDir, "apply-update.ps1")
-	if err := os.WriteFile(scriptPath, []byte(applyHelperScript), 0o644); err != nil {
+	if err := writeApplyHelperScript(scriptPath); err != nil {
 		return errors.New("写入更新助手脚本失败")
 	}
 	logFile := filepath.Join(workDir, "apply.log")

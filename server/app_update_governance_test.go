@@ -253,10 +253,27 @@ func TestUpdateBuiltinPubkeyFallback(t *testing.T) {
 }
 
 func TestApplyHelperHasHealthCheckAndAutoRollback(t *testing.T) {
-	for _, want := range []string{"$HealthUrl", "$ExpectedVersion", "auto rollback", "Invoke-WebRequest"} {
+	for _, want := range []string{"$HealthUrl", "$ExpectedVersion", "auto rollback", "Invoke-WebRequest", "Replace-File", "error recovery restarted"} {
 		if !strings.Contains(applyHelperScript, want) {
 			t.Fatalf("更新助手脚本缺少自动回滚所需片段: %s", want)
 		}
+	}
+}
+
+func TestApplyHelperScriptWrittenWithUTF8BOM(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "apply-update.ps1")
+	if err := writeApplyHelperScript(p); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) < 3 || raw[0] != 0xEF || raw[1] != 0xBB || raw[2] != 0xBF {
+		t.Fatal("apply-update.ps1 必须带 UTF-8 BOM，否则 Windows PowerShell 5.1 会按 ANSI 解码并可能吞掉换行")
+	}
+	if !strings.HasPrefix(string(raw[3:]), "param(") {
+		t.Fatal("BOM 之后的脚本正文不应错位")
 	}
 }
 
