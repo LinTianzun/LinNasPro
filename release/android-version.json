@@ -1,10 +1,18 @@
 {
-    "versionName":  "2.4.151",
-    "versionCode":  362,
-    "file":  "linNasPro-2.4.151-release.apk",
-    "sha256":  "5246d38c17d2df1d8f01ba4d635c4631261f0479f4fb671b3fa27ab9bf9736f2",
-    "notes":  "**服务端**：新增 `server/feedback.go` 与 `GET /api/feedback/status`、`POST /api/feedback`：校验分类（bug / feature / experience / other）、标题 2–100 字、描述 10–4000 字、联系方式与诊断信息长度，按账号限流（15 秒 1 条、每小时 10 条，超限 429 + `Retry-After`），经 GitHub REST API 创建带 `[用户反馈][分类]` 标题的 Issue；`LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` 优先于 config 的 `feedbackRepo` / `feedbackToken`，仓库支持 `owner/repo` / GitHub URL / `.git` / SSH 形式规范化，Token 只存服务端、日志与响应不回显，GitHub 错误映射为中文提示且不泄露响应体；所有登录角色（含 viewer）均可查看状态并提交。`server/settings.go` 支持管理员配置仓库与 Token（留空保持、可清除，非法仓库预校验不会部分写入）；新增 `feedback_test.go` 覆盖配置优先级、校验、限流、Issue 组装与错误映射。\n**Web**：新增 `FeedbackForm.vue` / `FeedbackDialog.vue` 与 `api/modules/feedback.ts`（自动附带 Web 诊断信息，成功展示 Issue 编号与 GitHub 链接）；顶栏图标与用户菜单新增「反馈与建议」入口；系统设置新增「反馈与建议」独立页（`FeedbackSettings.vue`，管理员可配置仓库 / Token / 清除 Token，所有角色可提交，接入保存条与 Ctrl+S）；新增 `web/e2e/feedback.spec.ts` 3 条用例。\n**Android**：新增 `ClientFeedback.kt`、`FeedbackActivity.kt`、`ui/feedback/FeedbackScreen.kt` 与 `FeedbackLogic.kt`（Compose 页面，沿用 Help 页顶栏 / 卡片体系与十套主题，分类胶囊、字数计数、诊断信息开关、成功 Issue 链接与「再写一条」）；「我的 → 关于」新增「反馈与建议」入口；新增 `FeedbackLogicTest` 5 例与中英文案。\n**验证**：Go `go vet ./...` + `go test -count=1 ./...` 通过；Web `npm run lint` 0 错误、Vitest 139 文件 / 1081 项通过、`npm run build:embed` 通过、Playwright `feedback.spec.ts` 3 项通过；Android `:app:testDebugUnitTest :app:lintDebug` 通过；服务端 `linNasPro-server-2.0.70-windows-amd64.exe`（GUI 子系统校验通过）与 Android `linNasPro-2.4.151-release.apk` 已产出。",
+    "versionName":  "2.4.152",
+    "versionCode":  363,
+    "file":  "linNasPro-2.4.152-release.apk",
+    "sha256":  "439a12f541c68daf9cf944c8a2028de15664d9424785aa1c814cc86b7f42a906",
+    "notes":  "**仓库固定**：Web 设置页的 GitHub 仓库输入框在已配置后置灰锁死，不再允许页面内修改；服务端 `POST /api/settings` 收到与当前生效仓库不一致的 `feedbackRepo`（含清空）时返回 409 并保持配置不变，更换需修改服务端 `config.json` 的 `feedbackRepo` 或环境变量 `LINNAS_FEEDBACK_REPO`；Token 来源为环境变量时输入框与「清除 Token」按钮也一并禁用，避免无效写入。\n**提交按钮修复**：Web `FeedbackForm` 与 Android `FeedbackScreen` 原先用字数校验控制按钮 `disabled`，标题不足 2 字或描述不足 10 字时按钮灰掉且看不到任何原因（Android 的校验提示永远无法触发）。现改为通道就绪且未提交时按钮始终可点，点击后校验并展示明确提示；Web 底部同时显示当前还缺什么（`标题需 2–100 个字` / `描述需 10–4000 个字`），输入变化时清除旧错误条。\n**验证**：Go `go vet` + 全量测试通过（含新增固定仓库 409 用例）；Web ESLint 0 错误、Vitest 139 文件 / 1081 项通过、`build:embed` 通过、Playwright `feedback.spec.ts` 3 项通过（新增可点校验与仓库置灰断言）；Android 全量单测与 lint 通过；服务端 2.0.71 exe 与 Android 2.4.152 APK 已产出。",
     "history":  [
+                    {
+                        "version":  "2.4.152",
+                        "notes":  [
+                                      "**仓库固定**：Web 设置页的 GitHub 仓库输入框在已配置后置灰锁死，不再允许页面内修改；服务端 `POST /api/settings` 收到与当前生效仓库不一致的 `feedbackRepo`（含清空）时返回 409 并保持配置不变，更换需修改服务端 `config.json` 的 `feedbackRepo` 或环境变量 `LINNAS_FEEDBACK_REPO`；Token 来源为环境变量时输入框与「清除 Token」按钮也一并禁用，避免无效写入。",
+                                      "**提交按钮修复**：Web `FeedbackForm` 与 Android `FeedbackScreen` 原先用字数校验控制按钮 `disabled`，标题不足 2 字或描述不足 10 字时按钮灰掉且看不到任何原因（Android 的校验提示永远无法触发）。现改为通道就绪且未提交时按钮始终可点，点击后校验并展示明确提示；Web 底部同时显示当前还缺什么（`标题需 2–100 个字` / `描述需 10–4000 个字`），输入变化时清除旧错误条。",
+                                      "**验证**：Go `go vet` + 全量测试通过（含新增固定仓库 409 用例）；Web ESLint 0 错误、Vitest 139 文件 / 1081 项通过、`build:embed` 通过、Playwright `feedback.spec.ts` 3 项通过（新增可点校验与仓库置灰断言）；Android 全量单测与 lint 通过；服务端 2.0.71 exe 与 Android 2.4.152 APK 已产出。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.151",
                         "notes":  [
@@ -114,15 +122,6 @@
                                       "**阅读视觉与手感**：抽屉遮罩改用统一深色 scrim，修复夜间主题遮罩发白；外观主题改为 2×2 颜色预览卡，手动选主题自动关闭「跟随系统」；听书抽屉显示正在朗读 / 暂停的段落号，播放与切段按钮加入按压缩放与震动反馈；底部 dock 加入按压反馈；上下滚动模式章尾新增「下一章 / 已读完全书」落点；打开抽屉时音量键交还系统调音量；分页内容按数据版本重置滚动位置。",
                                       "**书架**：书单详情忽略全局筛选并统一显示真实藏书数，「读全部」优先继续最近在读；移出书架同步清理书单悬空引用，导入抽屉新增「已移出书架」列表可一键加回；修复网格/列表「更多」按钮与清空按钮过小；空态提示更明确；新建书单自动聚焦名称并弹键盘，编辑书单列表可随键盘收缩、保存按钮始终可达。",
                                       "新增跨模式进度恢复与书签章节匹配单测；Android 全量单测 1267 项通过（含各源码守卫）。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.140",
-                        "notes":  [
-                                      "**入口与书架**：媒体「文档」页新增「小说阅读空间」入口卡（展示藏书 / 书单数量，`onResume` 刷新），点击进入 `NovelShelfActivity`；书架含搜索、藏书 / 已读 / 时长 / 书签真实统计、继续阅读卡、书单横条与书单详情（新建 / 重命名 / 删除 / 加入 / 移出）、筛选与排序、三列网格 / 列表切换、书籍动作单（加入 / 移出书架、书签、书单等），从阅读器返回自动刷新进度、书签、统计与入口卡计数。",
-                                      "**阅读器主界面**：顶栏（返回 / 书名 / 耳机）、续读胶囊、正文、悬浮进度条（上一页 / 滑块 / 百分比 / 下一页）、6 项 dock（目录、书签、外观、操作、查找、夜读 / 日间）；支持滚动、横排分页、竖排分页三种模式，纸白 / 羊皮 / 护眼 / 夜间四主题并与系统栏同步；分区点按翻页（左 / 右 / 中）、长按正文加 / 移书签、音量键翻页、自动滚动（10–80 px/s，抽屉或后台暂停）。",
-                                      "**底部抽屉**：听书（系统 TTS 段落朗读、上 / 下段、±15 秒按段估算、语速 / 间隔 / 仅中文、朗读高亮与错误提示）、目录（卷 / 章层级与当前章高亮、点按跳转）、书签（新增 / 删除 / 跳转与空态）、外观（2×2 主卡 + 字体 / 段落 / 屏幕 / 主题子面板）、操作（模式、自动滚动、音量键、章节动画等）、查找（章内 / 整书防抖搜索、命中高亮与结果跳转）。",
-                                      "**持久化与健壮性**：阅读进度 / 偏好 / 统计 / 书签 / 书单本地持久化并兼容旧数据；`ON_PAUSE` 落盘进度并停止 TTS / 自动滚动、`ON_RESUME` 重新计时避免后台计入阅读时长；`DocPager` 超长章拆分保留卷 / 章元数据；长列表段落左书签条改 `drawBehind` 消除双重测量卡顿；TTS 出错状态收敛；新文件通过 I18n / ColorToken / Typography / LazyCompose / Sheet 等守卫，Android 全量单测通过。"
                                   ]
                     }
                 ]

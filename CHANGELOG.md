@@ -1,3 +1,10 @@
+## 服务端 2.0.71 / Web 2.5.130 / Android 2.4.152 vc363（2026-12-24）
+
+用户反馈细节修复（固定仓库 + 修复提交按钮不可点）：
+- **仓库固定**：Web 设置页的 GitHub 仓库输入框在已配置后置灰锁死，不再允许页面内修改；服务端 `POST /api/settings` 收到与当前生效仓库不一致的 `feedbackRepo`（含清空）时返回 409 并保持配置不变，更换需修改服务端 `config.json` 的 `feedbackRepo` 或环境变量 `LINNAS_FEEDBACK_REPO`；Token 来源为环境变量时输入框与「清除 Token」按钮也一并禁用，避免无效写入。
+- **提交按钮修复**：Web `FeedbackForm` 与 Android `FeedbackScreen` 原先用字数校验控制按钮 `disabled`，标题不足 2 字或描述不足 10 字时按钮灰掉且看不到任何原因（Android 的校验提示永远无法触发）。现改为通道就绪且未提交时按钮始终可点，点击后校验并展示明确提示；Web 底部同时显示当前还缺什么（`标题需 2–100 个字` / `描述需 10–4000 个字`），输入变化时清除旧错误条。
+- **验证**：Go `go vet` + 全量测试通过（含新增固定仓库 409 用例）；Web ESLint 0 错误、Vitest 139 文件 / 1081 项通过、`build:embed` 通过、Playwright `feedback.spec.ts` 3 项通过（新增可点校验与仓库置灰断言）；Android 全量单测与 lint 通过；服务端 2.0.71 exe 与 Android 2.4.152 APK 已产出。
+
 ## 服务端 2.0.70 / Web 2.5.129 / Android 2.4.151 vc362（2026-12-24）
 
 用户反馈 → GitHub Issues（双端入口 + 服务端代理）：

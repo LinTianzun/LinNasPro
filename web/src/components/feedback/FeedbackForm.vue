@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 反馈表单:Web 弹窗、系统设置页与管理员配置页共用。
 // 提交后端代理到 GitHub Issues;Token 只存在服务端,这里只读通道状态。
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnInput from '@/components/ui/LnInput.vue'
@@ -39,9 +39,14 @@ const result = ref<FeedbackSubmitResult | null>(null)
 
 const titleLen = computed(() => [...title.value.trim()].length)
 const contentLen = computed(() => [...content.value.trim()].length)
-const canSubmit = computed(() => {
-  if (submitting.value || !status.value?.configured) return false
-  return titleLen.value >= TITLE_MIN && titleLen.value <= TITLE_MAX && contentLen.value >= CONTENT_MIN && contentLen.value <= CONTENT_MAX
+// 通道已就绪且未在提交中时按钮始终可点，点击后再校验并给出明确提示；
+// 之前把字数校验放在 disabled 上，用户填得不够时按钮灰掉又不知道原因。
+const canSubmit = computed(() => !submitting.value && !!status.value?.configured)
+const missingHint = computed(() => {
+  if (!status.value?.configured || submitting.value) return ''
+  if (titleLen.value < TITLE_MIN || titleLen.value > TITLE_MAX) return `标题需 ${TITLE_MIN}–${TITLE_MAX} 个字`
+  if (contentLen.value < CONTENT_MIN || contentLen.value > CONTENT_MAX) return `描述需 ${CONTENT_MIN}–${CONTENT_MAX} 个字`
+  return ''
 })
 
 async function loadStatus() {
@@ -101,6 +106,11 @@ async function submit() {
     submitting.value = false
   }
 }
+
+// 用户开始补填内容后清掉上一次点击校验留下的错误条。
+watch([title, content], () => {
+  if (error.value) error.value = ''
+})
 
 onMounted(() => {
   void loadStatus()
@@ -209,7 +219,10 @@ onMounted(() => {
       </div>
 
       <div class="fbform__foot">
-        <span class="fbform__foot-note">反馈将以你的账号名义公开提交到 GitHub</span>
+        <span class="fbform__foot-note">
+          反馈将以你的账号名义公开提交到 GitHub
+          <em v-if="missingHint" class="fbform__need">{{ missingHint }}</em>
+        </span>
         <LnBtn variant="primary" icon="send" :loading="submitting" :disabled="!canSubmit" @click="submit">
           {{ submitting ? '正在提交…' : '提交反馈' }}
         </LnBtn>
@@ -254,7 +267,8 @@ onMounted(() => {
 .fbform__diag { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .fbform__diag-tx { font-size: var(--fs-xs); color: var(--l-text-dim); line-height: 1.5; }
 .fbform__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; padding-top: 2px; }
-.fbform__foot-note { font-size: var(--fs-xs); color: var(--l-text-dim); }
+.fbform__foot-note { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); color: var(--l-text-dim); }
+.fbform__need { font-style: normal; color: var(--l-primary); }
 .fbform__link {
   display: inline-flex; align-items: center; gap: 6px;
   color: var(--l-primary); font-size: var(--fs-sm); font-weight: 600; text-decoration: none;

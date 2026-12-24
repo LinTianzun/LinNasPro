@@ -123,8 +123,9 @@ internal fun FeedbackBody(
         loading = false
     }
 
-    val canSubmit = status?.configured == true && !submitting &&
-        FeedbackRules.validationOf(category.wire, title, content, contact) == null
+    // 通道就绪且未在提交中时按钮始终可点，由 doSubmit 校验并展示具体原因；
+    // 不要用字数校验控制 enabled，否则用户填得不够时按钮灰掉且看不到任何提示。
+    val canSubmit = status?.configured == true && !submitting
 
     fun doSubmit() {
         if (submitting) return

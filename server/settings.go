@@ -153,6 +153,13 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if feedbackRepoNorm != nil {
+		// 反馈仓库一旦生效就固定下来，避免通过设置接口被误改；更换需改服务端配置/环境变量。
+		if curRepo, _, _ := s.feedbackEndpointConfig(); curRepo != "" && *feedbackRepoNorm != curRepo {
+			writeErr(w, http.StatusConflict, "反馈仓库已固定为 "+curRepo+"，不能在页面修改；如需更换请编辑服务端 config.json 中的 feedbackRepo 或环境变量 LINNAS_FEEDBACK_REPO")
+			return
+		}
+	}
 	if req.FeedbackToken != nil && runeLen(strings.TrimSpace(*req.FeedbackToken)) > 512 {
 		writeErr(w, 400, "GitHub Token 过长")
 		return

@@ -340,6 +340,18 @@ func TestSettingsFeedbackConfigUpdateAndNoTokenLeak(t *testing.T) {
 	if rec.Code != 200 || s.cfg.FeedbackToken != "ghp_very_secret" {
 		t.Fatalf("blank token should keep existing: code=%d tokenSet=%v", rec.Code, s.cfg.FeedbackToken != "")
 	}
+	// 仓库一旦生效即固定:改成别的仓库或清空都应被拒绝,且配置保持不变。
+	rec = post(`{"feedbackRepo":"other/repo","serverName":"不应生效"}`)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "已固定") {
+		t.Fatalf("changing fixed repo = %d %s, want 409", rec.Code, rec.Body.String())
+	}
+	if s.cfg.FeedbackRepo != "LinTianzun/LinNasPro" || s.cfg.ServerName != "原名称" {
+		t.Fatalf("fixed repo request mutated config: repo=%q serverName=%q", s.cfg.FeedbackRepo, s.cfg.ServerName)
+	}
+	rec = post(`{"feedbackRepo":""}`)
+	if rec.Code != http.StatusConflict || s.cfg.FeedbackRepo != "LinTianzun/LinNasPro" {
+		t.Fatalf("clearing fixed repo = %d repo=%q, want 409", rec.Code, s.cfg.FeedbackRepo)
+	}
 	rec = post(`{"clearFeedbackToken":true}`)
 	if rec.Code != 200 || s.cfg.FeedbackToken != "" {
 		t.Fatalf("clear token failed: code=%d token=%q", rec.Code, s.cfg.FeedbackToken)

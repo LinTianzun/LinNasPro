@@ -32,9 +32,16 @@ const token = ref('')
 const clearToken = ref(false)
 const formKey = ref(0)
 
+// 仓库一旦配置即固定展示，避免被后续误操作改写；环境变量方式由服务端优先覆盖。
+const repoLocked = computed(() => savedRepo.value.trim() !== '')
+const tokenLocked = computed(() => savedTokenSource.value === 'env')
 const dirty = computed(() => {
   const nextRepo = repo.value.trim()
-  return nextRepo !== savedRepo.value || token.value.trim() !== '' || clearToken.value
+  return (!repoLocked.value && nextRepo !== savedRepo.value) || token.value.trim() !== '' || clearToken.value
+})
+const repoHint = computed(() => {
+  if (repoLocked.value) return '仓库已固定，不可在页面修改；如需更换请修改服务端环境变量 LINNAS_FEEDBACK_REPO 或 config.json 中的 feedbackRepo'
+  return '格式 owner/repo，也支持直接粘贴仓库地址；仓库需启用 Issues'
 })
 watch(dirty, (v) => emit('dirty', v), { immediate: true })
 
@@ -78,7 +85,7 @@ async function save() {
   if (saving.value || !dirty.value) return
   saveError.value = ''
   const patch: Record<string, unknown> = {}
-  if (repo.value.trim() !== savedRepo.value) patch.feedbackRepo = repo.value.trim()
+  if (!repoLocked.value && repo.value.trim() !== savedRepo.value) patch.feedbackRepo = repo.value.trim()
   if (clearToken.value) patch.clearFeedbackToken = true
   else if (token.value.trim()) patch.feedbackToken = token.value.trim()
   if (Object.keys(patch).length === 0) {
@@ -149,12 +156,12 @@ onMounted(() => {
             </a>
           </div>
 
-          <LnField label="GitHub 仓库" hint="格式 owner/repo，也支持直接粘贴仓库地址；仓库需启用 Issues">
-            <LnInput v-model="repo" placeholder="例如：LinTianzun/LinNasPro" :disabled="saving" />
+          <LnField label="GitHub 仓库" :hint="repoHint">
+            <LnInput v-model="repo" placeholder="例如：LinTianzun/LinNasPro" :disabled="saving || repoLocked" />
           </LnField>
 
           <LnField label="GitHub Token" :hint="`当前状态：${savedTokenSet ? '已设置' : '未设置'}（${sourceLabel}）。只需仓库 Issues 写权限（Fine-grained token 的 Issues: Read and write，或经典 token 的 repo 范围）。`">
-            <LnInput v-model="token" type="password" :placeholder="tokenPlaceholder" :disabled="saving || clearToken" />
+            <LnInput v-model="token" type="password" :placeholder="tokenPlaceholder" :disabled="saving || clearToken || tokenLocked" />
           </LnField>
 
           <div class="fbset__token-actions">
@@ -162,7 +169,7 @@ onMounted(() => {
               size="sm"
               :variant="clearToken ? 'danger' : 'tonal'"
               :icon="clearToken ? 'check' : 'trash'"
-              :disabled="saving || (!savedTokenSet && !clearToken)"
+              :disabled="saving || tokenLocked || (!savedTokenSet && !clearToken)"
               @click="toggleClear"
             >
               {{ clearToken ? '已标记：保存后清除 Token' : '清除已保存的 Token' }}

@@ -81,6 +81,12 @@ test.describe('用户反馈', () => {
     await expect(page.getByRole('dialog').getByText('反馈与建议')).toBeVisible()
     await expect(page.getByRole('dialog').getByText('提交后会创建公开的 GitHub Issue')).toBeVisible()
 
+    // 通道已就绪时按钮始终可点:未填够字数也能点,并给出明确的校验提示。
+    const submitBtn = page.getByRole('dialog').getByRole('button', { name: '提交反馈' })
+    await expect(submitBtn).toBeEnabled()
+    await submitBtn.click()
+    await expect(page.getByRole('dialog').getByText('标题需为 2–100 个字')).toBeVisible()
+
     await page.getByRole('button', { name: '功能建议' }).click()
     await page.getByPlaceholder('例如：播放器全屏时控制条会遮挡字幕').fill('希望书架支持自定义分组')
     await page.getByPlaceholder('发生了什么？在哪个页面？你期望它怎样工作？').fill('书架书变多之后不好找，希望可以自己建分组并拖动排序。')
@@ -138,6 +144,10 @@ test.describe('用户反馈', () => {
     await page.getByRole('button', { name: '保存配置' }).click()
 
     await expect(page.getByText('反馈通道已就绪')).toBeVisible()
+    // 仓库保存后置灰锁死,避免被后续操作改写。
+    const repoInput = page.getByPlaceholder('例如：LinTianzun/LinNasPro')
+    await expect(repoInput).toHaveValue('LinTianzun/LinNasPro')
+    await expect(repoInput).toBeDisabled()
     expect(state!.patches).toHaveLength(1)
     expect(state!.patches[0].feedbackRepo).toBe('LinTianzun/LinNasPro')
     expect(state!.patches[0].feedbackToken).toBe('ghp_e2e_secret_token')

@@ -271,13 +271,13 @@ LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `us
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | **2.0.70** | `server/config.go` 的 `const Version` |
-| Android 客户端 | **2.4.151**（`versionCode` 362） | `android/app/build.gradle.kts` |
-| Web 管理端 | **2.5.129** | `web/package.json` 的 `version` |
+| Windows 服务端 | **2.0.71** | `server/config.go` 的 `const Version` |
+| Android 客户端 | **2.4.152**（`versionCode` 363） | `android/app/build.gradle.kts` |
+| Web 管理端 | **2.5.130** | `web/package.json` 的 `version` |
 
-三个组件独立演进，版本号互不推算。最近一轮（2.0.70 / 2.5.129 / 2.4.151）的主要变化：
+三个组件独立演进，版本号互不推算。最近一轮（2.0.71 / 2.5.130 / 2.4.152）的主要变化：
 
-- **用户反馈**：Web 顶栏 / 用户菜单与 Android「我的 → 反馈与建议」双端入口；服务端代理 GitHub REST API 创建 Issue，Token 仅存服务端（`LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` 环境变量优先）；管理员在 Web「系统设置 → 反馈与建议」配置仓库与 Token，普通用户（含 viewer）提交后可直接在 GitHub 查看 Issue 与进度。
+- **用户反馈**：Web 顶栏 / 用户菜单与 Android「我的 → 反馈与建议」双端入口；服务端代理 GitHub REST API 创建 Issue，Token 仅存服务端（`LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` 环境变量优先）；管理员在 Web「系统设置 → 反馈与建议」配置仓库与 Token，普通用户（含 viewer）提交后可直接在 GitHub 查看 Issue 与进度。本轮修正：反馈仓库一旦配置即固定（设置页输入框置灰锁死、服务端拒绝改写）；通道就绪后提交按钮不再因字数暂时不足而无法点击，改为点击后校验并给出明确提示（Web 与 Android 对齐）。
 - **文档与小说**：Web 完整书单管理、导入导出；服务端 EPUB 内嵌图片展示；Android 书单导出与阅读器细节对齐。
 - **小说阅读体验**：Web 与 Android 目录搜索、正序 / 倒序切换；外观四选项能力扩展；听书语速预设、定时关闭与自动跟随。
 - **视频与播放器**：Web 视频播放界面布局、控制条与操作手感精修；Android 播放器保持独立视觉。
