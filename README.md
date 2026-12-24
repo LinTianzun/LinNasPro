@@ -175,6 +175,12 @@ LinNasPro 是一套**局域网内的本地云盘 / NAS**：找一台常开的 Wi
 - **开箱即用**：发布版服务端内置反馈仓库与最小权限凭据（构建时由本机配置注入，不写入源码、不随接口回显、不落日志），安装后登录即可直接提交，无需任何配置；自建构建可用 `LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` 环境变量或 `config.json` 覆盖。
 - **固定只读**：Web「系统设置 → 反馈与建议」只读展示反馈仓库与通道状态，不再提供 Token 输入框、清除按钮或保存配置按钮；仓库与 Token 一旦生效即锁定，服务端拒绝通过接口改写。Android 反馈页同样展示当前反馈仓库与「查看已有反馈」入口。
 
+### 检查更新
+
+- **本地优先 + GitHub Release 兜底**：Web「系统设置 → 系统信息」与 Android「我的 → 检查更新」都会先看服务端 `release/` 目录里有没有比当前更新的包，有就直接给出本地更新包；没有时由服务端代理查询 GitHub 最新 Release（私有仓库用内置/环境变量 Token，公开仓库自动匿名回退），客户端不直接访问 GitHub。
+- **下载与校验**：Web 端流式下载新版服务端 exe（带进度、可取消，清单提供 SHA-256 时在浏览器本地校验后再保存）；Android 端展示更新来源与更新日志、下载 APK 并校验 SHA-256 后调起系统安装。服务端提供 `GET /api/app/server-version`、`GET /api/app/server`，并扩展 `GET /api/app/version`、`GET /api/app/apk` 支持 `source=github` 代理下载。
+- **替换说明**：Windows 运行中的 exe 不能被自身覆盖，Web 下载完成后退出托盘并替换重启即可，数据目录与配置不受影响。
+
 ### 连接与生活化能力
 
 - **局域网发现与配对**：mDNS 广播 + 配对二维码 + Android 扫码；局域网内无需手输 IP。
@@ -231,7 +237,7 @@ flowchart LR
 - Windows 服务端：`linNasPro-server-<版本>-windows-amd64.exe`（另附 `.sha256`）
 - Android 客户端：`linNasPro-<版本>-release.apk`（另有 `android-version.json` 供 App 内检查更新）
 
-双击服务端 exe（或运行 `server/启动LinNasPro.bat`），浏览器会自动打开管理端；默认端口 **52780**。首次登录用 `admin / admin`，按向导立即修改密码并选择要共享的文件夹。服务端日志写入数据目录的 `linnas.log`（10 MB 轮转，保留 3 个备份）。发布包已内置用户反馈通道，登录后即可在 Web 顶栏或 Android「我的 → 反馈与建议」直接提交反馈，无需再配置 GitHub Token。
+双击服务端 exe（或运行 `server/启动LinNasPro.bat`），浏览器会自动打开管理端；默认端口 **52780**。首次登录用 `admin / admin`，按向导立即修改密码并选择要共享的文件夹。服务端日志写入数据目录的 `linnas.log`（10 MB 轮转，保留 3 个备份）。发布包已内置用户反馈通道，登录后即可在 Web 顶栏或 Android「我的 → 反馈与建议」直接提交反馈，无需再配置 GitHub Token。需要升级时，Web「系统设置 → 系统信息」与 Android「我的 → 检查更新」会优先发现本机 `release/` 目录里的新包，缺失时再回退到 GitHub Release。
 
 > 运行期数据默认在 `server/linnaspro-data/`（含 `config.json`、`users.json`、`shares.json`、`audit.log`、`index.db`、`thumbs/` 等）；可用 `LINNASPRO_DATA` 覆盖。
 
@@ -300,19 +306,17 @@ LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `us
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | **2.0.72** | `server/config.go` 的 `const Version` |
-| Android 客户端 | **2.4.153**（`versionCode` 364） | `android/app/build.gradle.kts` |
-| Web 管理端 | **2.5.131** | `web/package.json` 的 `version` |
+| Windows 服务端 | **2.0.73** | `server/config.go` 的 `const Version` |
+| Android 客户端 | **2.4.154**（`versionCode` 365） | `android/app/build.gradle.kts` |
+| Web 管理端 | **2.5.132** | `web/package.json` 的 `version` |
 
-三个组件独立演进，版本号互不推算。最近一轮（2.0.72 / 2.5.131 / 2.4.153）的主要变化：
+三个组件独立演进，版本号互不推算。最近一轮（2.0.73 / 2.5.132 / 2.4.154）的主要变化：
 
-- **用户反馈开箱即用**：发布包服务端在构建时内置反馈仓库与最小权限 Token（由本机运行期配置注入 `-ldflags`，不写入源码、不随接口回显、不落日志），安装后所有登录用户直接提交，无需任何配置；Web 与 Android 反馈页只展示当前仓库与「查看 Issues / 已有反馈」入口；「系统设置 → 反馈与建议」不再提供 Token 输入框、清除按钮与保存配置按钮，仅只读展示仓库与通道状态；仓库与 Token 一旦生效由服务端锁定（接口改写返回 409）。
-- **README 焕新**：新增 Android 客户端截图分区，Web / Android 双端界面速览与用户反馈说明一并补齐。
-- **文档与小说**：Web 完整书单管理、导入导出；服务端 EPUB 内嵌图片展示；Android 书单导出与阅读器细节对齐。
-- **小说阅读体验**：Web 与 Android 目录搜索、正序 / 倒序切换；外观四选项能力扩展；听书语速预设、定时关闭与自动跟随。
-- **视频与播放器**：Web 视频播放界面布局、控制条与操作手感精修；Android 播放器保持独立视觉。
-- **主题与无障碍**：Android 小说入口卡与书架跟随项目十套主题；Web / Android 浅色主题对比度审计与基线截图。
-- **工程与质量**：Android `lint-baseline.xml` 告警分批清理（`UnusedResources` / `PluralsCandidate`）；Web e2e 与 Android 单测守卫同步补齐。
+- **Web 检查更新**：系统设置 → 系统信息新增「检查更新」面板，自动静默检查并展示当前/最新版本、更新来源（本机更新包 / GitHub Release / 未发现更新源）、更新日志与包大小；支持手动刷新、流式下载进度与取消，下载后在浏览器本地校验 SHA-256 再由用户替换服务端 exe。
+- **Android 检查更新升级**：更新来源提示区分为「本地更新包（优先）」与「GitHub Release」；手动检查带 `refresh=1` 绕缓存；GitHub 回退缺少 `versionCode` 时按语义版本名判断是否有更新，同时保留下载前的版本码防降级校验。
+- **服务端更新源代理**：新增 `/api/app/server-version`、`/api/app/server`；`/api/app/version` 与 `/api/app/apk` 本地优先、缺失或更旧时回退 GitHub Release 并代理下载资产；GitHub 元数据缓存 10 分钟（失败 45 秒），Token 无读取权限时自动匿名重试并给出中文降级提示，绝不向前端泄露 Token。
+- **本地优先**：本机 `release/` 目录已有比当前更新的包时不访问 GitHub，离线局域网也可完成更新；同时存在时始终以本机版本为准。
+- **工程与质量**：新增服务端远程更新单测、Web API 单测与 Playwright「检查更新」用例（下载 + SHA-256 校验通过 / 哈希不符拒绝保存）、Android `isRemoteNewer` 与来源展示单测；三端版本号同步递增并重新打包发布。
 
 完整历史见 [CHANGELOG.md](CHANGELOG.md) 与 [PLAN.md](PLAN.md)。
 

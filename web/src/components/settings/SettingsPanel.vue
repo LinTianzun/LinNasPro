@@ -14,6 +14,7 @@ import LnField from '@/components/ui/LnField.vue'
 import LnInput from '@/components/ui/LnInput.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import SettingsSection from './SettingsSection.vue'
+import UpdatePanel from './UpdatePanel.vue'
 import LibRules from './LibRules.vue'
 import UsersPanel from './UsersPanel.vue'
 import { DEFAULT_MAX_FILE_MB, maxFileMBFromServer, normalizeMaxFileMB } from './fileCapRules'
@@ -1242,6 +1243,7 @@ onUnmounted(() => {
 
     <!-- 系统信息 -->
     <div v-if="view === 'system'" class="set__form">
+      <UpdatePanel />
       <SettingsSection id="set-system" title="运行信息" desc="只读信息;排查问题或反馈缺陷时请附上版本与数据目录。">
         <template v-if="info">
           <div class="set__kv"><span>版本</span><span>{{ info.version }}</span></div>

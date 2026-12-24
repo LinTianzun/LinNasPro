@@ -1841,7 +1841,8 @@
     <string name="about_thanks">LinNasPro 是 LinNAS 的重构完善版本,感谢上游作者的探索。</string>
     <string name="vc_share_apk_short">分享安装包</string>
     <string name="vc_update_channel">更新通道</string>
-    <string name="vc_channel_lan">局域网 / 网页更新</string>
+    <string name="vc_channel_local">本地更新包（优先）</string>
+    <string name="vc_channel_github">GitHub Release</string>
     <string name="vc_changelog">更新日志</string>
     <string name="vc_pending_title">发现新版本 v%1$s（%2$d）</string>
     <string name="vc_pending_badge">立即更新</string>

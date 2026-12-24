@@ -49,6 +49,8 @@ internal data class ServerVer(
     val sha256: String = "",
     /** 历史版本日志:[{version,notes:[...]}];旧服务端没有该字段时为空。 */
     val history: List<Pair<String, List<String>>> = emptyList(),
+    /** 更新来源:local（本机 release）/ github（GitHub Release）；旧服务端为空。 */
+    val source: String = "",
 )
 
 /** 检查更新页的界面状态(Activity 持有,Composable 只读)。 */
@@ -56,11 +58,33 @@ internal class VersionUiState {
     var phase by mutableStateOf(VersionPhase.IDLE)
     var localLine by mutableStateOf("")
     var localCode by mutableLongStateOf(0L)
+    var localName by mutableStateOf("")
     var serverLine by mutableStateOf("")
     var statusLine by mutableStateOf("")
+    var channelLine by mutableStateOf("")
     var progress by mutableStateOf<Float?>(null)
     var remote by mutableStateOf<ServerVer?>(null)
     var errorLine by mutableStateOf("")
+}
+
+/** 按版本名比较形如 2.4.154 的语义版本;解析失败时返回 0。 */
+internal fun compareVersionNames(a: String, b: String): Int {
+    val asA = a.trim().split(".")
+    val asB = b.trim().split(".")
+    val n = maxOf(asA.size, asB.size)
+    for (i in 0 until n) {
+        val x = asA.getOrNull(i)?.toIntOrNull() ?: 0
+        val y = asB.getOrNull(i)?.toIntOrNull() ?: 0
+        if (x != y) return if (x > y) 1 else -1
+    }
+    return 0
+}
+
+/** 判断远端是否比本机新:双方都有 versionCode 时以它为准,否则按版本名比较(GitHub 回退缺清单时)。 */
+internal fun isRemoteNewer(localName: String, localCode: Long, remote: ServerVer): Boolean {
+    if (remote.code > 0 && localCode > 0) return remote.code > localCode
+    if (remote.code > 0) return true
+    return localName.isNotBlank() && compareVersionNames(remote.name, localName) > 0
 }
 
 /**
@@ -86,7 +110,7 @@ internal fun VersionScreen(
                 stringResource(R.string.vc_server_version),
                 ui.serverLine.ifBlank { stringResource(R.string.vc_read_failed) },
             )
-            SubKV(stringResource(R.string.vc_update_channel), stringResource(R.string.vc_channel_lan))
+            SubKV(stringResource(R.string.vc_update_channel), ui.channelLine.ifBlank { stringResource(R.string.vc_channel_local) })
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -151,15 +175,17 @@ internal fun VersionScreen(
         }
         SubSection(stringResource(R.string.vc_changelog))
         val ver = ui.remote
-        val pending = ver != null && ver.code > ui.localCode
+        val pending = ver != null && isRemoteNewer(ui.localName, ui.localCode, ver)
         // 待装版本的内容已经在上面的「临时条目」里显示过了,正式日志里就不再重复同一节。
         val hist = ver?.history.orEmpty()
-            .filter { !(pending && ver != null && it.first == ver.name) }
+            .filter { !(pending && it.first == ver?.name) }
         // 有待装的新版本时,先在日志区顶部放一条醒目的临时日志(只提醒本版更新内容);
         // 装完以后这条自然变成下方正式更新日志里的一节——服务端清单里它就排在 history 首位。
-        if (pending && ver != null) {
-            PendingLogCard(ver, onDownload)
-            Spacer(Modifier.height(10.dp))
+        if (pending) {
+            ver?.let {
+                PendingLogCard(it, onDownload)
+                Spacer(Modifier.height(10.dp))
+            }
         }
         if (hist.isEmpty() && !pending) {
             SubCard {

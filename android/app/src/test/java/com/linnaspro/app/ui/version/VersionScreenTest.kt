@@ -120,4 +120,33 @@ class VersionScreenTest {
         )
         assertEquals(listOf("来自历史"), pointsOf(onlyHistory))
     }
+
+    @Test
+    fun remoteNewerPrefersVersionCodeAndFallsBackToName() {
+        // 双方都有 versionCode：以 code 为准，避免旧清单 versionCode=0 被误判为最新。
+        assertEquals(true, isRemoteNewer("2.4.153", 364, ServerVer(code = 365, name = "2.4.154", url = "", notes = "")))
+        assertEquals(false, isRemoteNewer("2.4.153", 364, ServerVer(code = 364, name = "2.4.153", url = "", notes = "")))
+        // GitHub 回退缺 versionCode 时按版本名比较（v 前缀/多段数字）。
+        assertEquals(true, isRemoteNewer("2.4.153", 364, ServerVer(code = 0, name = "2.4.154", url = "", notes = "")))
+        assertEquals(true, isRemoteNewer("2.4.9", 364, ServerVer(code = 0, name = "2.4.10", url = "", notes = "")))
+        assertEquals(false, isRemoteNewer("2.4.154", 365, ServerVer(code = 0, name = "2.4.153", url = "", notes = "")))
+        assertEquals(false, isRemoteNewer("2.4.154", 365, ServerVer(code = 0, name = "2.4.154", url = "", notes = "")))
+        // 只有远端有 code：视为有更新。
+        assertEquals(true, isRemoteNewer("", 0, ServerVer(code = 1, name = "1.0.1", url = "", notes = "")))
+    }
+
+    @Test
+    fun channelLineShowsGitHubSourceWhenServerFallsBack() {
+        val ui = state().apply {
+            channelLine = ctx.getString(R.string.vc_channel_github)
+        }
+        compose.setContentThemed {
+            VersionScreen(
+                ui = ui,
+                apkDirectUrl = "", onCheck = {}, onShare = {}, onDownload = {}, onOpenWeb = {}, onCopyLink = {},
+            )
+        }
+        compose.onNodeWithText(ctx.getString(R.string.vc_channel_github)).assertIsDisplayed()
+        compose.onNodeWithText(ctx.getString(R.string.vc_channel_local)).assertDoesNotExist()
+    }
 }

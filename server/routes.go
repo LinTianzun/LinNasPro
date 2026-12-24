@@ -315,6 +315,8 @@ var apiRoutes = []apiRoute{
 
 	{http.MethodGet, "/api/app/version", accessUser, (*Server).handleAppVersion},
 	{http.MethodGet, "/api/app/apk", accessUser, (*Server).handleAppApk},
+	{http.MethodGet, "/api/app/server-version", accessUser, (*Server).handleAppServerVersion},
+	{http.MethodGet, "/api/app/server", accessUser, (*Server).handleAppServer},
 
 	// 相册备份偏好(按账号):目录 + 已备份指纹,重装 App 后可恢复,避免目录变化 / 重复备份
 	{http.MethodGet, "/api/backup/prefs", accessUser, (*Server).handleBackupPrefsGet},

@@ -2,6 +2,7 @@ package com.linnaspro.app
 
 import com.linnaspro.app.ui.errtext.ErrorText
 import com.linnaspro.app.ui.version.VersionPhase
+import com.linnaspro.app.ui.version.isRemoteNewer
 import com.linnaspro.app.ui.sheet.SheetHost
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
@@ -148,6 +149,7 @@ class VersionCheckActivity : ScreenScaffold() {
             val local = readLocalVersion()
             ui.localLine = local.first
             ui.localCode = local.second
+            ui.localName = localNameOf(local.first)
             val serverVersion = try {
                 withContext(Dispatchers.IO) { client.version() }
             } catch (_: Exception) {
@@ -159,11 +161,22 @@ class VersionCheckActivity : ScreenScaffold() {
             val manifest = withContext(Dispatchers.IO) { runCatching { fetchVersion() }.getOrNull() }
             if (manifest != null) {
                 ui.remote = manifest
-                if (manifest.code > ui.localCode && ui.phase == VersionPhase.IDLE) {
+                ui.channelLine = channelLabel(manifest.source)
+                if (isRemoteNewer(ui.localName, ui.localCode, manifest) && ui.phase == VersionPhase.IDLE) {
                     ui.phase = VersionPhase.AVAILABLE
                 }
             }
         }
+    }
+
+    /** 从 "v2.4.154 (版本码 364)" 取版本名，供 GitHub 回退缺 versionCode 时按语义版本比较。 */
+    private fun localNameOf(line: String): String =
+        line.trim().removePrefix("v").substringBefore(" ").substringBefore("(")
+
+    private fun channelLabel(source: String): String = when (source) {
+        "github" -> getString(R.string.vc_channel_github)
+        "local" -> getString(R.string.vc_channel_local)
+        else -> ""
     }
 
     /** 分享当前安装的 LinNasPro APK 给微信 / QQ / 邮件等 App。 */
@@ -249,14 +262,15 @@ class VersionCheckActivity : ScreenScaffold() {
         ui.phase = VersionPhase.CHECKING
         lifecycleScope.launch {
             try {
-                val v = withContext(Dispatchers.IO) { fetchVersion() }
+                val v = withContext(Dispatchers.IO) { fetchVersion(refresh = true) }
                 ui.remote = v
+                ui.channelLine = channelLabel(v.source)
                 when {
                     v.code < 0 -> {
                         ui.errorLine = getString(R.string.vc_parse_failed)
                         ui.phase = VersionPhase.ERROR
                     }
-                    v.code > ui.localCode -> ui.phase = VersionPhase.AVAILABLE
+                    isRemoteNewer(ui.localName, ui.localCode, v) -> ui.phase = VersionPhase.AVAILABLE
                     else -> {
                         ui.statusLine = getString(R.string.vc_up_to_date, v.name, v.code)
                         ui.phase = VersionPhase.UP_TO_DATE
@@ -542,12 +556,13 @@ class VersionCheckActivity : ScreenScaffold() {
     }
 
     /** GET {baseUrl}/api/app/version,自行拼 URL(不改 LinNasProClient);B7 起令牌走 X-Token 头。 */
-    private fun fetchVersion(): com.linnaspro.app.ui.version.ServerVer {
+    private fun fetchVersion(refresh: Boolean = false): com.linnaspro.app.ui.version.ServerVer {
         var base = ServerConfig.baseUrl.trimEnd('/')
         if (base.isBlank()) throw ApiException(getString(R.string.vc_no_server_config))
         if (!base.startsWith("http")) base = "http://$base"
         val token = ServerConfig.sessionToken.ifBlank { ServerConfig.token }
-        val req = Request.Builder().url("$base/api/app/version").get().apply {
+        val url = "$base/api/app/version" + if (refresh) "?refresh=1" else ""
+        val req = Request.Builder().url(url).get().apply {
             if (token.isNotBlank()) header("X-Token", token)
         }.build()
         http.newCall(req).execute().use { resp ->
@@ -579,6 +594,7 @@ class VersionCheckActivity : ScreenScaffold() {
                 notes = o.optString("notes", ""),
                 sha256 = o.optString("sha256", ""),
                 history = history,
+                source = o.optString("source", ""),
             )
         }
     }

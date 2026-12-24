@@ -1,3 +1,14 @@
+## 服务端 2.0.73 / Web 2.5.132 / Android 2.4.154 vc365（2026-12-24）
+
+检查更新（本地优先 + GitHub Release 回退）：
+
+- **服务端更新源代理**：新增 `server/app_update_remote.go`，提供 `GET /api/app/server-version`（当前/最新版本、是否有更新、来源 `local|github|none`、下载地址、文件名、大小、SHA-256、更新日志、发布时间、Release 链接）与 `GET /api/app/server`（下载本地或 GitHub 资产）；`GET /api/app/version` 与 `GET /api/app/apk` 扩展为本地 `release/` 优先、缺失或较旧时回退 GitHub Release 并代理下载 APK / `android-version.json`。仓库可用 `LINNAS_UPDATE_REPO` 覆盖（默认 `LinTianzun/LinNasPro`），Token 优先级 `LINNAS_UPDATE_TOKEN` > 反馈通道 Token（env > config.json > 发布包内置）；GitHub 元数据缓存 10 分钟（失败 45 秒），`refresh=1` 跳过缓存；带 Token 遇 401/403/404 时自动匿名重试一次（公开仓库无需 Token），仍失败时返回中文降级提示且不回显 GitHub 响应正文；资产下载与下载链接同样不向前端暴露 Token。
+- **本地优先**：本机 `release/` 目录已有比当前服务端 `Version` 更新的 `linNasPro-server-*-windows-amd64.exe` 时直接返回 `source=local`，完全不访问 GitHub；GitHub 不可用或无新版本时仍返回 200 与可读原因；Android 侧本地 APK / `android-version.json` 可用时即返回 `source=local`，缺失时才回退 GitHub。
+- **Web 检查更新**：系统设置 → 系统信息顶部新增 `UpdatePanel.vue`，自动静默检查并展示当前版本、最新版本、来源徽章（本机 release 目录 / GitHub Release / 未发现更新源）、包名与大小、更新日志、提示与 Release 链接；手动「检查更新」带 `refresh=1`；下载走 `fetch` + `X-Token` 头流式读取并展示进度、支持取消；清单提供 SHA-256 时在浏览器本地计算比对，不符拒绝保存，一致才触发保存并提示退出托盘替换 exe（数据目录与配置不受影响）。`settingsNav` 系统信息条目补充检查更新 / 更新 / 升级 / release 关键词。
+- **Android 检查更新**：`VersionCheckActivity` 与 `VersionScreen` 新增 `source` 解析与「更新通道」展示（本地更新包（优先） / GitHub Release），手动检查带 `refresh=1`；新增 `isRemoteNewer` 与 `compareVersionNames`：双方有 `versionCode` 时按版本码比较，GitHub 回退缺少 `versionCode` 时按语义版本名比较（`2.4.9 < 2.4.10`）；保留下载前版本码防降级校验；中英文文案同步（`vc_channel_local` / `vc_channel_github`）。
+- **测试与验证**：新增 `server/app_update_remote_test.go`（本地优先不访问 GitHub、GitHub 回退与代理下载、Android 本地/GitHub 回退、Token 403 匿名重试、GitHub 不可用降级、文件名安全校验与 APK 排序）；Web 新增 `system.update.test.ts`（3 项）与 Playwright「检查更新」两条（下载 + SHA-256 校验通过 / 哈希不符拒绝保存），`UpdatePanel` 补齐 `color-mix` 静态回退与 720px 断点。Go `go vet` + 全量测试通过；Web ESLint 0 错误、Vitest 140 文件 / 1084 项通过、`build:embed` 通过、Playwright `settings.spec.ts` 12 项通过；Android 全量单测与 `:app:lintDebug` 通过；服务端 2.0.73 与 Android 2.4.154 APK 已产出。
+- **提示**：当前 GitHub 仓库为私有，且发布包内置的反馈 Token 仅有 Issues 写权限；GitHub Release 回退需要给该 Token 增加 `Contents: Read`（或通过 `LINNAS_UPDATE_TOKEN` 提供只读 Token），或将仓库设为公开。本地 `release/` 优先路径不依赖 GitHub，可离线使用。
+
 ## 服务端 2.0.72 / Web 2.5.131 / Android 2.4.153 vc364（2026-12-24）
 
 用户反馈开箱即用 + README 增补 Android 截图：

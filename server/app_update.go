@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 // ============================================================
@@ -68,10 +70,10 @@ type appVersionInfo struct {
 	File        string `json:"file"`
 	// Sha256 是 APK 的 SHA-256(小写十六进制),由 release.ps1 写入;客户端下载后逐字节比对,
 	// 缺失时客户端按「无法校验」处理以兼容旧清单。
-	Sha256      string `json:"sha256,omitempty"`
-	Notes       string `json:"notes"`
+	Sha256 string `json:"sha256,omitempty"`
+	Notes  string `json:"notes"`
 	// 历史版本更新日志(可选):[{version,notes:[...]}],由 release.ps1 从 CHANGELOG.md 生成。
-	History     []AppVersionHistory `json:"history,omitempty"`
+	History []AppVersionHistory `json:"history,omitempty"`
 }
 
 // AppVersionHistory 是一个历史版本的更新要点。
@@ -198,27 +200,40 @@ func compareVersion(a, b string) int {
 }
 
 // handleAppVersion 返回 Android 客户端最新版本信息。
+// 本地优先：release 目录里有可用 APK/清单时直接用本地包；缺失时回退 GitHub Release 最新 APK。
 func (s *Server) handleAppVersion(w http.ResponseWriter, r *http.Request) {
-	dir := releaseDir()
-	info, ok := readAppVersion(dir)
-	if !ok {
-		writeErr(w, 404, "服务端未配置 Android 版本信息(缺少 release/android-version.json 或 APK)")
+	if info, ok := readAppVersion(releaseDir()); ok && strings.TrimSpace(info.File) != "" {
+		writeJSON(w, 200, appVersionPayload(r, info, "local", ""))
 		return
 	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
+	ctx, cancel := context.WithTimeout(r.Context(), updateMetaTimeout+5*time.Second)
+	defer cancel()
+	info, rel, err := s.githubAndroidVersion(ctx, r.URL.Query().Get("refresh") == "1")
+	if err != nil {
+		writeErr(w, 404, "服务端未配置 Android 版本信息（缺少 release/android-version.json 或 APK），且无法从 GitHub Release 获取："+err.Error())
+		return
 	}
-	link := scheme + "://" + r.Host + "/api/app/apk?file=" + url.QueryEscape(info.File)
-	// 让浏览器/下载器也能通过鉴权:沿用请求里的 token(如有)。
-	if tk := r.URL.Query().Get("token"); tk != "" {
-		link += "&token=" + url.QueryEscape(tk)
+	htmlURL := ""
+	if rel != nil {
+		htmlURL = rel.HTMLURL
+	}
+	writeJSON(w, 200, appVersionPayload(r, info, "github", htmlURL))
+}
+
+func appVersionPayload(r *http.Request, info appVersionInfo, source, htmlURL string) map[string]any {
+	link := downloadLink(r, "/api/app/apk", url.Values{"file": {info.File}})
+	if source == "github" {
+		link = downloadLink(r, "/api/app/apk", url.Values{"source": {"github"}, "name": {info.File}})
 	}
 	resp := map[string]any{
 		"versionName": info.VersionName,
 		"versionCode": info.VersionCode,
 		"url":         link,
 		"notes":       info.Notes,
+		"source":      source,
+	}
+	if htmlURL != "" {
+		resp["htmlUrl"] = htmlURL
 	}
 	if strings.TrimSpace(info.Sha256) != "" {
 		resp["sha256"] = strings.ToLower(strings.TrimSpace(info.Sha256))
@@ -226,11 +241,15 @@ func (s *Server) handleAppVersion(w http.ResponseWriter, r *http.Request) {
 	if len(info.History) > 0 {
 		resp["history"] = info.History
 	}
-	writeJSON(w, 200, resp)
+	return resp
 }
 
-// handleAppApk 下载 release 目录中的 APK,禁止路径穿越。
+// handleAppApk 下载 release 目录中的 APK（source=github 时由服务端代理 GitHub 资产），禁止路径穿越。
 func (s *Server) handleAppApk(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("source") == "github" {
+		s.proxyGitHubAsset(w, r, "apk", strings.TrimSpace(r.URL.Query().Get("name")))
+		return
+	}
 	dir := releaseDir()
 	if dir == "" {
 		writeErr(w, 404, "未找到 release 目录")
@@ -239,6 +258,10 @@ func (s *Server) handleAppApk(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.URL.Query().Get("file"))
 	if name == "" {
 		name = findAPK(dir)
+	}
+	if !safeReleaseFileName(name) {
+		writeErr(w, 400, "只允许下载 APK 文件")
+		return
 	}
 	name = filepath.Base(name)
 	if !strings.HasSuffix(strings.ToLower(name), ".apk") {

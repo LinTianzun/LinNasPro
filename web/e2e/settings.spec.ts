@@ -1,5 +1,6 @@
 // E2E:系统设置(方案 A 骨架)—— 左侧分组导航 / 搜索 / 切页与锚点滚动 / 未保存保存条。
 // mock 里 /api/settings 用有状态对象,POST 后 GET 返回新值,才能断言「保存后保存条消失」。
+import { createHash } from 'node:crypto'
 import { test, expect, type Page } from './fixtures'
 import { login } from './helpers'
 
@@ -105,6 +106,18 @@ async function mockSettings(page: Page): Promise<{ patches: Record<string, unkno
     }),
   )
   await page.route('**/api/users', (route) => route.fulfill({ json: [] }))
+  // 系统信息页的「检查更新」默认已是最新；单测可在之后注册更具体的路由覆盖。
+  await page.route('**/api/app/server-version*', (route) =>
+    route.fulfill({
+      json: {
+        currentVersion: '2.2.0',
+        latestVersion: '2.2.0',
+        hasUpdate: false,
+        source: 'local',
+        checkedAt: 1766563200,
+      },
+    }),
+  )
   return { patches, state }
 }
 
@@ -295,6 +308,92 @@ test.describe('系统设置(方案 A 第二、三步:分节卡片 / 危险卡 / 
     await sw.click()
     await expect(sw).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('settings-savebar')).toBeVisible()
+  })
+
+  test('检查更新：GitHub 回退展示日志，下载后 SHA-256 校验通过并保存', async ({ page }) => {
+    const bytes = Buffer.from('MZ-fake-update-payload-073')
+    const sha = createHash('sha256').update(bytes).digest('hex')
+    const fileName = 'linNasPro-server-2.0.73-windows-amd64.exe'
+    await page.route('**/api/app/server-version*', (route) =>
+      route.fulfill({
+        json: {
+          currentVersion: '2.0.72',
+          latestVersion: '2.0.73',
+          hasUpdate: true,
+          source: 'github',
+          fileName,
+          size: bytes.length,
+          sha256: sha,
+          notes: '- 新增检查更新\n- 修复更新包下载',
+          downloadUrl: `/api/app/server?source=github&name=${fileName}`,
+          repo: 'LinTianzun/LinNasPro',
+          checkedAt: 1766563200,
+        },
+      }),
+    )
+    await page.route('**/api/app/server?*', (route) =>
+      route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type': 'application/vnd.microsoft.portable-executable',
+          'Content-Length': String(bytes.length),
+          'Content-Disposition': `attachment; filename*=UTF-8''${fileName}`,
+        },
+        body: bytes,
+      }),
+    )
+    await page.goto('/#/settings?section=system')
+    const panel = page.getByTestId('update-panel')
+    await expect(panel).toBeVisible()
+    await expect(panel.getByText('发现新版本 v2.0.73')).toBeVisible()
+    await expect(panel.locator('.upd__badge')).toContainText('GitHub Release')
+    await expect(panel.getByText('新增检查更新')).toBeVisible()
+    await expect(panel.getByText(/替换旧 exe 并重启/)).toBeVisible()
+
+    const dlPromise = page.waitForEvent('download')
+    await page.getByTestId('update-download').click()
+    const dl = await dlPromise
+    expect(dl.suggestedFilename()).toBe(fileName)
+    await expect(panel.getByText(/SHA-256 校验通过/)).toBeVisible()
+  })
+
+  test('检查更新：下载内容与清单 SHA-256 不符时拒绝保存并提示', async ({ page }) => {
+    const bytes = Buffer.from('MZ-tampered')
+    const fileName = 'linNasPro-server-2.0.73-windows-amd64.exe'
+    let downloadEvents = 0
+    page.on('download', () => downloadEvents++)
+    await page.route('**/api/app/server-version*', (route) =>
+      route.fulfill({
+        json: {
+          currentVersion: '2.0.72',
+          latestVersion: '2.0.73',
+          hasUpdate: true,
+          source: 'local',
+          fileName,
+          size: bytes.length,
+          sha256: '0'.repeat(64),
+          downloadUrl: `/api/app/server?file=${fileName}`,
+          checkedAt: 1766563200,
+        },
+      }),
+    )
+    await page.route('**/api/app/server?*', (route) =>
+      route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type': 'application/vnd.microsoft.portable-executable',
+          'Content-Length': String(bytes.length),
+          'Content-Disposition': `attachment; filename*=UTF-8''${fileName}`,
+        },
+        body: bytes,
+      }),
+    )
+    await page.goto('/#/settings?section=system')
+    const panel = page.getByTestId('update-panel')
+    await expect(panel.getByText('发现新版本 v2.0.73')).toBeVisible()
+    await page.getByTestId('update-download').click()
+    await expect(panel.getByText(/SHA-256 校验失败/)).toBeVisible()
+    expect(downloadEvents).toBe(0)
   })
 })
 

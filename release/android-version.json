@@ -1,10 +1,21 @@
 {
-    "versionName":  "2.4.153",
-    "versionCode":  364,
-    "file":  "linNasPro-2.4.153-release.apk",
-    "sha256":  "0b0e91a320674c487ecc873c8f2d12b9e6d149d04b9cc257e877e121785fdad3",
-    "notes":  "**发布包内置反馈通道**：`scripts/release.ps1` 构建服务端 exe 时自动读取本机运行期 `config.json`（或 `LINNAS_FEEDBACK_BUILD_CONFIG` / `LINNAS_FEEDBACK_REPO`+`LINNAS_FEEDBACK_TOKEN`），经 `-ldflags -X` 注入 `main.feedbackBuiltinRepo` 与 XOR+hex 混淆的 `main.feedbackBuiltinSecretHex`；源码与普通构建保持为空，运行期生效优先级为环境变量 \u003e config.json \u003e 发布包内置，用户安装发布包后登录即可直接反馈，无需配置。脚本与日志不打印 Token。\n**仓库与 Token 双重锁定**：`feedbackEndpointConfigLocked` 增加 `builtin` 来源；`handleSettingsUpdate` 在仓库或 Token 已生效时拒绝改写/清空（409）。Web「系统设置 → 反馈与建议」简化为只读展示当前仓库与通道状态，移除 Token 输入框、清除按钮与保存配置按钮；Android 反馈页就绪提示卡新增当前「反馈仓库」展示，未就绪文案同步调整（中英文）。\n**README 焕新**：新增 Android 客户端截图分区（首页深/浅主题、文件、十套主题、小说书架、播放器、传输中心，均由 Roborazzi 以虚构演示数据渲染），补充用户反馈功能说明、Top 徽章与快速开始提示。\n**验证**：Go `go vet` + 全量测试通过（新增发布包内置配置、来源优先级、Token 不回显与锁定 409 回归用例）；Web ESLint 0 错误、Vitest 139 文件 / 1081 项、`build:embed` 通过、Playwright `feedback.spec.ts` 3 项通过；Android 全量单测与 lint 通过；服务端 2.0.72（含内置反馈配置）与 Android 2.4.153 APK 已产出。",
+    "versionName":  "2.4.154",
+    "versionCode":  365,
+    "file":  "linNasPro-2.4.154-release.apk",
+    "sha256":  "3bf1539b363bfa5553385a9be982ca0549fd245589792c9dc33fa22e3d599259",
+    "notes":  "**服务端更新源代理**：新增 `server/app_update_remote.go`，提供 `GET /api/app/server-version`（当前/最新版本、是否有更新、来源 `local|github|none`、下载地址、文件名、大小、SHA-256、更新日志、发布时间、Release 链接）与 `GET /api/app/server`（下载本地或 GitHub 资产）；`GET /api/app/version` 与 `GET /api/app/apk` 扩展为本地 `release/` 优先、缺失或较旧时回退 GitHub Release 并代理下载 APK / `android-version.json`。仓库可用 `LINNAS_UPDATE_REPO` 覆盖（默认 `LinTianzun/LinNasPro`），Token 优先级 `LINNAS_UPDATE_TOKEN` \u003e 反馈通道 Token（env \u003e config.json \u003e 发布包内置）；GitHub 元数据缓存 10 分钟（失败 45 秒），`refresh=1` 跳过缓存；带 Token 遇 401/403/404 时自动匿名重试一次（公开仓库无需 Token），仍失败时返回中文降级提示且不回显 GitHub 响应正文；资产下载与下载链接同样不向前端暴露 Token。\n**本地优先**：本机 `release/` 目录已有比当前服务端 `Version` 更新的 `linNasPro-server-*-windows-amd64.exe` 时直接返回 `source=local`，完全不访问 GitHub；GitHub 不可用或无新版本时仍返回 200 与可读原因；Android 侧本地 APK / `android-version.json` 可用时即返回 `source=local`，缺失时才回退 GitHub。\n**Web 检查更新**：系统设置 → 系统信息顶部新增 `UpdatePanel.vue`，自动静默检查并展示当前版本、最新版本、来源徽章（本机 release 目录 / GitHub Release / 未发现更新源）、包名与大小、更新日志、提示与 Release 链接；手动「检查更新」带 `refresh=1`；下载走 `fetch` + `X-Token` 头流式读取并展示进度、支持取消；清单提供 SHA-256 时在浏览器本地计算比对，不符拒绝保存，一致才触发保存并提示退出托盘替换 exe（数据目录与配置不受影响）。`settingsNav` 系统信息条目补充检查更新 / 更新 / 升级 / release 关键词。\n**Android 检查更新**：`VersionCheckActivity` 与 `VersionScreen` 新增 `source` 解析与「更新通道」展示（本地更新包（优先） / GitHub Release），手动检查带 `refresh=1`；新增 `isRemoteNewer` 与 `compareVersionNames`：双方有 `versionCode` 时按版本码比较，GitHub 回退缺少 `versionCode` 时按语义版本名比较（`2.4.9 \u003c 2.4.10`）；保留下载前版本码防降级校验；中英文文案同步（`vc_channel_local` / `vc_channel_github`）。\n**测试与验证**：新增 `server/app_update_remote_test.go`（本地优先不访问 GitHub、GitHub 回退与代理下载、Android 本地/GitHub 回退、Token 403 匿名重试、GitHub 不可用降级、文件名安全校验与 APK 排序）；Web 新增 `system.update.test.ts`（3 项）与 Playwright「检查更新」两条（下载 + SHA-256 校验通过 / 哈希不符拒绝保存），`UpdatePanel` 补齐 `color-mix` 静态回退与 720px 断点。Go `go vet` + 全量测试通过；Web ESLint 0 错误、Vitest 140 文件 / 1084 项通过、`build:embed` 通过、Playwright `settings.spec.ts` 12 项通过；Android 全量单测与 `:app:lintDebug` 通过；服务端 2.0.73 与 Android 2.4.154 APK 已产出。\n**提示**：当前 GitHub 仓库为私有，且发布包内置的反馈 Token 仅有 Issues 写权限；GitHub Release 回退需要给该 Token 增加 `Contents: Read`（或通过 `LINNAS_UPDATE_TOKEN` 提供只读 Token），或将仓库设为公开。本地 `release/` 优先路径不依赖 GitHub，可离线使用。",
     "history":  [
+                    {
+                        "version":  "2.4.154",
+                        "notes":  [
+                                      "**服务端更新源代理**：新增 `server/app_update_remote.go`，提供 `GET /api/app/server-version`（当前/最新版本、是否有更新、来源 `local|github|none`、下载地址、文件名、大小、SHA-256、更新日志、发布时间、Release 链接）与 `GET /api/app/server`（下载本地或 GitHub 资产）；`GET /api/app/version` 与 `GET /api/app/apk` 扩展为本地 `release/` 优先、缺失或较旧时回退 GitHub Release 并代理下载 APK / `android-version.json`。仓库可用 `LINNAS_UPDATE_REPO` 覆盖（默认 `LinTianzun/LinNasPro`），Token 优先级 `LINNAS_UPDATE_TOKEN` \u003e 反馈通道 Token（env \u003e config.json \u003e 发布包内置）；GitHub 元数据缓存 10 分钟（失败 45 秒），`refresh=1` 跳过缓存；带 Token 遇 401/403/404 时自动匿名重试一次（公开仓库无需 Token），仍失败时返回中文降级提示且不回显 GitHub 响应正文；资产下载与下载链接同样不向前端暴露 Token。",
+                                      "**本地优先**：本机 `release/` 目录已有比当前服务端 `Version` 更新的 `linNasPro-server-*-windows-amd64.exe` 时直接返回 `source=local`，完全不访问 GitHub；GitHub 不可用或无新版本时仍返回 200 与可读原因；Android 侧本地 APK / `android-version.json` 可用时即返回 `source=local`，缺失时才回退 GitHub。",
+                                      "**Web 检查更新**：系统设置 → 系统信息顶部新增 `UpdatePanel.vue`，自动静默检查并展示当前版本、最新版本、来源徽章（本机 release 目录 / GitHub Release / 未发现更新源）、包名与大小、更新日志、提示与 Release 链接；手动「检查更新」带 `refresh=1`；下载走 `fetch` + `X-Token` 头流式读取并展示进度、支持取消；清单提供 SHA-256 时在浏览器本地计算比对，不符拒绝保存，一致才触发保存并提示退出托盘替换 exe（数据目录与配置不受影响）。`settingsNav` 系统信息条目补充检查更新 / 更新 / 升级 / release 关键词。",
+                                      "**Android 检查更新**：`VersionCheckActivity` 与 `VersionScreen` 新增 `source` 解析与「更新通道」展示（本地更新包（优先） / GitHub Release），手动检查带 `refresh=1`；新增 `isRemoteNewer` 与 `compareVersionNames`：双方有 `versionCode` 时按版本码比较，GitHub 回退缺少 `versionCode` 时按语义版本名比较（`2.4.9 \u003c 2.4.10`）；保留下载前版本码防降级校验；中英文文案同步（`vc_channel_local` / `vc_channel_github`）。",
+                                      "**测试与验证**：新增 `server/app_update_remote_test.go`（本地优先不访问 GitHub、GitHub 回退与代理下载、Android 本地/GitHub 回退、Token 403 匿名重试、GitHub 不可用降级、文件名安全校验与 APK 排序）；Web 新增 `system.update.test.ts`（3 项）与 Playwright「检查更新」两条（下载 + SHA-256 校验通过 / 哈希不符拒绝保存），`UpdatePanel` 补齐 `color-mix` 静态回退与 720px 断点。Go `go vet` + 全量测试通过；Web ESLint 0 错误、Vitest 140 文件 / 1084 项通过、`build:embed` 通过、Playwright `settings.spec.ts` 12 项通过；Android 全量单测与 `:app:lintDebug` 通过；服务端 2.0.73 与 Android 2.4.154 APK 已产出。",
+                                      "**提示**：当前 GitHub 仓库为私有，且发布包内置的反馈 Token 仅有 Issues 写权限；GitHub Release 回退需要给该 Token 增加 `Contents: Read`（或通过 `LINNAS_UPDATE_TOKEN` 提供只读 Token），或将仓库设为公开。本地 `release/` 优先路径不依赖 GitHub，可离线使用。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.153",
                         "notes":  [
@@ -112,15 +123,6 @@
                                       "**Web 小说阅读空间与多书签**：媒体库「文档」工具栏新增「小说阅读空间」入口，弹出独立书架（继续阅读卡、文档 / 在读 / 书签 / 书单统计、搜索、全部 / 在读 / 有书签筛选、最近 / 名称排序、书单筛选、书架网格与进度条）；书签升级为多书签（`v3` 存储，兼容迁移 `v2` / `v1`），同一篇文档可给多页加书签、当前页再点即移除、固定锚点不再随翻页改写、侧栏点击同文档直接跳页 / 跨文档打开后定位到书签页；新增纯逻辑单测覆盖多书签增删与上限。",
                                       "**Android 阅读进度云端同步**：`ClientMedia` 新增 `docProgressGet / docProgressList / putDocProgress`；`NovelStore.mergeRemoteProgress / mergeRemoteProgressAll` 按 `at` last-write-wins 合并（全零进度视为重置、Web 进度用 `Pct` 占位不回写覆盖、本机较新条目回传）；`NovelLogic.pageForPercent` 与 `resolvePosition` 支持 `Pct` 恢复；阅读器落盘时同步上传，书架重置 / 标记已读同步上传；打开文档前合并单本云端进度，进入书架合并全部并回传本机较新条目；离线静默降级。新增 `NovelSyncTest` 与 `NovelLogicTest` 的 Pct 恢复用例。",
                                       "**核对与验证**：Go `go vet ./...`、全量测试通过；Web 全量单测、类型检查、构建、lint 通过；Android 全量单测与 release 构建通过。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.142",
-                        "notes":  [
-                                      "**Web 文档阅读器**：修复书单详情中点某一本的「移出」却移掉当前打开文档的问题，改为按该行文档路径移出；续读页码改为在阅读进度 / 书签 / 书单条目中按时间戳选最新有效位置（旧数据无时间戳仍保持原优先级）；切换文档前立即落盘旧文档进度，修复 400ms 防抖窗口内切文档丢进度；补充对应单测。",
-                                      "**Android 小说阅读空间**：修复旧版单书签迁移后删除新书签又被旧记录“复活”的问题（迁移完成即清理旧存储，删除单条 / 清空本书书签同步清理旧记录）；修复重置阅读进度后被旧版进度时间戳顶回「继续阅读」的问题（存在新 meta 时完全以 meta 为准）；「最近加入」排序改按文档入库时间，不再随阅读时间漂移；书单详情「读全部」使用书单完整藏书不受搜索 / 全局筛选影响，进入书单自动清空书架旧搜索词；阅读加载失败改走统一友好错误文案层；阅读器顶部改为真实的「阅读进度已保存在本机」状态，操作抽屉的跨设备同步改为说明文案，去掉点了只弹“暂未接入”的伪入口；替换已弃用的 `LocalLifecycleOwner` 引入并同步 `lifecycle-runtime-compose`。",
-                                      "**服务端**：重新嵌入构建后的 Web UI 并升级版本；Go 全量测试与 vet 通过（无业务逻辑改动）。",
-                                      "**核对结论**：跨设备阅读进度同步仍缺服务端接口（双端目前本机保存，UI 已如实标注）；Web 端书签仍是单文档单条、暂无独立「小说阅读空间」书架页；Android 分页双页设置与听书精确时段等非阻塞项已记入 `docs/PROJECT_AUDIT_2026-12-24.md`。"
                                   ]
                     }
                 ]

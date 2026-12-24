@@ -538,6 +538,9 @@ var deviceGateExemptPatterns = []string{
 	"/api/auth/me",
 	"/api/setup/status",
 	"/api/app/version",
+	"/api/app/apk",
+	"/api/app/server-version",
+	"/api/app/server",
 	// HTTPS 状态与证书指纹:配对页要在登录前展示指纹供用户核对。
 	"/api/server/tls",
 	// 证书下载:浏览器被自签证书拦住时,用户还没登录也得能拿到证书。

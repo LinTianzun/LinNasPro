@@ -76,7 +76,9 @@ describe('settingsNav', () => {
     expect(findSettingsNavItem('feedback', false)?.label).toBe('反馈与建议')
     expect(searchSettingsNav('反馈', false).map((it) => it.key)).toEqual(['feedback'])
     expect(searchSettingsNav('issue', false).map((it) => it.key)).toEqual(['feedback'])
-    expect(searchSettingsNav('GitHub', true).map((it) => it.key)).toEqual(['feedback'])
+    // GitHub 同时命中「反馈与建议」与「系统信息（检查更新）」。
+    expect(searchSettingsNav('GitHub', true).map((it) => it.key)).toEqual(['system', 'feedback'])
+    expect(searchSettingsNav('检查更新', false).map((it) => it.key)).toEqual(['system'])
     expect(settingsNavGroupOf('feedback', false)).toBe('系统')
   })
 

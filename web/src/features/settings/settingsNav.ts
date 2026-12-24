@@ -165,9 +165,9 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
       {
         key: 'system',
         label: '系统信息',
-        desc: '版本、数据目录与运行平台',
+        desc: '检查更新、版本、数据目录与运行平台',
         icon: 'info',
-        keywords: ['版本', '系统信息', '数据目录', '端口', '平台', 'ffmpeg', '关于', '诊断'],
+        keywords: ['版本', '更新', '升级', '检查更新', 'github', 'release', '系统信息', '数据目录', '端口', '平台', 'ffmpeg', '关于', '诊断'],
       },
       {
         key: 'feedback',
