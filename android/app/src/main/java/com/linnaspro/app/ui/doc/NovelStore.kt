@@ -1,7 +1,10 @@
 package com.linnaspro.app.ui.doc
 
 import android.content.Context
+import com.linnaspro.app.DocRemoteBookList
+import com.linnaspro.app.DocRemoteBookmark
 import com.linnaspro.app.DocRemoteProgress
+import com.linnaspro.app.DocRemoteSaved
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
@@ -21,16 +24,164 @@ data class NovelShelfFlags(
  * 保留旧 key(bookmarks / book_lists / progress)不动,新增 novel_* key 存书架元数据、
  * 阅读统计、多条书签、书单描述与阅读器偏好。
  */
-class NovelStore(context: Context) {
+class NovelStore(context: Context, private val onSavedChanged: () -> Unit = {}) {
     private val appCtx = context.applicationContext
     private val prefs = appCtx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
     private val docStore = DocReaderStore(appCtx)
 
     // ---------- 书单(沿用 DocBookLists / DocReaderStore 的旧结构) ----------
 
-    fun loadBookLists(): List<DocBookList> = docStore.loadBookLists()
+    fun loadBookLists(): List<DocBookList> = docStore.loadBookLists().map { l ->
+        if (l.updatedAt > 0) l
+        else l.copy(updatedAt = maxOf(l.createdAt, l.items.maxOfOrNull { it.at } ?: 0L))
+    }
 
-    fun saveBookLists(lists: List<DocBookList>) = docStore.saveBookLists(lists)
+    /** 保存书单并自动维护整单 updatedAt 与删除墓碑;内容未变化时不触发回调与同步。 */
+    @Synchronized
+    fun saveBookLists(lists: List<DocBookList>) {
+        val old = loadBookLists()
+        val now = System.currentTimeMillis()
+        val oldById = old.associateBy { it.id }
+        val newIds = lists.map { it.id }.toSet()
+        var changed = old.size != lists.size || old.zip(lists).any { (a, b) -> a.id != b.id || a.name != b.name || a.items != b.items }
+        val normalized = lists.take(DocBookLists.MAX_LISTS).map { l ->
+            val prev = oldById[l.id]
+            val same = prev != null && prev.name == l.name && prev.items == l.items
+            val stamp = if (same) {
+                maxOf(l.updatedAt, prev.updatedAt)
+            } else {
+                maxOf(now, (prev?.updatedAt ?: 0L) + 1L, l.updatedAt)
+            }
+            l.copy(updatedAt = stamp)
+        }
+        val tombs = loadListTombs().toMutableMap()
+        for (oldList in old) {
+            if (oldList.id !in newIds) {
+                if (tombs[oldList.id] == null || (tombs[oldList.id]?.updatedAt ?: 0L) < oldList.updatedAt + 1) {
+                    tombs[oldList.id] = DocRemoteBookList(
+                        id = oldList.id,
+                        name = oldList.name,
+                        createdAt = oldList.createdAt,
+                        updatedAt = maxOf(now, oldList.updatedAt + 1L),
+                        deleted = true,
+                        items = emptyList(),
+                    )
+                    changed = true
+                }
+            } else {
+                if (tombs.remove(oldList.id) != null) changed = true
+            }
+        }
+        if (normalized != old || changed) {
+            docStore.saveBookLists(normalized)
+            saveListTombs(tombs)
+        }
+        if (changed) onSavedChanged()
+    }
+
+    /**
+     * 合并服务端书签 / 书单快照并写回本机;返回本机比服务端新的记录,供调用方回推。
+     * 不触发 onSavedChanged(同步用的 NovelStore 实例回调为空,界面在 load/reload 时重读)。
+     */
+    @Synchronized
+    fun mergeRemoteSaved(remote: DocRemoteSaved): DocRemoteSaved {
+        val res = NovelSavedSync.merge(
+            localBookmarks = loadBookmarks(),
+            localLists = loadBookLists(),
+            localBookmarkTombs = loadBookmarkTombs(),
+            localListTombs = loadListTombs(),
+            remote = remote,
+        )
+        writeBookmarksRaw(res.bookmarks)
+        docStore.saveBookLists(res.lists)
+        saveBookmarkTombs(res.bookmarkTombs)
+        saveListTombs(res.listTombs)
+        return DocRemoteSaved(bookmarks = res.pushBookmarks, bookLists = res.pushLists)
+    }
+
+    private fun loadBookmarkTombs(): Map<String, DocRemoteBookmark> {
+        val o = jsonObj(prefs.getString(KEY_BOOKMARK_TOMBS, null))
+        val out = LinkedHashMap<String, DocRemoteBookmark>()
+        for (id in o.keys()) {
+            val b = o.optJSONObject(id) ?: continue
+            val vp = b.optString("vpath")
+            val at = b.optLong("at", 0L).coerceAtLeast(0L)
+            if (id.isBlank() || at <= 0) continue
+            out[id] = DocRemoteBookmark(
+                id = id,
+                vpath = vp,
+                name = b.optString("name"),
+                page = b.optInt("page", 0).coerceAtLeast(0),
+                pct = b.optInt("pct", 0).coerceIn(0, 100),
+                chapter = b.optInt("chapter", 0).coerceAtLeast(0),
+                para = b.optInt("para", 0).coerceAtLeast(0),
+                chapterTitle = b.optString("chapterTitle"),
+                snippet = b.optString("snippet"),
+                platform = b.optString("platform"),
+                at = at,
+                deleted = true,
+            )
+        }
+        return out
+    }
+
+    private fun saveBookmarkTombs(tombs: Map<String, DocRemoteBookmark>) {
+        val o = JSONObject()
+        tombs.entries.sortedByDescending { it.value.at }.take(NovelSavedSync.MAX_TOMBS).forEach { (id, b) ->
+            o.put(
+                id,
+                JSONObject()
+                    .put("id", b.id)
+                    .put("vpath", b.vpath)
+                    .put("name", b.name)
+                    .put("page", b.page)
+                    .put("pct", b.pct)
+                    .put("chapter", b.chapter)
+                    .put("para", b.para)
+                    .put("chapterTitle", b.chapterTitle)
+                    .put("snippet", b.snippet)
+                    .put("platform", b.platform)
+                    .put("at", b.at)
+                    .put("deleted", true),
+            )
+        }
+        prefs.edit().putString(KEY_BOOKMARK_TOMBS, o.toString()).apply()
+    }
+
+    private fun loadListTombs(): Map<String, DocRemoteBookList> {
+        val o = jsonObj(prefs.getString(KEY_LIST_TOMBS, null))
+        val out = LinkedHashMap<String, DocRemoteBookList>()
+        for (id in o.keys()) {
+            val l = o.optJSONObject(id) ?: continue
+            val at = l.optLong("updatedAt", 0L).coerceAtLeast(0L)
+            if (id.isBlank() || at <= 0) continue
+            out[id] = DocRemoteBookList(
+                id = id,
+                name = l.optString("name"),
+                createdAt = l.optLong("createdAt", 0L).coerceAtLeast(0L),
+                updatedAt = at,
+                deleted = true,
+                items = emptyList(),
+            )
+        }
+        return out
+    }
+
+    private fun saveListTombs(tombs: Map<String, DocRemoteBookList>) {
+        val o = JSONObject()
+        tombs.entries.sortedByDescending { it.value.updatedAt }.take(NovelSavedSync.MAX_LIST_TOMBS).forEach { (id, l) ->
+            o.put(
+                id,
+                JSONObject()
+                    .put("id", l.id)
+                    .put("name", l.name)
+                    .put("createdAt", l.createdAt)
+                    .put("updatedAt", l.updatedAt)
+                    .put("deleted", true),
+            )
+        }
+        prefs.edit().putString(KEY_LIST_TOMBS, o.toString()).apply()
+    }
 
     fun loadBooklistDescs(): Map<String, String> {
         val o = jsonObj(prefs.getString(KEY_LIST_DESC, null))
@@ -284,7 +435,33 @@ class NovelStore(context: Context) {
         return out.sortedByDescending { it.at }
     }
 
+    /** 保存书签并自动维护删除墓碑(at 取 max(now, 旧 at+1)),供跨设备同步识别删除。 */
+    @Synchronized
     fun saveBookmarks(list: List<NovelBookmark>) {
+        val old = loadBookmarks()
+        val limited = list.take(MAX_BOOKMARKS)
+        if (old == limited) return
+        val now = System.currentTimeMillis()
+        val newIds = limited.map { it.id }.toSet()
+        val tombs = loadBookmarkTombs().toMutableMap()
+        var changed = false
+        for (b in old) {
+            if (b.id !in newIds) {
+                val prev = tombs[b.id]
+                val at = maxOf(now, b.at + 1L, prev?.at ?: 0L)
+                tombs[b.id] = NovelSavedSync.bookmarkToRemote(b).copy(at = at, deleted = true)
+                changed = true
+            }
+        }
+        for (b in limited) {
+            if (tombs.remove(b.id) != null) changed = true
+        }
+        writeBookmarksRaw(limited)
+        saveBookmarkTombs(tombs)
+        if (changed || old != limited) onSavedChanged()
+    }
+
+    private fun writeBookmarksRaw(list: List<NovelBookmark>) {
         val arr = JSONArray()
         list.take(MAX_BOOKMARKS).forEach { b ->
             arr.put(
@@ -502,6 +679,8 @@ class NovelStore(context: Context) {
         const val KEY_META = "novel_meta"
         const val KEY_STATS = "novel_stats"
         const val KEY_NOVEL_BOOKMARKS = "novel_bookmarks"
+        const val KEY_BOOKMARK_TOMBS = "novel_bookmark_tombs"
+        const val KEY_LIST_TOMBS = "novel_list_tombs"
         const val KEY_PREFS = "novel_prefs"
         const val KEY_LIST_DESC = "novel_booklist_desc"
         const val DESC_MAX = 60

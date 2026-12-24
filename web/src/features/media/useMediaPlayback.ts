@@ -83,7 +83,7 @@ export function useMediaPlayback(deps: {
    * 完整退出所有播放/查看态。clearLists=true 时同时清空列表与索引,
    * 用于「切换类型」和深链切换;普通返回只关界面,保留当前类型的列表。
    */
-  function closePlayers(clearLists: boolean): void {
+  function closePlayers(clearLists: boolean, keepHistory = false): void {
     const wasOpen = deps.player.vidOpen.value || deps.image.imgOpen.value || deps.playInline.value || !!deps.docOpen?.value
     deps.image.stopImgSlide()
     // 关闭前强制保存视频进度:此时 vpath() 仍指向当前片源,清零 vidCur 之后就读不到了。
@@ -117,11 +117,21 @@ export function useMediaPlayback(deps: {
     }
     if (wasOpen) {
       restorePlayerScroll()
-      if (playerHistoryPushed) {
+      // 切换类型时保留当前历史记录,由新播放器复用同一条目。
+      // 若先 history.back() 再立刻 pushState,back 的 popstate 会异步到达,
+      // 把刚打开的新播放器当成「用户按了返回」关掉(音乐切视频播放器闪现即消失)。
+      if (!keepHistory && playerHistoryPushed) {
         playerHistoryPushed = false
         history.back()
       }
     }
+  }
+
+  /** 切类型后目标列表为空时释放保留的历史条目,避免下一次后退被空播放器吞掉。 */
+  function releasePlayerHistory(): void {
+    if (!playerHistoryPushed) return
+    playerHistoryPushed = false
+    history.back()
   }
 
   /** 用指定类型自己的列表进入对应播放界面(不读其他类型的状态)。 */
@@ -140,6 +150,6 @@ export function useMediaPlayback(deps: {
 
   return {
     backToLibrary, scrollHost, rememberPlayerScroll, restorePlayerScroll, resetPlayerScroll,
-    pushPlayerHistory, onPlayerPopState, closePlayers, startTypePlayer,
+    pushPlayerHistory, onPlayerPopState, closePlayers, releasePlayerHistory, startTypePlayer,
   }
 }

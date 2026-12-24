@@ -57,6 +57,8 @@ type Server struct {
 	playback *playbackStore
 	// docProgress 按账号保存跨设备阅读进度(DataDir/doc_progress.json)。
 	docProgress *docProgressStore
+	// docSaved 按账号保存跨设备书签与书单(DataDir/doc_saved.json)。
+	docSaved *docSavedStore
 	// collections 按账号保存的媒体合集(DataDir/collections.json)。
 	collections *collectionStore
 	favorites   *favoriteStore
@@ -154,6 +156,7 @@ func NewServer(cfg *Config) *Server {
 		organize:       newOrganizeManager(cfg.DataDir),
 		playback:       newPlaybackStore(cfg.DataDir),
 		docProgress:    newDocProgressStore(cfg.DataDir),
+		docSaved:       newDocSavedStore(cfg.DataDir),
 		collections:    newCollectionStore(cfg.DataDir),
 		vaultSeries:    newVaultSeriesStore(cfg.DataDir),
 		favorites:      newFavoriteStore(cfg.DataDir),
@@ -519,7 +522,7 @@ var nonAdminReadPaths = map[string]bool{
 	"/api/pair/qr/connect": true,
 	"/api/files/by-kind":   true,
 	"/api/counts":          true,
-	"/api/content/status":  true, "/api/media": true, "/api/media/stats": true, "/api/media/doc": true, "/api/doc/progress": true, "/api/index/status": true,
+	"/api/content/status":  true, "/api/media": true, "/api/media/stats": true, "/api/media/doc": true, "/api/doc/progress": true, "/api/doc/saved": true, "/api/index/status": true,
 	"/api/upload/status": true, "/api/settings": true,
 	"/api/devices": true, "/api/remote": true, "/api/autostart": true,
 	"/api/trash": true, "/api/trash/thumb": true, "/api/zip": true,
@@ -544,7 +547,7 @@ var nonAdminReadPrefixes = []string{
 
 var nonAdminWritePaths = map[string]bool{
 	"/api/favorites":  true,
-	"/api/favfolders": true, "/api/doc/progress": true,
+	"/api/favfolders": true, "/api/doc/progress": true, "/api/doc/saved": true,
 	"/api/mkdir": true, "/api/rename": true, "/api/delete": true,
 	"/api/move": true, "/api/copy": true, "/api/hotspot": true,
 	"/api/shares": true, "/api/shares/update": true, "/api/users/password": true, "/api/alerts/ack": true,
@@ -629,8 +632,8 @@ func (s *Server) authorize(sess *Session, r *http.Request) bool {
 	if strings.HasPrefix(p, "/api/playback") {
 		return true
 	}
-	// 文档 / 小说阅读进度同样是账号私有数据,任意登录角色(含 viewer)都可以读写。
-	if p == "/api/doc/progress" {
+	// 文档 / 小说阅读进度、书签与书单同样是账号私有数据,任意登录角色(含 viewer)都可以读写。
+	if p == "/api/doc/progress" || p == "/api/doc/saved" {
 		return true
 	}
 	// 媒体合集是每个账号自己的数据,任意登录角色(含 viewer)都可以管理自己的合集。

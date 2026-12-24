@@ -222,10 +222,13 @@ export function overview(): Promise<OverviewResp> {
   return cached('overview', 5000, () => api<OverviewResp>('/api/overview').then(normalizeOverview))
 }
 
-/** 跳过 5 秒 TTL 缓存强制拉一次(总览页系统监控轮询用:网络速率是最近 5 秒均值,不能复用旧值)。 */
+/** 跳过 5 秒 TTL 缓存强制拉一次(总览页系统监控轮询 / 写操作空间校验用:网络速率与容量不能复用旧值)。
+ *  同时传 noCache 绕过 API 客户端 1.2 秒 GET 缓存与在飞请求合并,否则紧接登录/首屏的刷新仍可能拿到旧 overview。 */
 export function overviewFresh(): Promise<OverviewResp> {
   invalidate('overview')
-  return overview()
+  return cached('overview', 5000, () =>
+    api<OverviewResp>('/api/overview', { noCache: true }).then(normalizeOverview),
+  )
 }
 
 export interface BreakdownItem {

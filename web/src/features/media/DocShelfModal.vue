@@ -1,20 +1,19 @@
 <script setup lang="ts">
 // 小说阅读空间(Web):媒体库文档页的独立书架入口。
 // 汇总本机阅读进度 / 多书签 / 书单,支持继续阅读、搜索、筛选、按书单查看并打开文档。
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LnBtn from '@/components/ui/LnBtn.vue'
 import LnIcon from '@/components/ui/LnIcon.vue'
 import LnModal from '@/components/ui/LnModal.vue'
 import { lsGet } from '@/lib/safeStorage'
 import { fmtSize, fmtTime } from '@/lib/format'
+import { bookmarksForDoc, type DocBookList, type DocBookmark } from './docBookLists'
 import {
-  bookmarksForDoc,
-  bootstrapBookLists,
-  DOC_LISTS_KEY,
-  DOC_SHELF_LEGACY_KEY,
-  type DocBookList,
-  type DocBookmark,
-} from './docBookLists'
+  loadActiveBookLists,
+  loadActiveBookmarks,
+  onSavedChanged,
+  syncDocSaved,
+} from './docSavedSync'
 
 export interface ShelfRow { path: string; name: string; size?: number; modTime?: number }
 
@@ -26,9 +25,6 @@ const emit = defineEmits<{
 
 type Progress = { page?: number; pct?: number; at?: number }
 const PROGRESS_KEY = 'linnas.doc.progress.v1'
-const BM_V3 = 'linnas.doc.bookmarks.v3'
-const BM_V2 = 'linnas.doc.bookmarks.v2'
-const BM_V1 = 'linnas.doc.bookmarks.v1'
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -54,38 +50,23 @@ const activeListId = ref<string | null>(null)
 function loadAll() {
   const p = readJson<Record<string, Progress>>(PROGRESS_KEY, {})
   progress.value = p && typeof p === 'object' && !Array.isArray(p) ? p : {}
-  const rawBm = readJson<unknown[]>(BM_V3, [])
-  const v3 = Array.isArray(rawBm) ? rawBm : []
-  const raw = v3.length ? v3 : readJson<unknown[]>(BM_V2, [])
-  const seen = new Set<string>()
-  const out: DocBookmark[] = []
-  for (const it of Array.isArray(raw) ? raw : []) {
-    if (!it || typeof it !== 'object') continue
-    const b = it as Partial<DocBookmark>
-    if (typeof b.path !== 'string' || !b.path) continue
-    const id = typeof b.id === 'string' && b.id ? b.id : `legacy-${b.path}-${num(b.page)}-${num(b.at)}`
-    if (seen.has(id)) continue
-    seen.add(id)
-    out.push({
-      id,
-      path: b.path,
-      name: typeof b.name === 'string' && b.name ? b.name : (b.path.split('/').pop() || b.path),
-      page: Math.max(1, Math.floor(num(b.page)) || 1),
-      pct: Math.max(0, Math.min(100, Math.floor(num(b.pct)))),
-      at: num(b.at),
-    })
-  }
-  if (!out.length) {
-    const legacy = readJson<unknown[]>(BM_V1, [])
-    for (const x of Array.isArray(legacy) ? legacy : []) {
-      if (typeof x === 'string' && x) out.push({ id: `legacy-${x}`, path: x, name: x.split('/').pop() || x, page: 1, pct: 0, at: 0 })
-    }
-  }
-  bookmarks.value = out
-  const rawLists = readJson<unknown[]>(DOC_LISTS_KEY, [])
-  lists.value = bootstrapBookLists(Array.isArray(rawLists) ? rawLists : [], readJson<unknown[]>(DOC_SHELF_LEGACY_KEY, []))
+  bookmarks.value = loadActiveBookmarks()
+  lists.value = loadActiveBookLists()
 }
-watch(() => props.modelValue, (open) => { if (open) loadAll() }, { immediate: true })
+let offSavedChanged: (() => void) | undefined
+onMounted(() => {
+  offSavedChanged = onSavedChanged(() => { if (props.modelValue) loadAll() })
+})
+onBeforeUnmount(() => {
+  offSavedChanged?.()
+  offSavedChanged = undefined
+})
+watch(() => props.modelValue, (open) => {
+  if (!open) return
+  loadAll()
+  // 打开小说阅读空间时拉取其它设备同步的书签 / 书单,完成后刷新列表。
+  void syncDocSaved().then(() => { if (props.modelValue) loadAll() })
+}, { immediate: true })
 
 interface ShelfDoc {
   row: ShelfRow

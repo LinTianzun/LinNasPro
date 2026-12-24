@@ -58,3 +58,6 @@
 6. **截图基线**：✅ Windows 平台 Roborazzi 基线已重录 43 张（`app/src/test/snapshots`）并通过 `:app:verifyRoborazziDebug`；⚠️ Linux 基线（`snapshots-linux`）需在 Linux / CI 环境重录（Windows 本机无法生成 Linux 字体栅格基线）。
 7. ~~**Web Lint 警告**~~ ✅（2.5.122）：`StorageView.vue` console 改 warn、`useSpaceMentions.test.ts` 去除 `any`，lint 0 警告。
 8. ~~**提交与版本管理**~~ ✅（2.0.64 / 2.5.123 / 2.4.145）：长期未提交改动已按版本归档 commit 并打 tag；后续版本保持「验证 → 文档 → 发版 → commit / tag」节奏。
+9. ~~**书签与书单跨设备同步**~~ ✅（2.0.65 / 2.5.124 / 2.4.146）：服务端新增账号级 `GET/POST /api/doc/saved`（书签条目 `at` / 书单整单 `updatedAt` LWW + 删除墓碑 + 延迟落盘）；Web `docSavedSync` 与 Android `NovelSavedSync` 打开时合并、修改防抖回推、离线静默降级，跨端书签按 `pct` 定位；修复 Web 删空书签/书单后旧键复活与端上旧数据复活问题。
+10. ~~**Web e2e 门禁**~~ ✅（2.5.124）：`doc-saved-sync.spec.ts` 覆盖远端拉取 / 本机推送 / 书架同步；CI `web-build` 执行 Playwright（本地 Windows 用 Edge，CI 用 Chromium）；全量 Playwright 通过。顺带修复 e2e 暴露的真实问题：目录 / 合集 / 文档 GET 绕过 1.2 秒短期缓存、复制前强制刷新目标库容量、切类型播放保留历史条目避免 `popstate` 误关播放器。
+11. **Linux 截图基线**：⚠️ `snapshots-linux` 仍需在 Linux / CI 环境重录（Windows 无法生成 Linux 字体栅格基线）。

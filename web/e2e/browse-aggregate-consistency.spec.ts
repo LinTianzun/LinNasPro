@@ -113,7 +113,7 @@ test.describe('聚合范围一致性', () => {
     const cv = await cell.evaluate((el) => getComputedStyle(el).contentVisibility)
     expect(cv).toBe('auto')
     const size = await cell.evaluate((el) => getComputedStyle(el).containIntrinsicSize)
-    expect(size).toContain('232px')
+    expect(size).toContain('238px')
 
     // 列表模式是密集交互行(勾选/恢复/删除都在行尾),不启用跳过渲染:
     // content-visibility 会让滚动后的命中点落在渲染前坐标上,点偏。

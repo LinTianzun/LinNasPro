@@ -513,6 +513,7 @@ fun NovelReaderScreen(
     load: suspend (String) -> DocReadData,
     onBack: () -> Unit,
     pushProgress: (String, NovelBookMeta) -> Unit = { _, _ -> },
+    onSavedChanged: () -> Unit = {},
 ) {
     if (rows.isEmpty()) {
         onBack()
@@ -522,7 +523,7 @@ fun NovelReaderScreen(
     val view = LocalView.current
     val res = ctx.resources
     val scope = rememberCoroutineScope()
-    val store = remember { NovelStore(ctx) }
+    val store = remember { NovelStore(ctx, onSavedChanged) }
     val row = rows[initialIndex.coerceIn(0, rows.lastIndex)]
     val vpath = row.vpath
     val bookName = row.name
@@ -1115,10 +1116,23 @@ fun NovelReaderScreen(
     }
     val jumpToBookmark: (NovelBookmark) -> Unit = jump@{ bm ->
         if (chapters.isEmpty()) return@jump
-        val found = NovelLogic.bookmarkChapterIndex(chapters, bm)
-        val targetC = found.coerceIn(0, chapters.lastIndex)
-        val pCount = DocPager.paragraphs(chapters[targetC].text).size.coerceAtLeast(1)
-        val targetP = bm.para.coerceIn(0, pCount - 1)
+        // Web 来源书签没有章节下标记号(只有 pct):优先按百分比换算到对应页,再落到章节 / 段。
+        val hasAnchor = bm.chapterIndex in chapters.indices || bm.chapter.isNotBlank()
+        var targetC: Int
+        var targetP: Int
+        var pctPage = -1
+        if (!hasAnchor && pages.isNotEmpty()) {
+            pctPage = NovelLogic.pageForPercent(pages, bm.pct)
+            val page = pages[pctPage]
+            targetC = (chapterBySource[page.chapterIndex] ?: 0).coerceIn(0, chapters.lastIndex)
+            val pCount = DocPager.paragraphs(chapters[targetC].text).size.coerceAtLeast(1)
+            targetP = pageStarts.getOrElse(pctPage) { 0 }.coerceIn(0, pCount - 1)
+        } else {
+            val found = NovelLogic.bookmarkChapterIndex(chapters, bm)
+            targetC = found.coerceIn(0, chapters.lastIndex)
+            val pCount = DocPager.paragraphs(chapters[targetC].text).size.coerceAtLeast(1)
+            targetP = bm.para.coerceIn(0, pCount - 1)
+        }
         hitChapter = targetC
         hitPara = targetP
         highlightKey = ""
@@ -1126,7 +1140,9 @@ fun NovelReaderScreen(
             goToPosition(targetC, targetP)
         } else {
             val pg = if (pages.isNotEmpty()) {
-                if (targetP == 0 && bm.pct > 0) {
+                if (pctPage >= 0) {
+                    pctPage.coerceIn(0, pages.lastIndex)
+                } else if (targetP == 0 && bm.pct > 0) {
                     // 从书架创建的书签只有百分比(para=0):分页模式下按百分比反算页码更准确。
                     ((bm.pct.toLong() * pages.size - 1L) / 100L).toInt().coerceIn(0, pages.lastIndex)
                 } else {

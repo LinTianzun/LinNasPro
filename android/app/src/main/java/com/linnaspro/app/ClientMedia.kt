@@ -118,6 +118,164 @@ internal fun LinNasProClient.putDocProgress(vpath: String, meta: NovelBookMeta):
     }
 }
 
+// ---------- 文档书签 / 书单跨设备同步(/api/doc/saved) ----------
+
+data class DocRemoteBookmark(
+    val id: String,
+    val vpath: String,
+    val name: String = "",
+    val page: Int = 0,
+    val pct: Int = 0,
+    val chapter: Int = 0,
+    val para: Int = 0,
+    val chapterTitle: String = "",
+    val snippet: String = "",
+    val platform: String = "",
+    val at: Long = 0L,
+    val deleted: Boolean = false,
+)
+
+data class DocRemoteListItem(
+    val path: String,
+    val name: String = "",
+    val size: Long = 0L,
+    val modTime: Long = 0L,
+    val page: Int = 0,
+    val pct: Int = 0,
+    val at: Long = 0L,
+)
+
+data class DocRemoteBookList(
+    val id: String,
+    val name: String = "",
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val deleted: Boolean = false,
+    val items: List<DocRemoteListItem> = emptyList(),
+)
+
+data class DocRemoteSaved(
+    val bookmarks: List<DocRemoteBookmark> = emptyList(),
+    val bookLists: List<DocRemoteBookList> = emptyList(),
+)
+
+private fun JSONObject.toRemoteBookmark(): DocRemoteBookmark? {
+    val id = optString("id").trim()
+    val vp = optString("vpath")
+    if (id.isEmpty()) return null
+    return DocRemoteBookmark(
+        id = id,
+        vpath = vp,
+        name = optString("name"),
+        page = optInt("page", 0).coerceAtLeast(0),
+        pct = optInt("pct", 0).coerceIn(0, 100),
+        chapter = optInt("chapter", 0).coerceAtLeast(0),
+        para = optInt("para", 0).coerceAtLeast(0),
+        chapterTitle = optString("chapterTitle"),
+        snippet = optString("snippet"),
+        platform = optString("platform"),
+        at = optLong("at", 0L).coerceAtLeast(0L),
+        deleted = optBoolean("deleted", false),
+    )
+}
+
+private fun JSONObject.toRemoteListItem(): DocRemoteListItem? {
+    val p = optString("path")
+    if (p.isBlank() || !p.startsWith("/") || p.contains("..")) return null
+    return DocRemoteListItem(
+        path = p,
+        name = optString("name"),
+        size = optLong("size", 0L).coerceAtLeast(0L),
+        modTime = optLong("modTime", 0L).coerceAtLeast(0L),
+        page = optInt("page", 0).coerceAtLeast(0),
+        pct = optInt("pct", 0).coerceIn(0, 100),
+        at = optLong("at", 0L).coerceAtLeast(0L),
+    )
+}
+
+private fun JSONObject.toRemoteBookList(): DocRemoteBookList? {
+    val id = optString("id").trim()
+    if (id.isEmpty()) return null
+    val arr = optJSONArray("items") ?: JSONArray()
+    val items = (0 until minOf(arr.length(), 200)).mapNotNull { i -> arr.optJSONObject(i)?.toRemoteListItem() }
+    return DocRemoteBookList(
+        id = id,
+        name = optString("name"),
+        createdAt = optLong("createdAt", 0L).coerceAtLeast(0L),
+        updatedAt = optLong("updatedAt", 0L).coerceAtLeast(0L),
+        deleted = optBoolean("deleted", false),
+        items = items,
+    )
+}
+
+private fun JSONObject.toRemoteSaved(): DocRemoteSaved {
+    val bmArr = optJSONArray("bookmarks") ?: JSONArray()
+    val listArr = optJSONArray("booklists") ?: JSONArray()
+    return DocRemoteSaved(
+        bookmarks = (0 until minOf(bmArr.length(), 800)).mapNotNull { i -> bmArr.optJSONObject(i)?.toRemoteBookmark() },
+        bookLists = (0 until minOf(listArr.length(), 60)).mapNotNull { i -> listArr.optJSONObject(i)?.toRemoteBookList() },
+    )
+}
+
+private fun DocRemoteBookmark.toJson(): JSONObject = JSONObject()
+    .put("id", id)
+    .put("vpath", vpath)
+    .put("name", name)
+    .put("page", page)
+    .put("pct", pct)
+    .put("chapter", chapter)
+    .put("para", para)
+    .put("chapterTitle", chapterTitle)
+    .put("snippet", snippet)
+    .put("platform", platform)
+    .put("at", at)
+    .put("deleted", deleted)
+
+private fun DocRemoteBookList.toJson(): JSONObject {
+    val arr = JSONArray()
+    items.take(200).forEach { it ->
+        arr.put(
+            JSONObject()
+                .put("path", it.path)
+                .put("name", it.name)
+                .put("size", it.size)
+                .put("modTime", it.modTime)
+                .put("page", it.page)
+                .put("pct", it.pct)
+                .put("at", it.at),
+        )
+    }
+    return JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("createdAt", createdAt)
+        .put("updatedAt", updatedAt)
+        .put("deleted", deleted)
+        .put("items", if (deleted) JSONArray() else arr)
+}
+
+/** 当前账号全部书签 / 书单快照(含删除墓碑);失败返回 null,由调用方保持本机数据。 */
+internal fun LinNasProClient.docSavedGet(): DocRemoteSaved? = try {
+    JSONObject(get("/api/doc/saved", readTimeoutSec = 10)).toRemoteSaved()
+} catch (_: Exception) {
+    null
+}
+
+/** 增量合并书签 / 书单并返回服务端合并后的全量快照;失败返回 null。 */
+internal fun LinNasProClient.docSavedSync(
+    bookmarks: List<DocRemoteBookmark> = emptyList(),
+    lists: List<DocRemoteBookList> = emptyList(),
+): DocRemoteSaved? = try {
+    val bm = JSONArray()
+    bookmarks.forEach { bm.put(it.toJson()) }
+    val bl = JSONArray()
+    lists.forEach { bl.put(it.toJson()) }
+    val body = JSONObject().put("bookmarks", bm).put("booklists", bl).toString()
+    JSONObject(post("/api/doc/saved", body)).toRemoteSaved()
+} catch (_: Exception) {
+    null
+}
+
 // ---- 相册备份偏好(服务端按账号保存,重装 App 后可恢复) ----
 
 data class BackupPrefs(val dir: String, val keys: List<String>, val lastTs: Long)

@@ -39,12 +39,6 @@ const fileMeta = (vpath: string, name: string, extra: Record<string, unknown> = 
   ...extra,
 })
 
-/** 从 hash 路由解析深链 query,避免依赖页面内部状态。 */
-function queryOf(url: string): URLSearchParams {
-  const raw = new URL(url).hash.replace(/^#\/?/, '')
-  return new URLSearchParams(raw.split('?')[1] || '')
-}
-
 /** 两个季文件夹,各 2 集;乱序喂入 10/01/02/11;另有直存特典 + 两条路径变体重复项。 */
 const SEASON_A = '/lib1/第一季'
 const SEASON_B = '/lib1/第二季'
@@ -163,23 +157,21 @@ test.describe('QA 独立复验:合集根视图展平与双击播单', () => {
     await page.getByTestId('combo-kind-all').click()
     await expect(flat).toHaveCount(5)
 
-    // 双击第 02 集(非首条,验证高亮索引正确)
+    // 双击第 02 集(非首条,验证高亮索引正确):原地弹出全屏播放器,不跳媒体库
     await flat.filter({ hasText: '第02集.mp4' }).locator('.crow__main').dblclick({ delay: 20 })
-    await expect(page).toHaveURL(/#\/media\?/)
-    const q = queryOf(page.url())
-    expect(q.get('type')).toBe('video')
-    expect(q.get('play')).toBe(EP_A2)
-    const payload = JSON.parse(q.get('list') || '[]') as { path: string; name: string }[]
-    expect(payload).toHaveLength(5)
-    expect(payload.map((x) => x.path)).toEqual([EP_B10, EP_B11, EP_A1, EP_A2, EP_BONUS])
-    await expect(page.getByTestId('media-player-inline-video')).toBeVisible()
-    const rows = page.getByTestId('media-playlist').locator('.med__listrow')
+    await expect(page).toHaveURL(/#\/browse\?scope=collections/)
+    await expect(page.locator('.pl__wrap')).toBeVisible()
+    await expect(page.locator('.pl__title')).toContainText('第02集')
+    // 播单按条目顺序分组:10/11,01/02,直存特典;第 02 集是第 4 条
+    await expect(page.locator('.pl__count')).toHaveText('4/5')
+    await page.getByTestId('pl-more').click()
+    await page.getByTestId('pl-more-ep').click()
+    const rows = page.locator('.pl__ep-item')
     await expect(rows).toHaveCount(5)
-    expect(await rows.locator('.med__listrow-name').allTextContents()).toEqual(EXPECTED_FLAT_GROUPED)
-    const active = page.getByTestId('media-playlist').locator('.med__listrow.on')
+    expect(await rows.locator('.pl__ep-name').allTextContents()).toEqual(EXPECTED_FLAT_GROUPED)
+    const active = page.locator('.pl__ep-item--on')
     await expect(active).toHaveCount(1)
     await expect(active).toContainText('第02集.mp4')
-    await expect(active).toHaveAttribute('aria-current', 'true')
   })
 
   test('直存文件条目与 media 命中跨源去重:反斜杠变体不产生第六条', async ({ page }) => {

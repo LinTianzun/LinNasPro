@@ -66,12 +66,6 @@ async function mockSeries(page: Page, opts: { dirExists?: () => boolean; dirEmpt
   )
 }
 
-/** 从 hash 路由取出深链 query。 */
-function deepLinkQuery(page: string): URLSearchParams {
-  const hash = new URL(page).hash.replace(/^#\/?/, '')
-  return new URLSearchParams(hash.split('?')[1] || '')
-}
-
 test.describe('QA 第二轮:合集双击直达播放闭环', () => {
   test.beforeEach(async ({ page, setupMock }) => {
     await setupMock(page, { scenario: 'normal-user' })
@@ -79,7 +73,7 @@ test.describe('QA 第二轮:合集双击直达播放闭环', () => {
     await login(page)
   })
 
-  test('文件夹双击只进一级;视频 chip 剩 3 集;双击剧集深链进播放器,播单=同目录 3 集且可下一集', async ({ page }) => {
+  test('文件夹双击只进一级;视频 chip 剩 3 集;双击剧集原地进播放器,播单=同目录 3 集且可下一集', async ({ page }) => {
     await mockSeries(page)
     await page.goto('/#/browse?scope=collections')
     await page.locator('.aggcard').first().dblclick()
@@ -105,31 +99,33 @@ test.describe('QA 第二轮:合集双击直达播放闭环', () => {
     const names = await page.getByTestId('combo-dir-entry').locator('.crow__nm').allTextContents()
     expect(names).toEqual(['第01集.mp4', '第02集.mp4', '第10集.mp4', COVER])
 
-    // 双击第 01 集:emit → BrowseView 路由 → MediaView openDeepLink 全链路
+    // 双击第 01 集:原地弹出全屏播放器(不跳媒体库),播单只带同目录 3 集
     await page.getByTestId('combo-dir-entry').filter({ hasText: '第01集.mp4' }).locator('.crow__main').dblclick({ delay: 20 })
-    await expect(page).toHaveURL(/#\/media\?type=video/)
-    const q = deepLinkQuery(page.url())
-    expect(q.get('play')).toBe(`${SERIES_DIR}/第01集.mp4`)
-    const payload = JSON.parse(q.get('list') || '[]') as { path: string; name: string }[]
-    expect(payload).toHaveLength(3)
-    expect(payload.every((x) => x.path.startsWith(`${SERIES_DIR}/`))).toBe(true)
-    expect(payload.map((x) => x.name)).toEqual(['第01集.mp4', '第02集.mp4', '第10集.mp4'])
+    await expect(page).toHaveURL(/#\/browse\?scope=collections/)
+    await expect(page.locator('.pl__wrap')).toBeVisible()
+    await expect(page.locator('.pl__title')).toContainText('第01集.mp4')
+    await expect(page.locator('.pl__count')).toHaveText('1/3')
 
-    await expect(page.getByTestId('media-player-inline-video')).toBeVisible()
-    await expect(page.getByTestId('media-inline-video')).toBeVisible()
-    const rows = page.getByTestId('media-playlist').locator('.med__listrow')
+    await page.getByTestId('pl-more').click()
+    await page.getByTestId('pl-more-ep').click()
+    const drawer = page.locator('.pl__ep')
+    const rows = drawer.locator('.pl__ep-item')
     await expect(rows).toHaveCount(3)
-    await expect(page.getByTestId('media-playlist')).not.toContainText(DECOY.name)
-    const active = page.getByTestId('media-playlist').locator('.med__listrow.on')
+    expect(await rows.locator('.pl__ep-name').allTextContents()).toEqual(['第01集.mp4', '第02集.mp4', '第10集.mp4'])
+    await expect(drawer).not.toContainText(DECOY.name)
+    const active = drawer.locator('.pl__ep-item--on')
     await expect(active).toHaveCount(1)
     await expect(active).toContainText('第01集.mp4')
-    await expect(active).toHaveAttribute('aria-current', 'true')
 
-    // 下一集:高亮唯一且切换,不残留上一集
-    await page.getByTestId('media-vid-next').click()
-    await expect(active).toHaveCount(1)
-    await expect(active).toContainText('第02集.mp4')
-    await expect(page.getByTestId('media-playlist')).not.toContainText(DECOY.name)
+    // 下一集:点播放列表第 2 项,标题/计数切换,重新打开列表高亮唯一且不残留上一集
+    await rows.nth(1).click()
+    await expect(page.locator('.pl__title')).toContainText('第02集.mp4')
+    await expect(page.locator('.pl__count')).toHaveText('2/3')
+    await page.getByTestId('pl-more').click()
+    await page.getByTestId('pl-more-ep').click()
+    await expect(drawer.locator('.pl__ep-item--on')).toHaveCount(1)
+    await expect(drawer.locator('.pl__ep-item--on')).toContainText('第02集.mp4')
+    await expect(drawer).not.toContainText(DECOY.name)
   })
 
   test('快速双击 / 单击后立即双击:目录栈不重复 push、路径不叠加、不误开文件', async ({ page }) => {

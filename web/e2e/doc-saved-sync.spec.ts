@@ -1,0 +1,187 @@
+// 书签 / 书单跨设备同步门禁:
+// 1. 打开阅读器拉取远端快照(含 Web / Android 两种书签),本机新增与删除走 POST 推送;
+// 2. 小说阅读空间打开时同步远端书签与书单并刷新统计。
+import { test, expect, type Page } from './fixtures'
+import { setupDataMock } from './mock/data'
+import { login } from './helpers'
+
+const HIT = {
+  libId: 'lib1',
+  path: '/lib1/docs/测试小说.txt',
+  name: '测试小说.txt',
+  size: 4096,
+  modTime: 1707000000,
+  kind: 'doc',
+}
+const OTHER = '/lib1/docs/另一本.txt'
+
+interface WireBookmark {
+  id: string
+  vpath: string
+  name?: string
+  page?: number
+  pct?: number
+  chapter?: number
+  para?: number
+  chapterTitle?: string
+  snippet?: string
+  platform?: string
+  at: number
+  deleted?: boolean
+}
+interface WireList {
+  id: string
+  name?: string
+  createdAt: number
+  updatedAt: number
+  deleted?: boolean
+  items?: Array<{ path: string; name?: string; size?: number; modTime?: number; page?: number; pct?: number; at?: number }>
+}
+
+function chapterText(no: number): string {
+  return Array.from(
+    { length: 30 },
+    (_, i) => `第${no}章第${i + 1}段：风从山谷吹来，旧书页在灯下轻轻翻动，记录着这一段旅程。`,
+  ).join('\n')
+}
+
+/** 注册有状态的 /api/doc/saved mock,返回状态与收到的 POST 请求。 */
+async function mockSaved(page: Page): Promise<{ state: { bookmarks: WireBookmark[]; booklists: WireList[] }; posts: Array<{ bookmarks?: WireBookmark[]; booklists?: WireList[] }> }> {
+  const state = {
+    bookmarks: [
+      { id: 'bm-web-1', vpath: OTHER, name: '另一本.txt', page: 2, pct: 35, platform: 'web', at: 1000 },
+      {
+        id: 'bm-android-1',
+        vpath: OTHER,
+        name: '另一本.txt',
+        page: 0,
+        pct: 60,
+        chapter: 6,
+        para: 3,
+        chapterTitle: '第六十章 远行',
+        snippet: 'Android 设备上记录的书签',
+        platform: 'android',
+        at: 1200,
+      },
+    ] as WireBookmark[],
+    booklists: [
+      {
+        id: 'dl-remote-1',
+        name: '远端书单',
+        createdAt: 900,
+        updatedAt: 900,
+        items: [{ path: HIT.path, name: HIT.name, size: HIT.size, modTime: HIT.modTime, page: 1, pct: 10, at: 900 }],
+      },
+    ] as WireList[],
+  }
+  const posts: Array<{ bookmarks?: WireBookmark[]; booklists?: WireList[] }> = []
+  await page.route('**/api/doc/saved', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state) })
+      return
+    }
+    const body = (route.request().postDataJSON() || {}) as { bookmarks?: WireBookmark[]; booklists?: WireList[] }
+    posts.push(body)
+    for (const b of body.bookmarks || []) {
+      const i = state.bookmarks.findIndex((x) => x.id === b.id)
+      if (i >= 0) state.bookmarks[i] = b
+      else state.bookmarks.push(b)
+    }
+    for (const l of body.booklists || []) {
+      const i = state.booklists.findIndex((x) => x.id === l.id)
+      if (i >= 0) state.booklists[i] = l
+      else state.booklists.push(l)
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(state) })
+  })
+  return { state, posts }
+}
+
+async function mockDoc(page: Page): Promise<void> {
+  await page.route(/\/api\/media\?/, (route) => {
+    const u = new URL(route.request().url())
+    const t = u.searchParams.get('type')
+    const offset = Number(u.searchParams.get('offset') || 0)
+    const limit = Number(u.searchParams.get('limit') || 50)
+    const body = t === 'doc' ? [HIT].slice(offset, offset + limit) : []
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
+  })
+  await page.route('**/api/media/doc*', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        name: HIT.name,
+        supported: true,
+        format: 'txt',
+        size: HIT.size,
+        modTime: HIT.modTime,
+        words: 2400,
+        text: '',
+        chapters: [
+          { title: '第一卷 风起', text: '', level: 1 },
+          { title: '第一章 初见', text: chapterText(1), level: 2 },
+          { title: '第二章 重逢', text: chapterText(2), level: 2 },
+        ],
+      }),
+    }),
+  )
+}
+
+test.describe('媒体文档书签 / 书单跨设备同步', () => {
+  test.beforeEach(async ({ page, setupMock }) => {
+    await setupMock(page, { scenario: 'normal-user' })
+    await setupDataMock(page)
+    await login(page)
+  })
+
+  test('阅读器拉取远端书签与书单,本机新增 / 删除会推送', async ({ page }) => {
+    const { posts } = await mockSaved(page)
+    await mockDoc(page)
+    await page.goto('/#/media?type=doc')
+    await page.getByTestId('media-card').first().click()
+    await expect(page.getByTestId('media-doc-reader')).toBeVisible()
+
+    // 远端书单包含当前文档:顶部书单按钮高亮计数;当前文档本身没有书签。
+    await expect(page.getByTestId('doc-booklist-btn')).toContainText('书单 · 1')
+    await expect(page.getByTestId('doc-booklist-btn')).toHaveClass(/dr__on/)
+    await expect(page.getByRole('button', { name: '书签 · 0' })).toBeVisible()
+
+    // 侧栏列出远端 Web / Android 两种书签:Android 来源显示章节标题 + 百分比。
+    await page.getByRole('button', { name: '书签 2' }).click()
+    await expect(page.getByText('另一本.txt').first()).toBeVisible()
+    await expect(page.getByText('第 2 页 · 35%')).toBeVisible()
+    await expect(page.getByText('第六十章 远行 · 60%')).toBeVisible()
+
+    // 本机新增当前页书签 → 防抖后 POST 携带新增书签。
+    await page.getByRole('button', { name: '书签 · 0' }).click()
+    await expect(page.getByRole('button', { name: '已加书签 · P.1' })).toBeVisible()
+    const addedId = await expect
+      .poll(() => posts.flatMap((p) => p.bookmarks || []).find((b) => b.page === 1 && b.vpath === HIT.path && !b.deleted)?.id)
+      .not.toBeUndefined()
+    void addedId
+    const added = posts.flatMap((p) => p.bookmarks || []).find((b) => b.page === 1 && b.vpath === HIT.path && !b.deleted)!
+    expect(added.platform).toBe('web')
+
+    // 再点一次移除 → POST 携带同 id 的删除墓碑。
+    await page.getByRole('button', { name: '已加书签 · P.1' }).click()
+    await expect(page.getByRole('button', { name: '书签 · 0' })).toBeVisible()
+    await expect
+      .poll(() => posts.flatMap((p) => p.bookmarks || []).some((b) => b.id === added.id && b.deleted === true))
+      .toBe(true)
+  })
+
+  test('小说阅读空间打开时同步远端书签与书单并展示', async ({ page }) => {
+    const { state } = await mockSaved(page)
+    // 书架统计按当前媒体库文档聚合,把远端书签挂到当前文档上验证展示。
+    state.bookmarks.forEach((b) => { b.vpath = HIT.path; b.name = HIT.name })
+    await mockDoc(page)
+    await page.goto('/#/media?type=doc')
+    await page.getByTestId('media-doc-shelf').click()
+    const shelf = page.getByTestId('doc-shelf')
+    await expect(shelf).toBeVisible()
+    await expect(shelf).toContainText('2 个书签')
+    await expect(shelf).toContainText('1 个书单')
+    await expect(shelf.getByRole('button', { name: '远端书单' })).toBeVisible()
+  })
+})

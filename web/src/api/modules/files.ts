@@ -88,7 +88,8 @@ export function ls(vpath: string, opts: { offset?: number; limit?: number } = {}
   const p = new URLSearchParams({ vpath })
   if (opts.limit !== undefined) p.set('limit', String(opts.limit))
   if (opts.offset !== undefined) p.set('offset', String(opts.offset))
-  return api(`/api/ls?${p.toString()}`)
+  // 目录内容变化(上传/外部改动/删除)频繁，不能复用 1.2s 的 GET 缓存。
+  return api(`/api/ls?${p.toString()}`, { noCache: true })
 }
 
 export function mkdir(vpath: string): Promise<{ vpath: string }> {

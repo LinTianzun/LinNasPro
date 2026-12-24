@@ -1,6 +1,8 @@
 // Playwright E2E 配置。
 // 全部通过 page.route() 拦截 /api/*,返回 fixture JSON —— 不需要启动 Go 后端。
-// dev server 由 Playwright 自动拉起 Vite(5173);用 Edge channel 避免再下载浏览器二进制。
+// 浏览器通道:CI 使用 playwright install 装好的 chromium;本地 Windows 默认复用系统 Edge 免下载。
+const envChannel = process.env.PLAYWRIGHT_CHANNEL
+const channel = envChannel || (process.env.CI ? undefined : process.platform === 'win32' ? 'msedge' : undefined)
 import { defineConfig, devices } from '@playwright/test'
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:5173/ui/'
@@ -27,8 +29,8 @@ export default defineConfig({
   },
   projects: [
     {
-      name: 'edge',
-      use: { channel: 'msedge', ...devices['Desktop Chrome'] },
+      name: 'chromium',
+      use: { ...(channel ? { channel } : {}), ...devices['Desktop Chrome'] },
     },
   ],
 })

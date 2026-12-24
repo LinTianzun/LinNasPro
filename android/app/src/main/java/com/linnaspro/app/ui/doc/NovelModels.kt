@@ -70,6 +70,7 @@ data class NovelBook(
         pct = pct,
         size = size,
         modTime = modTime,
+        at = lastReadAt.coerceAtLeast(0L),
     )
 }
 

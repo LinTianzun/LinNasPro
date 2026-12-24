@@ -76,7 +76,8 @@ export function collectionMedia(
   if (opts.sort) p.set('sort', opts.sort)
   if (opts.offset !== undefined) p.set('offset', String(opts.offset))
   if (opts.limit !== undefined) p.set('limit', String(opts.limit))
-  return api(`/api/collections/media?${p.toString()}`)
+  // 合集展平结果允许用户主动刷新，必须绕过 GET 短期缓存。
+  return api(`/api/collections/media?${p.toString()}`, { noCache: true })
 }
 
 /** 打开合集:按 vpath 解析出可直接渲染的条目元信息。 */
@@ -94,5 +95,5 @@ export function collectionEntries(id: string): Promise<{
     missing?: boolean
   }>
 }> {
-  return api(`/api/collections/entries?id=${encodeURIComponent(id)}`)
+  return api(`/api/collections/entries?id=${encodeURIComponent(id)}`, { noCache: true })
 }

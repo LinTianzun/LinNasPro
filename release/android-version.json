@@ -1,10 +1,20 @@
 {
-    "versionName":  "2.4.145",
-    "versionCode":  356,
-    "file":  "linNasPro-2.4.145-release.apk",
-    "sha256":  "5ea44cfae4c01152699893a02daa197af6b2a4b06ddf0df2a1e68e9d6e3705f9",
-    "notes":  "**Android 主题联动**：小说阅读空间的媒体入口卡、书架页、书单与全部底部抽屉改为从 `LocalLinNasColors` 派生（背景 / 卡片 / 选中态 / 主色按钮 / 文字与描边随 `ThemeStore` 的十套深浅主题切换）；书籍封面渐变保持固定插画色，打开书籍后的阅读界面与阅读器抽屉继续使用纸白 / 羊皮 / 护眼 / 夜间四套阅读主题。\n**Web 大文档索引 Worker**：新增 `docPaging.ts` 纯函数与 `docPaging.worker.ts`，把分章 / 分页（1200–6000 字动态页长）/ 段落预计算移入 Web Worker；切换文档 / 卸载时终止旧任务，浏览器不支持或 Worker 失败自动回退主线程同步分页；打开大 TXT 主线程不再卡顿，云端续读进度在分页就绪后再恢复；补充 `docPaging.test.ts` 6 例单测（空文档、分页边界、超长段硬切、章节下标、封面标题去扩展名、超大书页长上限）。\n**截图基线**：Windows 平台 Roborazzi 基线重录 43 张（`app/src/test/snapshots`，覆盖首页 / 文件 / 媒体 / 我的 / 设置 / 主题十色 / 播放器 / 回收站 / 分享接收 / 大字体），`:app:verifyRoborazziDebug` 通过；Linux 基线（`snapshots-linux`）需在 Linux / CI 环境重录。\n**工程管理**：按版本归档历史未提交改动并打 tag，后续版本保持「验证 → 文档 → 发版 → commit / tag」节奏。\n**验证**：Android 全量单测（含各源码守卫）与 release 构建通过；Web ESLint 0 警告、全量 135 文件 1040 项单测、类型检查、构建与 `build:embed` 通过；Go `go vet` 与全量测试通过。",
+    "versionName":  "2.4.146",
+    "versionCode":  357,
+    "file":  "linNasPro-2.4.146-release.apk",
+    "sha256":  "e38d1cce65774432919ec6ca42218962f28361b7c610aeaaa3ddfc97617635e7",
+    "notes":  "**服务端**：新增账号级书签 / 书单同步接口 `GET/POST /api/doc/saved`，按账号持久化到 `DataDir/doc_saved.json`（2 秒合并写盘 + 延迟落盘定时器 + 原子替换 + 退出 flush）；书签按条目 `at`、书单按整单 `updatedAt` 做 LWW，删除写墓碑并保留清理上限（书签 800、书单 60、每书单 200 条）；校验虚拟路径、长度、时间戳与 pct，任意登录角色（含 viewer）可读写自己的数据。新增 `doc_saved_test.go` 覆盖 LWW / 墓碑 / 账号隔离 / 校验 / 延迟落盘。\n**Web 同步**：`DocReader` / `DocShelfModal` 接入 `docSavedSync`（本地沿用 v3 书签与 v2 书单键，新增墓碑键），打开时与云端合并、本机增删改 600ms 防抖回推、离开 flush；Android 无页码书签按 `pct` 换算页码展示与跳转，书签补充章节 / 摘要 / 平台信息；修复删空书签或书单后空数组被旧键回退“复活”的问题。\n**Android 同步**：`ClientMedia` 新增 `docSavedGet/docSavedSync`，`NovelSavedSync` 与 Web 同口径合并（LWW + 墓碑 + 离线静默降级），`NovelStore` 维护书单 `updatedAt` 与书签 / 书单墓碑，`DocReaderActivity` / `NovelShelfActivity` 进入前同步、修改后 500ms 防抖回推；跳转 Web 书签时按 `pct` 映射到分页；补齐 `NovelSavedSyncTest`。\n**Web 稳定性与 e2e 门禁**：`playwright.config.ts` 本地 Windows 默认用系统 Edge、CI 用 Playwright Chromium，`.github/workflows/ci.yml` 的 web-build 已接入 Playwright 步骤；新增 `doc-saved-sync.spec.ts`。同时修复 e2e 暴露的问题：目录列表 / 合集条目与展平 / 文档进度与书签的 GET 绕过 1.2 秒短期缓存（`noCache`）；`overviewFresh` 同时绕过 5 秒 TTL 与 API 客户端 1.2 秒缓存（含在飞请求合并），复制 / 跨库移动前强制刷新容量，避免漏掉空间不足确认；音乐切视频时保留播放器历史条目，避免异步 `popstate` 立刻关掉新播放器；更新过时的 QA 用例断言（原地播放器、自动续页、统一 `toolbar-select-all`）。\n**验证**：Go `go vet ./...` 与全量测试通过；Web ESLint 0 警告、全量单测 136 文件 1048 项、`npm run build:embed` 通过；Web 全量 Playwright e2e 317 项通过；Android 全量单测 221 文件 1282 项 0 失败，release 构建通过。",
     "history":  [
+                    {
+                        "version":  "2.4.146",
+                        "notes":  [
+                                      "**服务端**：新增账号级书签 / 书单同步接口 `GET/POST /api/doc/saved`，按账号持久化到 `DataDir/doc_saved.json`（2 秒合并写盘 + 延迟落盘定时器 + 原子替换 + 退出 flush）；书签按条目 `at`、书单按整单 `updatedAt` 做 LWW，删除写墓碑并保留清理上限（书签 800、书单 60、每书单 200 条）；校验虚拟路径、长度、时间戳与 pct，任意登录角色（含 viewer）可读写自己的数据。新增 `doc_saved_test.go` 覆盖 LWW / 墓碑 / 账号隔离 / 校验 / 延迟落盘。",
+                                      "**Web 同步**：`DocReader` / `DocShelfModal` 接入 `docSavedSync`（本地沿用 v3 书签与 v2 书单键，新增墓碑键），打开时与云端合并、本机增删改 600ms 防抖回推、离开 flush；Android 无页码书签按 `pct` 换算页码展示与跳转，书签补充章节 / 摘要 / 平台信息；修复删空书签或书单后空数组被旧键回退“复活”的问题。",
+                                      "**Android 同步**：`ClientMedia` 新增 `docSavedGet/docSavedSync`，`NovelSavedSync` 与 Web 同口径合并（LWW + 墓碑 + 离线静默降级），`NovelStore` 维护书单 `updatedAt` 与书签 / 书单墓碑，`DocReaderActivity` / `NovelShelfActivity` 进入前同步、修改后 500ms 防抖回推；跳转 Web 书签时按 `pct` 映射到分页；补齐 `NovelSavedSyncTest`。",
+                                      "**Web 稳定性与 e2e 门禁**：`playwright.config.ts` 本地 Windows 默认用系统 Edge、CI 用 Playwright Chromium，`.github/workflows/ci.yml` 的 web-build 已接入 Playwright 步骤；新增 `doc-saved-sync.spec.ts`。同时修复 e2e 暴露的问题：目录列表 / 合集条目与展平 / 文档进度与书签的 GET 绕过 1.2 秒短期缓存（`noCache`）；`overviewFresh` 同时绕过 5 秒 TTL 与 API 客户端 1.2 秒缓存（含在飞请求合并），复制 / 跨库移动前强制刷新容量，避免漏掉空间不足确认；音乐切视频时保留播放器历史条目，避免异步 `popstate` 立刻关掉新播放器；更新过时的 QA 用例断言（原地播放器、自动续页、统一 `toolbar-select-all`）。",
+                                      "**验证**：Go `go vet ./...` 与全量测试通过；Web ESLint 0 警告、全量单测 136 文件 1048 项、`npm run build:embed` 通过；Web 全量 Playwright e2e 317 项通过；Android 全量单测 221 文件 1282 项 0 失败，release 构建通过。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.145",
                         "notes":  [
@@ -116,16 +126,6 @@
                                       "收藏夹交互修复：收藏夹详情长按条目不再直接静默移出，改为与行尾「⋯」一致先弹动作单（查看详情 / 移动 / 复制链接 / 移出收藏夹），避免误触丢归类；收藏夹内搜索无匹配时显示明确的「没有匹配的内容」空态，不再只留空白列表。",
                                       "任务中心（传输页）：服务端任务展开已结束记录后，右上角操作文案由固定的「显示已完成」切换为「收起已结束」，收起后恢复「显示已完成」，不再出现展开后仍提示「显示已完成」的误导。",
                                       "新增 `MediaSortTest` 2 例；验证：Android 全量单测 1243 例 0 失败（含全部守卫），`:app:assembleDebug` 与 `release.ps1 -AndroidOnly` 打包通过。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.134",
-                        "notes":  [
-                                      "新增搜索范围：全部（文件名 + 正文）、文件名、文件夹、内容；文件夹范围固定按目录检索且隐藏冗余类型筛选，内容范围隐藏类型/排序（与 Web 一致）。",
-                                      "新增正文内容搜索 `/api/search/content`（支持库筛选与命中片段），与文件名检索并行请求、分别容错，单项失败保留另一项结果并在列表底部提供重试；默认「全部」同时返回文件名与正文命中。",
-                                      "结果区新增「正文内容」分组，命中行展示文件名、最多两段关键词高亮片段、路径与大小，点击进入文件详情；结果总数合并文件名与正文命中；空查询页新增「热门搜索」词条（照片 / 文档 / 视频 / 音乐 / PDF），点击即搜。",
-                                      "纯逻辑 `SearchScope.kt`（`searchSpecFor` / `searchSnippetLines` / `searchResultTotal`）+ `SearchScopeTest` 6 例，`SearchScreenTest` 补 2 例正文分组与热门搜索渲染断言。",
-                                      "验证：Android 全量单测 1241 例 0 失败（含全部守卫），`:app:assembleDebug` 与 `release.ps1 -AndroidOnly` 打包通过。"
                                   ]
                     }
                 ]

@@ -239,21 +239,21 @@ test.describe('QA 独立复验:四个高风险点', () => {
     expect(gridBox.width).toBeLessThan(280)
   })
 
-  test('文件夹视图:继续加载后分组保持收起,展开可见新增项', async ({ page }) => {
+  test('文件夹视图:自动继续加载后分组仍保持收起,展开可见新增项', async ({ page }) => {
     await mockMedia(page, 'image', 120, 2)
     await page.goto('/#/media?type=image')
     const groups = page.getByTestId('media-folder-group')
     const group = groups.first()
     await expect(page.getByTestId('media-folder-row').first()).toBeVisible()
-    const before = await page.getByTestId('media-folder-card').count()
-    const countBefore = await group.locator('.mgroup__count').innerText()
-    expect(before).toBeGreaterThan(0)
-
-    await page.getByRole('button', { name: '加载更多' }).click()
-    // 数据确实追加进来了(分组计数变化),但用户看到的收起预览不会被自动撑开。
-    await expect(group.locator('.mgroup__count')).not.toHaveText(countBefore)
-    await expect(page.getByTestId('media-folder-row').first()).toBeVisible()
-    expect(await page.getByTestId('media-folder-card').count()).toBe(before)
+    // 哨兵自动续页(不再有手动「加载更多」按钮):滑到底部触发第二页并入。
+    const sentinel = page.getByTestId('media-more-sentinel')
+    await expect(sentinel).toBeVisible()
+    await sentinel.scrollIntoViewIfNeeded()
+    await expect(group.locator('.mgroup__count')).toContainText('60 个图片')
+    // 续页不会把用户看到的收起预览铺开:仍是每组的少量预览卡片,而不是 120 张全渲染。
+    const previews = await page.getByTestId('media-folder-card').count()
+    expect(previews).toBeGreaterThan(0)
+    expect(previews).toBeLessThan(20)
 
     // 手动展开后最后一张必须真的出现在 DOM 里(证明 slice 没有继续截掉新项)。
     for (const g of await groups.all()) {

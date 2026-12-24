@@ -14,6 +14,8 @@ export type DocBookList = {
   id: string
   name: string
   createdAt: number
+  /** 整单最后修改时间(毫秒),跨设备同步按它做整单 LWW;旧数据缺失时按创建时间/条目时间推导。 */
+  updatedAt?: number
   items: DocListEntry[]
 }
 
@@ -74,7 +76,9 @@ export function parseBookLists(raw: unknown): DocBookList[] {
     )
     seenIds.add(id)
     seenNames.add(name.toLowerCase())
-    out.push({ id, name, createdAt: num(o.createdAt), items })
+    const createdAt = num(o.createdAt)
+    const updatedAt = num(o.updatedAt) || Math.max(createdAt, ...items.map((e) => e.at || 0), 0)
+    out.push({ id, name, createdAt, updatedAt, items })
     if (out.length >= DOC_BOOKLIST_MAX) break
   }
   return out
@@ -89,7 +93,7 @@ export function bootstrapBookLists(rawLists: unknown, legacyShelf: unknown, now 
     legacyShelf.map(sanitizeEntry).filter((e): e is DocListEntry => !!e),
   )
   if (!items.length) return []
-  return [{ id: 'legacy-shelf', name: '我的书单', createdAt: now, items }]
+  return [{ id: 'legacy-shelf', name: '我的书单', createdAt: now, updatedAt: now, items }]
 }
 
 /** 新建书单:名称去空白、限长、不允许重名(忽略大小写)与超量。 */
@@ -105,23 +109,36 @@ export function createBookList(
     id: `bl_${now.toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
     name,
     createdAt: now,
+    updatedAt: now,
     items: [],
   }
   return { lists: [...lists, list], list }
 }
 
 /** 把文档加入指定书单(已存在则刷新元信息并置顶);不修改原数组。 */
-export function addDocToList(lists: DocBookList[], listId: string, entry: DocListEntry): DocBookList[] {
+export function addDocToList(lists: DocBookList[], listId: string, entry: DocListEntry, now = Date.now()): DocBookList[] {
   return lists.map((l) => {
     if (l.id !== listId) return l
     const rest = l.items.filter((x) => x.path !== entry.path)
-    return { ...l, items: [entry, ...rest].slice(0, DOC_BOOKLIST_ITEM_MAX) }
+    return {
+      ...l,
+      updatedAt: Math.max(now, l.updatedAt || 0, l.createdAt || 0),
+      items: [entry, ...rest].slice(0, DOC_BOOKLIST_ITEM_MAX),
+    }
   })
 }
 
 /** 从指定书单移出文档。 */
-export function removeDocFromList(lists: DocBookList[], listId: string, path: string): DocBookList[] {
-  return lists.map((l) => (l.id === listId ? { ...l, items: l.items.filter((x) => x.path !== path) } : l))
+export function removeDocFromList(lists: DocBookList[], listId: string, path: string, now = Date.now()): DocBookList[] {
+  return lists.map((l) => {
+    if (l.id !== listId) return l
+    if (!l.items.some((x) => x.path === path)) return l
+    return {
+      ...l,
+      updatedAt: Math.max(now, l.updatedAt || 0, l.createdAt || 0),
+      items: l.items.filter((x) => x.path !== path),
+    }
+  })
 }
 
 /** 删除整份书单。 */
@@ -146,6 +163,7 @@ export function syncProgressInLists(
     if (!l.items.some((x) => x.path === path)) return l
     return {
       ...l,
+      updatedAt: Math.max(l.updatedAt || 0, at),
       items: l.items.map((x) => (x.path === path ? { ...x, page, pct, at } : x)),
     }
   })
@@ -155,9 +173,16 @@ export type DocBookmark = {
   id: string
   path: string
   name: string
+  /** Web 全文页码;来自 Android 的书签可能为 0,此时用 pct 定位。 */
   page: number
   pct: number
   at: number
+  /** Android 来源书签附带的章节 / 段落 / 摘要,便于跨端展示。 */
+  chapter?: number
+  para?: number
+  chapterTitle?: string
+  snippet?: string
+  platform?: 'web' | 'android' | ''
 }
 
 /** 当前页已加书签则移除,否则在列表头部新增一条(支持同一文档多个书签)。 */

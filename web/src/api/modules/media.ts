@@ -96,11 +96,59 @@ export function docProgressGet(vpath: string): Promise<{ found: boolean; progres
 }
 
 export function docProgressList(): Promise<{ items: DocProgress[] }> {
-  return api('/api/doc/progress', { timeoutMs: 8000 })
+  return api('/api/doc/progress', { timeoutMs: 8000, noCache: true })
 }
 
 export function docProgressSet(progress: DocProgress): Promise<{ ok: boolean; accepted: boolean; progress: DocProgress }> {
   return api('/api/doc/progress', { method: 'POST', body: progress, timeoutMs: 8000 })
+}
+
+/** 跨设备同步的文档书签(删除墓碑 deleted=true 也会随快照返回)。 */
+export interface DocSavedBookmark {
+  id: string
+  vpath: string
+  name?: string
+  page?: number
+  pct?: number
+  chapter?: number
+  para?: number
+  chapterTitle?: string
+  snippet?: string
+  platform?: 'web' | 'android' | ''
+  at: number
+  deleted?: boolean
+}
+
+export interface DocSavedListItem {
+  path: string
+  name?: string
+  size?: number
+  modTime?: number
+  page?: number
+  pct?: number
+  at: number
+}
+
+export interface DocSavedList {
+  id: string
+  name?: string
+  createdAt?: number
+  updatedAt: number
+  deleted?: boolean
+  items?: DocSavedListItem[]
+}
+
+export interface DocSavedState {
+  bookmarks: DocSavedBookmark[]
+  booklists: DocSavedList[]
+}
+
+export function docSavedGet(): Promise<DocSavedState> {
+  return api('/api/doc/saved', { timeoutMs: 8000, noCache: true })
+}
+
+export function docSavedSync(patch: Partial<DocSavedState>): Promise<DocSavedState> {
+  return api('/api/doc/saved', { method: 'POST', body: patch, timeoutMs: 8000 })
 }
 
 export interface MediaListOptions {

@@ -13,6 +13,8 @@ data class DocSaved(
     val pct: Int = 0,
     val size: Long = 0,
     val modTime: Long = 0,
+    /** 条目最后更新时间(毫秒),跨设备书单同步保留该时间。 */
+    val at: Long = 0,
 )
 
 /**
@@ -29,10 +31,11 @@ class DocReaderStore(context: Context) {
         prefs.edit().putString(KEY_BOOKMARKS, itemsToJson(list)).apply()
     }
 
-    /** 读取全部书单;没有新结构时把旧版单一书单(linnas_doc_reader.shelf)迁移为「我的书单」。 */
+    /** 读取全部书单;仅当新结构(KEY_LISTS)从未写入过时,才把旧版单一书单迁移为「我的书单」。 */
     fun loadBookLists(): List<DocBookList> {
-        val lists = parseLists(prefs.getString(KEY_LISTS, null))
-        if (lists.isNotEmpty()) return lists
+        val raw = prefs.getString(KEY_LISTS, null)
+        // 已写入过书单结构(哪怕用户删空成 [])就不再回退旧数据,否则删除最后一个书单会把旧书单复活。
+        if (raw != null) return parseLists(raw)
         val legacy = parseItems(prefs.getString(KEY_SHELF_LEGACY, null))
         if (legacy.isEmpty()) return emptyList()
         return listOf(
@@ -41,6 +44,7 @@ class DocReaderStore(context: Context) {
                 name = appCtx.getString(R.string.doc_default_booklist),
                 createdAt = System.currentTimeMillis(),
                 items = legacy,
+                updatedAt = legacy.maxOfOrNull { it.at } ?: 0L,
             ),
         )
     }
@@ -91,7 +95,7 @@ class DocReaderStore(context: Context) {
                     if (id.isEmpty() || name.isEmpty()) continue
                     val items = parseItemsArray(o.optJSONArray("items"))
                     if (any { it.id == id || it.name.equals(name, ignoreCase = true) }) continue
-                    add(DocBookList(id = id, name = name.take(DocBookLists.NAME_MAX), createdAt = o.optLong("createdAt", 0), items = items))
+                    add(DocBookList(id = id, name = name.take(DocBookLists.NAME_MAX), createdAt = o.optLong("createdAt", 0), updatedAt = o.optLong("updatedAt", 0), items = items))
                     if (size >= DocBookLists.MAX_LISTS) break
                 }
             }
@@ -125,6 +129,7 @@ class DocReaderStore(context: Context) {
                         pct = o.optInt("pct", 0),
                         size = o.optLong("size", 0),
                         modTime = o.optLong("modTime", 0),
+                        at = o.optLong("at", 0),
                     ),
                 )
                 if (size >= DocBookLists.MAX_ITEMS) break
@@ -139,6 +144,7 @@ class DocReaderStore(context: Context) {
         .put("pct", d.pct)
         .put("size", d.size)
         .put("modTime", d.modTime)
+        .put("at", d.at)
 
     private fun itemsToJson(list: List<DocSaved>): String {
         val arr = JSONArray()
@@ -156,6 +162,7 @@ class DocReaderStore(context: Context) {
                     .put("id", l.id)
                     .put("name", l.name)
                     .put("createdAt", l.createdAt)
+                    .put("updatedAt", l.updatedAt)
                     .put("items", items),
             )
         }

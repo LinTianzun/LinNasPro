@@ -137,6 +137,9 @@ var apiRoutes = []apiRoute{
 	// 文档 / 小说阅读进度跨设备同步(按账号隔离,last-write-wins by at)。
 	{http.MethodGet, "/api/doc/progress", accessUser, (*Server).handleDocProgressGet},
 	{http.MethodPost, "/api/doc/progress", accessUser, (*Server).handleDocProgressSet},
+	// 文档 / 小说书签与书单跨设备同步(按账号隔离,书签条目级 LWW + 书单整单 LWW,均含删除墓碑)。
+	{http.MethodGet, "/api/doc/saved", accessUser, (*Server).handleDocSavedGet},
+	{http.MethodPost, "/api/doc/saved", accessUser, (*Server).handleDocSavedSync},
 	{http.MethodGet, "/api/index/status", accessUser, (*Server).handleIndexStatus},
 	// 重建 / 对账会触发全库磁盘遍历与索引写入,属于系统级维护,仅管理员可发起
 	{http.MethodPost, "/api/reindex", accessAdmin, (*Server).handleReindex},

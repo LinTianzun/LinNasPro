@@ -31,7 +31,7 @@ import { useBrowseBatch } from './useBrowseBatch'
 import type { AggAction, AggRow, AggScope } from './agg'
 import { aggActionList } from './agg'
 import LibraryGrid from './LibraryGrid.vue'
-import { overview, type OverviewResp } from '@/api/modules/storage'
+import { overview, overviewFresh, type OverviewResp } from '@/api/modules/storage'
 import { useAuthStore } from '@/stores/auth'
 import { favoritesList, favoritesAdd, favoritesRemove } from '@/api/modules/favorites'
 import { collectionCreate, collectionDelete } from '@/api/modules/collection'
@@ -272,9 +272,10 @@ const FILTER_LABELS: Record<string, string> = {
   all: '全部', folder: '文件夹', video: '视频', image: '图片', audio: '音乐', doc: '文档', archive: '压缩包', other: '其他',
 }
 
-async function loadRailLibs() {
+async function loadRailLibs(fresh = false) {
   try {
-    const o = await overview()
+    // 空间校验等关键路径需要最新容量，不能被 overview 的 5 秒 TTL 缓存挡掉。
+    const o = fresh ? await overviewFresh() : await overview()
     railLibs.value = o.libs ?? []
     scheduleCounts(0)
   } catch {

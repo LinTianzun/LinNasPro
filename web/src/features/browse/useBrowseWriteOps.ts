@@ -31,8 +31,8 @@ export function useBrowseWriteOps(deps: {
   }
   /** 回收站恢复到指定目录(聚合动作段实现)。 */
   doRestoreTrash: (rows: AggRow[], dest: string) => Promise<void>
-  /** 刷新左栏库列表(建目录后左栏计数要跟上)。 */
-  loadRailLibs: () => Promise<void>
+  /** 刷新左栏库列表(建目录后左栏计数要跟上;fresh=true 强制跳过 overview 短缓存)。 */
+  loadRailLibs: (fresh?: boolean) => Promise<void>
   /** 打开系统文件选择器(mkdir/upload 模式)。 */
   openFilePicker: () => void
   /** 与视图模板共享同一 batch 状态机(进度条绑定的是视图实例,不能各建一份)。 */
@@ -166,13 +166,20 @@ export function useBrowseWriteOps(deps: {
     if (vpaths.length === 0) return
     const label = mode === 'move' ? '移动' : '复制'
     const destLibId = dest.split('/')[1] ?? ''
-    const destLib = deps.railLibs.value.find((l) => l.id === destLibId)
+    // 同库内移动不改变占用,其余情况先估算目标库空间
+    const needSpace = mode === 'copy' || destLibId !== deps.store.libId
+    // 左栏库列表是异步加载 / overview 有 5 秒短缓存:写操作前强制拉一次最新容量,
+    // 避免刚打开页面或刚清出空间时仍按旧 freeMB 放行 / 误拦。
+    let destLib = deps.railLibs.value.find((l) => l.id === destLibId)
+    if (needSpace || !destLib) {
+      const prev = destLib
+      await deps.loadRailLibs(true)
+      destLib = deps.railLibs.value.find((l) => l.id === destLibId) ?? prev
+    }
     if (destLib && destLib.readOnly) {
       toast(`「${destLib.name}」是只读存储库,不能写入`, 'err')
       return
     }
-    // 同库内移动不改变占用,其余情况先估算目标库空间
-    const needSpace = mode === 'copy' || destLibId !== deps.store.libId
     if (needSpace && destLib) {
       let bytes = 0
       let hasDir = false

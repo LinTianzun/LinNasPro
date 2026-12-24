@@ -10,11 +10,14 @@ import com.linnaspro.app.compose.LinNasTheme
 import com.linnaspro.app.ui.doc.NovelReaderKeys
 import com.linnaspro.app.ui.doc.NovelReaderScreen
 import com.linnaspro.app.ui.doc.NovelStore
+import com.linnaspro.app.ui.doc.syncDocSaved
 import com.linnaspro.app.ui.doc.DocRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -25,10 +28,21 @@ import kotlinx.coroutines.withContext
 class DocReaderActivity : ComponentActivity() {
     private val client = LinNasProClient()
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var savedSyncJob: Job? = null
 
     override fun onDestroy() {
+        savedSyncJob = null
         syncScope.cancel()
         super.onDestroy()
+    }
+
+    /** 书签 / 书单变更后防抖同步:合并多次快速操作,失败静默由下次拉取重试。 */
+    private fun scheduleSavedSync() {
+        savedSyncJob?.cancel()
+        savedSyncJob = syncScope.launch {
+            delay(500)
+            client.syncDocSaved(NovelStore(this@DocReaderActivity))
+        }
     }
 
     /** 阅读器开启「音量键翻页」时消费音量键,否则保持系统音量调节。 */
@@ -66,8 +80,9 @@ class DocReaderActivity : ComponentActivity() {
                     initialIndex = start.coerceIn(0, rows.lastIndex),
                     load = { vp ->
                         withContext(Dispatchers.IO) {
-                            // 打开前合并云端进度:远端更新则落到本机;本机更新则回传,离线时静默降级。
+                            // 打开前同步书签 / 书单并合并云端进度:远端更新则落到本机;本机更新则回传,离线时静默降级。
                             val store = NovelStore(this@DocReaderActivity)
+                            client.syncDocSaved(store)
                             client.docProgressGet(vp)?.let { remote ->
                                 if (store.mergeRemoteProgress(vp, remote)) {
                                     store.loadMeta(vp)?.let { client.putDocProgress(vp, it) }
@@ -80,6 +95,7 @@ class DocReaderActivity : ComponentActivity() {
                     pushProgress = { vp, meta ->
                         syncScope.launch { client.putDocProgress(vp, meta) }
                     },
+                    onSavedChanged = { scheduleSavedSync() },
                 )
             }
         }

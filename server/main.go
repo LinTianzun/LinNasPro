@@ -291,6 +291,12 @@ func main() {
 			_ = srv.docProgress.flush()
 		}
 	}()
+	// 书签 / 书单同步数据同样按 2 秒合并落盘,退出前强制 flush。
+	defer func() {
+		if srv.docSaved != nil {
+			_ = srv.docSaved.flush()
+		}
+	}()
 	// 分享访问 / 下载计数同样按 2 秒合并落盘,退出前强制 flush。
 	defer func() {
 		if srv.shares != nil {

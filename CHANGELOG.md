@@ -1,3 +1,12 @@
+## 服务端 2.0.65 / Web 2.5.124 / Android 2.4.146 vc357（2026-12-24）
+
+书签与书单跨设备同步 + Web e2e 门禁：
+- **服务端**：新增账号级书签 / 书单同步接口 `GET/POST /api/doc/saved`，按账号持久化到 `DataDir/doc_saved.json`（2 秒合并写盘 + 延迟落盘定时器 + 原子替换 + 退出 flush）；书签按条目 `at`、书单按整单 `updatedAt` 做 LWW，删除写墓碑并保留清理上限（书签 800、书单 60、每书单 200 条）；校验虚拟路径、长度、时间戳与 pct，任意登录角色（含 viewer）可读写自己的数据。新增 `doc_saved_test.go` 覆盖 LWW / 墓碑 / 账号隔离 / 校验 / 延迟落盘。
+- **Web 同步**：`DocReader` / `DocShelfModal` 接入 `docSavedSync`（本地沿用 v3 书签与 v2 书单键，新增墓碑键），打开时与云端合并、本机增删改 600ms 防抖回推、离开 flush；Android 无页码书签按 `pct` 换算页码展示与跳转，书签补充章节 / 摘要 / 平台信息；修复删空书签或书单后空数组被旧键回退“复活”的问题。
+- **Android 同步**：`ClientMedia` 新增 `docSavedGet/docSavedSync`，`NovelSavedSync` 与 Web 同口径合并（LWW + 墓碑 + 离线静默降级），`NovelStore` 维护书单 `updatedAt` 与书签 / 书单墓碑，`DocReaderActivity` / `NovelShelfActivity` 进入前同步、修改后 500ms 防抖回推；跳转 Web 书签时按 `pct` 映射到分页；补齐 `NovelSavedSyncTest`。
+- **Web 稳定性与 e2e 门禁**：`playwright.config.ts` 本地 Windows 默认用系统 Edge、CI 用 Playwright Chromium，`.github/workflows/ci.yml` 的 web-build 已接入 Playwright 步骤；新增 `doc-saved-sync.spec.ts`。同时修复 e2e 暴露的问题：目录列表 / 合集条目与展平 / 文档进度与书签的 GET 绕过 1.2 秒短期缓存（`noCache`）；`overviewFresh` 同时绕过 5 秒 TTL 与 API 客户端 1.2 秒缓存（含在飞请求合并），复制 / 跨库移动前强制刷新容量，避免漏掉空间不足确认；音乐切视频时保留播放器历史条目，避免异步 `popstate` 立刻关掉新播放器；更新过时的 QA 用例断言（原地播放器、自动续页、统一 `toolbar-select-all`）。
+- **验证**：Go `go vet ./...` 与全量测试通过；Web ESLint 0 警告、全量单测 136 文件 1048 项、`npm run build:embed` 通过；Web 全量 Playwright e2e 317 项通过；Android 全量单测 221 文件 1282 项 0 失败，release 构建通过。
+
 ## 服务端 2.0.64 / Web 2.5.123 / Android 2.4.145 vc356（2026-12-24）
 
 Android 小说入口 / 书架跟随项目十套主题 + P3 工程收尾：

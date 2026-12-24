@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, clearApiCache, setAuthBridge } from './client'
+import { clearTtlCache } from '../lib/ttl'
+import { overview, overviewFresh } from './modules/storage'
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -7,11 +9,13 @@ function jsonResponse(body: unknown): Response {
 
 beforeEach(() => {
   clearApiCache()
+  clearTtlCache()
   setAuthBridge({ getToken: () => 'tok-cache', onUnauthorized: () => {} })
 })
 
 afterEach(() => {
   clearApiCache()
+  clearTtlCache()
   vi.unstubAllGlobals()
   vi.useRealTimers()
   setAuthBridge({ getToken: () => null, onUnauthorized: () => {} })
@@ -67,6 +71,29 @@ describe('api() GET 短期缓存与并发合并', () => {
     const ctl = new AbortController()
     expect(await api('/api/search?q=a', { signal: ctl.signal })).toEqual({ ok: 1 })
     expect(await api('/api/search?q=a', { signal: ctl.signal })).toEqual({ ok: 2 })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('noCache 请求不进入缓存(目录列表 / 同步拉取必须新鲜)', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ n: 1 }))
+      .mockResolvedValueOnce(jsonResponse({ n: 2 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await api<{ n: number }>('/api/ls?vpath=/lib1', { noCache: true })).toEqual({ n: 1 })
+    expect(await api<{ n: number }>('/api/ls?vpath=/lib1', { noCache: true })).toEqual({ n: 2 })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('overviewFresh 同时绕过 TTL 与 API 1.2 秒缓存(容量校验必须拿到最新值)', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ libs: [{ id: 'lib1', freeMB: 768000 }, { id: 'lib2', freeMB: 768000 }] }))
+      .mockResolvedValueOnce(jsonResponse({ libs: [{ id: 'lib1', freeMB: 768000 }, { id: 'lib2', freeMB: 10 }] }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect((await overview()).libs[1].freeMB).toBe(768000)
+    expect((await overview()).libs[1].freeMB).toBe(768000)
+    expect((await overviewFresh()).libs[1].freeMB).toBe(10)
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 

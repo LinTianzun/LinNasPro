@@ -120,7 +120,7 @@ test.describe('操作闭环', () => {
     })
 
     await page.goto('/#/browse?lib=lib1')
-    await page.getByTestId('select-all').click()
+    await page.getByTestId('toolbar-select-all').click()
     await expect(page.getByTestId('selbar')).toContainText('已选 3/3')
     await page.getByTestId('selbar').getByRole('button', { name: '删除' }).click()
     await page.getByTestId('delete-confirm').click()

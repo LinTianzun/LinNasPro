@@ -105,9 +105,10 @@ fun NovelShelfScreen(
     onBack: () -> Unit,
     refreshKey: Int = 0,
     pushProgress: (String, NovelBookMeta) -> Unit = { _, _ -> },
+    onSavedChanged: () -> Unit = {},
 ) {
     val ctx = LocalContext.current
-    val store = remember { NovelStore(ctx) }
+    val store = remember { NovelStore(ctx, onSavedChanged) }
     val colors = novelColors()
     val scope = rememberCoroutineScope()
     var entries by remember { mutableStateOf<List<Entry>>(emptyList()) }

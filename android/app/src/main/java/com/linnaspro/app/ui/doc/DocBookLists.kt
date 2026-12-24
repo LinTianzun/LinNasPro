@@ -5,6 +5,8 @@ data class DocBookList(
     val id: String,
     val name: String,
     val createdAt: Long = 0,
+    /** 整单最后修改时间(毫秒),跨设备同步按它做整单 LWW;旧数据为 0 时由仓库按创建/条目时间推导。 */
+    val updatedAt: Long = 0,
     val items: List<DocSaved> = emptyList(),
 )
 
@@ -23,6 +25,7 @@ object DocBookLists {
             id = "bl_" + now.toString(36) + "_" + (1000..9999).random(),
             name = name,
             createdAt = now,
+            updatedAt = now,
             items = emptyList(),
         )
         return (lists + list) to list

@@ -25,6 +25,8 @@ export interface ApiOptions {
   rawBody?: BodyInit
   contentType?: string
   signal?: AbortSignal
+  /** 绕过 1.2s 的 GET 短期缓存(目录列表 / 同步拉取等必须拿到最新数据的请求)。 */
+  noCache?: boolean
   /** 覆盖默认超时(毫秒);分块上传(rawBody)默认不超时,由任务中心的取消按钮负责中断 */
   timeoutMs?: number
   /** 附加请求头(如保险箱解锁令牌 X-Vault-Token)。鉴权头不可覆盖——
@@ -179,7 +181,7 @@ export async function api<T>(path: string, opts: ApiOptions = {}): Promise<T> {
     getCache.clear()
   }
   const cacheable =
-    method === 'GET' && !opts.signal && reqBody === undefined && !path.startsWith('/api/health')
+    method === 'GET' && !opts.signal && !opts.noCache && reqBody === undefined && !path.startsWith('/api/health')
   let cacheKey = ''
   if (cacheable) {
     const headerSig = Object.keys(headers).sort().map((k) => `${k}:${headers[k]}`).join('\n')

@@ -17,13 +17,10 @@ import { toast } from '@/stores/toast'
 import {
   addDocToList,
   bookmarksForDoc,
-  bootstrapBookLists,
   createBookList as createBookListModel,
   deleteBookList,
   DOC_BOOKLIST_MAX,
   DOC_BOOKLIST_NAME_MAX,
-  DOC_LISTS_KEY,
-  DOC_SHELF_LEGACY_KEY,
   listsContaining,
   pickLatestSavedPage,
   removeDocBookmark,
@@ -35,6 +32,18 @@ import {
   type DocListEntry,
 } from './docBookLists'
 import { buildDocPages, chaptersOf, type DocChapterLike, type DocPage, type DocPagedResult } from './docPaging'
+import {
+  flushDocSavedSync,
+  loadActiveBookLists,
+  loadActiveBookmarks,
+  onSavedChanged,
+  recordBookmarkTombstone,
+  recordListTombstone,
+  saveActiveBookLists,
+  saveActiveBookmarks,
+  scheduleDocSavedSync,
+  syncDocSaved,
+} from './docSavedSync'
 
 export interface DocRow { path: string; name: string; size: number; modTime: number; libId?: string }
 
@@ -80,65 +89,17 @@ type ProgressEntry = {
   chapterTitle?: string
   mode?: string
 }
-const BOOKMARK_KEY = 'linnas.doc.bookmarks.v3'
-const BOOKMARK_V2_KEY = 'linnas.doc.bookmarks.v2'
-const BOOKMARK_LEGACY_KEY = 'linnas.doc.bookmarks.v1'
 const PROGRESS_KEY = 'linnas.doc.progress.v1'
 function bookmarkId(): string {
   return `b${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
-function readArr<T>(key: string): T[] {
-  try {
-    const raw = lsGet(key, '[]')
-    const v = JSON.parse(raw)
-    return Array.isArray(v) ? (v as T[]) : []
-  } catch {
-    return []
-  }
+const bookmarks = ref<BookmarkEntry[]>(loadActiveBookmarks())
+const bookLists = ref<DocBookList[]>(loadActiveBookLists())
+let offSavedChanged: (() => void) | undefined
+function reloadSaved() {
+  bookmarks.value = loadActiveBookmarks()
+  bookLists.value = loadActiveBookLists()
 }
-function loadBookmarks(): BookmarkEntry[] {
-  const normalize = (raw: unknown[]): BookmarkEntry[] => {
-    const seen = new Set<string>()
-    const out: BookmarkEntry[] = []
-    for (const item of raw) {
-      if (!item || typeof item !== 'object') continue
-      const b = item as Partial<BookmarkEntry>
-      if (typeof b.path !== 'string' || !b.path) continue
-      const page = Math.max(1, Math.floor(toNum(b.page)) || 1)
-      const at = toNum(b.at)
-      const id = typeof b.id === 'string' && b.id ? b.id : `legacy-${b.path}-${page}-${at}`
-      if (seen.has(id)) continue
-      seen.add(id)
-      out.push({
-        id,
-        path: b.path,
-        name: typeof b.name === 'string' && b.name ? b.name : (b.path.split('/').pop() || b.path),
-        page,
-        pct: Math.max(0, Math.min(100, Math.floor(toNum(b.pct)))),
-        at,
-      })
-    }
-    return out
-  }
-  const v3 = normalize(readArr<unknown>(BOOKMARK_KEY))
-  if (v3.length) return v3
-  // 旧版 v2 每篇文档只有一条书签,升级为带 id 的多书签记录。
-  const v2 = normalize(readArr<unknown>(BOOKMARK_V2_KEY))
-  if (v2.length) return v2
-  // 兼容更早仅存路径数组的书签。
-  return readArr<unknown>(BOOKMARK_LEGACY_KEY)
-    .filter((x): x is string => typeof x === 'string' && !!x)
-    .map((path) => ({
-      id: `legacy-${path}`,
-      path,
-      name: path.split('/').pop() || path,
-      page: 1,
-      pct: 0,
-      at: 0,
-    }))
-}
-const bookmarks = ref<BookmarkEntry[]>(loadBookmarks())
-const bookLists = ref<DocBookList[]>(bootstrapBookLists(readArr(DOC_LISTS_KEY), readArr(DOC_SHELF_LEGACY_KEY)))
 const progressMap = ref<Record<string, ProgressEntry>>({})
 try {
   const raw = JSON.parse(lsGet(PROGRESS_KEY, '{}'))
@@ -154,8 +115,14 @@ const isBookmarked = computed(() => docBookmarks.value.length > 0)
 const currentPageBookmark = computed(() => docBookmarks.value.find((b) => b.page === pageNo.value) || null)
 const currentLists = computed(() => (row.value ? listsContaining(bookLists.value, row.value.path) : []))
 const inShelf = computed(() => currentLists.value.length > 0)
-function saveBookmarks() { lsSet(BOOKMARK_KEY, JSON.stringify(bookmarks.value)) }
-function saveLists() { lsSet(DOC_LISTS_KEY, JSON.stringify(bookLists.value)) }
+function saveBookmarks(sync = true) {
+  saveActiveBookmarks(bookmarks.value)
+  if (sync) scheduleDocSavedSync()
+}
+function saveLists(sync = true) {
+  saveActiveBookLists(bookLists.value)
+  if (sync) scheduleDocSavedSync()
+}
 function entryForRow(): DocListEntry | null {
   const r = row.value
   if (!r) return null
@@ -213,6 +180,7 @@ async function deleteList(list: DocBookList) {
     confirmText: '删除书单',
   })
   if (!ok) return
+  recordListTombstone(list, list.id)
   bookLists.value = deleteBookList(bookLists.value, list.id)
   if (activeListId.value === list.id) activeListId.value = null
   saveLists()
@@ -307,6 +275,7 @@ async function flushCloudPush(): Promise<void> {
 function toggleBookmark() {
   if (!row.value) return
   const r = row.value
+  const existing = bookmarks.value.find((b) => b.path === r.path && b.page === pageNo.value)
   const res = toggleDocBookmarkAt(bookmarks.value, {
     id: bookmarkId(),
     path: r.path,
@@ -314,12 +283,16 @@ function toggleBookmark() {
     page: pageNo.value,
     pct: pct.value,
     at: Date.now(),
+    platform: 'web',
   })
+  if (!res.added && existing) recordBookmarkTombstone(existing, existing.id)
   bookmarks.value = res.list
   saveBookmarks()
   toast(res.added ? `已加入书签 · 第 ${pageNo.value} 页` : `已移除第 ${pageNo.value} 页书签`, 'ok')
 }
 function removeBookmark(id: string) {
+  const existing = bookmarks.value.find((b) => b.id === id)
+  if (existing) recordBookmarkTombstone(existing, id)
   bookmarks.value = removeDocBookmark(bookmarks.value, id)
   saveBookmarks()
 }
@@ -335,7 +308,7 @@ function savedPageFor(path: string): number {
   const items = bookLists.value.flatMap((l) => l.items).filter((x) => x.path === path)
   return pickLatestSavedPage([
     { page: p?.page, pct: p?.pct, platform: p?.platform, at: p?.at },
-    ...bms.map((b) => ({ page: b.page, pct: b.pct, at: b.at })),
+    ...bms.map((b) => ({ page: b.page, pct: b.pct, platform: b.platform || 'web', at: b.at })),
     ...items.map((x) => ({ page: x.page, pct: x.pct, at: x.at })),
   ], pages.value.length)
 }
@@ -370,14 +343,23 @@ function jumpSavedPage(target: number, scroll = true) {
     }
   }
 }
+/** 书签对应页码:Web 书签直接用 page;Android 来源书签只有 pct,按全文页数换算。 */
+function bookmarkPage(b: BookmarkEntry, total = pages.value.length): number {
+  if (b.page > 0) return b.page
+  return pickLatestSavedPage([{ page: 0, pct: b.pct, platform: 'android', at: b.at || 1 }], total)
+}
+function bookmarkLabel(b: BookmarkEntry): string {
+  const page = b.page > 0 ? `第 ${b.page} 页` : (b.chapterTitle || `约 ${b.pct}%`)
+  return `${page} · ${b.pct}%`
+}
 /** 书签点击:同一篇文档直接跳到书签页;其他文档打开后定位到该页(而非最新进度)。 */
-const pendingJump = ref<{ path: string; page: number } | null>(null)
+const pendingJump = ref<{ path: string; page: number; pct?: number } | null>(null)
 function openBookmark(b: BookmarkEntry) {
   if (row.value?.path === b.path) {
-    jumpSavedPage(b.page, true)
+    jumpSavedPage(bookmarkPage(b), true)
     return
   }
-  pendingJump.value = { path: b.path, page: b.page }
+  pendingJump.value = { path: b.path, page: b.page, pct: b.pct }
   openSaved(b.path, b.name)
 }
 
@@ -399,8 +381,8 @@ async function loadDoc() {
   if (!r) return
   loading.value = true
   try {
-    // 正文与云端进度并行拉取:阅读进度最多等 8 秒且失败静默回退本机,不阻塞正文打开。
-    const [res] = await Promise.all([mediaDoc(r.path), syncCloudProgress()])
+    // 正文、云端续读进度与跨设备书签 / 书单并行拉取:失败静默回退本机,不阻塞正文打开。
+    const [res] = await Promise.all([mediaDoc(r.path), syncCloudProgress(), syncDocSaved()])
     if (row.value?.path !== r.path) return
     // 分章 / 分页 / 段落索引放 Web Worker,超大 TXT 打开时主线程不卡死;失败回退主线程同步分页。
     const chapters = chaptersOf(res)
@@ -421,7 +403,11 @@ async function loadDoc() {
     // 恢复上次阅读位置(进度 / 书签 / 书单里较新的有效页码);从书签列表跳转时优先落到书签页。
     const jump = pendingJump.value
     pendingJump.value = null
-    const saved = jump && jump.path === r.path ? jump.page : savedPageFor(r.path)
+    const saved = jump && jump.path === r.path
+      ? (jump.page > 0
+          ? jump.page
+          : pickLatestSavedPage([{ page: 0, pct: jump.pct || 0, platform: 'android', at: 1 }], pages.value.length))
+      : savedPageFor(r.path)
     if (saved > 1 && pages.value.length > 1) {
       jumpSavedPage(saved, true)
     } else {
@@ -740,7 +726,7 @@ function persistProgress(path = row.value?.path, p = pageNo.value, pc = pct.valu
   const synced = syncProgressInLists(bookLists.value, path, p, pc, at)
   if (synced !== bookLists.value) {
     const changed = synced.some((l, i) => l.items !== bookLists.value[i]?.items)
-    if (changed) { bookLists.value = synced; saveLists() }
+    if (changed) { bookLists.value = synced; saveLists(false) }
   }
   saveProgress()
   queueCloudPush(path, p, pc, at)
@@ -844,17 +830,21 @@ function onKey(e: KeyboardEvent) {
 }
 
 onMounted(() => {
+  offSavedChanged = onSavedChanged(reloadSaved)
   void loadDoc()
   window.addEventListener('keydown', onKey)
 })
 onBeforeUnmount(() => {
   cancelPagingJobs()
+  offSavedChanged?.()
+  offSavedChanged = undefined
   if (persistTimer) { clearTimeout(persistTimer); persistTimer = undefined }
   if (cloudPushTimer) { clearTimeout(cloudPushTimer); cloudPushTimer = undefined }
   if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = 0 }
   disconnectPageObserver()
   persistProgress()
   void flushCloudPush()
+  void flushDocSavedSync()
   window.removeEventListener('keydown', onKey)
 })
 </script>
@@ -1157,10 +1147,10 @@ onBeforeUnmount(() => {
             <span class="dr__dim">点击跳转 · 支持多书签</span>
           </div>
           <div class="dr__list">
-            <div v-for="b in bookmarks" :key="b.id" class="dr__saved" :class="{ 'dr__saved--on': row?.path === b.path && pageNo === b.page }">
-              <LnBtn variant="ghost" size="sm" class="dr__saved-main" :title="`${b.name} · 第 ${b.page} 页`" @click="openBookmark(b)">
+            <div v-for="b in bookmarks" :key="b.id" class="dr__saved" :class="{ 'dr__saved--on': row?.path === b.path && pageNo === bookmarkPage(b) }">
+              <LnBtn variant="ghost" size="sm" class="dr__saved-main" :title="`${b.name} · ${bookmarkLabel(b)}${b.snippet ? ` · ${b.snippet}` : ''}`" @click="openBookmark(b)">
                 <span class="dr__saved-name">{{ b.name }}</span>
-                <span class="dr__saved-meta">第 {{ b.page }} 页 · {{ b.pct }}%{{ row?.path === b.path ? ` · 当前文档` : '' }}</span>
+                <span class="dr__saved-meta">{{ bookmarkLabel(b) }}{{ row?.path === b.path ? ` · 当前文档` : '' }}</span>
               </LnBtn>
               <LnBtn size="sm" variant="ghost" icon="x" title="移除书签" @click="removeBookmark(b.id)" />
             </div>

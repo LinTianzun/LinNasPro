@@ -191,7 +191,11 @@ async function load(reset = true) {
     if (seq === loadSeq && autoPlayType.value === type.value) {
       const t = autoPlayType.value
       autoPlayType.value = null
-      startTypePlayer(t, hits.value.map((h) => ({ path: h.path, name: h.name, size: h.size, modTime: h.modTime })))
+      if (hits.value.length) {
+        startTypePlayer(t, hits.value.map((h) => ({ path: h.path, name: h.name, size: h.size, modTime: h.modTime })))
+      } else {
+        releasePlayerHistory()
+      }
     }
   } catch (e) {
     if (seq === loadSeq) {
@@ -548,7 +552,7 @@ function pickType(t: MediaType) {
     return
   }
   const keepPlaying = playingNow.value || autoPlayType.value !== null
-  closePlayers(true)
+  closePlayers(true, keepPlaying)
   autoPlayType.value = keepPlaying ? t : null
   type.value = t
 }
@@ -695,7 +699,7 @@ function openMusicInline(path?: string) {
 // 滚动还原(restorePlayerScroll)统一由 closePlayers 内部触发,这里不再单独解构。
 const {
   backToLibrary, rememberPlayerScroll, resetPlayerScroll,
-  pushPlayerHistory, onPlayerPopState, closePlayers, startTypePlayer,
+  pushPlayerHistory, onPlayerPopState, closePlayers, releasePlayerHistory, startTypePlayer,
 } = useMediaPlayback({ player, image, playingNow, listChip, playerFilter, playStart, playInline, openMusicInline, docOpen, openDoc })
 // 深链(play/list 直开 + 切类型退出播放)已抽到 useMediaDeepLink。
 const { openDeepLink } = useMediaDeepLink({
