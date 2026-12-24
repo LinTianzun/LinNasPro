@@ -1,10 +1,17 @@
 {
-    "versionName":  "2.4.157",
-    "versionCode":  368,
-    "file":  "linNasPro-2.4.157-release.apk",
-    "sha256":  "c5be023b7b730cd53f63654958ac7e68fb454b54eb3cef70e432f8821f349eb7",
-    "notes":  "**Android 更新包断点续传**：下载更新包时保留 `.part` 分片，暂停/失败后继续下载会带 `Range: bytes=\u003c已收\u003e-` 续传（服务端本地 APK 走 `ServeContent`、GitHub 代理透传单段 Range，206 追加、200 自动归零重下、416 断点失效清分片重下）；新增 `ui/version/UpdateDownloader.kt` 与 `UpdateDownloadController.kt`，检查更新页提供「暂停下载 / 继续下载 / 取消下载」，暂停保留分片、取消删除分片，页面销毁中止请求但保留断点；同时修复下载速度一直显示 `—`（此前未调用 `SpeedMeter.update`）。\n**Android 后台更新检查设置**：检查更新页新增「后台更新检查」卡片——自动检查总开关、检查频率（6 / 12 / 24 / 72 小时）、仅 Wi-Fi 下检查、发现新版本时通知；`ui/version/UpdateSettings.kt` 持久化配置，`UpdateCheckWorker` 按设置生成周期任务与网络约束（仅 Wi-Fi 用 `NetworkType.UNMETERED`），开关 / 频率 / 仅 Wi-Fi 变化时取消旧任务重新排期；修复 `LinNasApp` 中 `Prefs.init` 晚于 `UpdateCheckWorker.schedule` 导致启动首次读取不到设置的问题；`SubSwitch` 支持整行点击切换。\n**Web 更新历史与上次结果**：`stores/update.ts` 持久化最多 20 条更新记录（检查 / 下载 / 应用 / 回滚 / 清理，含版本、成功与否、失败原因与时间）；检查更新面板新增「上次更新结果」与可清空的「更新记录」列表；应用 / 回滚接口返回 `ok=false` 时按失败处理并记录原因；同步调整 `settings.spec.ts` 更新相关断言改用 `data-testid`，避免与历史详情文本重复命中。\n**Web 大更新包下载内存优化**：新增 `lib/sha256.ts` 纯 TS 增量 SHA-256，`downloadServerUpdate` 与 `ServerUpdateDownloadSession` 在接收分片时边收边算摘要，并直接把分块数组交给 `Blob` 拼装——去掉整包 `merged` 字节拷贝与 `crypto.subtle.digest` 的二次内存占用，且在非安全上下文（无 `subtle`）也能计算校验值。\n**测试与验证**：Go `go vet ./...` 与全量测试通过；Web Vitest 142 个文件 1095 项、ESLint、`npm run build` / `build:embed`、Playwright `settings.spec.ts` 15 项通过；Android 全量单测 1321 项与 `:app:lintDebug`（0 error / 0 warning）通过；新增 `UpdateDownloaderTest`（续传决策 / Content-Range / 文件名 / 频率归一化 / 重排条件）、`sha256.test.ts`、`updateHistory.test.ts` 与版本页暂停 / 设置交互测试，并同步更新 `TokenUrlTest` / `UpdateIntegrityTest` 守卫到新的下载器文件。",
+    "versionName":  "2.4.158",
+    "versionCode":  369,
+    "file":  "linNasPro-2.4.158-release.apk",
+    "sha256":  "303be936cecd8e98e639eabf75dc7f4d836989ff241058ad61d409e20eadabb4",
+    "notes":  "**修复 Android「反馈与建议」进入时报错**：`FeedbackActivity` 遗漏了 `AndroidManifest.xml` 注册，`FeedbackActivity.start()` 会抛出 `ActivityNotFoundException`；现已补上清单声明（`Theme.LinNasPro.Child`、`windowSoftInputMode=adjustResize`、横竖屏 `configChanges`），页面可正常打开并加载反馈通道状态。\n**补充守卫**：`FeedbackAndTicketGuardTest` 新增「反馈页必须在清单中注册」，防止清单声明再被遗漏；本次仅 Android 端变更，服务端 2.0.77 与 Web 2.5.134 不变。",
     "history":  [
+                    {
+                        "version":  "2.4.158",
+                        "notes":  [
+                                      "**修复 Android「反馈与建议」进入时报错**：`FeedbackActivity` 遗漏了 `AndroidManifest.xml` 注册，`FeedbackActivity.start()` 会抛出 `ActivityNotFoundException`；现已补上清单声明（`Theme.LinNasPro.Child`、`windowSoftInputMode=adjustResize`、横竖屏 `configChanges`），页面可正常打开并加载反馈通道状态。",
+                                      "**补充守卫**：`FeedbackAndTicketGuardTest` 新增「反馈页必须在清单中注册」，防止清单声明再被遗漏；本次仅 Android 端变更，服务端 2.0.77 与 Web 2.5.134 不变。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.157",
                         "notes":  [
@@ -113,16 +120,6 @@
                                       "**Android 平板与折叠屏适配**：`NovelLogic.shelfColumns` 按宽度 3→6 列（720 / 900 / 1200dp 分档）；平板 / 折叠屏展开态横屏时横排模式自动双页（`autoDoublePage`，手机仍按用户设置）；单页正文、顶栏、悬浮进度条与底部 dock 限宽 720dp 居中，书单 / 操作底部抽屉限宽 640dp；补 JVM 单测。",
                                       "**格式扩展评估**：新增 `docs/DOC_FORMATS_EVALUATION_2026-12-24.md`：EPUB 内嵌图片分阶段方案与模型影响、MOBI / AZW3 不自研结论、优先做书单 / 书签 JSON + Markdown 导出的建议与排期。",
                                       "**验证**：Go `go vet ./...` 与全量 `go test` 通过；Web ESLint 0 错误、全量单测与 `build:embed` 通过、全量 Playwright e2e 通过；Android 全量单测与 `:app:verifyRoborazziDebug`（71 张 Windows 基线）通过、release 构建通过。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.146",
-                        "notes":  [
-                                      "**服务端**：新增账号级书签 / 书单同步接口 `GET/POST /api/doc/saved`，按账号持久化到 `DataDir/doc_saved.json`（2 秒合并写盘 + 延迟落盘定时器 + 原子替换 + 退出 flush）；书签按条目 `at`、书单按整单 `updatedAt` 做 LWW，删除写墓碑并保留清理上限（书签 800、书单 60、每书单 200 条）；校验虚拟路径、长度、时间戳与 pct，任意登录角色（含 viewer）可读写自己的数据。新增 `doc_saved_test.go` 覆盖 LWW / 墓碑 / 账号隔离 / 校验 / 延迟落盘。",
-                                      "**Web 同步**：`DocReader` / `DocShelfModal` 接入 `docSavedSync`（本地沿用 v3 书签与 v2 书单键，新增墓碑键），打开时与云端合并、本机增删改 600ms 防抖回推、离开 flush；Android 无页码书签按 `pct` 换算页码展示与跳转，书签补充章节 / 摘要 / 平台信息；修复删空书签或书单后空数组被旧键回退“复活”的问题。",
-                                      "**Android 同步**：`ClientMedia` 新增 `docSavedGet/docSavedSync`，`NovelSavedSync` 与 Web 同口径合并（LWW + 墓碑 + 离线静默降级），`NovelStore` 维护书单 `updatedAt` 与书签 / 书单墓碑，`DocReaderActivity` / `NovelShelfActivity` 进入前同步、修改后 500ms 防抖回推；跳转 Web 书签时按 `pct` 映射到分页；补齐 `NovelSavedSyncTest`。",
-                                      "**Web 稳定性与 e2e 门禁**：`playwright.config.ts` 本地 Windows 默认用系统 Edge、CI 用 Playwright Chromium，`.github/workflows/ci.yml` 的 web-build 已接入 Playwright 步骤；新增 `doc-saved-sync.spec.ts`。同时修复 e2e 暴露的问题：目录列表 / 合集条目与展平 / 文档进度与书签的 GET 绕过 1.2 秒短期缓存（`noCache`）；`overviewFresh` 同时绕过 5 秒 TTL 与 API 客户端 1.2 秒缓存（含在飞请求合并），复制 / 跨库移动前强制刷新容量，避免漏掉空间不足确认；音乐切视频时保留播放器历史条目，避免异步 `popstate` 立刻关掉新播放器；更新过时的 QA 用例断言（原地播放器、自动续页、统一 `toolbar-select-all`）。",
-                                      "**验证**：Go `go vet ./...` 与全量测试通过；Web ESLint 0 警告、全量单测 136 文件 1048 项、`npm run build:embed` 通过；Web 全量 Playwright e2e 317 项通过；Android 全量单测 221 文件 1282 项 0 失败，release 构建通过。"
                                   ]
                     }
                 ]

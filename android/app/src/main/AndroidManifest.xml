@@ -122,6 +122,13 @@
             android:exported="false"
             android:theme="@style/Theme.LinNasPro.Child"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+        <!-- 反馈与建议:通过服务端代理向 GitHub Issues 提交反馈 -->
+        <activity
+            android:name=".FeedbackActivity"
+            android:exported="false"
+            android:theme="@style/Theme.LinNasPro.Child"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize" />
         <!-- P2 操作日志(仅管理员可见) -->
         <activity
             android:name=".AuditActivity"

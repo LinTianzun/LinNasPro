@@ -310,11 +310,12 @@ LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `us
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
 | Windows 服务端 | **2.0.77** | `server/config.go` 的 `const Version` |
-| Android 客户端 | **2.4.157**（`versionCode` 368） | `android/app/build.gradle.kts` |
+| Android 客户端 | **2.4.158**（`versionCode` 369） | `android/app/build.gradle.kts` |
 | Web 管理端 | **2.5.134** | `web/package.json` 的 `version` |
 
-三个组件独立演进，版本号互不推算。最近一轮（2.0.77 / 2.5.134 / 2.4.157）的主要变化：
+三个组件独立演进，版本号互不推算。最近一轮（2.0.77 / 2.5.134 / 2.4.158）的主要变化：
 
+- **Android 反馈入口崩溃修复**：`FeedbackActivity` 补上 `AndroidManifest.xml` 注册（此前遗漏，点击「反馈与建议」会因 `ActivityNotFoundException` 报错退出），并补充清单守卫测试。
 - **Android 更新包断点续传**：下载中可暂停 / 继续 / 取消，保留 `.part` 并用 `Range` 从断点恢复（206 追加、200 自动重下、416 清分片重下），同时修复下载速度一直显示 `—`。
 - **Android 后台更新检查设置**：可开关自动检查、选择 6 / 12 / 24 / 72 小时频率、仅 Wi-Fi 检查、发现新版本是否通知，修改后立即重新排期。
 - **Web 更新历史与上次结果**：持久化最近 20 条检查 / 下载 / 应用 / 回滚 / 清理记录，展示「上次更新结果」与失败原因，可一键清空。

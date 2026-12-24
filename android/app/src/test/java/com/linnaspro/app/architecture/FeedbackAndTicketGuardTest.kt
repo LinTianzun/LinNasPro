@@ -65,6 +65,14 @@ class FeedbackAndTicketGuardTest {
     }
 
     @Test
+    fun 反馈页必须在清单中注册() {
+        val manifest = read("app/src/main/AndroidManifest.xml")
+        assertTrue("FeedbackActivity 未在 AndroidManifest 注册会抛 ActivityNotFoundException", manifest.contains("android:name=\".FeedbackActivity\""))
+        val main = read("app/src/main/java/com/linnaspro/app/MainActivity.kt")
+        assertTrue("我的页必须仍能进入反馈页", main.contains("MeItem.Feedback -> FeedbackActivity.start(this)"))
+    }
+
+    @Test
     fun 轻提示不得回退到系统Toast() {
         val offenders = mainKotlinFiles()
             .filter { it.name != "Snack.kt" }

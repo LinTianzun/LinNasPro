@@ -1,3 +1,8 @@
+## Android 2.4.158 vc369（2026-12-24）
+
+- **修复 Android「反馈与建议」进入时报错**：`FeedbackActivity` 遗漏了 `AndroidManifest.xml` 注册，`FeedbackActivity.start()` 会抛出 `ActivityNotFoundException`；现已补上清单声明（`Theme.LinNasPro.Child`、`windowSoftInputMode=adjustResize`、横竖屏 `configChanges`），页面可正常打开并加载反馈通道状态。
+- **补充守卫**：`FeedbackAndTicketGuardTest` 新增「反馈页必须在清单中注册」，防止清单声明再被遗漏；本次仅 Android 端变更，服务端 2.0.77 与 Web 2.5.134 不变。
+
 ## 服务端 2.0.77 / Web 2.5.134 / Android 2.4.157 vc368（2026-12-24）
 
 更新体验增强（二批）：Android 更新包断点续传与后台检查设置、Web 更新历史与下载内存优化：
