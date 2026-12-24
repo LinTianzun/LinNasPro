@@ -116,12 +116,18 @@ func feedbackEnv() (repo, token string) {
 }
 
 // feedbackEndpointConfigLocked 与 feedbackEndpointConfig 同义,但要求调用方已持有 cfgMu。
+// 优先级:环境变量 > 运行期配置(config.json) > 发布包内置(feedback_builtin.go)。
+// Token 来源返回 "env" / "config" / "builtin" / ""。
 func (s *Server) feedbackEndpointConfigLocked() (repo, token, tokenSource string) {
 	envRepo, envToken := feedbackEnv()
 	cfgRepo := strings.TrimSpace(s.cfg.FeedbackRepo)
 	cfgToken := strings.TrimSpace(s.cfg.FeedbackToken)
+	builtinRepo, builtinToken := builtinFeedbackConfig()
 
-	repo = cfgRepo
+	repo = builtinRepo
+	if cfgRepo != "" {
+		repo = cfgRepo
+	}
 	if envRepo != "" {
 		repo = envRepo
 	}
@@ -133,12 +139,14 @@ func (s *Server) feedbackEndpointConfigLocked() (repo, token, tokenSource string
 		return repo, envToken, "env"
 	case cfgToken != "":
 		return repo, cfgToken, "config"
+	case builtinToken != "":
+		return repo, builtinToken, "builtin"
 	default:
 		return repo, "", ""
 	}
 }
 
-// feedbackEndpointConfig 返回当前生效的仓库与 Token 及 Token 来源(env/config/"")。
+// feedbackEndpointConfig 返回当前生效的仓库与 Token 及 Token 来源(env/config/builtin/"")。
 func (s *Server) feedbackEndpointConfig() (repo, token, tokenSource string) {
 	s.cfgMu.RLock()
 	defer s.cfgMu.RUnlock()

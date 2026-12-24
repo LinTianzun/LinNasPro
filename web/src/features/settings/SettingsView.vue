@@ -26,7 +26,6 @@ const activeKey = ref('general')
 const dirty = ref(false)
 const saving = ref(false)
 const panel = ref<{ save: () => Promise<void> } | null>(null)
-const feedbackPanel = ref<{ save: () => Promise<void> } | null>(null)
 
 const activeItem = computed<SettingsNavItem | null>(() => findSettingsNavItem(activeKey.value, auth.isAdmin))
 const activeGroup = computed(() => settingsNavGroupOf(activeKey.value, auth.isAdmin))
@@ -66,8 +65,7 @@ async function pick(item: SettingsNavItem) {
 
 async function save() {
   if (saving.value) return
-  if (activeKey.value === 'feedback') await feedbackPanel.value?.save()
-  else await panel.value?.save()
+  await panel.value?.save()
 }
 
 /** Ctrl/⌘ + S：有未保存修改时直接触发当前页保存。 */
@@ -145,9 +143,6 @@ watch(
       <div class="settings-page__main">
         <FeedbackSettings
           v-if="activeKey === 'feedback'"
-          ref="feedbackPanel"
-          @dirty="dirty = $event"
-          @saving="saving = $event"
         />
         <SettingsPanel
           v-else-if="activeKey !== 'quality' && activeKey !== 'tools'"

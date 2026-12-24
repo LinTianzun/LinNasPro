@@ -136,8 +136,61 @@ try {
                 throw "go vet failed."
             }
 
+            # 反馈通道内置配置:从本机运行期 config.json 读取后经 ldflags 注入 exe
+            # (不入库、不打印 Token)。本机未配置时回退到 LINNAS_FEEDBACK_REPO/TOKEN 环境变量;
+            # 都没有则构建不带内置反馈配置的普通服务端。
+            $fbRepo = ""
+            $fbToken = ""
+            $fbSource = ""
+            $fbCandidates = @()
+            if (-not [string]::IsNullOrWhiteSpace($env:LINNAS_FEEDBACK_BUILD_CONFIG)) {
+                $fbCandidates += $env:LINNAS_FEEDBACK_BUILD_CONFIG
+            }
+            $fbCandidates += @(
+                (Join-Path $serverDir "linnaspro-data\config.json"),
+                (Join-Path $serverDir "linnas-data\config.json"),
+                (Join-Path $releaseDir "linnaspro-data\config.json"),
+                (Join-Path $releaseDir "linnas-data\config.json")
+            )
+            foreach ($cand in $fbCandidates) {
+                if (-not (Test-Path -LiteralPath $cand)) { continue }
+                try {
+                    $cfgObj = [System.IO.File]::ReadAllText($cand, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                    $r = [string]$cfgObj.feedbackRepo
+                    $t = [string]$cfgObj.feedbackToken
+                    if (-not [string]::IsNullOrWhiteSpace($r) -and -not [string]::IsNullOrWhiteSpace($t)) {
+                        $fbRepo = $r.Trim()
+                        $fbToken = $t.Trim()
+                        $fbSource = $cand
+                        break
+                    }
+                } catch { }
+            }
+            if (-not $fbToken) {
+                $er = [string]$env:LINNAS_FEEDBACK_REPO
+                $et = [string]$env:LINNAS_FEEDBACK_TOKEN
+                if (-not [string]::IsNullOrWhiteSpace($er) -and -not [string]::IsNullOrWhiteSpace($et)) {
+                    $fbRepo = $er.Trim()
+                    $fbToken = $et.Trim()
+                    $fbSource = "environment"
+                }
+            }
+            $serverLdflags = "-H windowsgui -s -w"
+            if ($fbRepo -and $fbToken) {
+                $fbMask = [System.Text.Encoding]::UTF8.GetBytes("LinNasPro-Feedback-2026")
+                $fbPlain = [System.Text.Encoding]::UTF8.GetBytes($fbToken)
+                for ($i = 0; $i -lt $fbPlain.Length; $i++) {
+                    $fbPlain[$i] = $fbPlain[$i] -bxor $fbMask[$i % $fbMask.Length]
+                }
+                $fbHex = ([System.BitConverter]::ToString($fbPlain) -replace '-', '').ToLowerInvariant()
+                $serverLdflags = "$serverLdflags -X main.feedbackBuiltinRepo=$fbRepo -X main.feedbackBuiltinSecretHex=$fbHex"
+                Write-Host "Feedback builtin config: repo=$fbRepo (embedded from $fbSource; token hidden)"
+            } else {
+                Write-Host "Feedback builtin config: none (configure in Settings / env)"
+            }
+
             # -H windowsgui:双击启动时不弹 cmd 黑窗口(托盘/后台运行)。
-            & go build -trimpath -ldflags "-H windowsgui -s -w" -o (Join-Path $stageDir (Split-Path -Leaf $serverArtifact)) .
+            & go build -trimpath -ldflags $serverLdflags -o (Join-Path $stageDir (Split-Path -Leaf $serverArtifact)) .
             if ($LASTEXITCODE -ne 0) {
                 throw "Server build failed."
             }

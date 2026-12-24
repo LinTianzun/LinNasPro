@@ -2989,7 +2989,8 @@
     <string name="feedback_title">反馈与建议</string>
     <string name="feedback_checking">正在检查反馈通道…</string>
     <string name="feedback_ready">提交后会创建公开的 GitHub Issue，你可以随时查看处理进度。</string>
-    <string name="feedback_unconfigured">反馈通道尚未配置，暂时无法提交。请联系管理员在 Web 端「系统设置 → 反馈与建议」中配置 GitHub 仓库与 Token。</string>
+    <string name="feedback_repo_label">反馈仓库：%1$s</string>
+    <string name="feedback_unconfigured">反馈通道尚未就绪，暂时无法提交。请稍后重试，或联系管理员更新服务端。</string>
     <string name="feedback_view_issues">查看已有反馈</string>
     <string name="feedback_cat_label">反馈类型</string>
     <string name="feedback_cat_bug">缺陷反馈</string>

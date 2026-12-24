@@ -127,34 +127,26 @@ test.describe('用户反馈', () => {
     await expect(page.getByRole('button', { name: '提交反馈' })).toBeDisabled()
   })
 
-  test('系统设置 → 反馈与建议:管理员保存仓库与 Token 且 Token 不回显', async ({ page, setupMock }) => {
-    let state: FeedbackMockState | null = null
+  test('系统设置 → 反馈与建议:管理员只读查看仓库,不再出现 Token / 清除 / 保存配置', async ({ page, setupMock }) => {
     await setupMock(page, {
       scenario: 'normal-user',
-      extraRoutes: [async (p) => { state = await mockFeedback(p, { configured: false }) }],
+      extraRoutes: [async (p) => { await mockFeedback(p, { configured: true }) }],
     })
     await login(page)
     await page.goto('/#/settings?section=feedback')
 
     await expect(page.getByRole('heading', { name: /反馈与建议/ })).toBeVisible()
-    await expect(page.getByText('反馈通道尚未就绪')).toBeVisible()
-    await page.getByPlaceholder('例如：LinTianzun/LinNasPro').fill('LinTianzun/LinNasPro')
-    await page.getByPlaceholder(/ghp_/).fill('ghp_e2e_secret_token')
-    await expect(page.getByRole('button', { name: '保存配置' })).toBeEnabled()
-    await page.getByRole('button', { name: '保存配置' }).click()
-
     await expect(page.getByText('反馈通道已就绪')).toBeVisible()
-    // 仓库保存后置灰锁死,避免被后续操作改写。
-    const repoInput = page.getByPlaceholder('例如：LinTianzun/LinNasPro')
+    // 只展示仓库且只读。
+    const repoInput = page.getByPlaceholder('暂未配置')
     await expect(repoInput).toHaveValue('LinTianzun/LinNasPro')
     await expect(repoInput).toBeDisabled()
-    expect(state!.patches).toHaveLength(1)
-    expect(state!.patches[0].feedbackRepo).toBe('LinTianzun/LinNasPro')
-    expect(state!.patches[0].feedbackToken).toBe('ghp_e2e_secret_token')
-    // Token 输入框在保存后应被清空,页面任何文本都不回显 Token。
-    await expect(page.getByPlaceholder(/已配置，留空保持不变/)).toHaveValue('')
-    await expect(page.locator('body')).not.toContainText('ghp_e2e_secret_token')
-    // 保存后下方提交表单应刷新为已就绪。
+    // Token 输入框、清除按钮、保存配置按钮均已移除。
+    await expect(page.locator('input[type="password"]')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /清除已保存的 Token/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '保存配置' })).toHaveCount(0)
+    await expect(page.locator('body')).not.toContainText('GitHub Token')
+    // 管理员下方可直接提交反馈。
     await expect(page.getByText('提交后会创建公开的 GitHub Issue')).toBeVisible()
   })
 })

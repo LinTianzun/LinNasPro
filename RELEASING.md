@@ -6,9 +6,9 @@
 
 | 组件 | 当前版本 | 版本号维护位置 |
 |---|---:|---|
-| Windows 服务端 | 2.0.71 | `server/config.go`（`Version`） |
-| Android 客户端 | 2.4.152，`versionCode` 为 363 | `android/app/build.gradle.kts` |
-| Web 管理端 | 2.5.130（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
+| Windows 服务端 | 2.0.72 | `server/config.go`（`Version`） |
+| Android 客户端 | 2.4.153，`versionCode` 为 364 | `android/app/build.gradle.kts` |
+| Web 管理端 | 2.5.131（Vue 3 版，已切换为内嵌 UI） | `web/package.json` |
 
 发布前先更新对应组件的版本号。每次发布新的 Android APK 时，`versionCode` 必须递增。请同步更新对应组件的 README 和 `PLAN.md`；各组件版本号互不关联，不要根据其中一个推算另一个。
 
@@ -86,6 +86,18 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release.ps1
 - 服务端：`linNasPro-server-<服务端版本>-windows-amd64.exe`
 - Android：`linNasPro-<Android版本>-release.apk`
 - 两种产物都会附带同名的 `.sha256` 校验和文件。
+
+### 发布包内置用户反馈配置（构建时注入）
+
+`scripts/release.ps1 -ServerOnly` 在构建服务端 exe 时会自动寻找本机运行期 `config.json` 中同时存在的 `feedbackRepo` 与 `feedbackToken`，优先顺序：
+
+1. 环境变量 `LINNAS_FEEDBACK_BUILD_CONFIG` 指向的配置文件；
+2. `server/linnaspro-data/config.json`、`server/linnas-data/config.json`、`release/linnaspro-data/config.json`、`release/linnas-data/config.json`；
+3. 环境变量 `LINNAS_FEEDBACK_REPO` + `LINNAS_FEEDBACK_TOKEN`（两者均非空时）。
+
+找到后通过 `-ldflags -X main.feedbackBuiltinRepo=... -X main.feedbackBuiltinSecretHex=...` 注入 exe（Token 以 XOR+hex 形式存储，避免明文出现在 `strings` / 日志中；脚本只打印仓库名，不打印 Token）。源码与普通 `go build` / `go test` 不含任何内置值，运行期优先级为 **环境变量 > config.json > 发布包内置**。未找到配置时构建出普通服务端，用户仍需自行配置反馈通道。
+
+> 安全边界：随安装包分发的凭据无法做到绝对不可提取，XOR+hex 只防明文泄露，不能抵御逆向。请只使用限制到单个仓库、仅 `Issues: Read and write` 的 fine-grained token，并准备随时吊销轮换。不要提交 `config.json` 或任何 Token 到仓库。
 
 如果 Gradle Wrapper 无法下载所需版本，可指定本机已安装的 Gradle：
 

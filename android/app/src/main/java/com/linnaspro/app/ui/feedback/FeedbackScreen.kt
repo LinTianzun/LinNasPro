@@ -322,6 +322,15 @@ internal fun FeedbackBody(
                             fontSize = LinNasType.BODY_SMALL.sp,
                             modifier = Modifier.padding(top = 12.dp),
                         )
+                        val repo = status?.repo.orEmpty()
+                        if (repo.isNotBlank()) {
+                            Text(
+                                stringResource(R.string.feedback_repo_label, repo),
+                                color = c.textDim,
+                                fontSize = LinNasType.CAPTION.sp,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
                     }
                 }
 

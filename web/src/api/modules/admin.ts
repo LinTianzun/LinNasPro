@@ -47,7 +47,7 @@ export interface SettingsInfo {
   /** 用户反馈 → GitHub Issues 通道配置(只读状态;Token 永不回传)。 */
   feedbackRepo?: string
   feedbackTokenSet?: boolean
-  feedbackTokenSource?: 'env' | 'config' | ''
+  feedbackTokenSource?: 'env' | 'config' | 'builtin' | ''
   feedbackConfigured?: boolean
   /** 同时上传数(0 视为默认 3) */
   maxUploads?: number

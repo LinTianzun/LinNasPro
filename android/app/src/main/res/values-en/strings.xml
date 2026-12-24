@@ -2989,7 +2989,8 @@
     <string name="feedback_title">Feedback &amp; suggestions</string>
     <string name="feedback_checking">Checking feedback channel…</string>
     <string name="feedback_ready">Your feedback creates a public GitHub Issue. You can follow progress there anytime.</string>
-    <string name="feedback_unconfigured">The feedback channel is not configured yet. Ask an administrator to set up the GitHub repository and token in Web “Settings → Feedback”.</string>
+    <string name="feedback_repo_label">Repository: %1$s</string>
+    <string name="feedback_unconfigured">The feedback channel is not ready yet. Try again later or ask an administrator to update the server.</string>
     <string name="feedback_view_issues">View existing feedback</string>
     <string name="feedback_cat_label">Category</string>
     <string name="feedback_cat_bug">Bug report</string>

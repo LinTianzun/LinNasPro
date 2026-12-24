@@ -1,10 +1,19 @@
 {
-    "versionName":  "2.4.152",
-    "versionCode":  363,
-    "file":  "linNasPro-2.4.152-release.apk",
-    "sha256":  "439a12f541c68daf9cf944c8a2028de15664d9424785aa1c814cc86b7f42a906",
-    "notes":  "**仓库固定**：Web 设置页的 GitHub 仓库输入框在已配置后置灰锁死，不再允许页面内修改；服务端 `POST /api/settings` 收到与当前生效仓库不一致的 `feedbackRepo`（含清空）时返回 409 并保持配置不变，更换需修改服务端 `config.json` 的 `feedbackRepo` 或环境变量 `LINNAS_FEEDBACK_REPO`；Token 来源为环境变量时输入框与「清除 Token」按钮也一并禁用，避免无效写入。\n**提交按钮修复**：Web `FeedbackForm` 与 Android `FeedbackScreen` 原先用字数校验控制按钮 `disabled`，标题不足 2 字或描述不足 10 字时按钮灰掉且看不到任何原因（Android 的校验提示永远无法触发）。现改为通道就绪且未提交时按钮始终可点，点击后校验并展示明确提示；Web 底部同时显示当前还缺什么（`标题需 2–100 个字` / `描述需 10–4000 个字`），输入变化时清除旧错误条。\n**验证**：Go `go vet` + 全量测试通过（含新增固定仓库 409 用例）；Web ESLint 0 错误、Vitest 139 文件 / 1081 项通过、`build:embed` 通过、Playwright `feedback.spec.ts` 3 项通过（新增可点校验与仓库置灰断言）；Android 全量单测与 lint 通过；服务端 2.0.71 exe 与 Android 2.4.152 APK 已产出。",
+    "versionName":  "2.4.153",
+    "versionCode":  364,
+    "file":  "linNasPro-2.4.153-release.apk",
+    "sha256":  "0b0e91a320674c487ecc873c8f2d12b9e6d149d04b9cc257e877e121785fdad3",
+    "notes":  "**发布包内置反馈通道**：`scripts/release.ps1` 构建服务端 exe 时自动读取本机运行期 `config.json`（或 `LINNAS_FEEDBACK_BUILD_CONFIG` / `LINNAS_FEEDBACK_REPO`+`LINNAS_FEEDBACK_TOKEN`），经 `-ldflags -X` 注入 `main.feedbackBuiltinRepo` 与 XOR+hex 混淆的 `main.feedbackBuiltinSecretHex`；源码与普通构建保持为空，运行期生效优先级为环境变量 \u003e config.json \u003e 发布包内置，用户安装发布包后登录即可直接反馈，无需配置。脚本与日志不打印 Token。\n**仓库与 Token 双重锁定**：`feedbackEndpointConfigLocked` 增加 `builtin` 来源；`handleSettingsUpdate` 在仓库或 Token 已生效时拒绝改写/清空（409）。Web「系统设置 → 反馈与建议」简化为只读展示当前仓库与通道状态，移除 Token 输入框、清除按钮与保存配置按钮；Android 反馈页就绪提示卡新增当前「反馈仓库」展示，未就绪文案同步调整（中英文）。\n**README 焕新**：新增 Android 客户端截图分区（首页深/浅主题、文件、十套主题、小说书架、播放器、传输中心，均由 Roborazzi 以虚构演示数据渲染），补充用户反馈功能说明、Top 徽章与快速开始提示。\n**验证**：Go `go vet` + 全量测试通过（新增发布包内置配置、来源优先级、Token 不回显与锁定 409 回归用例）；Web ESLint 0 错误、Vitest 139 文件 / 1081 项、`build:embed` 通过、Playwright `feedback.spec.ts` 3 项通过；Android 全量单测与 lint 通过；服务端 2.0.72（含内置反馈配置）与 Android 2.4.153 APK 已产出。",
     "history":  [
+                    {
+                        "version":  "2.4.153",
+                        "notes":  [
+                                      "**发布包内置反馈通道**：`scripts/release.ps1` 构建服务端 exe 时自动读取本机运行期 `config.json`（或 `LINNAS_FEEDBACK_BUILD_CONFIG` / `LINNAS_FEEDBACK_REPO`+`LINNAS_FEEDBACK_TOKEN`），经 `-ldflags -X` 注入 `main.feedbackBuiltinRepo` 与 XOR+hex 混淆的 `main.feedbackBuiltinSecretHex`；源码与普通构建保持为空，运行期生效优先级为环境变量 \u003e config.json \u003e 发布包内置，用户安装发布包后登录即可直接反馈，无需配置。脚本与日志不打印 Token。",
+                                      "**仓库与 Token 双重锁定**：`feedbackEndpointConfigLocked` 增加 `builtin` 来源；`handleSettingsUpdate` 在仓库或 Token 已生效时拒绝改写/清空（409）。Web「系统设置 → 反馈与建议」简化为只读展示当前仓库与通道状态，移除 Token 输入框、清除按钮与保存配置按钮；Android 反馈页就绪提示卡新增当前「反馈仓库」展示，未就绪文案同步调整（中英文）。",
+                                      "**README 焕新**：新增 Android 客户端截图分区（首页深/浅主题、文件、十套主题、小说书架、播放器、传输中心，均由 Roborazzi 以虚构演示数据渲染），补充用户反馈功能说明、Top 徽章与快速开始提示。",
+                                      "**验证**：Go `go vet` + 全量测试通过（新增发布包内置配置、来源优先级、Token 不回显与锁定 409 回归用例）；Web ESLint 0 错误、Vitest 139 文件 / 1081 项、`build:embed` 通过、Playwright `feedback.spec.ts` 3 项通过；Android 全量单测与 lint 通过；服务端 2.0.72（含内置反馈配置）与 Android 2.4.153 APK 已产出。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.152",
                         "notes":  [
@@ -112,16 +121,6 @@
                                       "**Android 小说阅读空间**：修复旧版单书签迁移后删除新书签又被旧记录“复活”的问题（迁移完成即清理旧存储，删除单条 / 清空本书书签同步清理旧记录）；修复重置阅读进度后被旧版进度时间戳顶回「继续阅读」的问题（存在新 meta 时完全以 meta 为准）；「最近加入」排序改按文档入库时间，不再随阅读时间漂移；书单详情「读全部」使用书单完整藏书不受搜索 / 全局筛选影响，进入书单自动清空书架旧搜索词；阅读加载失败改走统一友好错误文案层；阅读器顶部改为真实的「阅读进度已保存在本机」状态，操作抽屉的跨设备同步改为说明文案，去掉点了只弹“暂未接入”的伪入口；替换已弃用的 `LocalLifecycleOwner` 引入并同步 `lifecycle-runtime-compose`。",
                                       "**服务端**：重新嵌入构建后的 Web UI 并升级版本；Go 全量测试与 vet 通过（无业务逻辑改动）。",
                                       "**核对结论**：跨设备阅读进度同步仍缺服务端接口（双端目前本机保存，UI 已如实标注）；Web 端书签仍是单文档单条、暂无独立「小说阅读空间」书架页；Android 分页双页设置与听书精确时段等非阻塞项已记入 `docs/PROJECT_AUDIT_2026-12-24.md`。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.141",
-                        "notes":  [
-                                      "**进度与翻页 bug**：阅读进度新增 `mode` 字段并按模式换算，修复「分页保存的页号切回滚动被当成段落下标 / 滚动进度切分页错位」；分页点按翻页、进度条跳转、目录跳转统一同步当前章节与页起始段落，修复章节标题/书签高亮滞后；旧版无模式数据保持兼容。",
-                                      "**目录与查找**：目录抽屉按数据版本计算、不再对全本大列表做 equals 比较，打开时自动定位到当前章；查找抽屉打开自动聚焦并弹键盘，清空按钮触控区加大；段落书签按章下标优先匹配（兼容重解析与旧数据），从书架创建的分页书签按百分比准确定位。",
-                                      "**阅读视觉与手感**：抽屉遮罩改用统一深色 scrim，修复夜间主题遮罩发白；外观主题改为 2×2 颜色预览卡，手动选主题自动关闭「跟随系统」；听书抽屉显示正在朗读 / 暂停的段落号，播放与切段按钮加入按压缩放与震动反馈；底部 dock 加入按压反馈；上下滚动模式章尾新增「下一章 / 已读完全书」落点；打开抽屉时音量键交还系统调音量；分页内容按数据版本重置滚动位置。",
-                                      "**书架**：书单详情忽略全局筛选并统一显示真实藏书数，「读全部」优先继续最近在读；移出书架同步清理书单悬空引用，导入抽屉新增「已移出书架」列表可一键加回；修复网格/列表「更多」按钮与清空按钮过小；空态提示更明确；新建书单自动聚焦名称并弹键盘，编辑书单列表可随键盘收缩、保存按钮始终可达。",
-                                      "新增跨模式进度恢复与书签章节匹配单测；Android 全量单测 1267 项通过（含各源码守卫）。"
                                   ]
                     }
                 ]

@@ -164,6 +164,19 @@ func (s *Server) handleSettingsUpdate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "GitHub Token 过长")
 		return
 	}
+	if req.ClearFeedbackToken || (req.FeedbackToken != nil && strings.TrimSpace(*req.FeedbackToken) != "") {
+		// Token 一旦生效（环境变量 / 发布包内置 / 配置）也固定下来，不允许通过接口替换或清除。
+		if _, curToken, _ := s.feedbackEndpointConfig(); curToken != "" {
+			next := ""
+			if req.FeedbackToken != nil {
+				next = strings.TrimSpace(*req.FeedbackToken)
+			}
+			if req.ClearFeedbackToken || next != curToken {
+				writeErr(w, http.StatusConflict, "反馈 Token 已固定，不能在页面修改；如需更换请编辑服务端 config.json 中的 feedbackToken、环境变量 LINNAS_FEEDBACK_TOKEN，或重新构建发布包")
+				return
+			}
+		}
+	}
 	// P0-2:写 cfg 可变字段的整段(改字段 + SaveConfig)必须持 cfgMu 写锁,
 	// 与库增删/保险箱/WoL 等其它写 handler 串行,避免并发保存撕裂 config.json。
 	s.cfgMu.Lock()

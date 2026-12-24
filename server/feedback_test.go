@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -352,8 +353,76 @@ func TestSettingsFeedbackConfigUpdateAndNoTokenLeak(t *testing.T) {
 	if rec.Code != http.StatusConflict || s.cfg.FeedbackRepo != "LinTianzun/LinNasPro" {
 		t.Fatalf("clearing fixed repo = %d repo=%q, want 409", rec.Code, s.cfg.FeedbackRepo)
 	}
+	// Token 一旦生效同样固定:页面不能清除或替换。
 	rec = post(`{"clearFeedbackToken":true}`)
-	if rec.Code != 200 || s.cfg.FeedbackToken != "" {
-		t.Fatalf("clear token failed: code=%d token=%q", rec.Code, s.cfg.FeedbackToken)
+	if rec.Code != http.StatusConflict || s.cfg.FeedbackToken != "ghp_very_secret" {
+		t.Fatalf("clearing fixed token = %d tokenSet=%v, want 409 and unchanged", rec.Code, s.cfg.FeedbackToken != "")
+	}
+	rec = post(`{"feedbackToken":"ghp_another"}`)
+	if rec.Code != http.StatusConflict || s.cfg.FeedbackToken != "ghp_very_secret" {
+		t.Fatalf("replacing fixed token = %d tokenSet=%v, want 409 and unchanged", rec.Code, s.cfg.FeedbackToken != "")
+	}
+}
+
+func TestFeedbackBuiltinConfigAndLock(t *testing.T) {
+	t.Setenv(feedbackRepoEnv, "")
+	t.Setenv(feedbackTokenEnv, "")
+	oldRepo, oldHex := feedbackBuiltinRepo, feedbackBuiltinSecretHex
+	defer func() {
+		feedbackBuiltinRepo, feedbackBuiltinSecretHex = oldRepo, oldHex
+	}()
+	const builtinToken = "github_pat_builtin_secret_token"
+	feedbackBuiltinRepo = "builtin-owner/builtin-repo"
+	raw := []byte(builtinToken)
+	for i := range raw {
+		raw[i] ^= feedbackBuiltinMask[i%len(feedbackBuiltinMask)]
+	}
+	feedbackBuiltinSecretHex = hex.EncodeToString(raw)
+
+	s, _ := newFeedbackTestServer(t, "", "")
+	repo, token, source := s.feedbackEndpointConfig()
+	if repo != "builtin-owner/builtin-repo" || token != builtinToken || source != "builtin" {
+		t.Fatalf("builtin config = repo:%q tokenMatch:%v source:%q", repo, token == builtinToken, source)
+	}
+
+	// 状态接口:已就绪、来源 builtin,且绝不回显 Token。
+	rec := httptest.NewRecorder()
+	s.handleFeedbackStatus(rec, httptest.NewRequest(http.MethodGet, "/api/feedback/status", nil))
+	if rec.Code != 200 || strings.Contains(rec.Body.String(), builtinToken) {
+		t.Fatalf("feedback status = %d leaked:%v", rec.Code, strings.Contains(rec.Body.String(), builtinToken))
+	}
+	var st map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &st)
+	if st["configured"] != true || st["repo"] != "builtin-owner/builtin-repo" || st["tokenSource"] != "builtin" {
+		t.Fatalf("feedback status payload = %v", st)
+	}
+
+	// 设置接口:内置仓库与 Token 都不允许通过页面改写或清除。
+	post := func(body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/api/settings", strings.NewReader(body))
+		rr := httptest.NewRecorder()
+		s.handleSettingsUpdate(rr, r)
+		return rr
+	}
+	for _, body := range []string{
+		`{"feedbackRepo":"other/repo"}`,
+		`{"feedbackRepo":""}`,
+		`{"feedbackToken":"other_token"}`,
+		`{"clearFeedbackToken":true}`,
+	} {
+		rr := post(body)
+		if rr.Code != http.StatusConflict {
+			t.Fatalf("modifying builtin feedback via %s = %d %s, want 409", body, rr.Code, rr.Body.String())
+		}
+	}
+	if s.cfg.FeedbackRepo != "" || s.cfg.FeedbackToken != "" {
+		t.Fatalf("builtin guard mutated config: repo=%q tokenSet=%v", s.cfg.FeedbackRepo, s.cfg.FeedbackToken != "")
+	}
+
+	// 环境变量仍然优先于内置配置。
+	t.Setenv(feedbackTokenEnv, "env-overrides-builtin")
+	_, token, source = s.feedbackEndpointConfig()
+	if token != "env-overrides-builtin" || source != "env" {
+		t.Fatalf("env override builtin = tokenMatch:%v source=%q", token == "env-overrides-builtin", source)
 	}
 }

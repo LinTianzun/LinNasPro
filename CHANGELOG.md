@@ -1,3 +1,11 @@
+## 服务端 2.0.72 / Web 2.5.131 / Android 2.4.153 vc364（2026-12-24）
+
+用户反馈开箱即用 + README 增补 Android 截图：
+- **发布包内置反馈通道**：`scripts/release.ps1` 构建服务端 exe 时自动读取本机运行期 `config.json`（或 `LINNAS_FEEDBACK_BUILD_CONFIG` / `LINNAS_FEEDBACK_REPO`+`LINNAS_FEEDBACK_TOKEN`），经 `-ldflags -X` 注入 `main.feedbackBuiltinRepo` 与 XOR+hex 混淆的 `main.feedbackBuiltinSecretHex`；源码与普通构建保持为空，运行期生效优先级为环境变量 > config.json > 发布包内置，用户安装发布包后登录即可直接反馈，无需配置。脚本与日志不打印 Token。
+- **仓库与 Token 双重锁定**：`feedbackEndpointConfigLocked` 增加 `builtin` 来源；`handleSettingsUpdate` 在仓库或 Token 已生效时拒绝改写/清空（409）。Web「系统设置 → 反馈与建议」简化为只读展示当前仓库与通道状态，移除 Token 输入框、清除按钮与保存配置按钮；Android 反馈页就绪提示卡新增当前「反馈仓库」展示，未就绪文案同步调整（中英文）。
+- **README 焕新**：新增 Android 客户端截图分区（首页深/浅主题、文件、十套主题、小说书架、播放器、传输中心，均由 Roborazzi 以虚构演示数据渲染），补充用户反馈功能说明、Top 徽章与快速开始提示。
+- **验证**：Go `go vet` + 全量测试通过（新增发布包内置配置、来源优先级、Token 不回显与锁定 409 回归用例）；Web ESLint 0 错误、Vitest 139 文件 / 1081 项、`build:embed` 通过、Playwright `feedback.spec.ts` 3 项通过；Android 全量单测与 lint 通过；服务端 2.0.72（含内置反馈配置）与 Android 2.4.153 APK 已产出。
+
 ## 服务端 2.0.71 / Web 2.5.130 / Android 2.4.152 vc363（2026-12-24）
 
 用户反馈细节修复（固定仓库 + 修复提交按钮不可点）：

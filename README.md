@@ -13,6 +13,7 @@
   <img src="https://img.shields.io/badge/Web-Vue%203%20·%20Vite%20·%20TypeScript-42b883?style=flat-square" alt="Web" />
   <img src="https://img.shields.io/badge/Android-Kotlin%20·%20Media3%20·%20Compose-3ddc84?style=flat-square" alt="Android" />
   <img src="https://img.shields.io/badge/数据-只存在你自己的硬盘-0ea5e9?style=flat-square" alt="本地数据" />
+  <img src="https://img.shields.io/badge/反馈-GitHub%20Issues-181717?style=flat-square" alt="用户反馈" />
 </p>
 
 <p align="center">
@@ -59,10 +60,13 @@ LinNasPro 是一套**局域网内的本地云盘 / NAS**：找一台常开的 Wi
 | 不怕误删 / 误操作 | 回收站按天自动清理；破坏性操作需人工确认；操作日志可检索、可导出 CSV |
 | 人和设备之间传点东西 | 对话空间：文字、图片、音视频附件、引用回复、搜索、SSE 实时推送 |
 | 换一台设备接着来 | 播放进度、阅读进度、书签、书单跨设备同步 |
+| 有问题想反馈 | Web 顶栏 / Android「我的 → 反馈与建议」登录即可提交，自动创建 GitHub Issue 并可在 GitHub 跟进 |
 
 ## 界面速览
 
 > 以下截图来自一个**隔离运行的演示实例**：全部文件、书名、歌曲名、照片与活动记录均为脚本生成的**虚构数据**，不包含任何真实用户数据。
+
+### 🖥️ Web 管理端
 
 <p align="center">
   <img src="docs/screenshots/readme/overview.png" alt="总览仪表盘" width="100%" />
@@ -109,6 +113,25 @@ LinNasPro 是一套**局域网内的本地云盘 / NAS**：找一台常开的 Wi
   </tr>
 </table>
 
+### 📱 Android 客户端
+
+> Android 端截图由 Roborazzi 在 Pixel 5 视口与虚构演示数据下渲染，覆盖深色 / 浅色主题、文件、小说书架、播放器、传输与主题设置。
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/screenshots/readme/android-home.png" alt="Android 首页" /><br /><sub><b>首页总览</b> · 存储仪表盘、快捷入口、传输与续播</sub></td>
+    <td width="25%"><img src="docs/screenshots/readme/android-home-light.png" alt="Android 浅色主题" /><br /><sub><b>浅色主题</b> · 与深色同结构的云白 / 青瓷视觉</sub></td>
+    <td width="25%"><img src="docs/screenshots/readme/android-files.png" alt="Android 文件列表" /><br /><sub><b>文件浏览</b> · 面包屑、类型筛选、排序与多选</sub></td>
+    <td width="25%"><img src="docs/screenshots/readme/android-themes.png" alt="Android 十套主题" /><br /><sub><b>十套主题</b> · 深色 5 + 浅色 5，跟随系统或手动切换</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/readme/android-novel-shelf.png" alt="Android 小说书架" /><br /><sub><b>小说书架</b> · 搜索、筛选、书单与续读进度卡片</sub></td>
+    <td><img src="docs/screenshots/readme/android-player.png" alt="Android 播放器" /><br /><sub><b>视频播放</b> · 进度、字幕、倍速、选集与更多面板</sub></td>
+    <td><img src="docs/screenshots/readme/android-transfer.png" alt="Android 传输中心" /><br /><sub><b>传输中心</b> · 上传、下载、离线缓存与相册备份</sub></td>
+    <td valign="middle"><sub><b>与 Web 同源的能力</b><br />扫码配对与局域网发现、Range 流式播放、断点续传、隐私保险箱、对话空间、跨设备进度同步与用户反馈。</sub></td>
+  </tr>
+</table>
+
 ## 功能地图
 
 ### 文件与传输
@@ -145,6 +168,12 @@ LinNasPro 是一套**局域网内的本地云盘 / NAS**：找一台常开的 Wi
 - **分享**：可设密码、有效期与访问次数；二维码按分享 ID 生成，链接不写入访问日志；品牌头与封面可编辑，带每日访问统计与批量撤销。
 - **设备与审计**：设备改名 / 禁用 / 踢下线，操作日志筛选、搜索、排序与 CSV 导出；日志按大小轮转，敏感值不落盘。
 - **自动异地备份**：按间隔把应用状态打包为可选 AES-256-GCM 加密归档，写到本机 / 外置盘 / SMB，保留轮换与失败告警；支持恢复演练与离线恢复。
+
+### 用户反馈
+
+- **双端直达 GitHub Issues**：Web 顶栏 / 用户菜单与 Android「我的 → 反馈与建议」都可以提交 Bug、功能建议、体验问题或其他反馈；服务端代理调用 GitHub REST API 创建 Issue，客户端与浏览器始终拿不到 Token。
+- **开箱即用**：发布版服务端内置反馈仓库与最小权限凭据（构建时由本机配置注入，不写入源码、不随接口回显、不落日志），安装后登录即可直接提交，无需任何配置；自建构建可用 `LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` 环境变量或 `config.json` 覆盖。
+- **固定只读**：Web「系统设置 → 反馈与建议」只读展示反馈仓库与通道状态，不再提供 Token 输入框、清除按钮或保存配置按钮；仓库与 Token 一旦生效即锁定，服务端拒绝通过接口改写。Android 反馈页同样展示当前反馈仓库与「查看已有反馈」入口。
 
 ### 连接与生活化能力
 
@@ -202,7 +231,7 @@ flowchart LR
 - Windows 服务端：`linNasPro-server-<版本>-windows-amd64.exe`（另附 `.sha256`）
 - Android 客户端：`linNasPro-<版本>-release.apk`（另有 `android-version.json` 供 App 内检查更新）
 
-双击服务端 exe（或运行 `server/启动LinNasPro.bat`），浏览器会自动打开管理端；默认端口 **52780**。首次登录用 `admin / admin`，按向导立即修改密码并选择要共享的文件夹。服务端日志写入数据目录的 `linnas.log`（10 MB 轮转，保留 3 个备份）。
+双击服务端 exe（或运行 `server/启动LinNasPro.bat`），浏览器会自动打开管理端；默认端口 **52780**。首次登录用 `admin / admin`，按向导立即修改密码并选择要共享的文件夹。服务端日志写入数据目录的 `linnas.log`（10 MB 轮转，保留 3 个备份）。发布包已内置用户反馈通道，登录后即可在 Web 顶栏或 Android「我的 → 反馈与建议」直接提交反馈，无需再配置 GitHub Token。
 
 > 运行期数据默认在 `server/linnaspro-data/`（含 `config.json`、`users.json`、`shares.json`、`audit.log`、`index.db`、`thumbs/` 等）；可用 `LINNASPRO_DATA` 覆盖。
 
@@ -271,13 +300,14 @@ LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `us
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | **2.0.71** | `server/config.go` 的 `const Version` |
-| Android 客户端 | **2.4.152**（`versionCode` 363） | `android/app/build.gradle.kts` |
-| Web 管理端 | **2.5.130** | `web/package.json` 的 `version` |
+| Windows 服务端 | **2.0.72** | `server/config.go` 的 `const Version` |
+| Android 客户端 | **2.4.153**（`versionCode` 364） | `android/app/build.gradle.kts` |
+| Web 管理端 | **2.5.131** | `web/package.json` 的 `version` |
 
-三个组件独立演进，版本号互不推算。最近一轮（2.0.71 / 2.5.130 / 2.4.152）的主要变化：
+三个组件独立演进，版本号互不推算。最近一轮（2.0.72 / 2.5.131 / 2.4.153）的主要变化：
 
-- **用户反馈**：Web 顶栏 / 用户菜单与 Android「我的 → 反馈与建议」双端入口；服务端代理 GitHub REST API 创建 Issue，Token 仅存服务端（`LINNAS_FEEDBACK_REPO` / `LINNAS_FEEDBACK_TOKEN` 环境变量优先）；管理员在 Web「系统设置 → 反馈与建议」配置仓库与 Token，普通用户（含 viewer）提交后可直接在 GitHub 查看 Issue 与进度。本轮修正：反馈仓库一旦配置即固定（设置页输入框置灰锁死、服务端拒绝改写）；通道就绪后提交按钮不再因字数暂时不足而无法点击，改为点击后校验并给出明确提示（Web 与 Android 对齐）。
+- **用户反馈开箱即用**：发布包服务端在构建时内置反馈仓库与最小权限 Token（由本机运行期配置注入 `-ldflags`，不写入源码、不随接口回显、不落日志），安装后所有登录用户直接提交，无需任何配置；Web 与 Android 反馈页只展示当前仓库与「查看 Issues / 已有反馈」入口；「系统设置 → 反馈与建议」不再提供 Token 输入框、清除按钮与保存配置按钮，仅只读展示仓库与通道状态；仓库与 Token 一旦生效由服务端锁定（接口改写返回 409）。
+- **README 焕新**：新增 Android 客户端截图分区，Web / Android 双端界面速览与用户反馈说明一并补齐。
 - **文档与小说**：Web 完整书单管理、导入导出；服务端 EPUB 内嵌图片展示；Android 书单导出与阅读器细节对齐。
 - **小说阅读体验**：Web 与 Android 目录搜索、正序 / 倒序切换；外观四选项能力扩展；听书语速预设、定时关闭与自动跟随。
 - **视频与播放器**：Web 视频播放界面布局、控制条与操作手感精修；Android 播放器保持独立视觉。
