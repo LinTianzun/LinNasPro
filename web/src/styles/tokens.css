@@ -35,6 +35,15 @@
   --sp-8: 32px;
   --sp-10: 40px;
 
+/* ---- 移动端命中区:小按钮(ghost/sm)在触屏上也要 ≥40px,避免"桌面 36 在手机上偏小"(审核 §三.6)。
+      用视口断点而非 data-ui-size,因为这是触控需求,与用户偏好的大小档无关。 ---- */
+@media (max-width: 900px) {
+  :root {
+    --btn-h-sm: 40px;
+    --icon-hit-sm: 36px;
+  }
+}
+
   /* ---- 圆角(DESIGN.md 1.4) ---- */
   --radius-xs: 4px;
   --radius-sm: 8px;
@@ -173,15 +182,6 @@
   --sp-8: 38px;
 }
 
-/* ---- 移动端命中区:小按钮(ghost/sm)在触屏上也要 ≥40px,避免"桌面 36 在手机上偏小"(审核 §三.6)。
-      用视口断点而非 data-ui-size,因为这是触控需求,与用户偏好的大小档无关。 ---- */
-@media (max-width: 900px) {
-  :root {
-    --btn-h-sm: 40px;
-    --icon-hit-sm: 36px;
-  }
-}
-
 /* ---- 主题 2:墨绿(深色) ---- */
 [data-theme='green'] {
   --l-ink: #06100C;
@@ -242,7 +242,7 @@
   --l-outline: #C6D9D1;
   --l-text: #0E1A16;
   --l-text-dim: #4C615A;
-  --l-primary: #2E7D6B;
+  --l-primary: #286C5C;
   --l-on-primary: #FFFFFF;
   --l-danger: #C62828;
   --l-success: #1B7D5A;
@@ -250,14 +250,14 @@
   --sh-1: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.03);
   --sh-2: 0 4px 12px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.05);
   --sh-3: 0 12px 32px rgba(0,0,0,.14);
-  --sh-ring-primary: 0 0 0 3px rgb(46 125 107 / 14%);
-  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(46 125 107 / 25%);
+  --sh-ring-primary: 0 0 0 3px rgb(40 108 92 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(40 108 92 / 25%);
   --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
   --sh-ring-success: 0 0 0 3px rgb(27 125 90 / 22%);
-  --sh-glow-soft: 0 4px 14px rgb(46 125 107 / 16%);
-  --sh-glow-mid: 0 8px 20px rgb(46 125 107 / 30%);
-  --sh-glow-strong: 0 10px 26px rgb(46 125 107 / 42%);
-  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(46 125 107 / 55%);
+  --sh-glow-soft: 0 4px 14px rgb(40 108 92 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(40 108 92 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(40 108 92 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(40 108 92 / 55%);
   color-scheme: light;
 }
 
@@ -375,7 +375,7 @@
   --l-outline: #D8D5EC;
   --l-text: #1A1626;
   --l-text-dim: #605C74;
-  --l-primary: #6C5CE7;
+  --l-primary: #6050E2;
   --l-on-primary: #FFFFFF;
   --l-danger: #C62828;
   --l-success: #1B7D5A;
@@ -383,14 +383,14 @@
   --sh-1: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.03);
   --sh-2: 0 4px 12px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.05);
   --sh-3: 0 12px 32px rgba(0,0,0,.14);
-  --sh-ring-primary: 0 0 0 3px rgb(108 92 231 / 14%);
-  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(108 92 231 / 25%);
+  --sh-ring-primary: 0 0 0 3px rgb(96 80 226 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(96 80 226 / 25%);
   --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
   --sh-ring-success: 0 0 0 3px rgb(27 125 90 / 22%);
-  --sh-glow-soft: 0 4px 14px rgb(108 92 231 / 16%);
-  --sh-glow-mid: 0 8px 20px rgb(108 92 231 / 30%);
-  --sh-glow-strong: 0 10px 26px rgb(108 92 231 / 42%);
-  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(108 92 231 / 55%);
+  --sh-glow-soft: 0 4px 14px rgb(96 80 226 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(96 80 226 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(96 80 226 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(96 80 226 / 55%);
   color-scheme: light;
 }
 
@@ -402,7 +402,7 @@
   --l-outline: #E4C6CD;
   --l-text: #241519;
   --l-text-dim: #6E5A5F;
-  --l-primary: #C25E75;
+  --l-primary: #A93D55;
   --l-on-primary: #FFFFFF;
   --l-danger: #C62828;
   --l-success: #1B7D5A;
@@ -410,13 +410,13 @@
   --sh-1: 0 1px 2px rgba(0,0,0,.04), 0 4px 12px rgba(0,0,0,.03);
   --sh-2: 0 4px 12px rgba(0,0,0,.06), 0 12px 32px rgba(0,0,0,.05);
   --sh-3: 0 12px 32px rgba(0,0,0,.14);
-  --sh-ring-primary: 0 0 0 3px rgb(194 94 117 / 14%);
-  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(194 94 117 / 25%);
+  --sh-ring-primary: 0 0 0 3px rgb(169 61 85 / 14%);
+  --sh-ring-primary-strong: 0 0 0 2px var(--l-primary), 0 0 0 6px rgb(169 61 85 / 25%);
   --sh-ring-primary-inset: 0 0 0 2px var(--l-primary) inset, 0 1px 2px rgb(11 18 32 / 8%);
   --sh-ring-success: 0 0 0 3px rgb(27 125 90 / 22%);
-  --sh-glow-soft: 0 4px 14px rgb(194 94 117 / 16%);
-  --sh-glow-mid: 0 8px 20px rgb(194 94 117 / 30%);
-  --sh-glow-strong: 0 10px 26px rgb(194 94 117 / 42%);
-  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(194 94 117 / 55%);
+  --sh-glow-soft: 0 4px 14px rgb(169 61 85 / 16%);
+  --sh-glow-mid: 0 8px 20px rgb(169 61 85 / 30%);
+  --sh-glow-strong: 0 10px 26px rgb(169 61 85 / 42%);
+  --sh-glow-spot: 0 0 0 5px rgb(11 18 32 / 55%), 0 0 18px rgb(169 61 85 / 55%);
   color-scheme: light;
 }

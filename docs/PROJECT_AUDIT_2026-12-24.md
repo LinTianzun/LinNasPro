@@ -61,3 +61,28 @@
 9. ~~**书签与书单跨设备同步**~~ ✅（2.0.65 / 2.5.124 / 2.4.146）：服务端新增账号级 `GET/POST /api/doc/saved`（书签条目 `at` / 书单整单 `updatedAt` LWW + 删除墓碑 + 延迟落盘）；Web `docSavedSync` 与 Android `NovelSavedSync` 打开时合并、修改防抖回推、离线静默降级，跨端书签按 `pct` 定位；修复 Web 删空书签/书单后旧键复活与端上旧数据复活问题。
 10. ~~**Web e2e 门禁**~~ ✅（2.5.124）：`doc-saved-sync.spec.ts` 覆盖远端拉取 / 本机推送 / 书架同步；CI `web-build` 执行 Playwright（本地 Windows 用 Edge，CI 用 Chromium）；全量 Playwright 通过。顺带修复 e2e 暴露的真实问题：目录 / 合集 / 文档 GET 绕过 1.2 秒短期缓存、复制前强制刷新目标库容量、切类型播放保留历史条目避免 `popstate` 误关播放器。
 11. **Linux 截图基线**：⚠️ `snapshots-linux` 仍需在 Linux / CI 环境重录（Windows 无法生成 Linux 字体栅格基线）。
+## 5. P1 / P2 续作（2026-12-24，服务端 2.0.66 / Web 2.5.125 / Android 2.4.147 vc358）
+
+### 5.1 十套主题对比度审计（P1）✅
+- **问题**：浅色主题主色在部分底色上对比度不足 4.5:1 —— blush `#C25E75` 对白底约 4.08:1；mono `#2E7D6B`、lilac `#6C5CE7` 在 `surfaceHigh` / `ink` / 强调浅底上也不足。另有 `gen-tokens.mjs` 不识别手工追加在 `colors.xml` 末尾的 64 个 `novel_*` 颜色和 `tokens.css` 移动端命中区 `@media` 块（直接运行生成器会被清掉）。
+- **修复**：在唯一来源 `design/tokens.json` 保持色相略压暗三套主色：mono `#286C5C`、lilac `#6050E2`、blush `#A93D55`（light / warm 不变），重新生成 `colors.xml` / `LinNasComposeTheme.kt` / `tokens.css`，同步 Web `ui.ts`、`TopBar.vue` 与服务端 `share_page.go` 内联主题色；64 个 `novel_*` 颜色迁入 `androidComponentColors` 由生成器产出；`gen-tokens.mjs` 保留移动端命中区 `@media` 块。
+- **组件**：`NovelComponents.kt` 抽出 `novelColorsFor()` 与 `NovelDrawerPanel()`，`NovelEntryCard` TXT 徽章改实色 `accentSoft` + 30% accent 描边；`PlayerSheetRows.kt` `MoreStateCard` 选中副文案由 `primary` 改 `TextBody`。
+- **守卫与基线**：`ContrastTest` 新增五套浅色主题小说组件与播放器配对 ≥4.5（图标 ≥3.0）守卫；`LinNasComposeThemeTest` 更新三套主色期望；新增 `NovelThemeSnapshotTest`（5 主题 × 入口卡 / 书架 / 抽屉）与播放器浅色主题快照 8 张，共 23 张新基线，Windows 全量 71 张通过 `:app:verifyRoborazziDebug`；`snapshots-linux` 同名占位已同步（需 Linux / CI 重录实际基线）。
+
+### 5.2 Web 阅读器对齐 Android 能力（P2）✅
+- 新增 `web/src/features/media/docReadAssist.ts`：`buildSpeechSegments`（三模式朗读队列，小说模式先读章节标题再逐段）、`chunkSpeechText`（按标点切句 ≤180 字）、`DocSpeechPlayer`（顺序播报 / 暂停继续 / 停止 / 跳段 / 变速变声重播当前段 / 取消类错误静默跳过）、`createBrowserSpeechEngine`（`speechSynthesis` 适配，代次号拦截迟到回调）、`listSpeechVoices`、`nextAutoScrollTop` 与偏好归一化；配 `docReadAssist.test.ts` 14 例。
+- `DocReader.vue` 工具栏新增「听书 / 自动滚动」：听书浮条（状态 / 当前章节与段号 / 暂停继续 / 语速 0.8–1.5× / 中文音色 / 重读 / 关闭），当前段在竖屏、小说、分页模式同步高亮，自动展开未挂载页 / 章并居中滚动；自动滚动按 24 / 36 / 54 / 78 px/s 推进，手动滚轮、触摸、翻页键立即暂停，切模式 / 切文档 / 卸载自动停止，偏好走 `safeStorage`。
+- e2e：`doc-reader.spec.ts` 新增 mock `speechSynthesis` 的听书 + 自动滚动用例（高亮 / 暂停 / 继续 / 变速 / 关闭、自动滚动速度切换 / 推进 / 手动暂停）。
+
+### 5.3 超大文档分页优化（P2）✅
+- `docPaging.ts`：Worker 只计算 `DocPagedIndex`（`refs` 页引用 + `chapterParas`），不再返回每页正文与段落副本；主线程 `materializeDocPages` 生成页壳，`text` / `paras` 为惰性 getter，首次访问才从章节段落切片生成并缓存；超长段硬切用 `slice` 引用描述。千万字级文本跨线程克隆与常驻内存约省掉两份正文。
+- 真实页数上限：动态页长 1200–12000 字（`MIN_CHARS_PER_PAGE` / `HARD_MAX_CHARS_PER_PAGE`）、目标约 1200 页（`TARGET_PAGES`）、硬上限 2000 页（`MAX_PAGES`），超出后停止分页并标记 `truncated`，阅读器顶部显示明确提示（不静默截断）。
+- 大书首屏：滚动模式页数 > 80 时初始只挂 4 页；`docPaging.test.ts` 补页数上限 / 截断标记 / 惰性物化 / 段落共享用例。
+
+### 5.4 Android 平板与折叠屏适配（P2）✅
+- `NovelLogic.shelfColumns(widthDp)`：书架网格按宽度 3 / 4 / 5 / 6 列（720 / 900 / 1200dp 分档）；`NovelShelfScreen` 使用 `LocalConfiguration.screenWidthDp` 自适应列数。
+- `NovelLogic.autoDoublePage(isTablet, landscape, preferDouble)`：平板 / 折叠屏展开态（`smallestScreenWidthDp ≥ 600`）横屏时横排模式自动双页，手机保持用户设置；`NovelReaderScreen` 接入。
+- 宽屏限宽居中：单页正文（横排单页与竖排）最大 720dp，顶栏 / 悬浮进度条 / 底部 dock 限宽 720dp，`NovelDrawer` 底部抽屉面板最大 640dp；`NovelLogicTest` 补列数与自动双页用例。
+
+### 5.5 导入格式扩展评估（P2）✅（仅评估，不改协议）
+- 详见 `docs/DOC_FORMATS_EVALUATION_2026-12-24.md`：EPUB 当前只抽纯文本、内嵌图片被丢弃，图片展示需扩展章节 / 分页块模型并加分阶段方案；MOBI / AZW3 解析复杂度高且 DRM 不可绕过，建议不自研、保持明确提示并引导转 EPUB / TXT；书单 / 书签数据已在 `/api/doc/saved` 就绪，**优先做 JSON 导出 / 导入合并与 Markdown 导出**（无需服务端改动），个人笔记字段随后单独排期。

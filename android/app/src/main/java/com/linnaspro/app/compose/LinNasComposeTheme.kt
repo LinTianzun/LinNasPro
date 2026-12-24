@@ -55,7 +55,7 @@ object LinNasComposeTheme {
             ink = 0xFFE8F1ED.toInt(), surface = 0xFFFFFFFF.toInt(),
             surfaceHigh = 0xFFD9E8E1.toInt(), outline = 0xFFC6D9D1.toInt(),
             text = 0xFF0E1A16.toInt(), textDim = 0xFF4C615A.toInt(),
-            primary = 0xFF2E7D6B.toInt(), onPrimary = 0xFFFFFFFF.toInt(),
+            primary = 0xFF286C5C.toInt(), onPrimary = 0xFFFFFFFF.toInt(),
             danger = 0xFFC62828.toInt(), success = 0xFF1B7D5A.toInt(),
         ),
         LIGHT to LinNasColors.of(
@@ -90,14 +90,14 @@ object LinNasComposeTheme {
             ink = 0xFFF5F4FA.toInt(), surface = 0xFFFFFFFF.toInt(),
             surfaceHigh = 0xFFECEAF6.toInt(), outline = 0xFFD8D5EC.toInt(),
             text = 0xFF1A1626.toInt(), textDim = 0xFF605C74.toInt(),
-            primary = 0xFF6C5CE7.toInt(), onPrimary = 0xFFFFFFFF.toInt(),
+            primary = 0xFF6050E2.toInt(), onPrimary = 0xFFFFFFFF.toInt(),
             danger = 0xFFC62828.toInt(), success = 0xFF1B7D5A.toInt(),
         ),
         BLUSH to LinNasColors.of(
             ink = 0xFFFAF1F3.toInt(), surface = 0xFFFFFFFF.toInt(),
             surfaceHigh = 0xFFF5E2E7.toInt(), outline = 0xFFE4C6CD.toInt(),
             text = 0xFF241519.toInt(), textDim = 0xFF6E5A5F.toInt(),
-            primary = 0xFFC25E75.toInt(), onPrimary = 0xFFFFFFFF.toInt(),
+            primary = 0xFFA93D55.toInt(), onPrimary = 0xFFFFFFFF.toInt(),
             danger = 0xFFC62828.toInt(), success = 0xFF1B7D5A.toInt(),
         ),
     )

@@ -31,7 +31,22 @@ import {
   type DocBookmark,
   type DocListEntry,
 } from './docBookLists'
-import { buildDocPages, chaptersOf, type DocChapterLike, type DocPage, type DocPagedResult } from './docPaging'
+import { buildDocPages, chaptersOf, materializeDocPages, type DocChapterLike, type DocPage, type DocPagedIndex, type DocPagedResult } from './docPaging'
+import {
+  AUTO_SCROLL_SPEEDS,
+  DocSpeechPlayer,
+  READ_ASSIST_DEFAULTS,
+  TTS_RATES,
+  buildSpeechSegments,
+  createBrowserSpeechEngine,
+  listSpeechVoices,
+  locateSpeechStart,
+  nextAutoScrollTop,
+  normalizeReadAssistPrefs,
+  type DocSpeakSegment,
+  type ReadAssistPrefs,
+  type SpeechEngine,
+} from './docReadAssist'
 import {
   flushDocSavedSync,
   loadActiveBookLists,
@@ -77,6 +92,194 @@ const searchOpen = ref(false)
 const searchInput = ref('')
 const searchFocus = ref<HTMLInputElement | null>(null)
 const stageRef = ref<HTMLElement | null>(null)
+
+// 听书与自动滚动:设置存本机(safeStorage),朗读依赖浏览器 speechSynthesis,不支持的环境只提示不报错。
+const ASSIST_KEY = 'linnas.doc.readassist.v1'
+function loadAssistPrefs(): ReadAssistPrefs {
+  try { return normalizeReadAssistPrefs(JSON.parse(lsGet(ASSIST_KEY, '{}'))) } catch { return { ...READ_ASSIST_DEFAULTS } }
+}
+const assistPrefs = ref<ReadAssistPrefs>(loadAssistPrefs())
+function saveAssistPrefs() { lsSet(ASSIST_KEY, JSON.stringify(assistPrefs.value)) }
+const speechEngine: SpeechEngine | null = createBrowserSpeechEngine()
+const ttsSupported = !!speechEngine
+const ttsBarOpen = ref(false)
+const ttsPlaying = ref(false)
+const ttsDone = ref(false)
+const ttsSegments = shallowRef<DocSpeakSegment[]>([])
+const ttsIndex = ref(-1)
+const ttsActiveKey = ref('')
+const ttsVoices = ref<{ uri: string; label: string }[]>(listSpeechVoices())
+let ttsPlayer: DocSpeechPlayer | null = null
+let ttsErrorShown = false
+let voiceTimer: number | undefined
+const ttsStatusText = computed(() => {
+  if (!ttsSegments.value.length) return ''
+  if (ttsPlaying.value) return '正在朗读'
+  if (ttsDone.value) return '朗读完成'
+  if (ttsIndex.value >= 0) return '已暂停'
+  return '准备朗读'
+})
+const ttsCurrentLabel = computed(() => {
+  const seg = ttsSegments.value[Math.max(0, ttsIndex.value)]
+  if (!seg) return ''
+  return `${seg.chapterTitle || ''} · ${Math.max(1, ttsIndex.value + 1)}/${ttsSegments.value.length}`
+})
+
+function refreshVoices() { ttsVoices.value = listSpeechVoices() }
+function revealSpeechSegment(seg: DocSpeakSegment) {
+  if (!seg) return
+  if (mode.value === 'novel') {
+    if (seg.chapterIndex + 1 > novelLimit.value) {
+      novelLimit.value = Math.min(rawChapters.value.length, seg.chapterIndex + 4)
+    }
+    const pg = seg.page || pages.value.find((p) => p.chapterIndex >= seg.chapterIndex)?.page || 1
+    if (pg !== pageNo.value) page.value = pg
+  } else {
+    const p = Math.max(1, seg.page)
+    if (p > visibleCount.value) visibleCount.value = Math.min(pages.value.length, p + 2)
+    if (p !== pageNo.value) page.value = p
+  }
+  if (mode.value === 'paged') return
+  void nextTick(() => {
+    const host = stageRef.value
+    if (!host) return
+    const node = host.querySelector<HTMLElement>(`[data-tts-key="${seg.key}"]`)
+    node?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  })
+}
+function ensureTtsPlayer(): DocSpeechPlayer | null {
+  if (!speechEngine) return null
+  const segs = buildSpeechSegments({ mode: mode.value, pages: pages.value, chapters: rawChapters.value, chapterParas: chapterParas.value })
+  if (!segs.length) { toast('没有可朗读的正文', 'info'); return null }
+  ttsSegments.value = segs
+  ttsPlayer?.stop()
+  ttsErrorShown = false
+  ttsPlayer = new DocSpeechPlayer(
+    speechEngine,
+    segs,
+    { rate: assistPrefs.value.ttsRate, voiceURI: assistPrefs.value.ttsVoice || undefined },
+    {
+      onSegment: (i, seg) => {
+        ttsIndex.value = i
+        ttsActiveKey.value = seg.key
+        ttsDone.value = false
+        revealSpeechSegment(seg)
+      },
+      onPlaying: (playing) => {
+        ttsPlaying.value = playing
+        if (playing) stopAutoScroll()
+      },
+      onFinish: () => {
+        ttsPlaying.value = false
+        ttsDone.value = true
+        ttsActiveKey.value = ''
+      },
+      onError: (reason) => {
+        if (ttsErrorShown) return
+        ttsErrorShown = true
+        toast(`朗读引擎出错（${reason}），已自动跳过该段`, 'info')
+      },
+    },
+  )
+  return ttsPlayer
+}
+function startTtsFromCurrent() {
+  const p = ensureTtsPlayer()
+  if (!p) return
+  ttsBarOpen.value = true
+  ttsDone.value = false
+  const start = locateSpeechStart(ttsSegments.value, mode.value, pageNo.value, Math.max(0, currentChapterIndex.value))
+  p.start(start)
+}
+function toggleTts() {
+  if (!ttsSupported) { toast('当前浏览器不支持语音朗读，请使用最新版 Chrome / Edge / Safari', 'info'); return }
+  if (!ttsPlayer || (!ttsPlayer.isActive && !ttsPlayer.isPaused)) {
+    if (ttsPlayer && ttsPlayer.isActive) return
+    startTtsFromCurrent()
+    return
+  }
+  ttsBarOpen.value = true
+  if (ttsPlayer.isPlaying) ttsPlayer.pause()
+  else if (ttsPlayer.isPaused) ttsPlayer.resume()
+  else startTtsFromCurrent()
+}
+function restartTts() {
+  if (!ttsSupported) { toast('当前浏览器不支持语音朗读，请使用最新版 Chrome / Edge / Safari', 'info'); return }
+  ttsPlayer?.stop()
+  ttsPlayer = null
+  ttsActiveKey.value = ''
+  ttsIndex.value = -1
+  startTtsFromCurrent()
+}
+function stopTts() {
+  ttsPlayer?.stop()
+  ttsPlayer = null
+  ttsPlaying.value = false
+  ttsDone.value = false
+  ttsActiveKey.value = ''
+  ttsIndex.value = -1
+  ttsBarOpen.value = false
+}
+function cycleTtsRate() {
+  const i = TTS_RATES.indexOf(assistPrefs.value.ttsRate as (typeof TTS_RATES)[number])
+  assistPrefs.value.ttsRate = TTS_RATES[(i + 1) % TTS_RATES.length]
+  saveAssistPrefs()
+  ttsPlayer?.setRate(assistPrefs.value.ttsRate)
+}
+function onVoiceSelect(e: Event) {
+  const v = (e.target as HTMLSelectElement).value || ''
+  assistPrefs.value.ttsVoice = v
+  saveAssistPrefs()
+  ttsPlayer?.setVoice(v)
+}
+
+// 自动滚动:按像素/秒推进滚动容器;手动滚轮 / 触摸 / 翻页键立即暂停,不抢用户的滚动控制。
+const autoScrollOn = ref(false)
+let autoScrollRaf = 0
+let autoScrollLast = 0
+let autoScrollPos = 0
+function autoScrollTick(ts: number) {
+  if (!autoScrollOn.value) return
+  const el = stageRef.value
+  if (!el || mode.value === 'paged') { stopAutoScroll(); return }
+  if (!autoScrollLast) { autoScrollLast = ts; autoScrollPos = el.scrollTop }
+  const dt = ts - autoScrollLast
+  autoScrollLast = ts
+  const max = Math.max(0, el.scrollHeight - el.clientHeight)
+  // 累加浮点位置再写入:部分浏览器 scrollTop 读回会取整,直接基于读回值每帧都加不满 1px 会原地不动。
+  const next = nextAutoScrollTop(autoScrollPos, max, assistPrefs.value.autoScrollSpeed, dt)
+  autoScrollPos = next
+  if (max > 0 && next >= max - 0.5) {
+    el.scrollTop = max
+    stopAutoScroll()
+    toast('已自动滚动到末尾', 'info')
+    return
+  }
+  el.scrollTop = next
+  autoScrollRaf = requestAnimationFrame(autoScrollTick)
+}
+function startAutoScroll() {
+  if (mode.value === 'paged') { toast('分页模式下不支持自动滚动，请切换到竖屏滚动或小说模式', 'info'); return }
+  if (!pages.value.length) return
+  stopTts()
+  if (autoScrollRaf) { cancelAnimationFrame(autoScrollRaf); autoScrollRaf = 0 }
+  autoScrollOn.value = true
+  autoScrollLast = 0
+  autoScrollPos = stageRef.value?.scrollTop ?? 0
+  autoScrollRaf = requestAnimationFrame(autoScrollTick)
+}
+function stopAutoScroll() {
+  autoScrollOn.value = false
+  if (autoScrollRaf) { cancelAnimationFrame(autoScrollRaf); autoScrollRaf = 0 }
+  autoScrollLast = 0
+}
+function toggleAutoScroll() { if (autoScrollOn.value) stopAutoScroll(); else startAutoScroll() }
+function cycleAutoScrollSpeed() {
+  const i = AUTO_SCROLL_SPEEDS.indexOf(assistPrefs.value.autoScrollSpeed as (typeof AUTO_SCROLL_SPEEDS)[number])
+  assistPrefs.value.autoScrollSpeed = AUTO_SCROLL_SPEEDS[(i + 1) % AUTO_SCROLL_SPEEDS.length]
+  saveAssistPrefs()
+}
+function onManualScrollIntent() { if (autoScrollOn.value) stopAutoScroll() }
 
 type BookmarkEntry = DocBookmark
 type ProgressEntry = {
@@ -369,6 +572,8 @@ async function loadDoc() {
   pages.value = []
   chapterParas.value = []
   cancelPagingJobs()
+  stopTts()
+  stopAutoScroll()
   error.value = ''
   page.value = 1
   visibleCount.value = 8
@@ -398,6 +603,9 @@ async function loadDoc() {
     doc.value = res
     pages.value = built.pages
     chapterParas.value = built.chapterParas
+    pagesTruncated.value = !!built.truncated
+    // 超大书单页字数更多,滚动模式首屏少挂几页,避免一次铺开几万字 DOM。
+    visibleCount.value = built.pages.length > 80 ? 4 : 8
     if (!modeTouched.value) mode.value = res.format?.toLowerCase() === 'epub' ? 'novel' : 'scroll'
     await nextTick()
     // 恢复上次阅读位置(进度 / 书签 / 书单里较新的有效页码);从书签列表跳转时优先落到书签页。
@@ -436,6 +644,8 @@ const isDialog = (s: string) => /^[“「『"]/.test(s)
 // 分页与按章段落索引由 Worker 计算后一次性写入(见 loadDoc);这里保留响应式容器。
 const pages = shallowRef<DocPage[]>([])
 const chapterParas = shallowRef<string[][]>([])
+// 超过分页页数上限时为 true(超大书只加载前若干页,界面明确提示,不静默截断)。
+const pagesTruncated = ref(false)
 
 // Worker 生命周期:切换文档 / 卸载时终止旧任务;浏览器不支持 Worker 或执行失败时回退同步分页。
 let pagingWorker: Worker | null = null
@@ -455,12 +665,13 @@ function getPagingWorker(): Worker | null {
   if (typeof Worker === 'undefined') return null
   if (!pagingWorker) {
     const w = new Worker(new URL('./docPaging.worker.ts', import.meta.url), { type: 'module' })
-    w.onmessage = (ev: MessageEvent<{ id: number; pages: DocPage[]; chapterParas: string[][]; error?: string }>) => {
+    w.onmessage = (ev: MessageEvent<{ id: number; index?: DocPagedIndex; error?: string }>) => {
       const job = pagingJobs.get(ev.data.id)
       if (!job) return
       pagingJobs.delete(ev.data.id)
-      if (ev.data.error) job.reject(new Error(ev.data.error))
-      else job.resolve({ pages: ev.data.pages, chapterParas: ev.data.chapterParas })
+      if (ev.data.error || !ev.data.index) job.reject(new Error(ev.data.error || 'empty index'))
+      // 页对象只持有引用,正文在渲染 / 搜索访问时才生成;这里物化 2000 个页壳成本可忽略。
+      else job.resolve(materializeDocPages(ev.data.index))
     }
     w.onerror = () => {
       for (const job of pagingJobs.values()) job.reject(new Error('worker error'))
@@ -674,6 +885,8 @@ watch(
 )
 
 function setMode(m: DocMode) {
+  stopTts()
+  if (m === 'paged') stopAutoScroll()
   modeTouched.value = true
   mode.value = m
   const cur = pageNo.value
@@ -814,8 +1027,8 @@ function onKey(e: KeyboardEvent) {
   // 搜索框打开时让输入框独占键盘;目录展开不影响翻页(否则宽屏默认开目录后快捷键全失效)。
   if (searchOpen.value) return
   if (mode.value === 'paged') {
-    if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey && !onControl)) { e.preventDefault(); stepPage(1) }
-    if (e.key === 'ArrowLeft' || e.key === 'PageUp' || (e.key === ' ' && e.shiftKey && !onControl)) { e.preventDefault(); stepPage(-1) }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey && !onControl)) { e.preventDefault(); stopAutoScroll(); stepPage(1) }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp' || (e.key === ' ' && e.shiftKey && !onControl)) { e.preventDefault(); stopAutoScroll(); stepPage(-1) }
     return
   }
   // 滚动 / 小说模式:空格 / PageDown / PageUp / Home / End 按视口翻动,不依赖系统默认焦点滚动。
@@ -823,18 +1036,28 @@ function onKey(e: KeyboardEvent) {
   if (!el) return
   const down = e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey && !onControl)
   const up = e.key === 'PageUp' || (e.key === ' ' && e.shiftKey && !onControl)
-  if (down) { e.preventDefault(); el.scrollBy({ top: el.clientHeight * 0.86 }) }
-  else if (up) { e.preventDefault(); el.scrollBy({ top: -el.clientHeight * 0.86 }) }
-  else if (e.key === 'Home') { e.preventDefault(); el.scrollTo({ top: 0 }) }
-  else if (e.key === 'End') { e.preventDefault(); el.scrollTo({ top: el.scrollHeight }) }
+  if (down) { e.preventDefault(); stopAutoScroll(); el.scrollBy({ top: el.clientHeight * 0.86 }) }
+  else if (up) { e.preventDefault(); stopAutoScroll(); el.scrollBy({ top: -el.clientHeight * 0.86 }) }
+  else if (e.key === 'Home') { e.preventDefault(); stopAutoScroll(); el.scrollTo({ top: 0 }) }
+  else if (e.key === 'End') { e.preventDefault(); stopAutoScroll(); el.scrollTo({ top: el.scrollHeight }) }
 }
 
 onMounted(() => {
   offSavedChanged = onSavedChanged(reloadSaved)
   void loadDoc()
   window.addEventListener('keydown', onKey)
+  const synth = (window as Window & { speechSynthesis?: SpeechSynthesis }).speechSynthesis
+  synth?.addEventListener?.('voiceschanged', refreshVoices)
+  refreshVoices()
+  // 部分浏览器首次 getVoices() 为空且不触发 voiceschanged，稍后再取一次。
+  voiceTimer = window.setTimeout(refreshVoices, 600)
 })
 onBeforeUnmount(() => {
+  stopTts()
+  stopAutoScroll()
+  if (voiceTimer) { clearTimeout(voiceTimer); voiceTimer = undefined }
+  const synth = (window as Window & { speechSynthesis?: SpeechSynthesis }).speechSynthesis
+  synth?.removeEventListener?.('voiceschanged', refreshVoices)
   cancelPagingJobs()
   offSavedChanged?.()
   offSavedChanged = undefined
@@ -925,6 +1148,33 @@ onBeforeUnmount(() => {
             <LnBtn size="sm" variant="ghost" icon="search" @click="openSearch">搜索</LnBtn>
             <LnBtn size="sm" :variant="catalogOpen ? 'primary' : 'ghost'" icon="list" @click="catalogOpen = !catalogOpen">目录</LnBtn>
           </div>
+          <div class="dr__group dr__assist">
+            <LnBtn
+              size="sm"
+              :variant="ttsBarOpen ? 'primary' : 'ghost'"
+              icon="volume"
+              data-testid="doc-tts-btn"
+              :title="ttsSupported ? '听书：用浏览器语音朗读正文' : '当前浏览器不支持语音朗读'"
+              @click="toggleTts"
+            >{{ ttsPlaying ? '暂停朗读' : '听书' }}</LnBtn>
+            <LnBtn
+              size="sm"
+              :variant="autoScrollOn ? 'primary' : 'ghost'"
+              icon="arrow-down"
+              data-testid="doc-autoscroll-btn"
+              :disabled="mode === 'paged'"
+              :title="mode === 'paged' ? '分页模式不支持自动滚动' : autoScrollOn ? '暂停自动滚动（手动滚动也会暂停）' : '自动滚动阅读'"
+              @click="toggleAutoScroll"
+            >{{ autoScrollOn ? '暂停滚动' : '自动滚动' }}</LnBtn>
+            <LnBtn
+              v-if="autoScrollOn"
+              size="sm"
+              variant="ghost"
+              data-testid="doc-autoscroll-speed"
+              title="切换自动滚动速度"
+              @click="cycleAutoScrollSpeed"
+            >{{ assistPrefs.autoScrollSpeed }} px/s</LnBtn>
+          </div>
           <div v-if="mode === 'paged'" class="dr__group dr__pagenav">
             <LnBtn size="sm" variant="ghost" icon="chevron-left" :disabled="pageNo <= 1" @click="stepPage(-1)">上一页</LnBtn>
             <span class="dr__pct">{{ pageNo }} / {{ totalPages }}</span>
@@ -937,6 +1187,40 @@ onBeforeUnmount(() => {
           正在高亮「{{ keyword }}」· 共 {{ matchCount }} 处
           <LnBtn size="sm" variant="ghost" @click="keyword = ''; searchInput = ''">清除</LnBtn>
         </div>
+        <div v-if="pagesTruncated" class="dr__truncated" data-testid="doc-truncated" role="status">
+          <LnIcon name="info" :size="14" />
+          <span>本书篇幅超过分页上限，仅加载前 {{ totalPages }} 页（约 {{ doc?.words || 0 }} 字），后续正文未分页；可在本地打开查看完整原文。</span>
+        </div>
+
+        <div v-if="ttsBarOpen" class="dr__tts" data-testid="doc-tts-bar" role="region" aria-label="听书控制">
+          <div class="dr__tts-info">
+            <b>{{ ttsStatusText }}</b>
+            <small :title="ttsCurrentLabel">{{ ttsCurrentLabel }}</small>
+          </div>
+          <div class="dr__group">
+            <LnBtn
+              size="sm"
+              variant="tonal"
+              :icon="ttsPlaying ? 'pause' : 'play'"
+              data-testid="doc-tts-play"
+              @click="toggleTts"
+            >{{ ttsPlaying ? '暂停' : ttsDone ? '重新朗读' : '继续' }}</LnBtn>
+            <LnBtn size="sm" variant="ghost" data-testid="doc-tts-rate" title="切换朗读语速" @click="cycleTtsRate">语速 {{ assistPrefs.ttsRate }}×</LnBtn>
+            <select
+              v-if="ttsVoices.length"
+              class="dr__tts-voice"
+              :value="assistPrefs.ttsVoice"
+              aria-label="朗读音色"
+              data-testid="doc-tts-voice"
+              @change="onVoiceSelect"
+            >
+              <option value="">自动（中文）</option>
+              <option v-for="v in ttsVoices" :key="v.uri" :value="v.uri">{{ v.label }}</option>
+            </select>
+            <LnBtn size="sm" variant="ghost" icon="refresh" data-testid="doc-tts-restart" title="从当前阅读位置重新朗读" @click="restartTts">重读</LnBtn>
+            <LnBtn size="sm" variant="ghost" icon="x" data-testid="doc-tts-close" title="停止并关闭听书" aria-label="停止并关闭听书" @click="stopTts" />
+          </div>
+        </div>
 
         <div
           ref="stageRef"
@@ -945,6 +1229,8 @@ onBeforeUnmount(() => {
           :style="{ fontSize: fontSize + 'px', lineHeight: String(lineHeight), fontFamily: fontFamily === 'serif' ? 'Georgia, serif' : 'system-ui, sans-serif' }"
           data-testid="doc-stage"
           @scroll="onScroll"
+          @wheel.passive="onManualScrollIntent"
+          @touchstart.passive="onManualScrollIntent"
         >
           <LnSpinner v-if="loading" class="dr__center" />
           <LnEmptyState v-else-if="error" icon="alert" title="文档读取失败" :hint="error" @click="loadDoc" />
@@ -967,7 +1253,13 @@ onBeforeUnmount(() => {
                 </header>
                 <h2 class="doc-paper__title">{{ p.title }}</h2>
                 <p class="doc-paper__sub">{{ p.chapter }} · 共 {{ totalPages }} 页</p>
-                <p v-for="(para, i) in p.paras" :key="i" class="doc-paper__text">
+                <p
+                  v-for="(para, i) in p.paras"
+                  :key="i"
+                  class="doc-paper__text"
+                  :class="{ 'dr__tts-active': ttsActiveKey === `s-${p.page}-${i}` }"
+                  :data-tts-key="`s-${p.page}-${i}`"
+                >
                   <template v-if="keyword">
                     <template v-for="(seg, j) in splitHighlight(para, keyword)" :key="j">
                       <mark v-if="seg.hit" class="dr__mark">{{ seg.t }}</mark><template v-else>{{ seg.t }}</template>
@@ -990,8 +1282,16 @@ onBeforeUnmount(() => {
                 <p>{{ doc.chapters?.length || 1 }} 章 · 约 {{ doc.words || 0 }} 字 · {{ fmtSize(doc.size) }}</p>
               </header>
               <section v-for="(ch, ci) in visibleChapters" :key="ci" :id="`doc-chapter-${ci}`" class="novel-chapter" :data-ci="ci" :data-chapter="ch.title">
-                <h3 :class="{ 'novel-chapter__vol': ch.level === 1 }">{{ ch.title || '正文' }}</h3>
-                <p v-for="(para, pi) in chapterParas[ci] || []" :key="pi" :class="{ 'novel-dialog': isDialog(para) }">
+                <h3
+                  :class="{ 'novel-chapter__vol': ch.level === 1, 'dr__tts-active': ttsActiveKey === `n-${ci}-t` }"
+                  :data-tts-key="`n-${ci}-t`"
+                >{{ ch.title || '正文' }}</h3>
+                <p
+                  v-for="(para, pi) in chapterParas[ci] || []"
+                  :key="pi"
+                  :class="{ 'novel-dialog': isDialog(para), 'dr__tts-active': ttsActiveKey === `n-${ci}-${pi}` }"
+                  :data-tts-key="`n-${ci}-${pi}`"
+                >
                   <template v-if="keyword">
                     <template v-for="(seg, j) in splitHighlight(para, keyword)" :key="j">
                       <mark v-if="seg.hit" class="dr__mark">{{ seg.t }}</mark><template v-else>{{ seg.t }}</template>
@@ -1013,7 +1313,13 @@ onBeforeUnmount(() => {
                 </header>
                 <h2 class="doc-paper__title">{{ p.title }}</h2>
                 <p class="doc-paper__sub">{{ p.chapter }} · 共 {{ totalPages }} 页</p>
-                <p v-for="(para, i) in p.paras" :key="i" class="doc-paper__text">
+                <p
+                  v-for="(para, i) in p.paras"
+                  :key="i"
+                  class="doc-paper__text"
+                  :class="{ 'dr__tts-active': ttsActiveKey === `s-${p.page}-${i}` }"
+                  :data-tts-key="`s-${p.page}-${i}`"
+                >
                   <template v-if="keyword">
                     <template v-for="(seg, j) in splitHighlight(para, keyword)" :key="j">
                       <mark v-if="seg.hit" class="dr__mark">{{ seg.t }}</mark><template v-else>{{ seg.t }}</template>
@@ -1258,6 +1564,14 @@ onBeforeUnmount(() => {
 .dr__group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .dr__group :deep(.ln-btn) { height: 30px; padding: 0 10px; font-size: var(--fs-caption); }
 .dr__pagenav { margin-left: auto; }
+.dr__assist { margin-left: 2px; padding-left: 6px; border-left: var(--stroke) solid var(--l-outline); }
+.dr__tts { flex: none; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border-radius: var(--radius-md); border: var(--stroke) solid var(--l-outline); border: var(--stroke) solid color-mix(in srgb, var(--l-primary) 35%, var(--l-outline)); background: var(--l-surface); background: color-mix(in srgb, var(--l-primary) 8%, var(--l-surface)); }
+.dr__tts-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 180px; }
+.dr__tts-info b { font-size: var(--fs-caption); color: var(--l-text); }
+.dr__tts-info small { font-size: var(--fs-micro); color: var(--l-text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dr__tts-voice { height: 28px; max-width: 190px; padding: 0 6px; border-radius: var(--radius-sm); border: var(--stroke) solid var(--l-outline); background: var(--l-surface); color: var(--l-text); font-size: var(--fs-caption); }
+.dr__tts-active { background: rgba(245, 158, 11, 0.2); background: color-mix(in srgb, #f59e0b 20%, transparent); border-radius: 5px; outline: 2px solid rgba(245, 158, 11, 0.45); outline: 2px solid color-mix(in srgb, #f59e0b 45%, transparent); }
+.dr__stage--night .dr__tts-active { background: rgba(251, 191, 36, 0.22); background: color-mix(in srgb, #fbbf24 22%, transparent); outline: 2px solid rgba(251, 191, 36, 0.5); outline: 2px solid color-mix(in srgb, #fbbf24 50%, transparent); }
 .dr__pct { font-size: var(--fs-caption); font-weight: 700; color: var(--l-text-dim); font-variant-numeric: tabular-nums; }
 .dr__catalog, .dr__search { flex: none; border: var(--stroke) solid var(--l-outline); border-radius: var(--radius-md); background: var(--l-surface-high); padding: var(--sp-2); max-height: 190px; overflow: auto; }
 .dr__search { display: flex; gap: 6px; align-items: center; max-height: none; }
@@ -1265,6 +1579,8 @@ onBeforeUnmount(() => {
 .dr__catalog-list { display: flex; flex-wrap: wrap; gap: 4px; }
 .dr__catalog-pages { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; margin-top: 4px; padding-top: 6px; border-top: var(--stroke) solid var(--l-outline); }
 .dr__searchinfo { flex: none; font-size: var(--fs-caption); color: var(--l-text-dim); display: flex; align-items: center; gap: 6px; }
+.dr__truncated { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: var(--radius-md); border: var(--stroke) solid var(--l-outline); border: var(--stroke) solid color-mix(in srgb, var(--l-amber) 45%, var(--l-outline)); background: var(--l-surface); background: color-mix(in srgb, var(--l-amber) 12%, var(--l-surface)); color: var(--l-text); font-size: var(--fs-caption); line-height: 1.4; }
+.dr__truncated :deep(svg) { flex: none; color: var(--l-amber); }
 .dr__input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: var(--radius-sm); border: var(--stroke) solid var(--l-outline); background: var(--l-surface); color: var(--l-text); font-size: var(--fs-sm); }
 .dr__input--modal { width: 100%; height: 38px; }
 .dr__stage { flex: 1 1 0; min-height: 0; overflow: auto; border-radius: var(--radius-lg); padding: var(--sp-4); scroll-behavior: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }

@@ -125,6 +125,14 @@ function genTokensCss() {
   L.push('  /* ---- 类型(DESIGN.md 1.2) ---- */'); L.push(cssVars(ws.type, '  '));
   L.push(''); L.push('  /* ---- 字重:只保留 400/500/600/700 四级 ---- */'); L.push(cssVars(ws.weight, '  '));
   L.push(''); L.push('  /* ---- 间距(DESIGN.md 1.3,4 的倍数) ---- */'); L.push(cssVars(ws.space, '  '));
+  L.push(''); L.push('/* ---- 移动端命中区:小按钮(ghost/sm)在触屏上也要 ≥40px,避免"桌面 36 在手机上偏小"(审核 §三.6)。');
+  L.push('      用视口断点而非 data-ui-size,因为这是触控需求,与用户偏好的大小档无关。 ---- */');
+  L.push('@media (max-width: 900px) {');
+  L.push('  :root {');
+  L.push('    --btn-h-sm: 40px;');
+  L.push('    --icon-hit-sm: 36px;');
+  L.push('  }');
+  L.push('}');
   L.push(''); L.push('  /* ---- 圆角(DESIGN.md 1.4) ---- */'); L.push(cssVars(ws.radius, '  '));
   L.push(''); L.push('  /* ---- 组件尺寸(DESIGN.md 1.5) ---- */'); L.push(cssVars(ws.sizes, '  '));
   L.push(''); L.push('  /* ---- 动效(DESIGN.md 1.6:扁平无阴影,150~250ms ease-out) ---- */'); L.push(cssVars(ws.motion, '  '));

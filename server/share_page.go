@@ -64,7 +64,7 @@ const sharePageHTML = `<!doctype html><html lang="zh"><head><meta charset="utf-8
 :root[data-theme='celadon']{
   color-scheme:light;
   --ink:#E8F1ED; --surface:#FFFFFF; --surface-high:#D9E8E1; --outline:#C6D9D1;
-  --text:#0E1A16; --text-dim:#4C615A; --primary:#2E7D6B; --on-primary:#FFFFFF;
+  --text:#0E1A16; --text-dim:#4C615A; --primary:#286C5C; --on-primary:#FFFFFF;
   --card-shadow:0 1px 3px rgba(0,0,0,.06);
   --danger:#C2433C; --ok:#1E8E5A;
 }
@@ -104,7 +104,7 @@ const sharePageHTML = `<!doctype html><html lang="zh"><head><meta charset="utf-8
 :root[data-theme='lilac']{
   color-scheme:light;
   --ink:#F5F4FA; --surface:#FFFFFF; --surface-high:#ECEAF6; --outline:#D8D5EC;
-  --text:#1A1626; --text-dim:#605C74; --primary:#6C5CE7; --on-primary:#FFFFFF;
+  --text:#1A1626; --text-dim:#605C74; --primary:#6050E2; --on-primary:#FFFFFF;
   --card-shadow:0 1px 3px rgba(0,0,0,.05);
   --danger:#C2433C; --ok:#1E8E5A;
 }
@@ -112,7 +112,7 @@ const sharePageHTML = `<!doctype html><html lang="zh"><head><meta charset="utf-8
 :root[data-theme='blush']{
   color-scheme:light;
   --ink:#FAF1F3; --surface:#FFFFFF; --surface-high:#F5E2E7; --outline:#E4C6CD;
-  --text:#241519; --text-dim:#6E5A5F; --primary:#C25E75; --on-primary:#FFFFFF;
+  --text:#241519; --text-dim:#6E5A5F; --primary:#A93D55; --on-primary:#FFFFFF;
   --card-shadow:0 1px 3px rgba(0,0,0,.05);
   --danger:#C2433C; --ok:#1E8E5A;
 }

@@ -406,4 +406,38 @@ class NovelLogicTest {
         assertEquals(0, NovelLogic.bookmarkChapterIndex(chapters, bm("第一章", -1)))
         assertEquals(0, NovelLogic.bookmarkChapterIndex(chapters, bm("", -1)))
     }
+
+    @Test
+    fun shelfColumnsScalesForFoldableAndTabletWidths() {
+        // 手机竖屏 / 横屏保持 3 列,折叠屏展开态与平板逐级增加列数。
+        assertEquals(3, NovelLogic.shelfColumns(360))
+        assertEquals(3, NovelLogic.shelfColumns(640))
+        assertEquals(4, NovelLogic.shelfColumns(720))
+        assertEquals(5, NovelLogic.shelfColumns(900))
+        assertEquals(6, NovelLogic.shelfColumns(1200))
+        assertEquals(6, NovelLogic.shelfColumns(1600))
+        // 列数单调不减。
+        var prev = 0
+        for (w in 320..1600 step 40) {
+            val c = NovelLogic.shelfColumns(w)
+            assertTrue(c >= prev)
+            assertTrue(c in 3..6)
+            prev = c
+        }
+    }
+
+    @Test
+    fun autoDoublePageOnlyForTabletLandscapeOrExplicitPreference() {
+        // 手机(含横屏)不强制双页,尊重用户设置。
+        assertFalse(NovelLogic.autoDoublePage(isTablet = false, landscape = true, preferDouble = false))
+        assertTrue(NovelLogic.autoDoublePage(isTablet = false, landscape = false, preferDouble = true))
+        // 平板竖屏不强制,横屏自动双页。
+        assertFalse(NovelLogic.autoDoublePage(isTablet = true, landscape = false, preferDouble = false))
+        assertTrue(NovelLogic.autoDoublePage(isTablet = true, landscape = true, preferDouble = false))
+        assertTrue(NovelLogic.autoDoublePage(isTablet = true, landscape = false, preferDouble = true))
+        // 宽屏布局常量:抽屉比正文页略窄,均小于常见平板宽度。
+        assertTrue(NovelLogic.NOVEL_DRAWER_MAX_WIDTH_DP in 480..720)
+        assertTrue(NovelLogic.NOVEL_PAGE_MAX_WIDTH_DP in 600..840)
+        assertTrue(NovelLogic.NOVEL_DRAWER_MAX_WIDTH_DP <= NovelLogic.NOVEL_PAGE_MAX_WIDTH_DP)
+    }
 }

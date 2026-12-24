@@ -91,4 +91,84 @@ test.describe('媒体库文档阅读器', () => {
     const overflow = await page.getByTestId('doc-stage').evaluate((el) => el.scrollWidth - el.clientWidth)
     expect(overflow).toBeLessThanOrEqual(1)
   })
+
+  test('听书朗读高亮 / 暂停 / 变速 / 关闭 与自动滚动 / 手动暂停', async ({ page }) => {
+    await page.addInitScript(() => {
+      const spoken: string[] = []
+      let current: { onend?: () => void; onerror?: (e: { error: string }) => void } | null = null
+      let timer = 0
+      let paused = false
+      const synth = {
+        speaking: false,
+        paused: false,
+        getVoices: () => [{ name: '测试音色', lang: 'zh-CN', voiceURI: 'test-zh' }],
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        speak(u: { text: string; onend?: () => void; onerror?: (e: { error: string }) => void }) {
+          current = u
+          spoken.push(u.text)
+          ;(window as unknown as { __spoken: string[] }).__spoken = spoken
+          timer = window.setTimeout(() => { synth.speaking = false; if (!paused) u.onend?.() }, 120)
+        },
+        cancel() { window.clearTimeout(timer); current = null; synth.speaking = false },
+        pause() { paused = true; synth.paused = true; window.clearTimeout(timer) },
+        resume() {
+          paused = false
+          synth.paused = false
+          const u = current
+          if (u) timer = window.setTimeout(() => { synth.speaking = false; u.onend?.() }, 120)
+        },
+      }
+      Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true })
+      class FakeUtterance {
+        text: string
+        lang = ''
+        rate = 1
+        voice: unknown = null
+        onend: (() => void) | null = null
+        onerror: ((e: { error: string }) => void) | null = null
+        constructor(text: string) { this.text = text }
+      }
+      ;(window as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance = FakeUtterance
+    })
+    await mockDoc(page)
+    await page.goto('/#/media?type=doc')
+    await page.getByTestId('media-card').first().click()
+    await expect(page.getByTestId('media-doc-reader')).toBeVisible()
+    const stage = page.getByTestId('doc-stage')
+    await expect(stage).toBeVisible()
+
+    // 自动滚动:按像素/秒推进,手动滚轮立即暂停。
+    const scrollSpeed = page.getByTestId('doc-autoscroll-speed')
+    await expect(scrollSpeed).toHaveCount(0)
+    await page.getByTestId('doc-autoscroll-btn').click()
+    await expect(page.getByTestId('doc-autoscroll-btn')).toHaveText(/暂停滚动/)
+    await expect(scrollSpeed).toBeVisible()
+    const beforeSpeed = await scrollSpeed.textContent()
+    await scrollSpeed.click()
+    await expect(scrollSpeed).not.toHaveText(beforeSpeed || '')
+    await expect.poll(() => stage.evaluate((el) => el.scrollTop), { timeout: 4000 }).toBeGreaterThan(4)
+    await stage.hover()
+    await page.mouse.wheel(0, 120)
+    await expect(page.getByTestId('doc-autoscroll-btn')).toHaveText(/自动滚动/)
+    await expect(scrollSpeed).toHaveCount(0)
+
+    // 听书:开始后高亮当前段,暂停 / 继续 / 变速 / 关闭都闭环。
+    await page.getByTestId('doc-tts-btn').click()
+    const bar = page.getByTestId('doc-tts-bar')
+    await expect(bar).toBeVisible()
+    await expect(bar).toContainText('正在朗读')
+    await expect(page.locator('.dr__tts-active').first()).toBeVisible()
+    await page.waitForFunction(() => ((window as unknown as { __spoken?: string[] }).__spoken || []).length > 0)
+    await page.getByTestId('doc-tts-play').click()
+    await expect(bar).toContainText('已暂停')
+    await page.getByTestId('doc-tts-play').click()
+    await expect(bar).toContainText('正在朗读')
+    await expect(page.getByTestId('doc-tts-rate')).toHaveText(/1×/)
+    await page.getByTestId('doc-tts-rate').click()
+    await expect(page.getByTestId('doc-tts-rate')).toHaveText(/1\.2×/)
+    await page.getByTestId('doc-tts-close').click()
+    await expect(bar).toHaveCount(0)
+    await expect(page.locator('.dr__tts-active')).toHaveCount(0)
+  })
 })

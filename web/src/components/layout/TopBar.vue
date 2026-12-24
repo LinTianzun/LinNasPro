@@ -355,11 +355,11 @@ function onProfile() {
 .theme-btn__dot--amber { background: linear-gradient(135deg, #100D08 50%, #E7B368 50%); }
 .theme-btn__dot--rose { background: linear-gradient(135deg, #120B14 50%, #C08BD9 50%); }
 .theme-btn__dot--teal { background: linear-gradient(135deg, #07131A 50%, #4FB8C9 50%); }
-.theme-btn__dot--celadon { background: linear-gradient(135deg, #E8F1ED 50%, #2E7D6B 50%); }
+.theme-btn__dot--celadon { background: linear-gradient(135deg, #E8F1ED 50%, #286C5C 50%); }
 .theme-btn__dot--cloud { background: linear-gradient(135deg, #F4F6FA 50%, #285BC8 50%); }
 .theme-btn__dot--sand { background: linear-gradient(135deg, #FAF6F1 50%, #A0521B 50%); }
-.theme-btn__dot--lilac { background: linear-gradient(135deg, #F5F4FA 50%, #6C5CE7 50%); }
-.theme-btn__dot--blush { background: linear-gradient(135deg, #FAF1F3 50%, #C25E75 50%); }
+.theme-btn__dot--lilac { background: linear-gradient(135deg, #F5F4FA 50%, #6050E2 50%); }
+.theme-btn__dot--blush { background: linear-gradient(135deg, #FAF1F3 50%, #A93D55 50%); }
 .theme-btn__label { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .theme-btn__caret { color: var(--l-text-dim); flex: none; }
 
@@ -405,11 +405,11 @@ function onProfile() {
 .theme-opt__preview--amber { color: #E7B368; }
 .theme-opt__preview--rose { color: #C08BD9; }
 .theme-opt__preview--teal { color: #4FB8C9; }
-.theme-opt__preview--celadon { color: #2E7D6B; }
+.theme-opt__preview--celadon { color: #286C5C; }
 .theme-opt__preview--cloud { color: #285BC8; }
 .theme-opt__preview--sand { color: #A0521B; }
-.theme-opt__preview--lilac { color: #6C5CE7; }
-.theme-opt__preview--blush { color: #C25E75; }
+.theme-opt__preview--lilac { color: #6050E2; }
+.theme-opt__preview--blush { color: #A93D55; }
 .theme-opt__label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .theme-opt__check { flex: none; color: var(--l-primary); font-size: var(--fs-caption); }
 .theme-pop__sys { width: 100%; margin-top: 6px; border-top: 1px solid var(--l-outline); border-radius: 0 0 var(--pop-item-radius) var(--pop-item-radius); }

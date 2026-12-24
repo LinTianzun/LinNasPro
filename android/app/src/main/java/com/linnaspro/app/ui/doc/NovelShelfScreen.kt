@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -248,6 +249,7 @@ fun NovelShelfScreen(
         }
     }
 
+    val shelfColumns = NovelLogic.shelfColumns(LocalConfiguration.current.screenWidthDp)
     NovelPageScaffold(colors = colors) {
         Column(Modifier.fillMaxSize()) {
             // 顶栏:返回 + 标题副标题 + 切换布局 / 新建
@@ -468,7 +470,7 @@ fun NovelShelfScreen(
                                 )
                             }
                         } else if (flags.view == "grid") {
-                            items(visible.chunked(3), key = { row -> row.joinToString("|") { it.vpath } }) { rowBooks ->
+                            items(visible.chunked(shelfColumns), key = { row -> row.joinToString("|") { it.vpath } }) { rowBooks ->
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
@@ -484,7 +486,7 @@ fun NovelShelfScreen(
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
-                                    repeat(3 - rowBooks.size) { Spacer(Modifier.weight(1f)) }
+                                    repeat(shelfColumns - rowBooks.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         } else {

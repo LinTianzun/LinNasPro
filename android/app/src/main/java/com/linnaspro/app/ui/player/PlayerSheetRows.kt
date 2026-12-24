@@ -279,7 +279,9 @@ internal fun RowScope.MoreStateCard(
             )
             Text(
                 text = value,
-                color = if (active) colors.primary else TextDim,
+                // 浅色主题下 primary 叠在 14% 强调底上对比度不足(约 4.0:1);选中值改用正文色,
+                // 仍由图标 / 描边 / 加粗标题表达选中态。
+                color = if (active) TextBody else TextDim,
                 fontSize = LinNasType.CAPTION.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

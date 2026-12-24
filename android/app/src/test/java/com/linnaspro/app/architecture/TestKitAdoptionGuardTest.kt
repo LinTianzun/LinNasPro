@@ -54,6 +54,7 @@ class TestKitAdoptionGuardTest {
     private val manualThemeFiles = listOf(
         "snapshot/SnapshotTest.kt",
         "snapshot/PlayerThemeSnapshotTest.kt",
+        "snapshot/NovelThemeSnapshotTest.kt",
         "snapshot/VaultLookSnapshotTest.kt",
     )
 

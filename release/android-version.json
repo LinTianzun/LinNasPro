@@ -1,10 +1,21 @@
 {
-    "versionName":  "2.4.146",
-    "versionCode":  357,
-    "file":  "linNasPro-2.4.146-release.apk",
-    "sha256":  "e38d1cce65774432919ec6ca42218962f28361b7c610aeaaa3ddfc97617635e7",
-    "notes":  "**服务端**：新增账号级书签 / 书单同步接口 `GET/POST /api/doc/saved`，按账号持久化到 `DataDir/doc_saved.json`（2 秒合并写盘 + 延迟落盘定时器 + 原子替换 + 退出 flush）；书签按条目 `at`、书单按整单 `updatedAt` 做 LWW，删除写墓碑并保留清理上限（书签 800、书单 60、每书单 200 条）；校验虚拟路径、长度、时间戳与 pct，任意登录角色（含 viewer）可读写自己的数据。新增 `doc_saved_test.go` 覆盖 LWW / 墓碑 / 账号隔离 / 校验 / 延迟落盘。\n**Web 同步**：`DocReader` / `DocShelfModal` 接入 `docSavedSync`（本地沿用 v3 书签与 v2 书单键，新增墓碑键），打开时与云端合并、本机增删改 600ms 防抖回推、离开 flush；Android 无页码书签按 `pct` 换算页码展示与跳转，书签补充章节 / 摘要 / 平台信息；修复删空书签或书单后空数组被旧键回退“复活”的问题。\n**Android 同步**：`ClientMedia` 新增 `docSavedGet/docSavedSync`，`NovelSavedSync` 与 Web 同口径合并（LWW + 墓碑 + 离线静默降级），`NovelStore` 维护书单 `updatedAt` 与书签 / 书单墓碑，`DocReaderActivity` / `NovelShelfActivity` 进入前同步、修改后 500ms 防抖回推；跳转 Web 书签时按 `pct` 映射到分页；补齐 `NovelSavedSyncTest`。\n**Web 稳定性与 e2e 门禁**：`playwright.config.ts` 本地 Windows 默认用系统 Edge、CI 用 Playwright Chromium，`.github/workflows/ci.yml` 的 web-build 已接入 Playwright 步骤；新增 `doc-saved-sync.spec.ts`。同时修复 e2e 暴露的问题：目录列表 / 合集条目与展平 / 文档进度与书签的 GET 绕过 1.2 秒短期缓存（`noCache`）；`overviewFresh` 同时绕过 5 秒 TTL 与 API 客户端 1.2 秒缓存（含在飞请求合并），复制 / 跨库移动前强制刷新容量，避免漏掉空间不足确认；音乐切视频时保留播放器历史条目，避免异步 `popstate` 立刻关掉新播放器；更新过时的 QA 用例断言（原地播放器、自动续页、统一 `toolbar-select-all`）。\n**验证**：Go `go vet ./...` 与全量测试通过；Web ESLint 0 警告、全量单测 136 文件 1048 项、`npm run build:embed` 通过；Web 全量 Playwright e2e 317 项通过；Android 全量单测 221 文件 1282 项 0 失败，release 构建通过。",
+    "versionName":  "2.4.147",
+    "versionCode":  358,
+    "file":  "linNasPro-2.4.147-release.apk",
+    "sha256":  "8d3471fa74814f76b8d53502cfa4c565c19d8b8ae4ed09f1e5581bdb55fd6e9e",
+    "notes":  "**十套主题对比度审计与修复**：`design/tokens.json` 调整三套浅色主题主色（mono `#2E7D6B`→`#286C5C`、lilac `#6C5CE7`→`#6050E2`、blush `#C25E75`→`#A93D55`，保持色相并使正文 / 强调字 / 按钮字对白底、surfaceHigh、ink 均 ≥4.5:1），同步到 `colors.xml`、`LinNasComposeTheme.kt`、Web `tokens.css`、`web/src/stores/ui.ts`、`TopBar.vue` 与 `server/share_page.go`；64 个 `novel_*` 颜色迁入 `tokens.json` 的 `androidComponentColors` 由 `scripts/gen-tokens.mjs` 统一生成，生成器保留 Web 移动端命中区 `@media` 块；Android 小说入口卡 TXT 徽章改实色 `accentSoft` + 描边、抽屉抽出 `NovelDrawerPanel`、播放器 `MoreStateCard` 选中副文案改 `TextBody`；`ContrastTest` 新增五套浅色主题小说组件与播放器对比度守卫；新增 `NovelThemeSnapshotTest`（5 主题 × 入口 / 书架 / 抽屉 = 15 张）并扩展播放器主题快照（+8 张），Windows Roborazzi 基线共 71 张通过 `:app:verifyRoborazziDebug`（Linux 基线待在 Linux / CI 重录）。\n**Web 阅读器听书与自动滚动**：新增 `docReadAssist.ts`（朗读队列、分句切分、`DocSpeechPlayer`、浏览器 `speechSynthesis` 适配层、中文语音列表、自动滚动纯函数与偏好归一化）与 14 例单测；`DocReader.vue` 工具栏新增「听书 / 自动滚动」，听书浮条支持暂停/继续/重读、语速 0.8–1.5×、中文音色选择与关闭，当前朗读段落在竖屏 / 小说 / 分页三模式同步高亮并自动跨页跨章续读；自动滚动按像素/秒推进（24 / 36 / 54 / 78 px/s 可切换），手动滚轮、触摸或翻页键立即暂停，到末尾提示，偏好走 `safeStorage`；`doc-reader.spec.ts` 新增 mock `speechSynthesis` 的听书 + 自动滚动 e2e 门禁。\n**超大文档分页优化**：`docPaging.ts` 拆为轻量页引用索引 `buildDocPageIndex` 与主线程惰性物化页正文两段，Worker 只回传 `refs` 与 `chapterParas`，页 `text` / `paras` 首次访问才生成，千万字级文本跨线程克隆与常驻内存约省掉两份正文；动态页长 1200–12000 字、目标约 1200 页、真实页数上限 2000 页，超限时标记 `truncated` 并在阅读器顶部明确提示；大书首屏滚动模式减少初始挂载页数；补分页上限 / 惰性物化 / 段落共享单测。\n**Android 平板与折叠屏适配**：`NovelLogic.shelfColumns` 按宽度 3→6 列（720 / 900 / 1200dp 分档）；平板 / 折叠屏展开态横屏时横排模式自动双页（`autoDoublePage`，手机仍按用户设置）；单页正文、顶栏、悬浮进度条与底部 dock 限宽 720dp 居中，书单 / 操作底部抽屉限宽 640dp；补 JVM 单测。\n**格式扩展评估**：新增 `docs/DOC_FORMATS_EVALUATION_2026-12-24.md`：EPUB 内嵌图片分阶段方案与模型影响、MOBI / AZW3 不自研结论、优先做书单 / 书签 JSON + Markdown 导出的建议与排期。\n**验证**：Go `go vet ./...` 与全量 `go test` 通过；Web ESLint 0 错误、全量单测与 `build:embed` 通过、全量 Playwright e2e 通过；Android 全量单测与 `:app:verifyRoborazziDebug`（71 张 Windows 基线）通过、release 构建通过。",
     "history":  [
+                    {
+                        "version":  "2.4.147",
+                        "notes":  [
+                                      "**十套主题对比度审计与修复**：`design/tokens.json` 调整三套浅色主题主色（mono `#2E7D6B`→`#286C5C`、lilac `#6C5CE7`→`#6050E2`、blush `#C25E75`→`#A93D55`，保持色相并使正文 / 强调字 / 按钮字对白底、surfaceHigh、ink 均 ≥4.5:1），同步到 `colors.xml`、`LinNasComposeTheme.kt`、Web `tokens.css`、`web/src/stores/ui.ts`、`TopBar.vue` 与 `server/share_page.go`；64 个 `novel_*` 颜色迁入 `tokens.json` 的 `androidComponentColors` 由 `scripts/gen-tokens.mjs` 统一生成，生成器保留 Web 移动端命中区 `@media` 块；Android 小说入口卡 TXT 徽章改实色 `accentSoft` + 描边、抽屉抽出 `NovelDrawerPanel`、播放器 `MoreStateCard` 选中副文案改 `TextBody`；`ContrastTest` 新增五套浅色主题小说组件与播放器对比度守卫；新增 `NovelThemeSnapshotTest`（5 主题 × 入口 / 书架 / 抽屉 = 15 张）并扩展播放器主题快照（+8 张），Windows Roborazzi 基线共 71 张通过 `:app:verifyRoborazziDebug`（Linux 基线待在 Linux / CI 重录）。",
+                                      "**Web 阅读器听书与自动滚动**：新增 `docReadAssist.ts`（朗读队列、分句切分、`DocSpeechPlayer`、浏览器 `speechSynthesis` 适配层、中文语音列表、自动滚动纯函数与偏好归一化）与 14 例单测；`DocReader.vue` 工具栏新增「听书 / 自动滚动」，听书浮条支持暂停/继续/重读、语速 0.8–1.5×、中文音色选择与关闭，当前朗读段落在竖屏 / 小说 / 分页三模式同步高亮并自动跨页跨章续读；自动滚动按像素/秒推进（24 / 36 / 54 / 78 px/s 可切换），手动滚轮、触摸或翻页键立即暂停，到末尾提示，偏好走 `safeStorage`；`doc-reader.spec.ts` 新增 mock `speechSynthesis` 的听书 + 自动滚动 e2e 门禁。",
+                                      "**超大文档分页优化**：`docPaging.ts` 拆为轻量页引用索引 `buildDocPageIndex` 与主线程惰性物化页正文两段，Worker 只回传 `refs` 与 `chapterParas`，页 `text` / `paras` 首次访问才生成，千万字级文本跨线程克隆与常驻内存约省掉两份正文；动态页长 1200–12000 字、目标约 1200 页、真实页数上限 2000 页，超限时标记 `truncated` 并在阅读器顶部明确提示；大书首屏滚动模式减少初始挂载页数；补分页上限 / 惰性物化 / 段落共享单测。",
+                                      "**Android 平板与折叠屏适配**：`NovelLogic.shelfColumns` 按宽度 3→6 列（720 / 900 / 1200dp 分档）；平板 / 折叠屏展开态横屏时横排模式自动双页（`autoDoublePage`，手机仍按用户设置）；单页正文、顶栏、悬浮进度条与底部 dock 限宽 720dp 居中，书单 / 操作底部抽屉限宽 640dp；补 JVM 单测。",
+                                      "**格式扩展评估**：新增 `docs/DOC_FORMATS_EVALUATION_2026-12-24.md`：EPUB 内嵌图片分阶段方案与模型影响、MOBI / AZW3 不自研结论、优先做书单 / 书签 JSON + Markdown 导出的建议与排期。",
+                                      "**验证**：Go `go vet ./...` 与全量 `go test` 通过；Web ESLint 0 错误、全量单测与 `build:embed` 通过、全量 Playwright e2e 通过；Android 全量单测与 `:app:verifyRoborazziDebug`（71 张 Windows 基线）通过、release 构建通过。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.146",
                         "notes":  [
@@ -117,15 +128,6 @@
                                       "加载失败补可重试入口：无数据时整块错误态带重试按钮；已有数据时保留列表并内联显示错误条与重试。",
                                       "安全中心改为每次 `onResume` 自动刷新摘要（会话数 / 在线设备 / 未读告警），从会话、设备、告警、审计等页面返回后计数不再过期；首屏不再重复请求。",
                                       "新增纯逻辑 `AlertFilter.kt` 与 `AlertFilterTest` 3 例；验证：Android 全量单测 1246 例 0 失败（含全部守卫），`:app:assembleDebug` 与 `release.ps1 -AndroidOnly` 打包通过。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.135",
-                        "notes":  [
-                                      "媒体库排序：对齐 Web 提供「最新 / 名称 / 大小」三档排序（默认最新，按拍摄/修改时间倒序），头部新增紧凑排序分段条；`/api/media` 客户端与仓库层透传 `sort` 参数，媒体缓存键纳入排序口径，切换排序回到根目录并重新拉取，分页 / 后台预取沿用同一排序。",
-                                      "收藏夹交互修复：收藏夹详情长按条目不再直接静默移出，改为与行尾「⋯」一致先弹动作单（查看详情 / 移动 / 复制链接 / 移出收藏夹），避免误触丢归类；收藏夹内搜索无匹配时显示明确的「没有匹配的内容」空态，不再只留空白列表。",
-                                      "任务中心（传输页）：服务端任务展开已结束记录后，右上角操作文案由固定的「显示已完成」切换为「收起已结束」，收起后恢复「显示已完成」，不再出现展开后仍提示「显示已完成」的误导。",
-                                      "新增 `MediaSortTest` 2 例；验证：Android 全量单测 1243 例 0 失败（含全部守卫），`:app:assembleDebug` 与 `release.ps1 -AndroidOnly` 打包通过。"
                                   ]
                     }
                 ]

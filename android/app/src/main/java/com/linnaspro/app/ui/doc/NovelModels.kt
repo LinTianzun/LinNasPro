@@ -184,6 +184,22 @@ data class NovelShelfState(
  */
 object NovelLogic {
     const val MAX_SEARCH_HITS = 80
+    /** 宽屏(平板 / 折叠屏展开态)下书单与操作抽屉的最大宽度,避免底部抽屉铺满整屏。 */
+    const val NOVEL_DRAWER_MAX_WIDTH_DP = 640
+    /** 宽屏下单页正文的最大宽度,避免整行过长影响阅读。 */
+    const val NOVEL_PAGE_MAX_WIDTH_DP = 720
+
+    /** 书架网格列数:手机 3 列,折叠屏 / 平板按可用宽度递增。 */
+    fun shelfColumns(widthDp: Int): Int = when {
+        widthDp >= 1200 -> 6
+        widthDp >= 900 -> 5
+        widthDp >= 720 -> 4
+        else -> 3
+    }
+
+    /** 平板 / 折叠屏展开态横屏时横排模式自动双页;手机保持用户的单双页设置。 */
+    fun autoDoublePage(isTablet: Boolean, landscape: Boolean, preferDouble: Boolean): Boolean =
+        preferDouble || (isTablet && landscape)
 
     fun titleOf(fileName: String): String {
         val base = fileName.substringBeforeLast('.').trim()

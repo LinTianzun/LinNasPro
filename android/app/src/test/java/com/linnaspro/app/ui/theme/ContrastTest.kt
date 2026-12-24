@@ -3,7 +3,9 @@ package com.linnaspro.app.ui.theme
 import androidx.compose.ui.graphics.Color
 import com.linnaspro.app.compose.LinNasComposeTheme
 import com.linnaspro.app.compose.LinNasColors
+import com.linnaspro.app.ui.doc.novelColorsFor
 import com.linnaspro.app.ui.home.heroGradientColors
+import com.linnaspro.app.ui.player.playerPaletteFor
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -198,6 +200,88 @@ class ContrastTest {
     }
 
     // -------------------------------------------- hero 渐变对比度护栏(A-P2-8)
+
+    // --------------------------------------- 小说入口卡 / 书架 / 抽屉 / 播放器对比度(P1)
+
+    @Test
+    fun `五套浅色主题小说入口书架抽屉强调文字与按钮对比度达标`() {
+        val failures = mutableListOf<String>()
+        for (key in listOf("light", "mono", "warm", "lilac", "blush")) {
+            val c = LinNasComposeTheme.of(key)
+            val n = novelColorsFor(c)
+            // 入口卡渐变 = card → accentSoft；书架 / 抽屉容器 = card / alt / bg
+            val bodyPairs = listOf(
+                "正文/card" to (n.card to n.text),
+                "正文/alt" to (n.alt to n.text),
+                "正文/bg" to (n.bg to n.text),
+                "正文/accentSoft" to (n.accentSoft to n.text),
+                "强调字/card" to (n.card to n.accent),
+                "强调字/alt" to (n.alt to n.accent),
+                "强调字/bg" to (n.bg to n.accent),
+                "强调字/accentSoft(入口徽章/选中胶囊)" to (n.accentSoft to n.accent),
+                "按钮字/强调底" to (n.accent to n.onAccent),
+            )
+            for ((name, pair) in bodyPairs) {
+                val (bg, fg) = pair
+                val ratio = Contrast.contrastRatio(fg.argb(), bg.argb())
+                if (ratio < Contrast.BODY_MIN) failures += "$key $name ${"%.2f".format(ratio)} < 4.5"
+            }
+            val auxPairs = listOf(
+                "辅助/card" to (n.card to n.dim),
+                "辅助/alt" to (n.alt to n.dim),
+                "辅助/bg" to (n.bg to n.dim),
+            )
+            for ((name, pair) in auxPairs) {
+                val (bg, fg) = pair
+                val ratio = Contrast.contrastRatio(fg.argb(), bg.argb())
+                if (ratio < Contrast.BODY_MIN) failures += "$key $name ${"%.2f".format(ratio)} < 4.5"
+            }
+        }
+        assertTrue(failures.joinToString("\n", prefix = "小说浅色主题对比度不达标:\n"), failures.isEmpty())
+    }
+
+    @Test
+    fun `五套浅色主题播放器玻璃面板文字对比度达标`() {
+        val failures = mutableListOf<String>()
+        for (key in listOf("light", "mono", "warm", "lilac", "blush")) {
+            val c = LinNasComposeTheme.of(key)
+            val p = playerPaletteFor(c)
+            // 浅色玻璃卡片底 = cardTop/cardBottom 叠在 panel 上（近似不透明 surface / surfaceHigh）
+            val surfaces = listOf("cardTop" to c.surface, "cardBottom" to c.surfaceHigh)
+            for ((surfaceName, bg) in surfaces) {
+                for ((name, fg) in listOf(
+                    "textStrong" to p.glass.textStrong,
+                    "textBody" to p.glass.textBody,
+                    "textDim" to p.glass.textDim,
+                    "textSection" to p.glass.textSection,
+                )) {
+                    val ratio = Contrast.contrastVerdict(fg.argb(), bg.argb(), isBody = name != "textDim" && name != "textSection")
+                    if (ratio != "ok") {
+                        val actual = Contrast.contrastRatio(Contrast.compositeOver(fg.argb(), bg.argb()), bg.argb())
+                        failures += "$key $name/$surfaceName ${"%.2f".format(actual)}"
+                    }
+                }
+                // 面板选中项文字走主题 primary，必须对卡片底可读
+                val ratio = Contrast.contrastRatio(c.primary.argb(), bg.argb())
+                if (ratio < Contrast.BODY_MIN) failures += "$key primary/$surfaceName ${"%.2f".format(ratio)} < 4.5"
+            }
+            // 选项胶囊底 = primary 12% / 14% 叠在卡片底:正文与选中值(TextBody)需达标;
+            // 强调色仅作图标 / 描边等非文本元素,按 3:1 检查。
+            for ((surfaceName, bg) in surfaces) {
+                val optionTint = Contrast.compositeOver(p.glass.optionFill.argb(), bg.argb())
+                val activeTint = Contrast.compositeOver(c.primary.copy(alpha = 0.14f).argb(), bg.argb())
+                for ((tintName, tint) in listOf("optionFill" to optionTint, "activeTint" to activeTint)) {
+                    val bodyRatio = Contrast.contrastRatio(Contrast.compositeOver(p.glass.textBody.argb(), tint), tint)
+                    if (bodyRatio < Contrast.BODY_MIN) failures += "$key textBody/$tintName($surfaceName) ${"%.2f".format(bodyRatio)} < 4.5"
+                    val strongRatio = Contrast.contrastRatio(Contrast.compositeOver(p.glass.textStrong.argb(), tint), tint)
+                    if (strongRatio < Contrast.BODY_MIN) failures += "$key textStrong/$tintName($surfaceName) ${"%.2f".format(strongRatio)} < 4.5"
+                    val uiRatio = Contrast.contrastRatio(c.primary.argb(), tint)
+                    if (uiRatio < Contrast.AUX_MIN) failures += "$key primary(icon)/$tintName($surfaceName) ${"%.2f".format(uiRatio)} < 3.0"
+                }
+            }
+        }
+        assertTrue(failures.joinToString("\n", prefix = "播放器浅色主题对比度不达标:\n"), failures.isEmpty())
+    }
 
     @Test
     fun `hero 渐变两端上的白字对比度达标`() {

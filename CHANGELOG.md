@@ -1,3 +1,13 @@
+## 服务端 2.0.66 / Web 2.5.125 / Android 2.4.147 vc358（2026-12-24）
+
+十套主题对比度审计 + P2：Web 阅读器听书/自动滚动、超大文档按需分页、Android 平板适配、格式扩展评估：
+- **十套主题对比度审计与修复**：`design/tokens.json` 调整三套浅色主题主色（mono `#2E7D6B`→`#286C5C`、lilac `#6C5CE7`→`#6050E2`、blush `#C25E75`→`#A93D55`，保持色相并使正文 / 强调字 / 按钮字对白底、surfaceHigh、ink 均 ≥4.5:1），同步到 `colors.xml`、`LinNasComposeTheme.kt`、Web `tokens.css`、`web/src/stores/ui.ts`、`TopBar.vue` 与 `server/share_page.go`；64 个 `novel_*` 颜色迁入 `tokens.json` 的 `androidComponentColors` 由 `scripts/gen-tokens.mjs` 统一生成，生成器保留 Web 移动端命中区 `@media` 块；Android 小说入口卡 TXT 徽章改实色 `accentSoft` + 描边、抽屉抽出 `NovelDrawerPanel`、播放器 `MoreStateCard` 选中副文案改 `TextBody`；`ContrastTest` 新增五套浅色主题小说组件与播放器对比度守卫；新增 `NovelThemeSnapshotTest`（5 主题 × 入口 / 书架 / 抽屉 = 15 张）并扩展播放器主题快照（+8 张），Windows Roborazzi 基线共 71 张通过 `:app:verifyRoborazziDebug`（Linux 基线待在 Linux / CI 重录）。
+- **Web 阅读器听书与自动滚动**：新增 `docReadAssist.ts`（朗读队列、分句切分、`DocSpeechPlayer`、浏览器 `speechSynthesis` 适配层、中文语音列表、自动滚动纯函数与偏好归一化）与 14 例单测；`DocReader.vue` 工具栏新增「听书 / 自动滚动」，听书浮条支持暂停/继续/重读、语速 0.8–1.5×、中文音色选择与关闭，当前朗读段落在竖屏 / 小说 / 分页三模式同步高亮并自动跨页跨章续读；自动滚动按像素/秒推进（24 / 36 / 54 / 78 px/s 可切换），手动滚轮、触摸或翻页键立即暂停，到末尾提示，偏好走 `safeStorage`；`doc-reader.spec.ts` 新增 mock `speechSynthesis` 的听书 + 自动滚动 e2e 门禁。
+- **超大文档分页优化**：`docPaging.ts` 拆为轻量页引用索引 `buildDocPageIndex` 与主线程惰性物化页正文两段，Worker 只回传 `refs` 与 `chapterParas`，页 `text` / `paras` 首次访问才生成，千万字级文本跨线程克隆与常驻内存约省掉两份正文；动态页长 1200–12000 字、目标约 1200 页、真实页数上限 2000 页，超限时标记 `truncated` 并在阅读器顶部明确提示；大书首屏滚动模式减少初始挂载页数；补分页上限 / 惰性物化 / 段落共享单测。
+- **Android 平板与折叠屏适配**：`NovelLogic.shelfColumns` 按宽度 3→6 列（720 / 900 / 1200dp 分档）；平板 / 折叠屏展开态横屏时横排模式自动双页（`autoDoublePage`，手机仍按用户设置）；单页正文、顶栏、悬浮进度条与底部 dock 限宽 720dp 居中，书单 / 操作底部抽屉限宽 640dp；补 JVM 单测。
+- **格式扩展评估**：新增 `docs/DOC_FORMATS_EVALUATION_2026-12-24.md`：EPUB 内嵌图片分阶段方案与模型影响、MOBI / AZW3 不自研结论、优先做书单 / 书签 JSON + Markdown 导出的建议与排期。
+- **验证**：Go `go vet ./...` 与全量 `go test` 通过；Web ESLint 0 错误、全量单测与 `build:embed` 通过、全量 Playwright e2e 通过；Android 全量单测与 `:app:verifyRoborazziDebug`（71 张 Windows 基线）通过、release 构建通过。
+
 ## 服务端 2.0.65 / Web 2.5.124 / Android 2.4.146 vc357（2026-12-24）
 
 书签与书单跨设备同步 + Web e2e 门禁：

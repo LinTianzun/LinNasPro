@@ -23,11 +23,11 @@ export const THEME_META: ThemeMeta[] = [
   { id: 'amber', label: '琥珀', swatch: '#100D08', accent: '#E7B368', surface: '#1A150E', dark: true },
   { id: 'rose', label: '玫紫', swatch: '#120B14', accent: '#C08BD9', surface: '#1B1220', dark: true },
   { id: 'teal', label: '深湖', swatch: '#07131A', accent: '#4FB8C9', surface: '#0E1D24', dark: true },
-  { id: 'celadon', label: '青瓷', swatch: '#E8F1ED', accent: '#2E7D6B', surface: '#FFFFFF', dark: false },
+  { id: 'celadon', label: '青瓷', swatch: '#E8F1ED', accent: '#286C5C', surface: '#FFFFFF', dark: false },
   { id: 'cloud', label: '云白', swatch: '#F4F6FA', accent: '#285BC8', surface: '#FFFFFF', dark: false },
   { id: 'sand', label: '暖沙', swatch: '#FAF6F1', accent: '#A0521B', surface: '#FFFFFF', dark: false },
-  { id: 'lilac', label: '丁香', swatch: '#F5F4FA', accent: '#6C5CE7', surface: '#FFFFFF', dark: false },
-  { id: 'blush', label: '桃粉', swatch: '#FAF1F3', accent: '#C25E75', surface: '#FFFFFF', dark: false },
+  { id: 'lilac', label: '丁香', swatch: '#F5F4FA', accent: '#6050E2', surface: '#FFFFFF', dark: false },
+  { id: 'blush', label: '桃粉', swatch: '#FAF1F3', accent: '#A93D55', surface: '#FFFFFF', dark: false },
 ]
 
 export type UiSize = 'compact' | 'normal' | 'large'

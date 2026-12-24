@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -55,6 +56,7 @@ import com.linnaspro.app.compose.linPressScale
 import com.linnaspro.app.compose.rememberPressSource
 import com.linnaspro.app.ui.a11y.asButton
 import com.linnaspro.app.ui.sheet.SheetDragHandle
+import com.linnaspro.app.ui.sheet.SheetDragState
 import com.linnaspro.app.ui.sheet.rememberSheetDragState
 import com.linnaspro.app.ui.sheet.sheetDrag
 
@@ -74,9 +76,11 @@ data class NovelColors(
 )
 
 @Composable
-fun novelColors(): NovelColors {
-    val lin = LocalLinNasColors.current
-    return NovelColors(
+fun novelColors(): NovelColors = novelColorsFor(LocalLinNasColors.current)
+
+/** 纯函数版入口卡 / 书架配色(便于 JVM 对比度单测,不依赖组合)。 */
+fun novelColorsFor(lin: com.linnaspro.app.compose.LinNasColors): NovelColors =
+    NovelColors(
         bg = lin.ink,
         card = lin.surface,
         alt = lin.surfaceHigh,
@@ -88,7 +92,6 @@ fun novelColors(): NovelColors {
         onAccent = lin.onPrimary,
         chipBg = lin.surfaceHigh,
     )
-}
 
 /** 阅读器四套主题色(只在打开书籍后的阅读界面与阅读器抽屉内使用)。 */
 @Immutable
@@ -332,8 +335,6 @@ fun NovelDrawer(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val drag = rememberSheetDragState(onDismiss)
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
-    val shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -349,53 +350,83 @@ fun NovelDrawer(
                         onClick = onDismiss,
                     ),
             )
-            Column(
-                Modifier
+            NovelDrawerPanel(
+                title = title,
+                onDismiss = onDismiss,
+                colors = colors,
+                backgroundColor = backgroundColor,
+                trailing = trailing,
+                drag = drag,
+                modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .sheetDrag(drag)
-                    .clip(shape)
-                    .background(backgroundColor)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 14.dp),
-            ) {
-                SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = title,
-                        color = colors.text,
-                        fontSize = LinNasType.SUBTITLE.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    trailing?.invoke(this)
-                    NovelCircleButton(
-                        iconRes = R.drawable.ic_close,
-                        contentDescription = stringResource(R.string.novel_drawer_close),
-                        onClick = onDismiss,
-                        size = 36.dp,
-                        container = colors.alt,
-                        tint = colors.dim,
-                        iconSize = 16.dp,
-                    )
-                }
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightInMax(maxHeight),
-                    content = content,
-                )
-            }
+                    .widthIn(max = NovelLogic.NOVEL_DRAWER_MAX_WIDTH_DP.dp),
+                content = content,
+            )
         }
+    }
+}
+
+/**
+ * 抽屉面板本体(不含 Dialog 壳):供 [NovelDrawer] 与截图 / 预览复用,
+ * 宽屏(平板 / 折叠屏展开态)由外层 [modifier] 约束最大宽度并居中。
+ */
+@Composable
+fun NovelDrawerPanel(
+    title: String,
+    onDismiss: () -> Unit,
+    colors: NovelColors,
+    backgroundColor: Color = colors.card,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    drag: SheetDragState = rememberSheetDragState(onDismiss),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    val shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .sheetDrag(drag)
+            .clip(shape)
+            .background(backgroundColor)
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 14.dp),
+    ) {
+        SheetDragHandle(drag, Modifier.align(Alignment.CenterHorizontally))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = LinNasType.SUBTITLE.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            trailing?.invoke(this)
+            NovelCircleButton(
+                iconRes = R.drawable.ic_close,
+                contentDescription = stringResource(R.string.novel_drawer_close),
+                onClick = onDismiss,
+                size = 36.dp,
+                container = colors.alt,
+                tint = colors.dim,
+                iconSize = 16.dp,
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightInMax(maxHeight),
+            content = content,
+        )
     }
 }
 
@@ -474,7 +505,8 @@ fun NovelEntryCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(colors.accent.copy(alpha = 0.14f))
+                        .background(colors.accentSoft)
+                        .border(1.dp, colors.accent.copy(alpha = 0.30f), RoundedCornerShape(6.dp))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
             }

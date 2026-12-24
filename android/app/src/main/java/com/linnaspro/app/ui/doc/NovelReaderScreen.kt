@@ -3,6 +3,7 @@ package com.linnaspro.app.ui.doc
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -74,6 +75,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -728,7 +730,13 @@ fun NovelReaderScreen(
         }
     }
 
-    val doublePaged = prefs.readMode == NovelReadMode.Horizontal && prefs.doublePage
+    val readerConf = LocalConfiguration.current
+    // 平板 / 折叠屏展开态横屏:横排模式自动双页,避免单栏长行撑满整块屏幕;手机仍由用户设置决定。
+    val doublePaged = prefs.readMode == NovelReadMode.Horizontal && NovelLogic.autoDoublePage(
+        isTablet = readerConf.smallestScreenWidthDp >= 600,
+        landscape = readerConf.orientation == Configuration.ORIENTATION_LANDSCAPE,
+        preferDouble = prefs.doublePage,
+    )
     val spreadCount = if (doublePaged) (pages.size + 1) / 2 else pages.size
     val pagerState = rememberPagerState(initialPage = 0) { spreadCount }
     /** 实际页下标 → Pager 页下标(双页时一屏两页)。 */
@@ -1677,24 +1685,27 @@ fun NovelReaderScreen(
                                 if (page != null) {
                                     val ci = chapterBySource[page.chapterIndex] ?: -1
                                     key(dataVersion, spreadIdx) {
-                                        PageContent(
-                                            page = page,
-                                            pageStart = pageStarts.getOrElse(spreadIdx) { 0 },
-                                            chapterIndexFiltered = ci,
-                                            chapterTitle = chapters.getOrNull(ci)?.title.orEmpty(),
-                                            prefs = prefs,
-                                            rc = rc,
-                                            style = bodyStyle,
-                                            chromeHidden = chromeHidden,
-                                            keyword = highlightKey,
-                                            hitChapter = hitChapter,
-                                            hitPara = hitPara,
-                                            ttsChapter = ttsChapter,
-                                            ttsPara = ttsPara,
-                                            bookmarkParas = bookmarkParas,
-                                            modifier = Modifier.fillMaxSize(),
-                                            onParaBounds = recordParaBounds,
-                                        )
+                                        // 平板竖屏 / 宽屏单页时限制正文最大宽度并居中,避免一行过长。
+                                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                            PageContent(
+                                                page = page,
+                                                pageStart = pageStarts.getOrElse(spreadIdx) { 0 },
+                                                chapterIndexFiltered = ci,
+                                                chapterTitle = chapters.getOrNull(ci)?.title.orEmpty(),
+                                                prefs = prefs,
+                                                rc = rc,
+                                                style = bodyStyle,
+                                                chromeHidden = chromeHidden,
+                                                keyword = highlightKey,
+                                                hitChapter = hitChapter,
+                                                hitPara = hitPara,
+                                                ttsChapter = ttsChapter,
+                                                ttsPara = ttsPara,
+                                                bookmarkParas = bookmarkParas,
+                                                modifier = Modifier.widthIn(max = NovelLogic.NOVEL_PAGE_MAX_WIDTH_DP.dp),
+                                                onParaBounds = recordParaBounds,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1719,24 +1730,26 @@ fun NovelReaderScreen(
                             if (page != null) {
                                 val ci = chapterBySource[page.chapterIndex] ?: -1
                                 key(dataVersion, pgIdx) {
-                                    PageContent(
-                                        page = page,
-                                        pageStart = pageStarts.getOrElse(pgIdx) { 0 },
-                                        chapterIndexFiltered = ci,
-                                        chapterTitle = chapters.getOrNull(ci)?.title.orEmpty(),
-                                        prefs = prefs,
-                                        rc = rc,
-                                        style = bodyStyle,
-                                        chromeHidden = chromeHidden,
-                                        keyword = highlightKey,
-                                        hitChapter = hitChapter,
-                                        hitPara = hitPara,
-                                        ttsChapter = ttsChapter,
-                                        ttsPara = ttsPara,
-                                        bookmarkParas = bookmarkParas,
-                                        modifier = Modifier.fillMaxSize(),
-                                        onParaBounds = recordParaBounds,
-                                    )
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        PageContent(
+                                            page = page,
+                                            pageStart = pageStarts.getOrElse(pgIdx) { 0 },
+                                            chapterIndexFiltered = ci,
+                                            chapterTitle = chapters.getOrNull(ci)?.title.orEmpty(),
+                                            prefs = prefs,
+                                            rc = rc,
+                                            style = bodyStyle,
+                                            chromeHidden = chromeHidden,
+                                            keyword = highlightKey,
+                                            hitChapter = hitChapter,
+                                            hitPara = hitPara,
+                                            ttsChapter = ttsChapter,
+                                            ttsPara = ttsPara,
+                                            bookmarkParas = bookmarkParas,
+                                            modifier = Modifier.widthIn(max = NovelLogic.NOVEL_PAGE_MAX_WIDTH_DP.dp),
+                                            onParaBounds = recordParaBounds,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1750,6 +1763,7 @@ fun NovelReaderScreen(
             Column(
                 Modifier
                     .align(Alignment.TopCenter)
+                    .widthIn(max = NovelLogic.NOVEL_PAGE_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
                     .statusBarsPadding()
                     .padding(horizontal = 14.dp)
@@ -1833,6 +1847,7 @@ fun NovelReaderScreen(
             Row(
                 Modifier
                     .align(Alignment.BottomCenter)
+                    .widthIn(max = NovelLogic.NOVEL_PAGE_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp)
@@ -1896,6 +1911,7 @@ fun NovelReaderScreen(
             Row(
                 Modifier
                     .align(Alignment.BottomCenter)
+                    .widthIn(max = NovelLogic.NOVEL_PAGE_MAX_WIDTH_DP.dp)
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp)

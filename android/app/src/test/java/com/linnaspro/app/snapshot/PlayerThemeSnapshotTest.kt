@@ -130,7 +130,7 @@ class PlayerThemeSnapshotTest {
                 }
             }
         }
-        for (key in listOf("blue", "light")) {
+        for (key in listOf("blue", "light", "mono", "warm", "lilac", "blush")) {
             themeKey = key
             compose.waitForIdle()
             compose.onRoot().captureRoboImage("src/test/snapshots/player_palette_${key}.png")
@@ -169,7 +169,7 @@ class PlayerThemeSnapshotTest {
                 }
             }
         }
-        for (key in listOf("blue", "light")) {
+        for (key in listOf("blue", "light", "mono", "warm", "lilac", "blush")) {
             themeKey = key
             compose.waitForIdle()
             compose.onRoot().captureRoboImage("src/test/snapshots/player_content_${key}.png")
