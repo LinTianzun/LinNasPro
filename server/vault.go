@@ -833,7 +833,11 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 			itemDest = root.Dir
 		}
 		// 同名同大小视为已存在(与后台导入任务口径一致);同名不同大小是合法新文件,照常导入。
+		importedFile := false
+		var importedSize int64
 		if info, serr := os.Stat(abs); serr == nil && !info.IsDir() {
+			importedFile = true
+			importedSize = info.Size()
 			if vaultIsDuplicate(existing, info.Name(), info.Size()) {
 				errs = append(errs, info.Name()+": 已存在,跳过")
 				continue
@@ -843,6 +847,11 @@ func (s *Server) handleVaultImport(w http.ResponseWriter, r *http.Request) {
 		if _, err := s.vaultImportOne(vmk, abs, itemDest); err != nil {
 			errs = append(errs, "导入失败: "+err.Error())
 			continue
+		}
+		// 同一批里再出现同名同大小的条目时也按已存在处理,避免重复导入。
+		if importedFile {
+			name := vaultBaseDisplay(filepath.Base(vp))
+			existing[name] = append(existing[name], importedSize)
 		}
 		indexChanges = append(indexChanges, IndexChange{Remove: vp})
 		removedDirs[filepath.Dir(abs)] = struct{}{}

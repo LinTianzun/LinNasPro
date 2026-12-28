@@ -331,11 +331,20 @@ func (m *vaultTaskManager) addBytes(t *vaultTask, n int64) {
 	m.publish(t)
 }
 
+// isPaused 在锁内读取任务状态,避免与 pause()/resume() 并发写 State 产生数据竞争。
+func (m *vaultTaskManager) isPaused(t *vaultTask) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return t.State == vaultTaskPaused
+}
+
 func (m *vaultTaskManager) itemDone(t *vaultTask, idx int) {
 	m.mu.Lock()
 	t.Items[idx].Done = true
 	t.UpdatedAt = time.Now().Unix()
-	m.saveLocked(true)
+	// 大任务(成百上千个小文件)不逐项强制落盘,交给 2 秒节流和 finish 时的强制保存,
+	// 否则每导出一个文件就重写一遍包含全部条目的 vault_tasks.json,大量文件时会拖慢导出。
+	m.saveLocked(len(t.Items) <= 200)
 	m.mu.Unlock()
 	m.publish(t)
 }
@@ -344,7 +353,7 @@ func (m *vaultTaskManager) addError(t *vaultTask, msg string) {
 	m.mu.Lock()
 	t.Errors = append(t.Errors, msg)
 	t.UpdatedAt = time.Now().Unix()
-	m.saveLocked(true)
+	m.saveLocked(len(t.Items) <= 200)
 	m.mu.Unlock()
 	m.publish(t)
 }
@@ -513,7 +522,7 @@ func (s *Server) runVaultImportTask(t *vaultTask, mk []byte) {
 			continue
 		}
 		// 暂停:在条目边界停下,剩余条目保持未完成,「继续」后从断点续跑。
-		if t.State == vaultTaskPaused {
+		if s.vaultTasks.isPaused(t) {
 			return
 		}
 		it := &t.Items[i]
@@ -568,6 +577,7 @@ func (s *Server) runVaultImportTask(t *vaultTask, mk []byte) {
 			continue
 		}
 		changes = append(changes, IndexChange{Remove: it.Source})
+		existing[vaultBaseDisplay(it.Name)] = append(existing[vaultBaseDisplay(it.Name)], it.Size)
 		removedDirs[filepath.Dir(abs)] = struct{}{}
 		s.vaultTasks.itemDone(t, i)
 	}
@@ -595,9 +605,19 @@ func (s *Server) runVaultImportTask(t *vaultTask, mk []byte) {
 }
 
 func (s *Server) runVaultExportTask(t *vaultTask, mk []byte) {
-	lib, destAbs, derr := s.cfg.Resolve(t.Dest)
-	if derr != nil {
-		s.vaultTasks.addError(t, "目标目录无效")
+	lib, destAbs, status, msg := s.resolveWritable(t.Dest)
+	if status != 0 {
+		s.vaultTasks.addError(t, "目标目录无效: "+msg)
+		s.vaultTasks.finish(t, true)
+		return
+	}
+	if lib.ReadOnly {
+		s.vaultTasks.addError(t, "目标存储库为只读")
+		s.vaultTasks.finish(t, true)
+		return
+	}
+	if info, serr := os.Stat(destAbs); serr != nil || !info.IsDir() {
+		s.vaultTasks.addError(t, "目标目录不存在")
 		s.vaultTasks.finish(t, true)
 		return
 	}
@@ -606,7 +626,7 @@ func (s *Server) runVaultExportTask(t *vaultTask, mk []byte) {
 		if t.Items[i].Done {
 			continue
 		}
-		if t.State == vaultTaskPaused {
+		if s.vaultTasks.isPaused(t) {
 			return
 		}
 		it := &t.Items[i]
@@ -656,7 +676,7 @@ func (s *Server) runVaultMoveTask(t *vaultTask, mk []byte) {
 		if t.Items[i].Done {
 			continue
 		}
-		if t.State == vaultTaskPaused {
+		if s.vaultTasks.isPaused(t) {
 			return
 		}
 		it := &t.Items[i]
@@ -702,7 +722,7 @@ func (s *Server) runVaultCopyTask(t *vaultTask, mk []byte) {
 		if t.Items[i].Done {
 			continue
 		}
-		if t.State == vaultTaskPaused {
+		if s.vaultTasks.isPaused(t) {
 			return
 		}
 		it := &t.Items[i]

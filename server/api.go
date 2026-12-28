@@ -75,6 +75,9 @@ type Server struct {
 	// token 路径互相截断;vaultReserved 的 key 是小写的最终容器绝对路径。
 	vaultNameMu   sync.Mutex
 	vaultReserved map[string]bool
+	// vaultTransferMu 串行化保险箱导入/导出搬运:同一时刻只有一个条目在目标目录落盘,
+	// 避免同步接口与后台任务并发时抢同一个目标名或同时解密把磁盘/内存打满。
+	vaultTransferMu sync.Mutex
 	// vaultEncryptCh / vaultEncryptOnce 驱动「导入后自动加密」的后台协程。
 	vaultEncryptCh   chan struct{}
 	vaultEncryptOnce sync.Once
