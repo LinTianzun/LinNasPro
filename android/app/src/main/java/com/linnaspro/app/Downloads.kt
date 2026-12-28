@@ -15,8 +15,10 @@ object Downloads {
     fun enqueue(ctx: Context, url: String, fileName: String, subDir: String = ""): Long {
         val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val safe = fileName.replace('/', '_').replace('\\', '_')
-        val dir = if (subDir.isBlank()) Environment.DIRECTORY_DOWNLOADS
-        else Environment.DIRECTORY_DOWNLOADS + "/" + subDir.replace('/', '_').replace('\\', '_')
+        // dirType 必须是 Environment.DIRECTORY_* 之一；子目录只能放在 subPath 里，
+        // 之前把 "Download/..." 整体当 dirType 传入，部分 ROM 会直接拒绝入队。
+        val subPath = if (subDir.isBlank()) safe
+        else subDir.replace('/', '_').replace('\\', '_') + "/" + safe
         val req = DownloadManager.Request(Uri.parse(url))
             // 系统下载器默认没有设备身份,补齐后不会在设备管理里多出一条。
             .addRequestHeader("X-Device-Id", Prefs.deviceId())
@@ -28,8 +30,9 @@ object Downloads {
             // B7:系统下载器拿不到 OkHttp 拦截器,令牌只能显式加在请求头上。
             .addRequestHeader("X-Token", ServerConfig.sessionToken.ifBlank { ServerConfig.token })
             .setTitle(safe)
+            .setMimeType(DownloadMime.of(safe))
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalFilesDir(ctx, dir, safe)
+            .setDestinationInExternalFilesDir(ctx, Environment.DIRECTORY_DOWNLOADS, subPath)
         val id = dm.enqueue(req)
         val sp = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
         val set = sp.getStringSet("ids", HashSet())?.toMutableSet() ?: mutableSetOf()

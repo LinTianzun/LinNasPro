@@ -309,11 +309,18 @@ LinNasPro 默认通过 **HTTP 明文**在局域网提供服务（Android 的 `us
 
 | 组件 | 当前版本 | 版本号位置 |
 |---|---|---|
-| Windows 服务端 | **2.0.81** | `server/config.go` 的 `const Version` |
-| Android 客户端 | **2.4.161**（`versionCode` 372） | `android/app/build.gradle.kts` |
-| Web 管理端 | **2.5.136** | `web/package.json` 的 `version` |
+| Windows 服务端 | **2.0.82** | `server/config.go` 的 `const Version` |
+| Android 客户端 | **2.4.162**（`versionCode` 373） | `android/app/build.gradle.kts` |
+| Web 管理端 | **2.5.137** | `web/package.json` 的 `version` |
 
-三个组件独立演进，版本号互不推算。最近一轮（2.0.81 / 2.5.136 / 2.4.161）的主要变化：
+三个组件独立演进，版本号互不推算。最近一轮（2.0.82 / 2.5.137 / 2.4.162）的主要变化：
+
+- **对话空间支持压缩包与 APK**：服务端对话空间附件保持任意文件可传；Web 拖拽区、提示与附件入口明确支持压缩包 / APK；Android 输入区新增「压缩包 / 安装包」快捷选择（带 MIME 过滤与 octet-stream 兜底），并可一键发送。
+- **修复 Android 下载 APK 与打包下载失败**：`DownloadMime` 统一显式映射 APK / ZIP / RAR / 7Z 等类型，不再依赖部分 ROM 缺失的 `MimeTypeMap`；`TransferService` 在 SAF 创建文档失败时自动换通用 MIME 重试，仍失败则回退到应用私有目录继续下载，不再刚拿到响应头就断开；对话空间附件下载统一改走 `TransferService`（可暂停 / 续传 / 重试）；系统 DownloadManager 的目录类型参数一并修正。
+- **「我的文件」忽略 LinNasProMax 创建的隐藏目录**：`.linNasMaxTrash`、`.linNasSpace` 在文件列表、索引、打包下载、直链读写、上传、删除、下载票据中全部隐藏 / 拦截，避免另一个项目的私有目录出现在 LinNasPro。
+- **回归验证**：新增 `server/foreign_hidden_test.go`、Android `DownloadMimeTest`；Go `go vet` / 全量测试、Web 1096 项单测、Android 单测与构建通过。
+
+此前一轮（2.0.81 / 2.5.136 / 2.4.161）的主要变化：
 
 - **服务端权限与隐藏路径守卫加固**：`/api/ls` 拒绝直接列出回收站物理目录；文档正文与 EPUB 内嵌图片接口统一走只读守卫，不再绕过保险箱 / 排除目录 / 回收站；收藏新增、合集封面、公开分享目录与回退封面、外置工具激活全部补齐隐藏路径拦截；写接口统一补回收站守卫。
 - **并发与持久化健壮性**：ZIP 打包并发闸门修复为真正限制 4 并发；工具下载取消通道改为 `sync.Once` 防止并发取消 panic；文档阅读进度与播放进度增加延迟落盘定时器，窗口内无后续请求也会写盘；用户 / 会话 / 分享 / 收集箱 / 保险箱 / 设备 / 系统设置 / 告警等元数据全部改为临时文件 + fsync + 原子替换。

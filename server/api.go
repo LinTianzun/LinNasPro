@@ -825,6 +825,9 @@ func (s *Server) resolveReadable(vp string) (lib *Library, abs string, status in
 	if s.inTrash(abs) {
 		return nil, "", 403, "回收站中的文件请通过「回收站」访问"
 	}
+	if hasForeignSystemSegment(abs) {
+		return nil, "", 403, "该目录由 LinNasProMax 管理，已忽略"
+	}
 	return lib, abs, 0, ""
 }
 
@@ -846,6 +849,9 @@ func (s *Server) resolveWritable(vp string) (lib *Library, abs string, status in
 	}
 	if s.inTrash(abs) {
 		return nil, "", 403, "回收站中的文件请通过「回收站」访问"
+	}
+	if hasForeignSystemSegment(abs) {
+		return nil, "", 403, "该目录由 LinNasProMax 管理，已忽略"
 	}
 	return lib, abs, 0, ""
 }
@@ -1057,6 +1063,10 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "回收站中的文件请通过「回收站」访问")
 		return
 	}
+	if hasForeignSystemSegment(abs) {
+		writeErr(w, 403, "该目录由 LinNasProMax 管理，已忽略")
+		return
+	}
 	info, statErr := os.Stat(abs)
 	if statErr != nil || !info.IsDir() {
 		resp.Exists = false
@@ -1116,6 +1126,10 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.inTrash(abs) {
 		writeErr(w, 403, "回收站中的文件请通过「回收站」访问")
+		return
+	}
+	if hasForeignSystemSegment(abs) {
+		writeErr(w, 403, "该目录由 LinNasProMax 管理，已忽略")
 		return
 	}
 	info, err := os.Stat(abs)
@@ -1252,6 +1266,10 @@ func (s *Server) handleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.excluded(lib, abs) {
 		writeErr(w, 403, "该路径已被排除")
+		return
+	}
+	if hasForeignSystemSegment(abs) {
+		writeErr(w, 403, "该目录由 LinNasProMax 管理，已忽略")
 		return
 	}
 	if lib.ReadOnly {

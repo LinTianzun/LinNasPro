@@ -137,6 +137,9 @@ func (s *Server) resolveDownloadItems(vpaths []string) ([]dlItem, error) {
 		if s.inTrash(abs) {
 			return nil, errors.New("回收站内容无法打包下载")
 		}
+		if hasForeignSystemSegment(abs) {
+			return nil, errors.New("该目录由 LinNasProMax 管理，已忽略")
+		}
 		if _, err := os.Stat(abs); err != nil {
 			return nil, errors.New("条目不存在: " + BaseVirtual(vp))
 		}

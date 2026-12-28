@@ -117,17 +117,5 @@ object DownloadSaver {
     private fun sanitize(name: String): String =
         name.replace('/', '_').replace('\\', '_').ifBlank { "vault_${System.currentTimeMillis()}" }
 
-    fun mimeOf(name: String): String {
-        val ext = name.substringAfterLast('.', "").lowercase()
-        return when (ext) {
-            in FileKinds.VIDEO -> "video/*"
-            in FileKinds.AUDIO -> "audio/*"
-            in FileKinds.IMAGE -> "image/*"
-            "apk" -> "application/vnd.android.package-archive"
-            "zip" -> "application/zip"
-            "pdf" -> "application/pdf"
-            "txt" -> "text/plain"
-            else -> "application/octet-stream"
-        }
-    }
+    fun mimeOf(name: String): String = DownloadMime.of(name)
 }

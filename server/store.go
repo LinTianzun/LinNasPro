@@ -416,6 +416,29 @@ func dirEntries(abs string) ([]ListEntries, error) {
 	return out, nil
 }
 
+// isForeignSystemName 判断是否为 LinNasProMax 在存储库里创建的保留目录名。
+// 这些目录属于另一个应用的私有数据区，LinNasPro 的「我的文件」必须完全忽略：
+// 不出现在列表 / 搜索 / 索引 / 打包下载里，也不能通过直链读写。
+func isForeignSystemName(name string) bool {
+	name = strings.TrimSpace(name)
+	return strings.EqualFold(name, ".linNasMaxTrash") || strings.EqualFold(name, ".linNasSpace")
+}
+
+// hasForeignSystemSegment 检查绝对路径中是否包含 LinNasProMax 的保留目录。
+func hasForeignSystemSegment(abs string) bool {
+	if abs == "" {
+		return false
+	}
+	for _, seg := range strings.FieldsFunc(filepath.Clean(abs), func(r rune) bool {
+		return r == '/' || r == '\\'
+	}) {
+		if isForeignSystemName(seg) {
+			return true
+		}
+	}
+	return false
+}
+
 // isSystemHiddenEntry 判断一个条目是否为不应出现在文件浏览 / 搜索 / 索引 /
 // 打包下载里的操作系统条目(回收站、卷影信息、页面文件等)或保险箱隐藏目录。
 // 保险箱目录名(.linNasVault)在任意层级都隐藏,兼容旧版布局。
@@ -426,6 +449,10 @@ func isSystemHiddenEntry(name string, isDir bool) bool {
 	}
 	// 移动/复制的隐藏临时目标(见 copyTempPrefix),不属于用户数据。
 	if strings.HasPrefix(ln, copyTempPrefix) {
+		return true
+	}
+	// LinNasProMax 创建在库根的隐藏目录(.linNasMaxTrash / .linNasSpace)。
+	if isForeignSystemName(name) {
 		return true
 	}
 	if isDir && strings.HasPrefix(ln, ".linnasvault") {

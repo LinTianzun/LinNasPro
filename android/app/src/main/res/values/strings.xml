@@ -2048,7 +2048,8 @@
     <string name="space_cleanup_done">已删除 %1$d 条消息，释放 %2$s</string>
     <string name="space_cleanup_failed">清理失败：%1$s</string>
     <string name="space_input_hint">输入消息…</string>
-    <string name="space_upload_attachment">发送附件</string>
+    <string name="space_upload_attachment">发送任意文件（含压缩包 / APK）</string>
+    <string name="space_pick_archive">发送压缩包 / APK</string>
     <string name="login_welcome">欢迎,%1$s(%2$s)</string>
     <string name="login_too_many_attempts">尝试次数过多,请在 %1$d 秒后重试</string>
     <string name="login_fingerprint_user">指纹登录 · %1$s</string>

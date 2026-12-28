@@ -2048,7 +2048,8 @@
     <string name="space_cleanup_done" tools:ignore="PluralsCandidate">Deleted %1$d messages, freed %2$s</string>
     <string name="space_cleanup_failed">Cleanup failed: %1$s</string>
     <string name="space_input_hint">Type a message…</string>
-    <string name="space_upload_attachment">Send attachment</string>
+    <string name="space_upload_attachment">Send any file (archives / APK supported)</string>
+    <string name="space_pick_archive">Send archive / APK</string>
     <string name="login_welcome">Welcome, %1$s (%2$s)</string>
     <string name="login_too_many_attempts" tools:ignore="PluralsCandidate">Too many attempts. Try again in %1$d seconds</string>
     <string name="login_fingerprint_user">Fingerprint sign-in · %1$s</string>

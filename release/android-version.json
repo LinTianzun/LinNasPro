@@ -1,18 +1,29 @@
 {
-    "versionName":  "2.4.161",
-    "versionCode":  372,
-    "file":  "linNasPro-2.4.161-release.apk",
-    "sha256":  "f664520b1e8d73da2021973cc4e947d5cb180216f75fb6b8a9353653e17ae5e3",
-    "notes":  "**通知中心深链与刷新**：`/search` → 搜索页、`/browse` → 文件页、`/settings` → 系统设置页（原映射到个人中心），此前点击搜索 / 浏览类通知无反应；刷新加请求令牌防慢响应覆盖新结果，并统一走 `notifySort` 排序。\n**收藏切换失败不再伪装成功**：`ServerFavorites.toggle` 服务端失败改为返回 `null`，文件详情、图片查看器、搜索结果动作、文件页更多菜单、收藏夹取消收藏统一提示失败；此前失败仍弹出「已收藏 / 已取消收藏」甚至执行刷新。\n**图片查看器防串页**：快速翻页时 EXIF / 库信息 / 收藏态只允许当前页写回，详情弹层不在已翻页后弹出旧图；收藏态改读服务端（断网回退本机缓存），切换失败给出提示且不污染新图的收藏状态。\n**合集 / 收藏夹读取失败提示**：合集列表与详情、收藏夹列表与收藏夹详情、封面选择器、加入合集选择器读取失败时不再显示成「暂无内容」或「合集不存在」，保留已有数据并提示「加载失败」；合集与收藏夹请求加令牌，避免来回切换时旧响应串页。\n**文件详情收藏对齐**：收藏态优先取服务端数据，断网回退本地缓存；失败提示不再误报。",
+    "versionName":  "2.4.162",
+    "versionCode":  373,
+    "file":  "linNasPro-2.4.162-release.apk",
+    "sha256":  "18a69bc0cac91fa7d2bd84231ea8c9034ae1cb6cab39ca73660fb0daa124815a",
+    "notes":  "**Android 修复 APK / ZIP 下载失败**：此前点击 APK 或打包下载时直接把 `.apk`/`.zip` 的 MIME 交给 SAF 创建文档，部分 ROM 的 `MimeTypeMap` 缺失或目录授权失效会返回空，表现为刚拿到 200 响应就报「操作失败」。现统一走 `DownloadMime` 显式映射（APK、ZIP、RAR、7Z、TAR、GZ 等），SAF 创建失败时用 `application/octet-stream` 重试，仍失败则自动回退到应用私有下载目录继续完成，并保留暂停 / 续传 / 重试；系统 DownloadManager 的 `dirType` 参数一并修正。\n**对话空间支持压缩包与 APK**：Android 输入区新增「压缩包 / 安装包」快捷选择入口（支持 ZIP/RAR/7Z/TAR/GZ/APK 及 octet-stream 兜底），普通文件入口仍可选任意文件；Web 拖拽区与入口提示明确支持压缩包、APK；附件下载统一走 `TransferService`，避免签名过期和系统下载器目录错误；Android / Web 均可直接发送并经消息附件下载。\n**「我的文件」忽略 LinNasProMax 创建的目录**：服务端列表、索引、打包下载、只读 / 可写守卫、直链、票据、上传与删除全部忽略 `.linNasMaxTrash` 与 `.linNasSpace`，不再显示另一个项目创建的隐藏目录。\n**测试**：新增 `server/foreign_hidden_test.go` 与 Android `DownloadMimeTest`；Go `go vet` / 全量测试、Web 1096 项单测、Android 单测与构建通过。",
     "history":  [
+                    {
+                        "version":  "2.4.162",
+                        "notes":  [
+                                      "**Android 修复 APK / ZIP 下载失败**：此前点击 APK 或打包下载时直接把 `.apk`/`.zip` 的 MIME 交给 SAF 创建文档，部分 ROM 的 `MimeTypeMap` 缺失或目录授权失效会返回空，表现为刚拿到 200 响应就报「操作失败」。现统一走 `DownloadMime` 显式映射（APK、ZIP、RAR、7Z、TAR、GZ 等），SAF 创建失败时用 `application/octet-stream` 重试，仍失败则自动回退到应用私有下载目录继续完成，并保留暂停 / 续传 / 重试；系统 DownloadManager 的 `dirType` 参数一并修正。",
+                                      "**对话空间支持压缩包与 APK**：Android 输入区新增「压缩包 / 安装包」快捷选择入口（支持 ZIP/RAR/7Z/TAR/GZ/APK 及 octet-stream 兜底），普通文件入口仍可选任意文件；Web 拖拽区与入口提示明确支持压缩包、APK；附件下载统一走 `TransferService`，避免签名过期和系统下载器目录错误；Android / Web 均可直接发送并经消息附件下载。",
+                                      "**「我的文件」忽略 LinNasProMax 创建的目录**：服务端列表、索引、打包下载、只读 / 可写守卫、直链、票据、上传与删除全部忽略 `.linNasMaxTrash` 与 `.linNasSpace`，不再显示另一个项目创建的隐藏目录。",
+                                      "**测试**：新增 `server/foreign_hidden_test.go` 与 Android `DownloadMimeTest`；Go `go vet` / 全量测试、Web 1096 项单测、Android 单测与构建通过。"
+                                  ]
+                    },
                     {
                         "version":  "2.4.161",
                         "notes":  [
-                                      "**通知中心深链与刷新**：`/search` → 搜索页、`/browse` → 文件页、`/settings` → 系统设置页（原映射到个人中心），此前点击搜索 / 浏览类通知无反应；刷新加请求令牌防慢响应覆盖新结果，并统一走 `notifySort` 排序。",
-                                      "**收藏切换失败不再伪装成功**：`ServerFavorites.toggle` 服务端失败改为返回 `null`，文件详情、图片查看器、搜索结果动作、文件页更多菜单、收藏夹取消收藏统一提示失败；此前失败仍弹出「已收藏 / 已取消收藏」甚至执行刷新。",
-                                      "**图片查看器防串页**：快速翻页时 EXIF / 库信息 / 收藏态只允许当前页写回，详情弹层不在已翻页后弹出旧图；收藏态改读服务端（断网回退本机缓存），切换失败给出提示且不污染新图的收藏状态。",
-                                      "**合集 / 收藏夹读取失败提示**：合集列表与详情、收藏夹列表与收藏夹详情、封面选择器、加入合集选择器读取失败时不再显示成「暂无内容」或「合集不存在」，保留已有数据并提示「加载失败」；合集与收藏夹请求加令牌，避免来回切换时旧响应串页。",
-                                      "**文件详情收藏对齐**：收藏态优先取服务端数据，断网回退本地缓存；失败提示不再误报。"
+                                      "**隐藏路径守卫补齐**：`/api/ls` 拒绝 `vpath=/lib1/.linNasTrash` 直接列出回收站物理文件与元数据；`/api/media/doc` 与 `/api/media/doc/asset` 改走 `resolveReadable`，不再绕过保险箱 / 排除目录 / 回收站读取 `.txt` / `.epub` 正文或内嵌图片；`POST /api/favorites` 新增收藏改用只读守卫，隐藏路径返回 403 且不落库；合集封面更新补排除目录检查；公开分享目录列表与回退封面补 `inVault` 检查；外置工具激活 `requireToolTargetFile` 改走只读守卫，隐藏路径不再签发无效票据；写操作统一补回收站守卫。",
+                                      "**并发与取消修复**：ZIP 打包并发闸门此前在启动协程前就释放，4 并发上限实际失效，现移入执行协程内释放；ZIP 任务取消增加 `sync.Once`，多端并发取消不再重复关闭通道导致 panic；收集箱 `ReserveUpload` 返回深拷贝避免调用方改写共享状态。",
+                                      "**进度落盘不丢尾**：文档阅读进度与播放进度的 2 秒合并写盘改为 `saveTimer`，窗口内没有后续请求时也会自动落盘；显式 `flush` 会停止定时器，写失败只记日志不阻塞请求。",
+                                      "**元数据原子写盘**：用户表 / 登录锁定 / 会话、分享、收集箱、保险箱、设备、系统设置、告警、vault.json 等落盘统一改为 `writeFile0600Atomic`（临时文件 + fsync + rename），降低断电或崩溃时 JSON 被截断的风险。",
+                                      "**回收站超长文件名**：原文件名接近系统组件上限时，物理名按确定性规则截断（保留短扩展名），完整原名仍存 meta；列表、恢复、按龄 / 容量清理、彻底删除统一走新 helper，修复超长名无法入回收站 / 恢复的问题；移动入回收站后补目录缓存失效。",
+                                      "**目录缓存与其它一致性**：收藏夹、合集、收集箱、上传、保险箱导出、WebDAV、ZIP 解压、空间附件、文件操作等链路修正缓存失效、边界条件与错误处理；分享访问策略改为事务化落盘。",
+                                      "**测试**：新增 `server/server_audit_guards_test.go`、`server/deferred_save_test.go` 与 `server/hardening_test.go`；`go vet ./...`、`go test ./... -count=1` 全量通过。"
                                   ]
                     },
                     {
@@ -110,16 +121,6 @@
                                       "**Web**：新增 `FeedbackForm.vue` / `FeedbackDialog.vue` 与 `api/modules/feedback.ts`（自动附带 Web 诊断信息，成功展示 Issue 编号与 GitHub 链接）；顶栏图标与用户菜单新增「反馈与建议」入口；系统设置新增「反馈与建议」独立页（`FeedbackSettings.vue`，管理员可配置仓库 / Token / 清除 Token，所有角色可提交，接入保存条与 Ctrl+S）；新增 `web/e2e/feedback.spec.ts` 3 条用例。",
                                       "**Android**：新增 `ClientFeedback.kt`、`FeedbackActivity.kt`、`ui/feedback/FeedbackScreen.kt` 与 `FeedbackLogic.kt`（Compose 页面，沿用 Help 页顶栏 / 卡片体系与十套主题，分类胶囊、字数计数、诊断信息开关、成功 Issue 链接与「再写一条」）；「我的 → 关于」新增「反馈与建议」入口；新增 `FeedbackLogicTest` 5 例与中英文案。",
                                       "**验证**：Go `go vet ./...` + `go test -count=1 ./...` 通过；Web `npm run lint` 0 错误、Vitest 139 文件 / 1081 项通过、`npm run build:embed` 通过、Playwright `feedback.spec.ts` 3 项通过；Android `:app:testDebugUnitTest :app:lintDebug` 通过；服务端 `linNasPro-server-2.0.70-windows-amd64.exe`（GUI 子系统校验通过）与 Android `linNasPro-2.4.151-release.apk` 已产出。"
-                                  ]
-                    },
-                    {
-                        "version":  "2.4.150",
-                        "notes":  [
-                                      "**Web 小说阅读空间完整书单管理**（不做独立整页）：`DocShelfModal` 保留继续阅读、统计、搜索 / 筛选 / 排序与书单筛选，新增内嵌「管理书单」面板——新建、内联重命名（`renameBookList`，空名 / 重名拒绝）、删除（确认 + 墓碑同步）、书单内文档列表与「移出」、从全量文档搜索并「加入」（候选不再受当前选中书单 chip 过滤）；底栏新增「导出 JSON」（与 `/api/doc/saved` 同形，可被 Web / Android 导入合并）、「导出 Markdown」与「导入」（`docExport.ts`：`savedExportJson` / `booklistsToMarkdown` / `parseSavedImport` + `applyImportedSaved` 按 `at` / `updatedAt` LWW 合并）。",
-                                      "**Android 书单与书签导出**：新增 `DocSavedExport.kt`（JSON 与 Markdown 同属纯逻辑 + 6 例 Robolectric 单测），书架顶栏新增导出按钮，写两份文件到 `cacheDir/share` 后经 `FileProvider` + 系统分享保存 / 发送；新增中英文案 `novel_export*`。",
-                                      "**EPUB 内嵌图片（服务端 + Web）**：`server/doc_epub_images.go` 在章节正文按 `\u003cimg\u003e` / `\u003cimage\u003e` 生成独立占位段 `[[img:\u003cassetID\u003e]]`（仅 jpeg/png/gif/webp，单张 ≤5MB、单本 ≤200 张，跳过 SVG / 外链 / `data:`）；`/api/media/doc?...\u0026assets=1` 才输出占位（旧客户端行为不变）；新增 `GET /api/media/doc/asset?vpath=\u0026id=`（登录可读、`ETag` / `If-None-Match` 304、`nosniff`、`Cache-Control: private`），复用 manifest 解析并拒绝路径穿越；Web `DocReader` 三模式按占位渲染 `\u003cfigure\u003e`，听书分段自动跳过图片占位；新增 Go 专项测试与 Playwright EPub 图片 e2e。",
-                                      "**Android lint 告警清理**：删除 142 个未使用资源（12 个 `bg_*` drawable、`layout/item_server.xml`、遗留 `IconCircle` / `RowIcon` 样式、`tile_md`、未用色值 / 字符串 / 样式）并给 162 条 `values-en` 含数量英文文案加 `tools:ignore=\"PluralsCandidate\"`（本轮报告 97 条 + 旧基线 65 条）；另外把 37 处 `mutableStateOf(0 / 0f / 0L)` 改为 `mutableIntStateOf` / `mutableFloatStateOf` / `mutableLongStateOf`；删除旧基线后重新生成 `lint-baseline.xml`：**486 → 414 条**，同步把 `LintGateTest.BASELINE_CEILING` 从 487 下调到 414；`colorsXml组件专用色仍在` 改守仍在使用的 `scrim` / `novel_on_cover`；`:app:lintDebug` 0 error。",
-                                      "**验证**：Go `go vet ./...` + `go test -count=1 ./...` 通过；Web ESLint 0 错误、Vitest 139 文件 / 1080 项通过、`build:embed` 通过、全量 Playwright 322 项通过（含新增书单管理 / 导出与 EPUB 图片 e2e）；Android 全量单测 1296 项通过、`:app:lintDebug` 0 error（414 条旧告警归档在新基线，无新增）、release APK `linNasPro-2.4.150-release.apk` 构建成功；服务端 `linNasPro-server-2.0.69-windows-amd64.exe`（GUI 子系统校验通过）已产出。"
                                   ]
                     }
                 ]

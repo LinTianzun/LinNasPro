@@ -426,6 +426,10 @@ func (s *Server) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "回收站内容无法上传")
 		return
 	}
+	if hasForeignSystemSegment(dirAbs) {
+		writeErr(w, 403, "该目录由 LinNasProMax 管理，已忽略")
+		return
+	}
 	if lib.ReadOnly {
 		writeErr(w, 403, errReadOnly.Error())
 		return

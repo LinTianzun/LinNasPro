@@ -99,6 +99,9 @@ func (s *Server) ticketTarget(vpath string) (string, int, string) {
 	if s.inTrash(abs) {
 		return "", http.StatusForbidden, "回收站中的文件请通过「回收站」访问"
 	}
+	if hasForeignSystemSegment(abs) {
+		return "", http.StatusForbidden, "该目录由 LinNasProMax 管理，已忽略"
+	}
 	info, err := os.Stat(abs)
 	if err != nil {
 		return "", http.StatusNotFound, "文件不存在"
@@ -147,7 +150,7 @@ func (s *Server) handleTicketDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	// 兑换后重新校验一次:文件可能在签发票据后 60 秒内被移动 / 删除 / 排除。
 	lib, abs, err := s.cfg.Resolve(vp)
-	if err != nil || s.inVault(abs) || s.excluded(lib, abs) || s.inTrash(abs) {
+	if err != nil || s.inVault(abs) || s.excluded(lib, abs) || s.inTrash(abs) || hasForeignSystemSegment(abs) {
 		writeErr(w, http.StatusForbidden, "该文件已不可访问")
 		return
 	}

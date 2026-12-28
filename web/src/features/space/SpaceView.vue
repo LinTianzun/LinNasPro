@@ -982,7 +982,7 @@ onBeforeUnmount(() => {
         <span role="button" tabindex="0" class="space__reset" title="重置本机对话空间偏好与归档（不影响服务端消息）" @click="resetLocalState" @keydown.enter.prevent="resetLocalState">
           <LnIcon name="rotate" :size="14" /> 重置本机设置
         </span>
-        <span class="space__hint" title="把图片 / 文件拖进窗口，或直接 Ctrl+V 粘贴截图，立即上传并落盘">
+        <span class="space__hint" title="把图片 / 文档 / 压缩包 / APK 拖进窗口，或直接 Ctrl+V 粘贴截图，立即上传并落盘">
           <LnIcon name="upload" :size="14" />
           拖拽 / 粘贴图片直传落盘
         </span>
@@ -1175,7 +1175,7 @@ onBeforeUnmount(() => {
             v-else-if="msgs.length === 0 && failed.length === 0"
             icon="chat"
             title="还没有消息"
-            hint="在下方输入文字，或用左侧按钮选择文件；同一账号的手机打开对话空间即可看到。"
+            hint="在下方输入文字，或用左侧按钮选择文件（图片、视频、文档、压缩包、APK 均可）；同一账号的手机打开对话空间即可看到。"
           />
 
           <template v-else>
@@ -1288,7 +1288,7 @@ onBeforeUnmount(() => {
           ><b>@{{ c.name }}</b><small>{{ c.sub }}</small></span>
         </div>
         <div class="composer__row">
-          <button class="composer__attach" type="button" title="发送文件（也可拖拽/粘贴截图）" :disabled="!!uploading" @click="pickFiles">
+          <button class="composer__attach" type="button" title="发送任意文件（图片 / 文档 / 压缩包 / APK 均可，也可拖拽/粘贴）" :disabled="!!uploading" @click="pickFiles">
             <LnIcon name="plus" :size="20" />
           </button>
           <textarea
@@ -1329,7 +1329,7 @@ onBeforeUnmount(() => {
       <div class="drop-overlay" :class="{ 'drop-overlay--show': dragOver }">
         <LnIcon name="upload" :size="36" />
         <span>松手即上传并自动落盘至 {{ dropPath }}</span>
-        <small>支持图片、视频、文档</small>
+        <small>支持图片、视频、文档、压缩包、APK 等任意文件</small>
       </div>
     </div>
 

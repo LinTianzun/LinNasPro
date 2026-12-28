@@ -357,6 +357,18 @@ internal fun SpaceActivity.SpaceComposer() {
                 .clickable { pickFiles.launch(arrayOf("*/*")) }
                 .padding(6.dp),
         )
+        // 压缩包 / APK 快捷入口:部分 ROM 的文件选择器在 */* 下仍会把安装包收进二级菜单,
+        // 这里显式带上压缩包与 APK 的 MIME 过滤,一点直达。
+        Icon(
+            painterResource(R.drawable.ic_archive),
+            contentDescription = stringResource(R.string.space_pick_archive),
+            tint = lin.primary,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(LinNasRadius.SM.dp))
+                .clickable { pickFiles.launch(DownloadMime.ARCHIVE_PICKER_MIMES) }
+                .padding(6.dp),
+        )
         // 相册多选:系统照片选择器,一次可挑多张图片直发对话空间。
         Icon(
             painterResource(R.drawable.ic_image),

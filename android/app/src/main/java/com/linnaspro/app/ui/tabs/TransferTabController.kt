@@ -29,6 +29,7 @@ import com.linnaspro.app.ui.sheet.ConfirmSheetState
 import com.linnaspro.app.SpeedMeter
 import com.linnaspro.app.transfer.TransferService
 import com.linnaspro.app.TransferStore
+import com.linnaspro.app.DownloadMime
 import com.linnaspro.app.UiPrefs
 import com.linnaspro.app.upload.UploadService
 import com.linnaspro.app.FileKinds
@@ -604,6 +605,7 @@ class TransferTabController(
             fileName = name,
             kind = kind,
             treeUri = UiPrefs.downloadTreeUri(ctx),
+            mime = DownloadMime.of(name),
         )
         host.launch {
             TransferService.enqueue(ctx, item)
@@ -667,7 +669,8 @@ class TransferTabController(
             val parent = DocumentsContract.buildDocumentUriUsingTree(
                 tree, DocumentsContract.getTreeDocumentId(tree)
             )
-            val doc = DocumentsContract.createDocument(ctx.contentResolver, parent, mimeOf(name), name)
+            val mime = DownloadMime.of(name)
+            val doc = DocumentsContract.createDocument(ctx.contentResolver, parent, mime, name)
                 ?: return false
             ctx.contentResolver.openOutputStream(doc)?.use { out ->
                 src.inputStream().use { it.copyTo(out) }
@@ -675,20 +678,6 @@ class TransferTabController(
             true
         } catch (_: Exception) {
             false
-        }
-    }
-
-    private fun mimeOf(name: String): String {
-        val ext = name.substringAfterLast('.', "").lowercase()
-        return when (ext) {
-            in FileKinds.VIDEO -> "video/*"
-            in FileKinds.AUDIO -> "audio/*"
-            in FileKinds.IMAGE -> "image/*"
-            "apk" -> "application/vnd.android.package-archive"
-            "zip" -> "application/zip"
-            "pdf" -> "application/pdf"
-            "txt" -> "text/plain"
-            else -> "application/octet-stream"
         }
     }
 

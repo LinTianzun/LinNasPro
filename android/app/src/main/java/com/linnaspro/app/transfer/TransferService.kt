@@ -12,9 +12,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.provider.DocumentsContract
-import android.webkit.MimeTypeMap
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
+import com.linnaspro.app.DownloadMime
 import com.linnaspro.app.SpeedMeter
 import com.linnaspro.app.Prefs
 import com.linnaspro.app.TlsTrust
@@ -290,6 +290,8 @@ class TransferService : Service() {
         val treeUri = item.treeUri.ifBlank { UiPrefs.downloadTreeUri(this) }
         val fileName = safeName(item.fileName.ifBlank { "下载" })
         val mime = item.mime.ifBlank { guessMime(fileName) }
+        var targetName = fileName
+        var fellBackToPrivate = false
 
         TransferStore.put(this, item.copy(
             state = TransferStore.ST_RUNNING, error = "", done = 0,
@@ -328,11 +330,22 @@ class TransferService : Service() {
 
                 val opened: OutputStream
                 if (treeUri.isNotBlank()) {
-                    val uri = createDocument(treeUri, mime, fileName)
-                        ?: throw IOException("无法在所选文件夹里创建文件(权限可能已失效,请重新选择下载目录)")
-                    outputUri = uri
-                    opened = contentResolver.openOutputStream(uri)
-                        ?: throw IOException("无法写入所选文件夹")
+                    // SAF 目录可能已失去授权、不可写或不接受 APK/ZIP 的 MIME:先尝试
+                    // 原 MIME + 通用 octet-stream;仍失败就回退到应用私有目录，
+                    // 不能让整次下载在刚拿到响应头时直接失败。
+                    val openedTree = openTreeOutput(treeUri, mime, fileName)
+                    if (openedTree != null) {
+                        outputUri = openedTree.first
+                        opened = openedTree.second
+                    } else {
+                        fellBackToPrivate = true
+                        val target = uniquePrivateTarget(fileName)
+                        targetName = target.name
+                        part = File(target.parentFile, target.name + ".part")
+                        if (part!!.exists()) part!!.delete()
+                        startAt = 0
+                        opened = FileOutputStream(part!!, false)
+                    }
                 } else {
                     opened = FileOutputStream(part!!, startAt > 0)
                 }
@@ -373,8 +386,8 @@ class TransferService : Service() {
                 runCatching { opened.close() }
 
                 val finalUri: String
-                if (treeUri.isBlank()) {
-                    val target = File(privateDir(), fileName)
+                if (treeUri.isBlank() || fellBackToPrivate) {
+                    val target = if (fellBackToPrivate) File(privateDir(), targetName) else File(privateDir(), fileName)
                     if (target.exists()) target.delete()
                     if (!part!!.renameTo(target)) throw IOException("无法保存下载文件")
                     finalUri = FileProvider.getUriForFile(
@@ -385,13 +398,18 @@ class TransferService : Service() {
                 }
                 val finalSize = if (total > 0) total else received + from
                 TransferStore.put(this, TransferStore.Item(
-                    id = id, title = item.title, url = item.url, fileName = fileName, kind = item.kind,
-                    treeUri = item.treeUri, total = finalSize, done = finalSize,
+                    id = id, title = item.title, url = item.url,
+                    fileName = if (fellBackToPrivate) targetName else fileName, kind = item.kind,
+                    treeUri = if (fellBackToPrivate) "" else item.treeUri, total = finalSize, done = finalSize,
                     state = TransferStore.ST_DONE, localUri = finalUri, mime = mime,
                     createdAt = item.createdAt, speedBps = 0,
                     updatedAt = System.currentTimeMillis(),
                 ))
-                updateNotify("已下载 ${item.title}", 100, false)
+                if (fellBackToPrivate) {
+                    updateNotify("所选目录不可写，已保存到应用私有目录", 100, false)
+                } else {
+                    updateNotify("已下载 ${item.title}", 100, false)
+                }
             }
         } catch (e: Cancelled) {
             out?.let { runCatching { it.close() } }
@@ -400,21 +418,26 @@ class TransferService : Service() {
             // 状态已由 cancel() 置为 cancelled,这里不再覆盖
         } catch (e: Interrupted) {
             out?.let { runCatching { it.close() } }
-            val saved = if (treeUri.isBlank()) (part?.length() ?: 0L) else 0L
-            if (treeUri.isNotBlank()) {
+            val saved = if (treeUri.isBlank() || fellBackToPrivate) (part?.length() ?: 0L) else 0L
+            if (treeUri.isNotBlank() && !fellBackToPrivate) {
                 outputUri?.let { runCatching { DocumentsContract.deleteDocument(contentResolver, it) } }
             }
             TransferStore.get(this, id)?.let {
-                TransferStore.put(this, it.copy(state = TransferStore.ST_PAUSED, done = saved))
+                TransferStore.put(this, it.copy(
+                    state = TransferStore.ST_PAUSED, done = saved,
+                    // 已回退到私有目录时清掉失效树，续传直接复用 .part 断点。
+                    treeUri = if (fellBackToPrivate) "" else it.treeUri,
+                    fileName = if (fellBackToPrivate) targetName else it.fileName,
+                ))
             }
             updateNotify("已暂停 ${item.title}", 0, false)
         } catch (e: Exception) {
             out?.let { runCatching { it.close() } }
-            if (treeUri.isNotBlank()) {
+            if (treeUri.isNotBlank() && !fellBackToPrivate) {
                 outputUri?.let { runCatching { DocumentsContract.deleteDocument(contentResolver, it) } }
             }
             val msg = ErrorText.reason(this, e)
-            val saved = if (treeUri.isBlank()) (part?.length() ?: 0L) else 0L
+            val saved = if (treeUri.isBlank() || fellBackToPrivate) (part?.length() ?: 0L) else 0L
             TransferStore.get(this, id)?.let {
                 if (it.state != TransferStore.ST_CANCELLED) {
                     TransferStore.put(this, it.copy(
@@ -442,10 +465,21 @@ class TransferService : Service() {
         }
     }
 
-    private fun guessMime(name: String): String {
-        val ext = name.substringAfterLast('.', "").lowercase()
-        if (ext.isBlank()) return "application/octet-stream"
-        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "application/octet-stream"
+    private fun guessMime(name: String): String = DownloadMime.of(name)
+
+    /** 私有目录里找一个不重名的目标文件（回退保存时避免覆盖已有下载）。 */
+    private fun uniquePrivateTarget(name: String): File {
+        val dir = privateDir()
+        val first = File(dir, name)
+        if (!first.exists()) return first
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        for (i in 1..999) {
+            val f = File(dir, "$stem ($i)$ext")
+            if (!f.exists()) return f
+        }
+        return File(dir, "$stem-${System.currentTimeMillis()}$ext")
     }
 
     private fun httpError(code: Int, body: String): String {
@@ -463,14 +497,35 @@ class TransferService : Service() {
         }
     }
 
-    /** 在 SAF 树目录里创建文件;返回新文档 Uri。 */
-    private fun createDocument(treeUri: String, mime: String, fileName: String): Uri? = try {
-        val tree = Uri.parse(treeUri)
-        val docId = DocumentsContract.getTreeDocumentId(tree)
-        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
-        DocumentsContract.createDocument(contentResolver, parent, mime, fileName)
-    } catch (_: Exception) {
-        null
+    /**
+     * 在 SAF 树目录里创建并打开文件；返回 (文档 Uri, 输出流)。
+     * 先按目标 MIME 创建，失败再用 application/octet-stream 重试；两者都不行返回 null，
+     * 由调用方回退到应用私有目录。创建成功但打开失败时会删掉空文档，避免残留 0 字节文件。
+     */
+    private fun openTreeOutput(treeUri: String, mime: String, fileName: String): Pair<Uri, OutputStream>? {
+        val parent = try {
+            val tree = Uri.parse(treeUri)
+            val docId = DocumentsContract.getTreeDocumentId(tree)
+            DocumentsContract.buildDocumentUriUsingTree(tree, docId)
+        } catch (_: Exception) {
+            return null
+        }
+        val mimes = listOf(mime, "application/octet-stream").filter { it.isNotBlank() }.distinct()
+        for (m in mimes) {
+            val uri = try {
+                DocumentsContract.createDocument(contentResolver, parent, m, fileName)
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            val os = try {
+                contentResolver.openOutputStream(uri)
+            } catch (_: Exception) {
+                null
+            }
+            if (os != null) return uri to os
+            runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+        }
+        return null
     }
 
     // ---- 通知 ----

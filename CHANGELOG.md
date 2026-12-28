@@ -1,3 +1,11 @@
+## 服务端 2.0.82 / Web 2.5.137 / Android 2.4.162 vc373（2026-12-29）
+
+对话空间压缩包 / APK 传递与下载链路修复：
+
+- **Android 修复 APK / ZIP 下载失败**：此前点击 APK 或打包下载时直接把 `.apk`/`.zip` 的 MIME 交给 SAF 创建文档，部分 ROM 的 `MimeTypeMap` 缺失或目录授权失效会返回空，表现为刚拿到 200 响应就报「操作失败」。现统一走 `DownloadMime` 显式映射（APK、ZIP、RAR、7Z、TAR、GZ 等），SAF 创建失败时用 `application/octet-stream` 重试，仍失败则自动回退到应用私有下载目录继续完成，并保留暂停 / 续传 / 重试；系统 DownloadManager 的 `dirType` 参数一并修正。
+- **对话空间支持压缩包与 APK**：Android 输入区新增「压缩包 / 安装包」快捷选择入口（支持 ZIP/RAR/7Z/TAR/GZ/APK 及 octet-stream 兜底），普通文件入口仍可选任意文件；Web 拖拽区与入口提示明确支持压缩包、APK；附件下载统一走 `TransferService`，避免签名过期和系统下载器目录错误；Android / Web 均可直接发送并经消息附件下载。
+- **「我的文件」忽略 LinNasProMax 创建的目录**：服务端列表、索引、打包下载、只读 / 可写守卫、直链、票据、上传与删除全部忽略 `.linNasMaxTrash` 与 `.linNasSpace`，不再显示另一个项目创建的隐藏目录。
+- **测试**：新增 `server/foreign_hidden_test.go` 与 Android `DownloadMimeTest`；Go `go vet` / 全量测试、Web 1096 项单测、Android 单测与构建通过。
 ## 服务端 2.0.81 / Web 2.5.136 / Android 2.4.161 vc372（2026-12-25）
 
 服务端全面核对：权限与隐藏路径守卫、并发与持久化健壮性、性能细节（本轮仅服务端改动）：

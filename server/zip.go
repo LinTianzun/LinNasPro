@@ -108,6 +108,10 @@ func (s *Server) handleZip(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 403, "回收站内容无法打包下载")
 			return
 		}
+		if hasForeignSystemSegment(abs) {
+			writeErr(w, 403, "该目录由 LinNasProMax 管理，已忽略")
+			return
+		}
 		if _, err := os.Stat(abs); err != nil {
 			writeErr(w, 404, "条目不存在: "+BaseVirtual(vp))
 			return

@@ -4,6 +4,7 @@
 // 从 SpaceChatScreen.kt 拆出(2026-12-21,纯重构),可组合项由 private 放宽为 internal 供同包聊天页调用。
 package com.linnaspro.app.ui.space
 
+import com.linnaspro.app.DownloadMime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -353,6 +354,13 @@ internal fun SpaceProtoComposer(a: SpaceActivity) {
                 R.drawable.ic_upload,
                 stringResource(R.string.space_upload_attachment),
                 { a.pickFiles.launch(arrayOf("*/*")) },
+                tint = lin.primary,
+                modifier = Modifier.size(34.dp),
+            )
+            SpaceIconButton(
+                R.drawable.ic_archive,
+                stringResource(R.string.space_pick_archive),
+                { a.pickFiles.launch(DownloadMime.ARCHIVE_PICKER_MIMES) },
                 tint = lin.primary,
                 modifier = Modifier.size(34.dp),
             )

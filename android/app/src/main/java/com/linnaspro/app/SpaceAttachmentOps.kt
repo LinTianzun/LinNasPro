@@ -23,10 +23,12 @@ import com.linnaspro.app.ui.sheet.FormAction
 import com.linnaspro.app.ui.sheet.FormActionStyle
 import com.linnaspro.app.ui.sheet.FormSheet
 import com.linnaspro.app.ui.sheet.FormSheetState
+import com.linnaspro.app.transfer.TransferService
 import com.linnaspro.app.ui.space.SwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 /** 附件打开 / 保存 / 管理入口。弹层全部走共享 Compose 弹层(维护 SheetUnification 约定)。 */
 
@@ -75,15 +77,24 @@ internal fun SpaceActivity.openImageAttachment(a: SpaceAttachment) {
     )
 }
 
-/** 附件操作条「下载」:直接加入系统下载队列,不再绕一次动作面板。 */
+/**
+ * 附件操作条「下载」:统一走 TransferService(可暂停 / 续传 / 重试,支持 SAF 失败回退)。
+ * 不再用系统 DownloadManager:它的目录类型参数与签名链接过期都容易让 APK / 压缩包直接失败。
+ */
 internal fun SpaceActivity.downloadAttachment(a: SpaceAttachment) {
-    Downloads.enqueue(
-        this,
-        client.spaceAttachmentUrl(a.id, true),
-        a.name,
-        "LinNasPro/Space",
+    val item = TransferStore.Item(
+        id = UUID.randomUUID().toString(),
+        title = a.name,
+        url = client.spaceAttachmentUrl(a.id, true),
+        fileName = a.name,
+        kind = TransferStore.KIND_DOWNLOAD,
+        treeUri = UiPrefs.downloadTreeUri(this),
+        mime = DownloadMime.of(a.name),
     )
-    toast(getString(R.string.ui_added_to_the_download_list))
+    lifecycleScope.launch {
+        TransferService.enqueue(applicationContext, item)
+        toast(getString(R.string.ui_added_to_the_download_list))
+    }
 }
 
 /**
